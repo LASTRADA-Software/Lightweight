@@ -232,6 +232,51 @@ TEST_CASE_METHOD(SqlTestFixture, "A failed re-bind keeps the previous binding's 
 }
 
 TEST_CASE_METHOD(SqlTestFixture,
+                 "Parameters bound by hand are read by the direct query they were bound for",
+                 "[SqlStatement],[SqlGuid],[Unicode]")
+{
+    SqlStatement {}.MigrateDirect([](auto& migration) {
+        migration.CreateTable("DirectlyBound")
+            .RequiredColumn("id", SqlColumnTypeDefinitions::Integer {})
+            .Column("value", SqlColumnTypeDefinitions::NVarchar { .size = 80 })
+            .Column("guid", SqlColumnTypeDefinitions::Guid {});
+    });
+
+    // Both binders bind a copy they made. The direct query must neither release it nor its indicator before the
+    // driver has read the parameters.
+    auto stmt = SqlStatement {};
+    auto const id = 1;
+    auto const text = std::u8string { u8"bound by hand for a direct query, \u00e4\u00f6\u00fc" };
+    auto const guid = SqlGuid::UnsafeParse("1E772AED-3E73-4C72-8684-5DFFAA17330E");
+    stmt.BindInputParameter(1, id);
+    stmt.BindInputParameter(2, text);
+    stmt.BindInputParameter(3, guid);
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "DirectlyBound" ("id", "value", "guid") VALUES (?, ?, ?))");
+
+    auto reader = SqlStatement {};
+    CHECK(ReadValue<std::u8string>(reader, "DirectlyBound", 1) == text);
+    CHECK(reader.ExecuteDirectScalar<SqlGuid>(R"(SELECT "guid" FROM "DirectlyBound" WHERE "id" = 1)") == guid);
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "A parameter bound again after a direct query releases its previous copy", "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    auto firstCopy = std::weak_ptr<int const> {};
+    auto const firstValue = CopiedInteger { .value = 7, .observer = &firstCopy };
+    stmt.BindInputParameter(1, firstValue);
+    CHECK(stmt.ExecuteDirectScalar<int>("SELECT ?") == 7);
+    CHECK_FALSE(firstCopy.expired());
+
+    // A statement used only for direct queries replaces the copy, rather than keeping every one it was handed.
+    auto secondCopy = std::weak_ptr<int const> {};
+    auto const secondValue = CopiedInteger { .value = 8, .observer = &secondCopy };
+    stmt.BindInputParameter(1, secondValue);
+    CHECK(firstCopy.expired());
+    CHECK_FALSE(secondCopy.expired());
+    CHECK(stmt.ExecuteDirectScalar<int>("SELECT ?") == 8);
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
                  "A bound numeric can be executed again after a row-wise fetch",
                  "[SqlStatement],[SqlDynamicNumeric]")
 {

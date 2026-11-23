@@ -107,8 +107,8 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
     /// the copy over here. The driver reads the bound buffer at every execution until the parameter
     /// is bound again, so the copy must survive repeated executions of the same binding. It is
     /// released when the parameter is bound again after an execution, or when the statement drops
-    /// its parameter bindings (a new query is prepared or executed directly, or the statement goes
-    /// away). Buffers handed over for the same parameter before its next execution are all kept,
+    /// its parameter bindings (a new query is prepared, a direct query replaces a prepared one, or the
+    /// statement goes away). Buffers handed over for the same parameter before its next execution are all kept,
     /// so a binder that delegates to another binder may hand over its own buffer as well.
     ///
     /// The default implementation keeps the buffer only until the next execution, which suits a
@@ -179,12 +179,14 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
     /// @return A pointer to the first element of the indicator array.
     virtual SQLLEN* ProvideInputIndicators(size_t rowCount) = 0;
 
-    /// Provides a pointer to a contiguous, suitably aligned temporary byte buffer that remains valid
-    /// until the statement is executed.
+    /// Provides a pointer to a contiguous, suitably aligned scratch byte buffer that stays valid for as
+    /// long as the parameter bound to it can be executed.
     ///
-    /// This is used by batch input parameter binders that need scratch storage whose lifetime must
-    /// outlive the bind call but not the execution — for example a row-strided NULL/length indicator
-    /// array used by native row-wise array binding of @c std::optional columns.
+    /// The buffer of a single-row bind lives until the next @c Prepare(), or until an execute that binds
+    /// every parameter anew (which reuses it); executing the same binding again reads it unchanged. The
+    /// buffer of a batch bind lives until the batch has executed. It is used by binders that need scratch
+    /// storage beside the bound values, for example a row-strided NULL/length indicator array for native
+    /// row-wise array binding of @c std::optional columns.
     ///
     /// @note The buffer contents are unspecified; the caller is responsible for initializing it.
     /// @note The returned storage is aligned to at least @c alignof(std::max_align_t).
