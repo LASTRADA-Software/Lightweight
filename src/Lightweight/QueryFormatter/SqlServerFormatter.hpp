@@ -831,6 +831,13 @@ DROP INDEX "{0}_{1}_{2}_index" ON "{0}"."{1}";)",
         return "SELECT @@VERSION";
     }
 
+    /// The SQL Server driver reports the default as declared: undoes the query inherited from the SQLite formatter.
+    [[nodiscard]] std::string DeclaredColumnDefaultsQuery(std::string_view /*schema*/,
+                                                          std::string_view /*table*/) const override
+    {
+        return {};
+    }
+
     /// SQL Server has no SQLite settings: undoes the PRAGMAs inherited from the SQLite formatter.
     [[nodiscard]] StringList SqliteSettingsStatements(SqliteConnectionSettings const& /*settings*/) const override
     {

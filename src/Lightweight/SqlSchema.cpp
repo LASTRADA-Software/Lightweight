@@ -429,6 +429,30 @@ namespace
         return result;
     }
 
+    /// Reads the column defaults of @p table as the table declares them, where the formatter names a
+    /// query for that (see SqlQueryFormatter::DeclaredColumnDefaultsQuery()).
+    /// @param stmt A statement of the connection.
+    /// @param schema The table's schema, or empty.
+    /// @param table The table.
+    /// @return Each column's declared default (empty for none); empty when the dialect needs no query.
+    std::map<std::string, std::string> ReadDeclaredColumnDefaults(SqlStatement& stmt,
+                                                                  std::string_view schema,
+                                                                  std::string_view table)
+    {
+        auto defaults = std::map<std::string, std::string> {};
+        auto const query = stmt.Connection().QueryFormatter().DeclaredColumnDefaultsQuery(schema, table);
+        if (query.empty())
+            return defaults;
+        auto defaultsStmt = SqlStatement { stmt.Connection() };
+        auto cursor = defaultsStmt.ExecuteDirect(query);
+        while (cursor.FetchRow())
+        {
+            auto name = GetTextColumn(cursor, 1);
+            defaults.emplace(std::move(name), GetNullableTextColumn(cursor, 2).value_or(""));
+        }
+        return defaults;
+    }
+
     std::vector<std::string> AllPrimaryKeys(SqlStatement& stmt, FullyQualifiedTableName const& table)
     {
         std::vector<std::string> keys;
@@ -1550,6 +1574,8 @@ namespace detail
         auto const schemaPattern = EscapeSearchPattern(tableSchema, searchPatternEscape).value_or(tableSchema);
         auto const tablePattern = EscapeSearchPattern(tableName, searchPatternEscape).value_or(tableName);
 
+        auto const declaredDefaults = ReadDeclaredColumnDefaults(stmt, tableSchema, tableName);
+
         auto columnStmt = SqlStatement { stmt.Connection() };
         auto const sqlResult = CallWithOdbcText(
             columnStmt.Connection().AcceptsWideQueryText(),
@@ -1635,6 +1661,8 @@ namespace detail
                 try
                 {
                     column.defaultValue = GetNullableTextColumn(columnCursor, 13).value_or("");
+                    if (auto const declared = declaredDefaults.find(column.name); declared != declaredDefaults.end())
+                        column.defaultValue = declared->second;
                 }
                 catch (std::exception&)
                 {

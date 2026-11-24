@@ -716,6 +716,16 @@ ALTER TABLE {2} DROP COLUMN "{1}";)",
         return "BEGIN";
     }
 
+    /// @c pragma_table_info, whose @c dflt_value is the default as the table declares it (the driver's
+    /// @c COLUMN_DEF drops the quotes of a string).
+    [[nodiscard]] std::string DeclaredColumnDefaultsQuery(std::string_view schema, std::string_view table) const override
+    {
+        if (schema.empty())
+            return std::format("SELECT name, dflt_value FROM pragma_table_info({})", StringLiteral(table));
+        return std::format(
+            "SELECT name, dflt_value FROM pragma_table_info({}, {})", StringLiteral(table), StringLiteral(schema));
+    }
+
     /// Emits @c PRAGMA @c busy_timeout, followed by @c PRAGMA @c journal_mode unless the journal mode
     /// is to stay unchanged. The busy timeout goes first so that the journal-mode switch, which needs an
     /// exclusive lock on the database file, already waits on a contended file instead of failing.

@@ -309,6 +309,22 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
         return {};
     }
 
+    /// @brief Returns a query that reads each column's default of @p table as the table declares it, for a
+    /// dialect whose driver reports the default (@c COLUMN_DEF of @c SQLColumns) otherwise.
+    ///
+    /// The query yields one row per column: its name, then its default as SQL text (NULL for none).
+    /// Only the SQLite dialect needs it: its driver strips the quotes off a string default.
+    ///
+    /// @param schema The schema (the attached database on SQLite), or empty.
+    /// @param table The table.
+    /// @return The query, or empty when @c COLUMN_DEF is the declared default already.
+    [[nodiscard]] virtual std::string DeclaredColumnDefaultsQuery(std::string_view schema, std::string_view table) const
+    {
+        (void) schema;
+        (void) table;
+        return {};
+    }
+
     /// @brief Returns the statements a connection executes after connecting to realise @p settings.
     ///
     /// Only the SQLite dialect has these settings, and emits one @c PRAGMA per setting; every other

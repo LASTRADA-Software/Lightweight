@@ -423,6 +423,13 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         return "SELECT version()";
     }
 
+    /// psqlODBC reports the default as declared: undoes the query inherited from the SQLite formatter.
+    [[nodiscard]] std::string DeclaredColumnDefaultsQuery(std::string_view /*schema*/,
+                                                          std::string_view /*table*/) const override
+    {
+        return {};
+    }
+
     /// PostgreSQL has no SQLite settings: undoes the PRAGMAs inherited from the SQLite formatter.
     [[nodiscard]] StringList SqliteSettingsStatements(SqliteConnectionSettings const& /*settings*/) const override
     {

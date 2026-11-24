@@ -1283,3 +1283,25 @@ TEST_CASE_METHOD(SqlTestFixture,
     dropAll();
     CHECK(schemas == std::vector<std::string> { "sn_a" });
 }
+
+TEST_CASE_METHOD(SqlTestFixture, "SqlSchema reads a SQLite column default as the table declares it", "[SqlSchema][SQLite]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::SQLITE)
+        SKIP("SQLite-only: its driver reports a string default without its quotes");
+
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "SnDefaults" ("id" INTEGER PRIMARY KEY, "word" TEXT DEFAULT 'it''s',)"
+                              R"( "number" INTEGER DEFAULT -1, "stamp" TEXT DEFAULT (datetime('now')), "none" TEXT))");
+    auto const table = SqlSchema::ReadTable(
+        stmt, SqlSchema::FullyQualifiedTableName { .catalog = {}, .schema = {}, .table = "SnDefaults" });
+    REQUIRE(table.has_value());
+    auto const defaultOf = [&](std::string_view name) {
+        auto const column = std::ranges::find(table->columns, name, &SqlSchema::Column::name);
+        return column == table->columns.end() ? std::string { "<missing>" } : column->defaultValue;
+    };
+    CHECK(defaultOf("word") == "'it''s'");
+    CHECK(defaultOf("number") == "-1");
+    CHECK(defaultOf("stamp") == "datetime('now')");
+    CHECK(defaultOf("none").empty());
+    (void) stmt.ExecuteDirect(R"(DROP TABLE "SnDefaults")");
+}
