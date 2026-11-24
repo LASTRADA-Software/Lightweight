@@ -258,6 +258,14 @@ TEST_CASE("SqlQueryFormatter::DropTable on SQLite honours ifExists", "[SqlQueryF
     CHECK(sqls.front() == R"(DROP TABLE IF EXISTS "Posts";)");
 }
 
+TEST_CASE("SqlQueryFormatter::DropTable on SQLite quotes a name holding a double quote", "[SqlQueryFormatter]")
+{
+    // A '"' inside the name is doubled, as FormatTableName does for every other dialect.
+    auto const sqls = SqlQueryFormatter::Sqlite().DropTable({}, R"(with "quote")", /*ifExists=*/true, /*cascade=*/false);
+    REQUIRE(sqls.size() == 1);
+    CHECK(sqls.front() == R"(DROP TABLE IF EXISTS "with ""quote""";)");
+}
+
 TEST_CASE("SqlQueryFormatter::DropTable on PostgreSQL appends CASCADE only when requested", "[SqlQueryFormatter]")
 {
     auto const plain = SqlQueryFormatter::PostgrSQL().DropTable({}, "Posts", /*ifExists=*/false, /*cascade=*/false);

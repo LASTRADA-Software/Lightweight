@@ -697,9 +697,9 @@ ALTER TABLE {2} DROP COLUMN "{1}";)",
         // SQLite doesn't support schemas - ignore schemaName parameter
         (void) cascade;
         if (ifExists)
-            return { std::format(R"(DROP TABLE IF EXISTS "{}";)", tableName) };
+            return { std::format("DROP TABLE IF EXISTS {};", FormatTableName({}, tableName)) };
         else
-            return { std::format(R"(DROP TABLE "{}";)", tableName) };
+            return { std::format("DROP TABLE {};", FormatTableName({}, tableName)) };
     }
 
     [[nodiscard]] std::string QueryServerVersion() const override
