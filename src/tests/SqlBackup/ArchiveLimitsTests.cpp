@@ -7,6 +7,7 @@
 #include <Lightweight/SqlBackup/Common.hpp>
 #include <Lightweight/SqlConnection.hpp>
 #include <Lightweight/SqlStatement.hpp>
+#include <Lightweight/Zip/ZipArchive.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -121,4 +122,41 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto error = std::error_code {};
     std::filesystem::remove(rewritten, error);
     CHECK_FALSE(error);
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlBackup: a table name holding path separators and dots keeps its chunks below data/",
+                 "[SqlBackup]")
+{
+    std::filesystem::path const archive = "path_like_table_name.zip";
+    auto const archiveCleaner = ScopedFileRemoved { archive };
+    auto const tableName = std::string { "../../lw_bk_path" };
+    auto stmt = SqlStatement {};
+    (void) stmt.ExecuteDirect(std::format(R"(CREATE TABLE "{}" ("id" INT NOT NULL PRIMARY KEY))", tableName));
+    (void) stmt.ExecuteDirect(std::format(R"(INSERT INTO "{}" ("id") VALUES (1))", tableName));
+
+    auto backup = RecordingProgressManager {};
+    SqlBackup::Backup(archive, SqlConnection::DefaultConnectionString(), 1, backup);
+    REQUIRE(backup.ErrorCount() == 0);
+
+    // A dot becomes "_" in an archive folder, so no ".." segment can lead an extracted entry out of
+    // the folder it is extracted into.
+    auto const zip = Zip::ZipArchive::Open(archive);
+    REQUIRE(zip.has_value());
+    auto chunkEntries = std::size_t { 0 };
+    for (auto const& entry: zip->GetAllEntries())
+    {
+        INFO(entry.name);
+        CHECK_FALSE(entry.name.contains(".."));
+        if (entry.name.starts_with("data/"))
+            ++chunkEntries;
+    }
+    CHECK(chunkEntries == 1);
+
+    (void) stmt.ExecuteDirect(std::format(R"(DROP TABLE "{}")", tableName));
+    auto restore = RecordingProgressManager {};
+    SqlBackup::Restore(archive, SqlConnection::DefaultConnectionString(), 1, restore);
+    CHECK(restore.ErrorCount() == 0);
+    CHECK(stmt.ExecuteDirectScalar<int>(std::format(R"(SELECT COUNT(*) FROM "{}")", tableName)).value_or(0) == 1);
+    (void) stmt.ExecuteDirect(std::format(R"(DROP TABLE "{}")", tableName));
 }
