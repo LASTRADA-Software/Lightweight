@@ -8,6 +8,8 @@
 #include "SqlServerType.hpp"
 
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -26,6 +28,64 @@ enum class BracketIdentifiers : std::uint8_t
     UpToFirstClosingBracket,
     /// Up to a closing bracket that is not doubled; `]]` stands for one inside the name (SQL Server).
     DoubledClosingBracket,
+};
+
+/// The sessions a restore opens, which set up differently (see SqlQueryFormatter::RestoreSessionStatements()).
+enum class RestoreSession : std::uint8_t
+{
+    /// The session that creates the schemas and tables.
+    CreateSchema,
+    /// A worker session that loads table data.
+    LoadData,
+    /// The session that creates the indexes.
+    CreateIndexes,
+    /// The session that adds the foreign keys.
+    AddForeignKeys,
+};
+
+/// The forms of column default a dialect accepts from an untrusted source, a backup archive (see
+/// SqlQueryFormatter::ColumnDefaultProblem()): a value, optionally within parentheses, and nothing after it.
+///
+/// Every form is one a catalog of the dialect reports for a default: a string literal (`''` for a quote
+/// inside it), a signed number, a value keyword, a call of a listed function, and the dialect's casts and
+/// constructors. A form calling anything else - a function that is not listed, a subquery, an operator -
+/// is not accepted: a default runs on every insert that omits its column, with the rights of the inserting
+/// session. Nor is a comment or a control character, a line break among them, anywhere in the text, nor
+/// `{`, `}` or `?` outside a plain string literal: where one of them ends, the reading of the text by the
+/// database or by the ODBC driver, which scans a statement for parameter markers and escape sequences, and
+/// this grammar's could part.
+struct ColumnDefaultGrammar
+{
+    /// Functions a default may call, with values of these forms as arguments; matched ignoring letter case.
+    std::span<std::string_view const> functions;
+    /// Keywords that stand for a value (`NULL`, `CURRENT_TIMESTAMP`, ...), matched ignoring letter case.
+    std::span<std::string_view const> keywords;
+    /// Of those, the keywords that may take a precision, `CURRENT_TIMESTAMP(3)` (PostgreSQL).
+    std::span<std::string_view const> precisionKeywords;
+    /// Letters that may prefix a string literal (`N'..'`, `X'..'`, ...), upper case.
+    std::string_view stringPrefixes;
+    /// Of those, the prefixes whose literal holds hex or binary digits only (`X'..'`, `B'..'`), in which
+    /// PostgreSQL does not read a doubled quote.
+    std::string_view digitStringPrefixes;
+    /// Words that may continue a type name after its first word (`character varying`, `timestamp
+    /// without time zone`), lower case.
+    std::span<std::string_view const> typeNameWords;
+    /// Whether `value::type` casts are accepted (PostgreSQL).
+    bool typeCasts = false;
+    /// Whether `ARRAY[value, ...]` constructors are accepted (PostgreSQL).
+    bool arrayConstructors = false;
+    /// Whether `CONVERT(type, value[, style])` is accepted (SQL Server).
+    bool convertFunction = false;
+    /// Whether `CAST(value AS type)` is accepted.
+    bool castFunction = false;
+    /// Whether `NEXT VALUE FOR sequence` is accepted (SQL Server).
+    bool nextValueFor = false;
+    /// Whether `0x...` binary literals are accepted (SQL Server).
+    bool hexNumbers = false;
+    /// Whether a lone `"text"` is a string literal (SQLite's legacy form, which its catalog reports as such).
+    bool doubleQuotedStrings = false;
+    /// How a bracketed type or sequence name reads (see SqlQueryFormatter::BracketIdentifierQuoting()).
+    BracketIdentifiers bracketNames = BracketIdentifiers::None;
 };
 
 /// API to format SQL queries for different SQL dialects.
@@ -349,6 +409,38 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
         return BracketIdentifiers::None;
     }
 
+    /// @brief Tells why @p expression is not accepted as a column default from an untrusted source.
+    ///
+    /// Restore applies the defaults a backup archive records; the text goes into a column definition of
+    /// CREATE TABLE, so only the forms of this dialect's ColumnDefaultGrammar are accepted. The base
+    /// accepts none.
+    ///
+    /// @param expression The default as SQL text.
+    /// @return Why it is not accepted, or `std::nullopt` when it is.
+    [[nodiscard]] virtual std::optional<std::string> ColumnDefaultProblem(std::string_view expression) const
+    {
+        (void) expression;
+        return std::string { "this database takes no column default from a backup archive" };
+    }
+
+    /// @brief Returns the statements a restore session of kind @p session executes first.
+    ///
+    /// They set what the statements of a restore rely on: on PostgreSQL, in every session, that a backslash
+    /// in a string literal is an ordinary character (`standard_conforming_strings`), whatever the server,
+    /// database or role default is; on SQLite, in the sessions that create the schema and load the data, the
+    /// settings that speed up a bulk load.
+    ///
+    /// @param session The kind of session.
+    /// @param cacheSizeKB The page cache the session may use, in KiB; 0 leaves the database's default.
+    ///                    Only SQLite takes it.
+    /// @return The statements, in order; empty when the dialect needs none.
+    [[nodiscard]] virtual StringList RestoreSessionStatements(RestoreSession session, std::size_t cacheSizeKB) const
+    {
+        (void) session;
+        (void) cacheSizeKB;
+        return {};
+    }
+
     /// @brief Returns the statements a connection executes after connecting to realise @p settings.
     ///
     /// Only the SQLite dialect has these settings, and emits one @c PRAGMA per setting; every other
@@ -612,6 +704,13 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @param name The identifier.
     /// @return The bracket-quoted identifier.
     static std::string QuoteBracketIdentifier(std::string_view name);
+
+    /// Tells why @p expression is not one of the forms @p grammar describes (see ColumnDefaultGrammar).
+    /// @param expression The default as SQL text.
+    /// @param grammar The dialect's forms.
+    /// @return Why it is not accepted, or `std::nullopt` when it is.
+    [[nodiscard]] static std::optional<std::string> ColumnDefaultProblemIn(std::string_view expression,
+                                                                           ColumnDefaultGrammar const& grammar);
 
     /// Doubles every @p quote in @p text, so @p text can be embedded between two such quotes.
     /// @param text The text to embed.

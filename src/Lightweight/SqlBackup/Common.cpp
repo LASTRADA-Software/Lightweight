@@ -17,6 +17,7 @@
 #include <ranges>
 #include <set>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -209,23 +210,48 @@ namespace
         return true;
     }
 
-    /// @p name in double quotes for a message. Control bytes, and every byte above 0x7F of a name that is no
-    /// well-formed UTF-8, are written as `\xHH`.
-    std::string QuotedName(std::string_view name)
+} // namespace
+
+std::string QuotedName(std::string_view name)
+{
+    return std::format("\"{}\"", EscapedName(name));
+}
+
+std::string EscapedName(std::string_view name)
+{
+    auto const escapeHighBytes = !IsWellFormedUtf8(name);
+    auto quoted = std::string {};
+    while (!name.empty())
     {
-        auto const escapeHighBytes = !IsWellFormedUtf8(name);
-        auto quoted = std::string { '"' };
-        for (char const byte: name)
-        {
-            auto const value = static_cast<unsigned char>(byte);
-            if (IsControlByte(byte) || (escapeHighBytes && value > 0x7F))
-                quoted += std::format("\\x{:02X}", value);
-            else
-                quoted += byte;
-        }
-        quoted += '"';
-        return quoted;
+        // A control character is written byte by byte, so a C1 control or a line separator is too.
+        auto const length = std::max<std::size_t>(Lightweight::detail::ControlCharacterLength(name), 1);
+        auto const escaped = length > 1 || IsControlByte(name.front())
+                             || (escapeHighBytes && static_cast<unsigned char>(name.front()) > 0x7F);
+        for (char const byte: name.substr(0, length))
+            quoted += escaped ? std::format("\\x{:02X}", static_cast<unsigned char>(byte)) : std::string(1, byte);
+        name.remove_prefix(length);
     }
+    return quoted;
+}
+
+bool IsChunkFileName(std::string_view entryName) noexcept
+{
+    constexpr auto Extension = std::string_view { ".msgpack" };
+    auto const fileName = entryName.substr(entryName.rfind('/') + 1);
+    if (!fileName.ends_with(Extension))
+        return false;
+    auto const stem = fileName.substr(0, fileName.size() - Extension.size());
+    auto const isDigits = [](std::string_view part) {
+        return !part.empty() && std::ranges::all_of(part, [](char c) { return c >= '0' && c <= '9'; });
+    };
+    auto const underscore = stem.find('_');
+    if (underscore == std::string_view::npos)
+        return isDigits(stem);
+    return isDigits(stem.substr(0, underscore)) && isDigits(stem.substr(underscore + 1));
+}
+
+namespace
+{
 
     /// Whether one of the `/`-separated segments of @p name is one of @p segments.
     bool HasPathSegment(std::string_view name, std::initializer_list<std::string_view> segments)
@@ -378,13 +404,62 @@ bool DropTableIfExists(SqlConnection& conn,
     }
     catch (std::exception const& e)
     {
-        progress.Update(
-            { .state = Progress::State::Error,
-              .tableName = tableName,
-              .currentRows = 0,
-              .totalRows = 0,
-              .message = std::format("DropTable failed: {} SQL: DROP TABLE IF EXISTS {}", e.what(), formattedTableName) });
+        progress.Update({ .state = Progress::State::Error,
+                          .tableName = tableName,
+                          .currentRows = 0,
+                          .totalRows = 0,
+                          .message = std::format("DropTable failed: {} SQL: DROP TABLE IF EXISTS {}",
+                                                 EscapedName(e.what()),
+                                                 formattedTableName) });
         return false;
+    }
+}
+
+void ValidateArchiveName(std::string_view entry, std::string_view name)
+{
+    if (Lightweight::detail::HoldsControlCharacter(name))
+        throw std::invalid_argument(std::format("metadata.json: {} {} holds a control character", entry, QuotedName(name)));
+}
+
+namespace
+{
+    /// Throws if any of @p names holds a control character (see ValidateArchiveName()).
+    void ValidateArchiveNames(std::string_view entry, std::vector<std::string> const& names)
+    {
+        for (auto const& name: names)
+            ValidateArchiveName(entry, name);
+    }
+
+    /// Checks the column, foreign-key and index entries of one table.
+    void ValidateTableEntries(std::string const& table, TableInfo const& info)
+    {
+        for (auto const& column: info.columns)
+            ValidateArchiveName(std::format("a column name of table '{}'", table), column.name);
+        for (auto const& foreignKey: info.foreignKeys)
+        {
+            auto const entry = std::format("a foreign key of table '{}'", table);
+            ValidateArchiveNames(entry, foreignKey.foreignKey.columns);
+            ValidateArchiveNames(entry, foreignKey.primaryKey.columns);
+            ValidateArchiveName(entry, foreignKey.primaryKey.table.table);
+            ValidateArchiveName(entry, foreignKey.primaryKey.table.schema);
+        }
+        for (auto const& index: info.indexes)
+        {
+            auto const entry = std::format("an index of table '{}'", table);
+            ValidateArchiveName(entry, index.name);
+            ValidateArchiveNames(entry, index.columns);
+        }
+    }
+} // namespace
+
+void ValidateArchiveSchema(std::map<std::string, TableInfo> const& tableMap)
+{
+    for (auto const& [key, info]: tableMap)
+    {
+        ValidateArchiveName("a table name", key);
+        ValidateArchiveName("a table name", info.name);
+        ValidateArchiveName(std::format("the schema of table '{}'", key), info.schema);
+        ValidateTableEntries(key, info);
     }
 }
 

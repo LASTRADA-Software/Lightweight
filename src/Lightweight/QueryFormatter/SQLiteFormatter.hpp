@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <format>
 #include <limits>
+#include <optional>
 #include <string_view>
 
 namespace Lightweight
@@ -324,9 +325,44 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
             sqlQueryString << " UNIQUE";
 
         if (!column.defaultValue.empty())
-            sqlQueryString << " DEFAULT " << column.defaultValue;
+            sqlQueryString << " DEFAULT " << ParenthesizedDefault(SingleQuotedIfDoubleQuoted(column.defaultValue));
 
         return sqlQueryString.str();
+    }
+
+    /// Wraps a column default in parentheses, so that nothing it holds can continue the column definition
+    /// after the value. All three databases accept a parenthesised default, and report it back without the
+    /// added parentheses, so a backup taken after a restore records the same default.
+    /// @param expression The default as SQL text.
+    /// @return `(expression)`.
+    [[nodiscard]] static std::string ParenthesizedDefault(std::string_view expression)
+    {
+        return std::format("({})", expression);
+    }
+
+    /// Turns SQLite's legacy double-quoted string default, which its catalog reports as written, into a
+    /// single-quoted literal: within parentheses SQLite reads `"abc"` as a column name.
+    /// @param expression The default as SQL text.
+    /// @return The single-quoted literal when @p expression is one double-quoted string, else @p expression.
+    [[nodiscard]] static std::string SingleQuotedIfDoubleQuoted(std::string_view expression)
+    {
+        if (expression.size() < 2 || expression.front() != '"' || expression.back() != '"')
+            return std::string { expression };
+        auto text = std::string {};
+        auto inner = expression.substr(1, expression.size() - 2);
+        while (!inner.empty())
+        {
+            if (inner.front() == '"')
+            {
+                // Inside, a quote comes doubled; a single one would end the string early.
+                if (inner.size() < 2 || inner[1] != '"')
+                    return std::string { expression };
+                inner.remove_prefix(1);
+            }
+            text += inner.front();
+            inner.remove_prefix(1);
+        }
+        return std::format("'{}'", DoubleQuoteCharacter(text, '\''));
     }
 
     [[nodiscard]] static std::string BuildForeignKeyConstraint(std::string_view tableName,
@@ -728,6 +764,49 @@ ALTER TABLE {2} DROP COLUMN {3};)",
         if (this != Get(SqlServerType::SQLITE))
             return {};
         return "BEGIN";
+    }
+
+    /// The value keywords a SQLite catalog reports for a default.
+    static constexpr auto DefaultKeywords = std::array<std::string_view, 6> {
+        "NULL", "TRUE", "FALSE", "CURRENT_TIMESTAMP", "CURRENT_DATE", "CURRENT_TIME",
+    };
+    /// The functions a SQLite default may call.
+    static constexpr auto DefaultFunctions =
+        std::array<std::string_view, 6> { "datetime", "date", "time", "strftime", "julianday", "unixepoch" };
+    /// The words a SQLite type name may continue with.
+    static constexpr auto DefaultTypeNameWords = std::array<std::string_view, 2> { "varying", "precision" };
+
+    /// Literals (with `X'..'` blobs and the legacy `"text"`), signed numbers, value keywords, calls of the
+    /// date and time functions, and CAST.
+    [[nodiscard]] std::optional<std::string> ColumnDefaultProblem(std::string_view expression) const override
+    {
+        return ColumnDefaultProblemIn(expression,
+                                      ColumnDefaultGrammar { .functions = DefaultFunctions,
+                                                             .keywords = DefaultKeywords,
+                                                             .precisionKeywords = {},
+                                                             .stringPrefixes = "X",
+                                                             .digitStringPrefixes = "X",
+                                                             .typeNameWords = DefaultTypeNameWords,
+                                                             .castFunction = true,
+                                                             .doubleQuotedStrings = true,
+                                                             // The SQLite driver's own scan of a statement does
+                                                             // not read [name] as quoted.
+                                                             .bracketNames = BracketIdentifiers::None });
+    }
+
+    /// For the sessions that create the schema and load the data, the settings that speed up the bulk load
+    /// (no fsync per commit, write-ahead log, the page cache), and foreign keys off while tables are created
+    /// out of their dependency order. The sessions that create indexes and foreign keys keep the database's
+    /// settings, and so sync their commits.
+    [[nodiscard]] StringList RestoreSessionStatements(RestoreSession session, std::size_t cacheSizeKB) const override
+    {
+        if (session != RestoreSession::CreateSchema && session != RestoreSession::LoadData)
+            return {};
+        auto statements =
+            StringList { "PRAGMA synchronous = OFF", "PRAGMA journal_mode = WAL", "PRAGMA foreign_keys = OFF" };
+        if (cacheSizeKB > 0)
+            statements.emplace_back(std::format("PRAGMA cache_size = -{}", cacheSizeKB));
+        return statements;
     }
 
     /// @c pragma_table_info, whose @c dflt_value is the default as the table declares it (the driver's

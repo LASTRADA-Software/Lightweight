@@ -56,6 +56,35 @@ namespace Lightweight
 
 namespace detail
 {
+    /// The length of the control character that starts @p text, or 0 when none does: a C0 control or DEL,
+    /// and in UTF-8 a C1 control (U+0080-U+009F) or the line and paragraph separators U+2028 and U+2029,
+    /// which a terminal or an editor may take for a line break.
+    /// @param text The text, UTF-8.
+    /// @return The number of bytes of the control character at its start, 0 for none.
+    [[nodiscard]] constexpr std::size_t ControlCharacterLength(std::string_view text) noexcept
+    {
+        if (text.empty())
+            return 0;
+        auto const byteAt = [text](std::size_t index) {
+            return static_cast<unsigned char>(text[index]);
+        };
+        if (byteAt(0) < 0x20 || byteAt(0) == 0x7F)
+            return 1;
+        if (text.size() >= 2 && byteAt(0) == 0xC2 && byteAt(1) >= 0x80 && byteAt(1) <= 0x9F)
+            return 2;
+        if (text.size() >= 3 && byteAt(0) == 0xE2 && byteAt(1) == 0x80 && (byteAt(2) == 0xA8 || byteAt(2) == 0xA9))
+            return 3;
+        return 0;
+    }
+
+    /// Whether @p text holds a control character (see ControlCharacterLength()).
+    /// @param text The text, UTF-8.
+    /// @return Whether one starts at any of its bytes.
+    [[nodiscard]] constexpr bool HoldsControlCharacter(std::string_view text) noexcept
+    {
+        return std::ranges::any_of(std::views::iota(std::size_t { 0 }, text.size()),
+                                   [text](std::size_t index) { return ControlCharacterLength(text.substr(index)) > 0; });
+    }
 
     template <typename T, typename... Comps>
     concept OneOf = (std::same_as<T, Comps> || ...);

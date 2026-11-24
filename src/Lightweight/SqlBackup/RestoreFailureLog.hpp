@@ -34,7 +34,7 @@ class LIGHTWEIGHT_API RestoreFailureLog
                           std::uint64_t rowInChunk,
                           std::string_view sqlState,
                           std::string_view message,
-                          std::string sampleKey);
+                          std::string_view sampleKey);
 
     /// Records a cell that was set to NULL because its value could not be converted.
     /// @param table Table name.

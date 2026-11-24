@@ -107,14 +107,15 @@ namespace
         std::map<std::string, std::vector<ChunkEntry>> result;
 
         zip_int64_t const numEntries = zip_get_num_entries(zip, 0);
-        for (zip_int64_t i = 0; i < numEntries; ++i)
+        for (auto const i: std::views::iota(zip_int64_t { 0 }, numEntries))
         {
             zip_stat_t stat;
             if (zip_stat_index(zip, static_cast<zip_uint64_t>(i), 0, &stat) < 0)
                 continue;
 
+            // The entries restore reads as chunks, and no others, so that archives compare as they restore.
             auto const directory = Lightweight::SqlBackup::detail::ChunkDirectoryOf(stat.name);
-            if (!directory)
+            if (!directory || !Lightweight::SqlBackup::detail::IsChunkFileName(stat.name))
                 continue;
 
             result[std::string { *directory }].push_back(
@@ -307,10 +308,10 @@ namespace
                 while (reader->ReadBatch(batch))
                 {
                     size_t const columnCount = batch.columns.size();
-                    for (size_t row = 0; row < batch.rowCount; ++row)
+                    for (auto const row: std::views::iota(size_t { 0 }, batch.rowCount))
                     {
                         rowEncoding.clear();
-                        for (size_t col = 0; col < columnCount; ++col)
+                        for (auto const col: std::views::iota(size_t { 0 }, columnCount))
                             EncodeCell(rowEncoding, CellAt(batch, col, row));
 
                         Sha256 hasher;

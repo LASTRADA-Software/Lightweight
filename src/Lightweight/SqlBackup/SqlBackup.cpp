@@ -33,6 +33,7 @@
 #include <expected>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -969,12 +970,38 @@ namespace
     /// @return The type named by `server.name`, or UNKNOWN if absent or unrecognized.
     SqlServerType ParseSourceServerType(nlohmann::json const& metadata)
     {
-        if (!metadata.is_object() || !metadata.contains("server") || !metadata["server"].is_object())
+        // Found by reference, never copied: copying a deeply nested value recurses once per level.
+        auto const server = metadata.find("server");
+        if (server == metadata.end() || !server->is_object())
             return SqlServerType::UNKNOWN;
-        auto const& name = metadata["server"].value("name", nlohmann::json {});
-        return name.is_string() ? ServerTypeFromServerName(name.get<std::string>()) : SqlServerType::UNKNOWN;
+        auto const name = server->find("name");
+        return name != server->end() && name->is_string() ? ServerTypeFromServerName(name->get<std::string>())
+                                                          : SqlServerType::UNKNOWN;
+    }
+
+    /// The string @p metadata holds under @p key, or empty when it holds none there: no such key, a value
+    /// of another type, or no object at all. Archive text is read by reference, never copied.
+    [[nodiscard]] std::string StringValue(nlohmann::json const& metadata, std::string const& key)
+    {
+        auto const found = metadata.find(key);
+        return found != metadata.end() && found->is_string() ? found->get<std::string>() : std::string {};
+    }
+
+    /// The strings @p metadata holds under @p key; empty when it holds no array of strings there.
+    [[nodiscard]] std::vector<std::string> StringsValue(nlohmann::json const& metadata, std::string const& key)
+    {
+        auto const found = metadata.find(key);
+        if (found == metadata.end() || !found->is_array()
+            || !std::ranges::all_of(*found, [](nlohmann::json const& item) { return item.is_string(); }))
+            return {};
+        return found->get<std::vector<std::string>>();
     }
 } // namespace
+
+SqlServerType ArchiveSourceServerType(std::string_view metadataJson)
+{
+    return ParseSourceServerType(nlohmann::json::parse(metadataJson, nullptr, /*allow_exceptions=*/false));
+}
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, ProgressManager* progress)
@@ -1072,13 +1099,16 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
                 col.type = SqlColumnTypeDefinitions::Guid {};
             else
             {
+                // Still unvalidated archive text: quoted, so it cannot drive the terminal.
                 if (progress)
                 {
                     progress->Update({ .state = Progress::State::Warning,
-                                       .tableName = tableName,
+                                       .tableName = detail::QuotedName(tableName),
                                        .currentRows = 0,
                                        .totalRows = std::nullopt,
-                                       .message = std::format("Column '{}' has unknown type '{}'", col.name, typeStr) });
+                                       .message = std::format("Column {} has unknown type {}",
+                                                              detail::QuotedName(col.name),
+                                                              detail::QuotedName(typeStr)) });
                 }
                 // Fallback to TEXT
                 col.type = SqlColumnTypeDefinitions::Text {};
@@ -1129,7 +1159,7 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
         if (tableJson.contains("primary_keys"))
         {
             auto const pks = tableJson.at("primary_keys").get<std::vector<std::string>>();
-            for (size_t i = 0; i < pks.size(); ++i)
+            for (auto const i: std::views::iota(size_t { 0 }, pks.size()))
             {
                 auto const& pkName = pks[i];
                 auto it =
@@ -1147,6 +1177,8 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
         auto key = info.schema.empty() ? tableName : std::format("{}.{}", info.schema, tableName);
         tableMap[std::move(key)] = std::move(info);
     }
+    // The archive is untrusted input: refuse what no quoting can make safe before anything is created.
+    detail::ValidateArchiveSchema(tableMap);
     return tableMap;
 }
 
@@ -1177,7 +1209,7 @@ std::expected<std::vector<std::string>, std::string> ReadArchiveSchemas(std::fil
     }
     catch (nlohmann::json::exception const& exception)
     {
-        return std::unexpected { std::format("Malformed metadata.json: {}", exception.what()) };
+        return std::unexpected { std::format("Malformed metadata.json: {}", detail::EscapedName(exception.what())) };
     }
 }
 
@@ -1209,7 +1241,7 @@ namespace
         }
         catch (nlohmann::json::exception const& exception)
         {
-            return std::unexpected { std::format("Malformed metadata.json: {}", exception.what()) };
+            return std::unexpected { std::format("Malformed metadata.json: {}", detail::EscapedName(exception.what())) };
         }
     }
 
@@ -1232,7 +1264,7 @@ namespace
         }
         catch (nlohmann::json::exception const& exception)
         {
-            return std::unexpected { std::format("Malformed checksums.json: {}", exception.what()) };
+            return std::unexpected { std::format("Malformed checksums.json: {}", detail::EscapedName(exception.what())) };
         }
     }
 
@@ -1268,12 +1300,14 @@ namespace
         {
             auto const index = archive.LocateEntry(name);
             if (!index)
-                return std::unexpected { std::format("{} is listed in checksums.json but missing from the archive", name) };
+                return std::unexpected { std::format("{} is listed in checksums.json but missing from the archive",
+                                                     detail::QuotedName(name)) };
             auto const hash = HashEntry(archive, *index);
             if (!hash)
-                return std::unexpected { std::format("Failed to read {}: {}", name, hash.error().message) };
+                return std::unexpected { std::format(
+                    "Failed to read {}: {}", detail::QuotedName(name), hash.error().message) };
             if (*hash != expectedHash)
-                return std::unexpected { std::format("checksum mismatch in {}", name) };
+                return std::unexpected { std::format("checksum mismatch in {}", detail::QuotedName(name)) };
             ++verified;
         }
         return verified;
@@ -1340,7 +1374,7 @@ namespace
             return std::unexpected { "checksums.json not found in archive" };
         for (auto const& entryName: checksummedEntries)
             if (!listed->contains(entryName))
-                return std::unexpected { std::format("{} is not listed in checksums.json", entryName) };
+                return std::unexpected { std::format("{} is not listed in checksums.json", detail::QuotedName(entryName)) };
 
         auto const verified = VerifyListedEntries(*archive, *listed);
         if (!verified)
@@ -1479,6 +1513,18 @@ std::string DefaultRestoreSchema(std::filesystem::path const& archiveFile,
     return recorded ? std::string {} : defaultSchema;
 }
 
+namespace
+{
+    /// @return Each of @p names quoted for a message (see detail::QuotedName()).
+    std::vector<std::string> QuotedNames(std::vector<std::string> const& names)
+    {
+        auto quoted = std::vector<std::string> {};
+        quoted.reserve(names.size());
+        std::ranges::transform(names, std::back_inserter(quoted), detail::QuotedName);
+        return quoted;
+    }
+} // namespace
+
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 RestoreReport Restore(std::filesystem::path const& inputFile,
                       SqlConnectionString const& connectionString,
@@ -1579,12 +1625,12 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                           .tableName = "",
                           .currentRows = 0,
                           .totalRows = 0,
-                          .message = std::format("Malformed metadata.json: {}", exception.what()) });
+                          .message = std::format("Malformed metadata.json: {}", detail::EscapedName(exception.what())) });
         return {};
     }
 
     // Validate format version
-    std::string const formatVersion = metadata.value("format_version", "");
+    std::string const formatVersion = StringValue(metadata, "format_version");
     if (!formatVersion.empty() && formatVersion != SingleSchemaFormatVersion && formatVersion != MultiSchemaFormatVersion)
     {
         progress.Update({ .state = Progress::State::Error,
@@ -1592,7 +1638,7 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                           .currentRows = 0,
                           .totalRows = std::nullopt,
                           .message = std::format("Unsupported backup format version: {}. Expected: {} or {}",
-                                                 formatVersion,
+                                                 detail::QuotedName(formatVersion),
                                                  SingleSchemaFormatVersion,
                                                  MultiSchemaFormatVersion) });
         return {};
@@ -1608,12 +1654,12 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
               .totalRows = std::nullopt,
               .message = std::format("Restore refused: the archive holds several schemas ({}), which are restored into "
                                      "the schemas they come from; a target schema ('{}') cannot be applied to it",
-                                     detail::JoinNames(metadata.value("schema_names", std::vector<std::string> {})),
+                                     detail::JoinNames(QuotedNames(StringsValue(metadata, "schema_names"))),
                                      schema) });
         return {};
     }
 
-    std::string const effectiveSchema = !schema.empty() ? schema : metadata.value("schema_name", "");
+    std::string const effectiveSchema = !schema.empty() ? schema : StringValue(metadata, "schema_name");
 
     // Load checksums if available
     std::map<std::string, std::string> checksums;
@@ -1656,7 +1702,23 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         }
     }
 
-    std::map<std::string, TableInfo> tableMap = ParseSchema(metadataStr, &progress);
+    auto tableMap = std::map<std::string, TableInfo> {};
+    try
+    {
+        tableMap = ParseSchema(metadataStr, &progress);
+        detail::ValidateArchiveName("the schema name", effectiveSchema);
+    }
+    catch (std::exception const& e)
+    {
+        // Nothing has been created or dropped yet.
+        progress.Update(
+            { .state = Progress::State::Error,
+              .tableName = "",
+              .currentRows = 0,
+              .totalRows = std::nullopt,
+              .message = std::format("The archive's metadata cannot be restored: {}", detail::EscapedName(e.what())) });
+        return {};
+    }
     auto const sourceServerType = ParseSourceServerType(metadata);
 
     // Older archives may hold bookkeeping tables; the live ones stay as they are.
@@ -1712,8 +1774,8 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         }
     }
 
-    std::set<std::string> const createdTables =
-        detail::RecreateDatabaseSchema(connectionString, effectiveSchema, tableMap, progress);
+    std::set<std::string> const createdTables = detail::RecreateDatabaseSchema(
+        connectionString, effectiveSchema, tableMap, progress, restoreSettings.refusedColumnDefault);
 
     // Report summary of schema creation
     size_t const failedTables = tableMap.size() - createdTables.size();
@@ -1775,8 +1837,8 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
 
     std::deque<detail::ZipEntryInfo> dataQueue;
     std::map<std::string, size_t> totalChunksPerTable; // Count chunks per table for completion detection
-    zip_int64_t numEntries = zip_get_num_entries(zip, 0);
-    for (zip_int64_t i = 0; i < numEntries; ++i)
+    zip_int64_t const numEntries = zip_get_num_entries(zip, 0);
+    for (auto const i: std::views::iota(zip_int64_t { 0 }, numEntries))
     {
         zip_stat_t stat;
         if (zip_stat_index(zip, static_cast<zip_uint64_t>(i), 0, &stat) < 0)
@@ -1790,6 +1852,17 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         // Skip chunks of tables that were filtered out or failed to create
         if (table == chunkTables.end() || !createdTables.contains(table->second))
             continue;
+        // Backup names every chunk NNNN[_NN].msgpack: any other entry is none of its.
+        if (!detail::IsChunkFileName(name))
+        {
+            progress.Update({ .state = Progress::State::Warning,
+                              .tableName = table->second,
+                              .currentRows = 0,
+                              .totalRows = std::nullopt,
+                              .message = std::format("Ignoring archive entry {}: no data chunk name backup writes",
+                                                     detail::QuotedName(name)) });
+            continue;
+        }
 
         // Count chunks per table for chunk-based completion detection
         totalChunksPerTable[table->second]++;

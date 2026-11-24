@@ -235,12 +235,16 @@ LIGHTWEIGHT_API void ApplyDatabaseConstraints(SqlConnectionString const& connect
 /// @param schema The database schema name to create tables in.
 /// @param tableMap Map of table names to their metadata from the backup.
 /// @param progress Progress manager for reporting errors and status updates.
+/// @param refusedDefault What to do with a column default the target dialect does not accept from an
+///                       archive: fail that table (the default), or create the column without it.
 /// @return Set of table names that were successfully created. Tables that fail to create
-///         (e.g., due to type incompatibilities) are excluded from the returned set,
-///         allowing the caller to skip data restoration for those tables.
-LIGHTWEIGHT_API std::set<std::string> RecreateDatabaseSchema(SqlConnectionString const& connectionString,
-                                                             std::string const& schema,
-                                                             std::map<std::string, TableInfo> const& tableMap,
-                                                             ProgressManager& progress);
+///         (e.g., due to type incompatibilities, or a refused default) are excluded from the returned
+///         set, allowing the caller to skip data restoration for those tables.
+LIGHTWEIGHT_API std::set<std::string> RecreateDatabaseSchema(
+    SqlConnectionString const& connectionString,
+    std::string const& schema,
+    std::map<std::string, TableInfo> const& tableMap,
+    ProgressManager& progress,
+    RefusedColumnDefault refusedDefault = RefusedColumnDefault::FailTable);
 
 } // namespace Lightweight::SqlBackup::detail

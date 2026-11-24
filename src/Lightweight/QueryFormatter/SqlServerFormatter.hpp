@@ -469,7 +469,7 @@ EXEC sp_executesql @sql;)",
             sqlQueryString << " UNIQUE";
 
         if (!column.defaultValue.empty())
-            sqlQueryString << " DEFAULT " << column.defaultValue;
+            sqlQueryString << " DEFAULT " << ParenthesizedDefault(column.defaultValue);
 
         return sqlQueryString.str();
     }
@@ -769,6 +769,39 @@ DROP INDEX {1} ON {2};)",
     [[nodiscard]] std::string QueryServerVersion() const override
     {
         return "SELECT @@VERSION";
+    }
+
+    /// The value keywords a SQL Server catalog reports for a default.
+    static constexpr auto DefaultKeywords = std::array<std::string_view, 2> { "NULL", "CURRENT_TIMESTAMP" };
+    /// The functions a SQL Server default may call.
+    static constexpr auto DefaultFunctions = std::array<std::string_view, 7> {
+        "getdate", "getutcdate", "sysdatetime", "sysutcdatetime", "sysdatetimeoffset", "newid", "newsequentialid",
+    };
+    /// The words a SQL Server type name may continue with (`double precision`).
+    static constexpr auto DefaultTypeNameWords = std::array<std::string_view, 2> { "varying", "precision" };
+
+    /// Literals (`N'..'`), signed and `0x` numbers, value keywords, calls of the clock and uuid functions,
+    /// CONVERT, CAST and NEXT VALUE FOR.
+    [[nodiscard]] std::optional<std::string> ColumnDefaultProblem(std::string_view expression) const override
+    {
+        return ColumnDefaultProblemIn(expression,
+                                      ColumnDefaultGrammar { .functions = DefaultFunctions,
+                                                             .keywords = DefaultKeywords,
+                                                             .precisionKeywords = {},
+                                                             .stringPrefixes = "N",
+                                                             .digitStringPrefixes = {},
+                                                             .typeNameWords = DefaultTypeNameWords,
+                                                             .convertFunction = true,
+                                                             .castFunction = true,
+                                                             .nextValueFor = true,
+                                                             .hexNumbers = true,
+                                                             .bracketNames = BracketIdentifierQuoting() });
+    }
+
+    /// SQL Server needs no session settings for a restore: undoes the PRAGMAs inherited from the SQLite formatter.
+    [[nodiscard]] StringList RestoreSessionStatements(RestoreSession /*session*/, std::size_t /*cacheSizeKB*/) const override
+    {
+        return {};
     }
 
     /// The SQL Server driver reports the default as declared: undoes the query inherited from the SQLite formatter.

@@ -192,7 +192,7 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
 
         // Don't output default value for auto-increment columns as SERIAL handles it
         if (!column.defaultValue.empty() && !isAutoIncrement)
-            sqlQueryString << " DEFAULT " << column.defaultValue;
+            sqlQueryString << " DEFAULT " << ParenthesizedDefault(column.defaultValue);
 
         return sqlQueryString.str();
     }
@@ -412,6 +412,48 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
     [[nodiscard]] std::string QueryServerVersion() const override
     {
         return "SELECT version()";
+    }
+
+    /// The value keywords a PostgreSQL catalog reports for a default.
+    static constexpr auto DefaultKeywords = std::array<std::string_view, 11> {
+        "NULL",           "TRUE",      "FALSE",        "CURRENT_TIMESTAMP", "CURRENT_DATE", "CURRENT_TIME",
+        "LOCALTIMESTAMP", "LOCALTIME", "CURRENT_USER", "SESSION_USER",      "CURRENT_ROLE",
+    };
+    /// Of those, the keywords that may take a precision, `CURRENT_TIMESTAMP(3)`.
+    static constexpr auto DefaultPrecisionKeywords =
+        std::array<std::string_view, 4> { "CURRENT_TIMESTAMP", "CURRENT_TIME", "LOCALTIMESTAMP", "LOCALTIME" };
+    /// The functions a PostgreSQL default may call.
+    static constexpr auto DefaultFunctions = std::array<std::string_view, 8> {
+        "now",     "clock_timestamp", "statement_timestamp", "transaction_timestamp", "gen_random_uuid", "uuid_generate_v4",
+        "nextval", "timezone",
+    };
+    /// The words a PostgreSQL type name may continue with (`character varying`, `timestamp without time zone`).
+    static constexpr auto DefaultTypeNameWords =
+        std::array<std::string_view, 6> { "varying", "precision", "without", "with", "time", "zone" };
+
+    /// Literals (`X'..'`, `B'..'`, `N'..'`; not `E'..'`, which psqlODBC's scan of a statement misreads and
+    /// pg_get_expr never writes), signed numbers, value keywords, calls of the clock,
+    /// uuid and sequence functions, `::type` casts, CAST and ARRAY constructors.
+    [[nodiscard]] std::optional<std::string> ColumnDefaultProblem(std::string_view expression) const override
+    {
+        return ColumnDefaultProblemIn(expression,
+                                      ColumnDefaultGrammar { .functions = DefaultFunctions,
+                                                             .keywords = DefaultKeywords,
+                                                             .precisionKeywords = DefaultPrecisionKeywords,
+                                                             .stringPrefixes = "XBN",
+                                                             .digitStringPrefixes = "XB",
+                                                             .typeNameWords = DefaultTypeNameWords,
+                                                             .typeCasts = true,
+                                                             .arrayConstructors = true,
+                                                             .castFunction = true,
+                                                             .bracketNames = BracketIdentifierQuoting() });
+    }
+
+    /// A backslash in a string literal is an ordinary character, whatever the server, database or role
+    /// default for @c standard_conforming_strings is; the defaults and literals restore writes rely on it.
+    [[nodiscard]] StringList RestoreSessionStatements(RestoreSession /*session*/, std::size_t /*cacheSizeKB*/) const override
+    {
+        return { "SET standard_conforming_strings = on" };
     }
 
     /// psqlODBC reports the default as declared: undoes the query inherited from the SQLite formatter.

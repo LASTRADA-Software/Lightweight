@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <expected>
 #include <format>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -230,6 +231,26 @@ inline constexpr std::size_t MaxMetadataEntryBytes = 64ULL * 1024 * 1024;
     return std::min(maxEntryBytes, MaxMetadataEntryBytes);
 }
 
+/// @p name for a message about an archive, without quotes: control characters (see
+/// Lightweight::detail::ControlCharacterLength()), and every byte above 0x7F of a name that is no
+/// well-formed UTF-8, are written as `\xHH`.
+/// @param name The name, as the archive holds it.
+/// @return The name for a message.
+[[nodiscard]] LIGHTWEIGHT_API std::string EscapedName(std::string_view name);
+
+/// Tells whether @p entryName ends in a data chunk file name as backup writes them: `NNNN.msgpack` or
+/// `NNNN_NN.msgpack`, digits only. Restore reads no other entry as a chunk.
+/// @param entryName The archive entry name.
+/// @return Whether its file name is a chunk's.
+[[nodiscard]] LIGHTWEIGHT_API bool IsChunkFileName(std::string_view entryName) noexcept;
+
+/// @p name in double quotes for a message about an archive. Control characters (see
+/// Lightweight::detail::ControlCharacterLength()), and every byte above 0x7F of a name that is no
+/// well-formed UTF-8, are written as `\xHH`, so a name from an archive cannot drive the terminal.
+/// @param name The name, as the archive holds it.
+/// @return The name for a message.
+[[nodiscard]] LIGHTWEIGHT_API std::string QuotedName(std::string_view name);
+
 /// Formats a table name with optional schema prefix.
 ///
 /// @param schema The schema name (may be empty).
@@ -312,5 +333,24 @@ LIGHTWEIGHT_API bool DropTableIfExists(SqlConnection& conn,
                                        std::string const& schema,
                                        std::string const& tableName,
                                        ProgressManager& progress);
+
+/// Throws if @p name, a name an archive's metadata gives, holds a control character (0x00-0x1F, 0x7F).
+///
+/// Such a name could not be quoted as an identifier (NUL), or would carry terminal control sequences into
+/// the progress and error messages that name it. No catalog of the supported databases needs one.
+///
+/// @param entry Which entry of the metadata it is, for the message.
+/// @param name The name.
+/// @throws std::invalid_argument naming the entry.
+LIGHTWEIGHT_API void ValidateArchiveName(std::string_view entry, std::string_view name);
+
+/// Checks the names the schema an archive's metadata describes before anything is created from it:
+/// no table, schema, column, key or index name may hold a control character (see ValidateArchiveName()).
+/// Column defaults are checked per table when it is created, against the target dialect
+/// (SqlQueryFormatter::ColumnDefaultProblem()).
+///
+/// @param tableMap The tables, as ParseSchema() read them.
+/// @throws std::invalid_argument naming the first entry that fails, and why.
+LIGHTWEIGHT_API void ValidateArchiveSchema(std::map<std::string, TableInfo> const& tableMap);
 
 } // namespace Lightweight::SqlBackup::detail
