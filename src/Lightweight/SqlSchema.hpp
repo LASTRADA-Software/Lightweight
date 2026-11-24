@@ -128,8 +128,13 @@ namespace SqlSchema
             TableResolutionStep step = TableResolutionStep::Exact;
         };
 
-        /// Escapes the search-pattern wildcards @c _ and @c % (and @p escape itself) in @p name, so
-        /// that an ODBC catalog function taking a pattern argument matches @p name literally.
+        /// Escapes the search-pattern wildcards @c _ and @c % in @p name, so that an ODBC catalog
+        /// function taking a pattern argument matches @p name literally.
+        ///
+        /// An occurrence of @p escape itself becomes the one-character wildcard @c _ instead of an
+        /// escaped escape, which psqlODBC does not match against the character: the pattern then also
+        /// matches names that differ from @p name in that position, so the caller keeps only the
+        /// catalog rows naming @p name.
         ///
         /// @param name The literal name.
         /// @param escape The driver's @c SQL_SEARCH_PATTERN_ESCAPE string.

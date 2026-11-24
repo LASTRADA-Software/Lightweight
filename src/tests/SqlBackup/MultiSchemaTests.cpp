@@ -967,3 +967,49 @@ TEST_CASE_METHOD(SqlTestFixture,
             .value_or("")
         == value);
 }
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlBackup: a multi-schema archive whose schema names hold quotes and backslashes round-trips",
+                 "[SqlBackup][MultiSchema]")
+{
+    auto stmt = SqlStatement {};
+    UNSUPPORTED_DATABASE(stmt, SqlServerType::SQLITE); // SQLite has no named schemas
+
+    auto const first = std::string { R"(lw_l7 "q']\)" };
+    auto const second = std::string { R"(lw_l7 b\)" };
+    auto const q = [](std::string_view name) {
+        return SqlQueryFormatter::QuoteIdentifier(name);
+    };
+    auto const dropAll = [&] {
+        (void) ExecuteIgnoringErrors(stmt, std::format("DROP TABLE IF EXISTS {}.{}", q(second), q("child")));
+        (void) ExecuteIgnoringErrors(stmt, std::format("DROP TABLE IF EXISTS {}.{}", q(first), q("parent")));
+        (void) ExecuteIgnoringErrors(stmt, std::format("DROP SCHEMA {}", q(second)));
+        (void) ExecuteIgnoringErrors(stmt, std::format("DROP SCHEMA {}", q(first)));
+    };
+    dropAll();
+    auto const cleanup = detail::Finally(dropAll);
+    std::filesystem::path const backupFile = "l7_odd_schema_names.zip";
+    auto const backupFileCleaner = ScopedFileRemoved { backupFile };
+
+    (void) stmt.ExecuteDirect(std::format("CREATE SCHEMA {}", q(first)));
+    (void) stmt.ExecuteDirect(std::format("CREATE SCHEMA {}", q(second)));
+    (void) stmt.ExecuteDirect(std::format(R"(CREATE TABLE {}."parent" ("id" INTEGER NOT NULL PRIMARY KEY))", q(first)));
+    (void) stmt.ExecuteDirect(std::format(R"(CREATE TABLE {}."child" ("id" INTEGER NOT NULL PRIMARY KEY, "parent_id" INTEGER,
+                                             FOREIGN KEY ("parent_id") REFERENCES {}."parent" ("id")))",
+                                          q(second),
+                                          q(first)));
+    (void) stmt.ExecuteDirect(std::format(R"(INSERT INTO {}."parent" ("id") VALUES (1), (2))", q(first)));
+    (void) stmt.ExecuteDirect(std::format(R"(INSERT INTO {}."child" ("id", "parent_id") VALUES (10, 2))", q(second)));
+
+    auto const& connectionString = SqlConnection::DefaultConnectionString();
+    ErrorRecordingProgressManager backup;
+    SqlBackup::BackupSchemas(backupFile, connectionString, 1, backup, { first, second });
+    REQUIRE(backup.Errors() == NoErrors);
+
+    dropAll();
+    ErrorRecordingProgressManager restore;
+    SqlBackup::Restore(backupFile, connectionString, 1, restore);
+    CHECK(restore.Errors() == NoErrors);
+    CHECK(CountRows(std::format(R"({}."parent")", q(first))) == 2);
+    CHECK(CountRows(std::format(R"({}."child")", q(second))) == 1);
+}
