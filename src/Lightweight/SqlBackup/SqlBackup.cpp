@@ -978,26 +978,33 @@ namespace
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, ProgressManager* progress)
 {
-    nlohmann::json metadata = nlohmann::json::parse(metadataJson);
-    auto schema = metadata["schema"];
+    auto const metadata = nlohmann::json::parse(metadataJson);
+    // Bound by reference: copying a deeply nested value recurses once per level.
+    auto const schemaEntry = metadata.find("schema");
+    auto const noTables = nlohmann::json::array();
+    if (schemaEntry != metadata.end() && !schemaEntry->is_array())
+        throw std::invalid_argument("metadata.json: \"schema\" is not an array");
+    auto const& schema = schemaEntry != metadata.end() ? *schemaEntry : noTables;
 
     std::map<std::string, TableInfo> tableMap;
 
+    // The archive is untrusted input: a required key is read with at(), which throws for a missing one
+    // (the const operator[] does not check), so the archive is refused as metadata that cannot be restored.
     for (auto const& tableJson: schema)
     {
-        std::string tableName = tableJson["name"];
+        auto const tableName = tableJson.at("name").get<std::string>();
         TableInfo info;
         info.name = tableName;
         info.schema = tableJson.value("schema", "");
         info.rowCount = tableJson.value<size_t>("rows", 0);
         bool first = true;
 
-        for (auto const& colJson: tableJson["columns"])
+        for (auto const& colJson: tableJson.at("columns"))
         {
             SqlColumnDeclaration col;
-            col.name = colJson["name"];
-            bool isPk = colJson["is_primary_key"];
-            bool isAuto = colJson["is_auto_increment"];
+            col.name = colJson.at("name").get<std::string>();
+            auto const isPk = colJson.at("is_primary_key").get<bool>();
+            auto const isAuto = colJson.at("is_auto_increment").get<bool>();
 
             if (isPk && isAuto)
                 col.primaryKey = SqlPrimaryKeyType::AUTO_INCREMENT;
@@ -1010,7 +1017,7 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
             col.unique = colJson.value("is_unique", false);
             col.defaultValue = colJson.value("default_value", "");
 
-            std::string typeStr = colJson["type"];
+            auto const typeStr = colJson.at("type").get<std::string>();
 
             if (typeStr == "integer")
                 col.type = SqlColumnTypeDefinitions::Integer {};
@@ -1089,17 +1096,17 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
 
         if (tableJson.contains("foreign_keys"))
         {
-            for (auto const& fkJson: tableJson["foreign_keys"])
+            for (auto const& fkJson: tableJson.at("foreign_keys"))
             {
                 SqlSchema::ForeignKeyConstraint fk;
                 // Only a multi-schema archive records schemas; otherwise both tables share the restore's schema.
                 fk.foreignKey.table.schema = info.schema;
                 fk.foreignKey.table.table = tableName;
-                fk.foreignKey.columns = fkJson["columns"].get<std::vector<std::string>>();
+                fk.foreignKey.columns = fkJson.at("columns").get<std::vector<std::string>>();
 
                 fk.primaryKey.table.schema = fkJson.value("referenced_schema", "");
-                fk.primaryKey.table.table = fkJson["referenced_table"];
-                fk.primaryKey.columns = fkJson["referenced_columns"].get<std::vector<std::string>>();
+                fk.primaryKey.table.table = fkJson.at("referenced_table").get<std::string>();
+                fk.primaryKey.columns = fkJson.at("referenced_columns").get<std::vector<std::string>>();
 
                 info.foreignKeys.push_back(fk);
             }
@@ -1108,11 +1115,11 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
         // Parse indexes (backward compatible - older backups may not have this field)
         if (tableJson.contains("indexes"))
         {
-            for (auto const& indexJson: tableJson["indexes"])
+            for (auto const& indexJson: tableJson.at("indexes"))
             {
                 SqlSchema::IndexDefinition idx;
-                idx.name = indexJson["name"];
-                idx.columns = indexJson["columns"].get<std::vector<std::string>>();
+                idx.name = indexJson.at("name").get<std::string>();
+                idx.columns = indexJson.at("columns").get<std::vector<std::string>>();
                 idx.isUnique = indexJson.value("is_unique", false);
                 info.indexes.push_back(idx);
             }
@@ -1120,7 +1127,7 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
 
         if (tableJson.contains("primary_keys"))
         {
-            auto const pks = tableJson["primary_keys"].get<std::vector<std::string>>();
+            auto const pks = tableJson.at("primary_keys").get<std::vector<std::string>>();
             for (size_t i = 0; i < pks.size(); ++i)
             {
                 auto const& pkName = pks[i];
