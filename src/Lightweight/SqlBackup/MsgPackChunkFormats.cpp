@@ -7,9 +7,11 @@
 #include <format>
 #include <iostream>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 #if defined(__GNUC__) || defined(__clang__)
     #pragma GCC diagnostic push
@@ -173,6 +175,13 @@ namespace
 #endif
     } // namespace Mp
 
+    /// The most rows the writer puts into one batch; the reader refuses a column declaring more values.
+    constexpr size_t MaxRowsPerBatch = 100'000;
+
+    /// The most columns a batch may declare when the reader is not told its table's: as many as SQLite
+    /// allows at most (SQL Server and PostgreSQL allow fewer).
+    constexpr size_t MaxColumnsPerBatch = 32'767;
+
     class MsgPackChunkWriter: public ChunkWriter
     {
       public:
@@ -332,7 +341,7 @@ namespace
 
         [[nodiscard]] bool IsChunkFull() const override
         {
-            return estimatedBytes_ >= limitBytes_ || buffer_.size() >= limitBytes_ || batch_.rowCount >= 100000;
+            return estimatedBytes_ >= limitBytes_ || buffer_.size() >= limitBytes_ || batch_.rowCount >= MaxRowsPerBatch;
         }
 
       private:
@@ -524,9 +533,10 @@ namespace
     class MsgPackReaderBase: public ChunkReader
     {
       public:
-        MsgPackReaderBase(uint8_t const* begin, uint8_t const* end):
+        MsgPackReaderBase(uint8_t const* begin, uint8_t const* end, std::optional<size_t> columnCount = std::nullopt):
             cursor_(begin),
-            end_(end)
+            end_(end),
+            columnCount_(columnCount)
         {
         }
 
@@ -542,51 +552,24 @@ namespace
             uint32_t len = 0;
             if (!ReadArrayHeader(len))
                 throw std::runtime_error("Malformed data chunk: a batch does not start with a MsgPack array");
+            // Each column takes at least one byte, so a count beyond the bytes left is damage, and must
+            // not size the batch.
+            RequireElements(len, "batch columns");
+            if (!columnCount_ && len > MaxColumnsPerBatch)
+                throw std::runtime_error(
+                    std::format("Malformed data chunk: a batch declares {} columns, more than any table has", len));
+            // An empty batch, which the writer emits for a chunk without rows, has no columns at all.
+            if (columnCount_ && len != 0 && len != *columnCount_)
+                throw std::runtime_error(std::format(
+                    "Malformed data chunk: a batch declares {} columns, but its table has {}", len, *columnCount_));
 
             // Iterate columns
             batch.columns.resize(len);
             batch.nullIndicators.resize(len);
 
-            for (uint32_t i = 0; i < len; ++i)
-            {
-                // Read Column Map
-                size_t mapLen = 0;
-                ReadMapHeader(mapLen);
-
-                std::string typeStr;
-
-                for (size_t k = 0; k < mapLen; ++k)
-                {
-                    std::string key = ReadString();
-                    if (key == "t")
-                        typeStr = ReadString();
-                    else if (key == "d")
-                    {
-                        if (typeStr == "i64")
-                            ReadPackedInt64(batch.columns[i]);
-                        else if (typeStr == "f64")
-                            ReadPackedDouble(batch.columns[i]);
-                        else if (typeStr == "str")
-                            ReadStringArray(batch.columns[i]);
-                        else if (typeStr == "bin")
-                        {
-                            ReadBinaryArray(batch.columns[i]);
-                        }
-                        else if (typeStr == "bool")
-                            ReadBoolArray(batch.columns[i]);
-                        else
-                        {
-                            SkipValue(); // unknown type?
-                        }
-                    }
-                    else if (key == "n")
-                    {
-                        ReadBoolArray(batch.nullIndicators[i]); // stored as bool array for now
-                    }
-                    else
-                        SkipValue();
-                }
-            }
+            for (auto const i: std::views::iota(uint32_t { 0 }, len))
+                ReadColumn(batch.columns[i], batch.nullIndicators[i]);
+            RequireEqualRowCounts(batch);
 
             // Populate rowCount
             if (!batch.columns.empty())
@@ -613,11 +596,135 @@ namespace
       private:
         uint8_t const* cursor_ = nullptr;
         uint8_t const* end_ = nullptr;
+        std::optional<size_t> columnCount_;
+        size_t skipDepth_ = 0;
+
+        /// Throws unless every column of @p batch holds as many values and NULL flags as its first column
+        /// has NULL flags: the writer writes them so, and a reader would otherwise pad a short column of a
+        /// large batch, doing work for rows the chunk does not hold.
+        /// @param batch The batch read.
+        static void RequireEqualRowCounts(ColumnBatch const& batch)
+        {
+            if (batch.nullIndicators.empty())
+                return;
+            auto const rows = batch.nullIndicators.front().size();
+            auto const valueCount = [](ColumnBatch::ColumnData const& column) -> std::optional<size_t> {
+                return std::visit(
+                    [](auto const& values) -> std::optional<size_t> {
+                        if constexpr (std::is_same_v<std::decay_t<decltype(values)>, std::monostate>)
+                            return std::nullopt;
+                        else
+                            return values.size();
+                    },
+                    column);
+            };
+            for (auto const i: std::views::iota(size_t { 0 }, batch.nullIndicators.size()))
+            {
+                auto const values = valueCount(batch.columns[i]);
+                if (batch.nullIndicators[i].size() != rows || (values && *values != rows))
+                    throw std::runtime_error(std::format(
+                        "Malformed data chunk: column {} of a batch does not hold the {} rows of its first", i + 1, rows));
+            }
+        }
+
+        /// Reads one column map of a batch: its type, its values and its NULL flags.
+        /// @param column Receives the values.
+        /// @param nulls Receives the NULL flags.
+        void ReadColumn(ColumnBatch::ColumnData& column, std::vector<bool>& nulls)
+        {
+            size_t mapLen = 0;
+            ReadMapHeader(mapLen);
+
+            std::string typeStr;
+            for ([[maybe_unused]] auto const entry: std::views::iota(size_t { 0 }, mapLen))
+            {
+                std::string key = ReadString();
+                if (key == "t")
+                    typeStr = ReadString();
+                else if (key == "d")
+                    ReadColumnData(typeStr, column);
+                else if (key == "n")
+                    ReadBoolArray(nulls); // stored as bool array for now
+                else
+                    SkipValue();
+            }
+        }
+
+        /// Reads the values of a column of type @p typeStr; skips those of an unknown type.
+        /// @param typeStr The column's type, as its map names it.
+        /// @param column Receives the values.
+        void ReadColumnData(std::string_view typeStr, ColumnBatch::ColumnData& column)
+        {
+            if (typeStr == "i64")
+                ReadPackedArray<int64_t>(column);
+            else if (typeStr == "f64")
+                ReadPackedArray<double>(column);
+            else if (typeStr == "str")
+                ReadStringArray(column);
+            else if (typeStr == "bin")
+                ReadBinaryArray(column);
+            else if (typeStr == "bool")
+                ReadBoolArray(column);
+            else
+                SkipValue(); // unknown type?
+        }
+
+        /// How deeply SkipValue() descends into nested arrays and maps before it calls the data damaged.
+        static constexpr size_t MaxSkipDepth = 64;
+
+        /// @return The bytes left to read.
+        [[nodiscard]] size_t Remaining() const noexcept
+        {
+            return static_cast<size_t>(end_ - cursor_);
+        }
+
+        /// Throws unless @p count bytes are left to read.
+        /// @param count The bytes about to be read or skipped.
+        /// @param what What they hold, for the message.
+        void RequireBytes(uint64_t count, std::string_view what) const
+        {
+            if (count > Remaining())
+                throw std::out_of_range(std::format(
+                    "MsgPackReader: {} declares {} bytes, but only {} are left in the chunk", what, count, Remaining()));
+        }
+
+        /// Throws unless @p count elements of at least one byte each can be left to read; checked before a
+        /// count from the chunk sizes a container.
+        /// @param count The number of elements the chunk declares.
+        /// @param what What they are, for the message.
+        void RequireElements(uint64_t count, std::string_view what) const
+        {
+            if (count > Remaining())
+                throw std::out_of_range(
+                    std::format("MsgPackReader: {} declares {} elements, but only {} bytes are left in the chunk",
+                                what,
+                                count,
+                                Remaining()));
+        }
+
+        /// Throws unless @p count values fit in one batch: the writer ends a batch at MaxRowsPerBatch rows,
+        /// so a column declaring more is damage, and must not size a container of that many values.
+        /// @param count The number of values the chunk declares for one column.
+        /// @param what What they are, for the message.
+        static void RequireRows(uint64_t count, std::string_view what)
+        {
+            if (count > MaxRowsPerBatch)
+                throw std::out_of_range(std::format(
+                    "MsgPackReader: {} declares {} values, but a batch holds at most {}", what, count, MaxRowsPerBatch));
+        }
+
+        /// Moves past @p count bytes, which must be left.
+        /// @param count The bytes to skip.
+        void Advance(uint64_t count)
+        {
+            RequireBytes(count, "a skipped value");
+            cursor_ += count;
+        }
 
         template <typename T>
         T ReadBe()
         {
-            if (cursor_ + sizeof(T) > end_)
+            if (sizeof(T) > Remaining())
                 throw std::out_of_range("MsgPackReader: Unexpected EOF reading primitive");
             T val;
             std::memcpy(&val, cursor_, sizeof(T));
@@ -711,19 +818,23 @@ namespace
             else
                 throw std::runtime_error("Expected String");
 
-            if (cursor_ + len > end_)
-                throw std::out_of_range("EOF");
+            RequireBytes(len, "a string");
             std::string s(reinterpret_cast<char const*>(cursor_), len);
             cursor_ += len;
             return s;
         }
 
-        void ReadPackedInt64(ColumnBatch::ColumnData& col)
+        /// Reads a column of 8-byte numbers, stored as one big-endian binary of whole elements.
+        /// @tparam T The element type: int64_t or double.
+        /// @param col Receives the values.
+        template <typename T>
+        void ReadPackedArray(ColumnBatch::ColumnData& col)
         {
+            static_assert(sizeof(T) == sizeof(uint64_t));
             if (cursor_ >= end_)
-                throw std::out_of_range("MsgPackReader: Unexpected EOF in ReadPackedInt64");
+                throw std::out_of_range("MsgPackReader: Unexpected EOF in a packed number column");
 
-            uint8_t head = *cursor_++;
+            uint8_t const head = *cursor_++;
             uint32_t bytes = 0;
             if (head == Mp::Bin8)
                 bytes = ReadBe<uint8_t>();
@@ -731,69 +842,25 @@ namespace
                 bytes = ReadBe<uint16_t>();
             else if (head == Mp::Bin32)
                 bytes = ReadBe<uint32_t>();
+            else
+                throw std::runtime_error("MsgPackReader: a packed number column is not a binary");
 
-            size_t const count = bytes / 8;
-            std::vector<int64_t> vec(count);
+            if (bytes % sizeof(T) != 0)
+                throw std::runtime_error(std::format(
+                    "MsgPackReader: a packed number column holds {} bytes, which is not a whole number of values", bytes));
+            RequireBytes(bytes, "a packed number column");
+            RequireRows(bytes / sizeof(T), "a packed number column");
 
-            if (cursor_ + bytes > end_)
-                throw std::out_of_range("MsgPackReader: Unexpected EOF in ReadPackedInt64 Data");
-
-            if (bytes > 0)
+            auto vec = std::vector<T>(bytes / sizeof(T));
+            for (auto& value: vec)
             {
-                std::memcpy(vec.data(), cursor_, bytes);
-                cursor_ += bytes;
-
+                auto raw = uint64_t {};
+                std::memcpy(&raw, cursor_, sizeof(raw));
+                cursor_ += sizeof(raw);
                 if constexpr (std::endian::native == std::endian::little)
-                {
-                    // Auto-vectorizable
-                    for (size_t i = 0; i < count; ++i)
-                        vec[i] = std::byteswap(vec[i]);
-                }
+                    raw = std::byteswap(raw);
+                value = std::bit_cast<T>(raw);
             }
-
-            col = std::move(vec);
-        }
-
-        void ReadPackedDouble(ColumnBatch::ColumnData& col)
-        {
-            if (cursor_ >= end_)
-                throw std::out_of_range("MsgPackReader: Unexpected EOF in ReadPackedDouble");
-
-            uint8_t head = *cursor_++;
-            uint32_t bytes = 0;
-            if (head == Mp::Bin8)
-                bytes = ReadBe<uint8_t>();
-            else if (head == Mp::Bin16)
-                bytes = ReadBe<uint16_t>();
-            else if (head == Mp::Bin32)
-                bytes = ReadBe<uint32_t>();
-
-            size_t const count = bytes / 8;
-            std::vector<double> vec(count);
-
-            if (cursor_ + bytes > end_)
-                throw std::out_of_range("MsgPackReader: Unexpected EOF in ReadPackedDouble Data");
-
-            static_assert(sizeof(double) == sizeof(uint64_t));
-
-            if (bytes > 0)
-            {
-                std::memcpy(vec.data(), cursor_, bytes);
-                cursor_ += bytes;
-
-                if constexpr (std::endian::native == std::endian::little)
-                {
-                    // Type punning via pointer cast is UB, but practically works on most compilers?
-                    // Better: std::bit_cast loop or simply reading as distinct buffer if strict aliasing is a concern.
-                    // But wait, we can just iterate.
-                    auto* ptr = reinterpret_cast<uint64_t*>(vec.data());
-                    for (size_t i = 0; i < count; ++i)
-                    {
-                        ptr[i] = std::byteswap(ptr[i]);
-                    }
-                }
-            }
-
             col = std::move(vec);
         }
 
@@ -802,6 +869,8 @@ namespace
             uint32_t len = 0;
             if (!ReadArrayHeader(len))
                 throw std::out_of_range("MsgPackReader: Unexpected EOF in ReadStringArray");
+            RequireElements(len, "a string column");
+            RequireRows(len, "a string column");
 
             std::vector<std::string> vec;
             vec.reserve(len);
@@ -835,8 +904,7 @@ namespace
             else
                 throw std::runtime_error("Expected Binary");
 
-            if (cursor_ + len > end_)
-                throw std::out_of_range("EOF reading binary data");
+            RequireBytes(len, "a binary value");
 
             std::vector<uint8_t> data(cursor_, cursor_ + len);
             cursor_ += len;
@@ -848,6 +916,8 @@ namespace
             uint32_t len = 0;
             if (!ReadArrayHeader(len))
                 throw std::out_of_range("MsgPackReader: Unexpected EOF in ReadBinaryArray");
+            RequireElements(len, "a binary column");
+            RequireRows(len, "a binary column");
 
             std::vector<std::vector<uint8_t>> vec;
             vec.reserve(len);
@@ -909,8 +979,15 @@ namespace
 
             if (isPacked)
             {
-                uint64_t elementCount = ReadInt();
-                std::vector<uint8_t> packed = ReadBinary();
+                uint64_t const elementCount = ReadInt();
+                std::vector<uint8_t> const packed = ReadBinary();
+                // The bits must be there: a larger count would read past the packed bytes.
+                if (elementCount > packed.size() * uint64_t { 8 })
+                    throw std::runtime_error(
+                        std::format("MsgPackReader: a packed boolean column declares {} values, but holds bits for {}",
+                                    elementCount,
+                                    packed.size() * 8));
+                RequireRows(elementCount, "a boolean column");
 
                 vec.resize(elementCount);
                 for (size_t i = 0; i < elementCount; ++i)
@@ -923,6 +1000,8 @@ namespace
             }
             else
             {
+                RequireElements(len, "a boolean column");
+                RequireRows(len, "a boolean column");
                 vec.resize(len);
                 for (uint32_t i = 0; i < len; ++i)
                 {
@@ -941,6 +1020,20 @@ namespace
             col = std::move(vec);
         }
 
+        /// Skips @p count values: the elements of an array, or twice the entries of a map.
+        /// @param count The number of values, as the chunk declares it.
+        void SkipValues(uint64_t count)
+        {
+            RequireElements(count, "a skipped array or map");
+            if (skipDepth_ >= MaxSkipDepth)
+                throw std::runtime_error(
+                    std::format("MsgPackReader: values nested deeper than {} levels in a data chunk", MaxSkipDepth));
+            ++skipDepth_;
+            for ([[maybe_unused]] auto const _: std::views::iota(uint64_t { 0 }, count))
+                SkipValue();
+            --skipDepth_;
+        }
+
         void SkipValue()
         {
             if (cursor_ >= end_)
@@ -956,22 +1049,17 @@ namespace
 
             if ((head & 0xE0) == 0xA0)
             { // fixstr
-                uint8_t len = head & 0x1F;
-                cursor_ += len;
+                Advance(head & 0x1F);
                 return;
             }
             if ((head & 0xF0) == 0x90)
             { // fixarray
-                auto const len = static_cast<unsigned>(head & 0x0F);
-                for (unsigned i = 0; i < len; ++i)
-                    SkipValue();
+                SkipValues(head & 0x0F);
                 return;
             }
             if ((head & 0xF0) == 0x80)
             { // fixmap
-                auto const len = static_cast<unsigned>(head & 0x0F);
-                for (unsigned i = 0; i < len * 2; ++i)
-                    SkipValue();
+                SkipValues(uint64_t { head & 0x0FU } * 2);
                 return;
             }
 
@@ -979,85 +1067,77 @@ namespace
             {
                 case Mp::Bin8:
                 case Mp::Str8:
-                    cursor_ += ReadBe<uint8_t>();
+                    Advance(ReadBe<uint8_t>());
                     break;
                 case Mp::Bin16:
                 case Mp::Str16:
-                    cursor_ += ReadBe<uint16_t>();
+                    Advance(ReadBe<uint16_t>());
                     break;
                 case Mp::Bin32:
                 case Mp::Str32:
-                    cursor_ += ReadBe<uint32_t>();
+                    Advance(ReadBe<uint32_t>());
                     break;
                 case 0xCC: // uint8
                 case 0xD0: // int8
-                    cursor_ += 1;
+                    Advance(1);
                     break;
                 case 0xCD: // uint16
                 case 0xD1: // int16
-                    cursor_ += 2;
+                    Advance(2);
                     break;
                 case 0xCE: // uint32
                 case 0xD2: // int32
                 case 0xCA: // float32
-                    cursor_ += 4;
+                    Advance(4);
                     break;
                 case 0xCF: // uint64
                 case 0xD3: // int64
                 case 0xCB: // float64
-                    cursor_ += 8;
+                    Advance(8);
                     break;
 
                 case Mp::Array16: {
-                    auto len = ReadBe<uint16_t>();
-                    for (uint16_t i = 0; i < len; ++i)
-                        SkipValue();
+                    SkipValues(ReadBe<uint16_t>());
                     break;
                 }
                 case Mp::Array32: {
-                    auto len = ReadBe<uint32_t>();
-                    for (uint32_t i = 0; i < len; ++i)
-                        SkipValue();
+                    SkipValues(ReadBe<uint32_t>());
                     break;
                 }
                 case Mp::Map16: {
-                    auto len = ReadBe<uint16_t>();
-                    for (unsigned i = 0; i < static_cast<unsigned>(len) * 2; ++i)
-                        SkipValue();
+                    SkipValues(uint64_t { ReadBe<uint16_t>() } * 2);
                     break;
                 }
                 case Mp::Map32: {
-                    auto len = ReadBe<uint32_t>();
-                    for (uint32_t i = 0; i < len * 2; ++i)
-                        SkipValue();
+                    SkipValues(uint64_t { ReadBe<uint32_t>() } * 2);
                     break;
                 }
                 case 0xD4:
-                    cursor_ += 2;
+                    Advance(2);
                     break; // fixext 1: type(1) + data(1)
                 case 0xD5:
-                    cursor_ += 3;
+                    Advance(3);
                     break; // fixext 2: type(1) + data(2)
                 case 0xD6:
-                    cursor_ += 5;
+                    Advance(5);
                     break; // fixext 4: type(1) + data(4)
                 case 0xD7:
-                    cursor_ += 9;
+                    Advance(9);
                     break; // fixext 8: type(1) + data(8)
                 case 0xD8:
-                    cursor_ += 17;
+                    Advance(17);
                     break; // fixext 16: type(1) + data(16)
                 case 0xC7:
-                    cursor_ += ReadBe<uint8_t>();
-                    cursor_++;
+                    Advance(ReadBe<uint8_t>());
+                    Advance(1);
                     break; // ext8 (+1 for type)
                 case 0xC8:
-                    cursor_ += ReadBe<uint16_t>();
-                    cursor_++;
+                    Advance(ReadBe<uint16_t>());
+                    Advance(1);
                     break; // ext16
                 case 0xC9:
-                    cursor_ += ReadBe<uint32_t>();
-                    cursor_++;
+                    Advance(ReadBe<uint32_t>());
+                    Advance(1);
                     break; // ext32
                 default:
                     throw std::runtime_error(std::format("Unknown msgpack header in SkipValue: {:02X}", head));
@@ -1094,8 +1174,8 @@ namespace
     class MsgPackChunkReaderFromBuffer: public MsgPackReaderBase
     {
       public:
-        explicit MsgPackChunkReaderFromBuffer(std::span<uint8_t const> buffer):
-            MsgPackReaderBase(buffer.data(), buffer.data() + buffer.size())
+        MsgPackChunkReaderFromBuffer(std::span<uint8_t const> buffer, std::optional<size_t> columnCount):
+            MsgPackReaderBase(buffer.data(), buffer.data() + buffer.size(), columnCount)
         {
         }
     };
@@ -1112,9 +1192,10 @@ std::unique_ptr<ChunkReader> CreateMsgPackChunkReader(std::istream& input)
     return std::make_unique<MsgPackChunkReader>(input);
 }
 
-std::unique_ptr<ChunkReader> CreateMsgPackChunkReaderFromBuffer(std::span<uint8_t const> buffer)
+std::unique_ptr<ChunkReader> CreateMsgPackChunkReaderFromBuffer(std::span<uint8_t const> buffer,
+                                                                std::optional<std::size_t> columnCount)
 {
-    return std::make_unique<MsgPackChunkReaderFromBuffer>(buffer);
+    return std::make_unique<MsgPackChunkReaderFromBuffer>(buffer, columnCount);
 }
 
 } // namespace Lightweight::SqlBackup

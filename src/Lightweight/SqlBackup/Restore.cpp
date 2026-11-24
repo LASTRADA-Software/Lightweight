@@ -389,7 +389,7 @@ namespace
         try
         {
             // Zero-copy reader directly over the buffer.
-            reader = CreateMsgPackChunkReaderFromBuffer(chunk.content);
+            reader = CreateMsgPackChunkReaderFromBuffer(chunk.content, tableInfo.columns.size());
         }
         catch (std::exception const& e)
         {

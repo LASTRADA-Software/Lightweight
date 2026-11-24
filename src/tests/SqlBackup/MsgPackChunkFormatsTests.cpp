@@ -7,8 +7,12 @@
 #include <array>
 #include <bit>
 #include <cstring>
+#include <ranges>
+#include <span>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace Lightweight::SqlBackup;
@@ -1828,4 +1832,278 @@ TEST_CASE("MsgPack: Legacy bool array format (Array of True/False)", "[SqlBackup
     REQUIRE(bools[0] == true);
     REQUIRE(bools[1] == false);
     REQUIRE(bools[2] == true);
+}
+
+// =============================================================================
+// Damaged chunks: every length and count the chunk declares is checked before it is used
+// =============================================================================
+
+namespace
+{
+
+/// Writes a packed null array of @p rows values, none of them NULL.
+/// @param builder The chunk being built.
+/// @param rows The number of values.
+void WriteNoNulls(MsgPackBuilder& builder, uint8_t rows)
+{
+    builder.WriteFixStr("n");
+    builder.WriteFixArray(2);
+    builder.WriteFixInt(rows);
+    auto const bits = std::vector<uint8_t>((rows + 7) / 8, uint8_t { 0 });
+    builder.WriteBin8(bits);
+}
+
+/// Starts a one-column batch of type @p type, up to its data value.
+/// @param builder The chunk being built.
+/// @param type The column type ("i64", "f64", "str", "bin", "bool").
+void BeginOneColumnBatch(MsgPackBuilder& builder, std::string_view type)
+{
+    builder.WriteFixArray(1);
+    builder.WriteFixMap(3);
+    builder.WriteFixStr("t");
+    builder.WriteFixStr(type);
+    builder.WriteFixStr("d");
+}
+
+/// Reads the first batch of @p builder's chunk.
+/// @param builder The chunk.
+void ReadFirstBatch(MsgPackBuilder const& builder)
+{
+    auto const data = builder.Data();
+    auto reader =
+        CreateMsgPackChunkReaderFromBuffer(std::span { reinterpret_cast<uint8_t const*>(data.data()), data.size() });
+    auto batch = ColumnBatch {};
+    (void) reader->ReadBatch(batch);
+}
+
+} // namespace
+
+TEST_CASE("MsgPack: a packed number column must hold whole 8-byte values", "[SqlBackup][MsgPack]")
+{
+    for (auto const* const type: { "i64", "f64" })
+    {
+        for (auto const bytes: { 1, 7, 12 })
+        {
+            INFO(type << " with " << bytes << " bytes");
+            auto builder = MsgPackBuilder {};
+            BeginOneColumnBatch(builder, type);
+            builder.WriteBin8(std::vector<uint8_t>(static_cast<size_t>(bytes), uint8_t { 0xAB }));
+            WriteNoNulls(builder, 1);
+            CHECK_THROWS_AS(ReadFirstBatch(builder), std::runtime_error);
+        }
+    }
+}
+
+TEST_CASE("MsgPack: a packed number column that is no binary is refused", "[SqlBackup][MsgPack]")
+{
+    auto builder = MsgPackBuilder {};
+    BeginOneColumnBatch(builder, "i64");
+    builder.WriteFixInt(1);
+    WriteNoNulls(builder, 1);
+    CHECK_THROWS_AS(ReadFirstBatch(builder), std::runtime_error);
+}
+
+TEST_CASE("MsgPack: a packed boolean array may not declare more values than it holds bits for", "[SqlBackup][MsgPack]")
+{
+    auto builder = MsgPackBuilder {};
+    BeginOneColumnBatch(builder, "i64");
+    builder.WriteBin8(std::vector<uint8_t>(8, uint8_t { 0 }));
+    builder.WriteFixStr("n");
+    builder.WriteFixArray(2);
+    builder.WriteUint32(100'000);                  // values declared
+    builder.WriteBin8(std::vector<uint8_t> { 0 }); // bits for 8
+    CHECK_THROWS_AS(ReadFirstBatch(builder), std::runtime_error);
+}
+
+TEST_CASE("MsgPack: a count beyond the bytes left does not size a container", "[SqlBackup][MsgPack]")
+{
+    SECTION("columns of a batch")
+    {
+        auto builder = MsgPackBuilder {};
+        builder.WriteArray32(0xFFFF'FFFF);
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("values of a string column")
+    {
+        auto builder = MsgPackBuilder {};
+        BeginOneColumnBatch(builder, "str");
+        builder.WriteArray32(0xFFFF'FFFF);
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("values of a binary column")
+    {
+        auto builder = MsgPackBuilder {};
+        BeginOneColumnBatch(builder, "bin");
+        builder.WriteArray32(0xFFFF'FFFF);
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("values of an unpacked boolean array")
+    {
+        auto builder = MsgPackBuilder {};
+        BeginOneColumnBatch(builder, "bool");
+        builder.WriteArray32(0xFFFF'FFFF);
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("bytes of a string")
+    {
+        auto builder = MsgPackBuilder {};
+        builder.WriteFixArray(1);
+        builder.WriteFixMap(1);
+        builder.WriteRaw(0xDB); // str32
+        builder.WriteRaw(std::array<uint8_t, 4> { 0xFF, 0xFF, 0xFF, 0xF0 });
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+}
+
+TEST_CASE("MsgPack: a skipped value may not reach past the chunk", "[SqlBackup][MsgPack]")
+{
+    auto const unknownKeyHolding = [](auto&& writeValue) {
+        auto builder = MsgPackBuilder {};
+        builder.WriteFixArray(1);
+        builder.WriteFixMap(1);
+        builder.WriteFixStr("x");
+        writeValue(builder);
+        return builder;
+    };
+
+    SECTION("a binary longer than the chunk")
+    {
+        auto const builder = unknownKeyHolding([](MsgPackBuilder& b) {
+            b.WriteRaw(0xC6); // bin32
+            b.WriteRaw(std::array<uint8_t, 4> { 0x7F, 0xFF, 0xFF, 0xFF });
+        });
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("a fixed-size value cut off")
+    {
+        auto const builder = unknownKeyHolding([](MsgPackBuilder& b) { b.WriteRaw(0xD8); }); // fixext 16
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("an array declaring more elements than the chunk holds")
+    {
+        auto const builder = unknownKeyHolding([](MsgPackBuilder& b) { b.WriteArray32(0xFFFF'FFFF); });
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("a map declaring more entries than the chunk holds")
+    {
+        auto const builder = unknownKeyHolding([](MsgPackBuilder& b) { b.WriteMap32(0x8000'0000); });
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("arrays nested deeper than any chunk needs")
+    {
+        auto const builder = unknownKeyHolding([](MsgPackBuilder& b) {
+            for ([[maybe_unused]] auto const _: std::views::iota(0, 10'000))
+                b.WriteFixArray(1);
+            b.WriteNil();
+        });
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::runtime_error);
+    }
+}
+
+TEST_CASE("MsgPack: a batch declaring another column count than its table is refused", "[SqlBackup][MsgPack]")
+{
+    // 5000 columns declared, each an empty map, so the count fits the bytes left.
+    auto builder = MsgPackBuilder {};
+    builder.WriteArray32(5000);
+    builder.WriteRaw(std::vector<uint8_t>(5000, uint8_t { 0x80 }));
+    auto const data = builder.Data();
+    auto const bytes = std::span { reinterpret_cast<uint8_t const*>(data.data()), data.size() };
+
+    auto batch = ColumnBatch {};
+    CHECK_THROWS_AS(CreateMsgPackChunkReaderFromBuffer(bytes, 2)->ReadBatch(batch), std::runtime_error);
+    CHECK(batch.columns.empty());
+
+    // Without the table's column count, the same batch reads as 5000 empty columns.
+    CHECK(CreateMsgPackChunkReaderFromBuffer(bytes)->ReadBatch(batch));
+    CHECK(batch.columns.size() == 5000);
+
+    // An empty batch, as the writer emits it for a chunk without rows, has no columns, whatever the table's.
+    auto empty = MsgPackBuilder {};
+    empty.WriteFixArray(0);
+    auto const emptyData = empty.Data();
+    CHECK(CreateMsgPackChunkReaderFromBuffer(
+              std::span { reinterpret_cast<uint8_t const*>(emptyData.data()), emptyData.size() }, 2)
+              ->ReadBatch(batch));
+    CHECK(batch.rowCount == 0);
+
+    // As the writer emits it.
+    auto const flushed = CreateMsgPackChunkWriter()->Flush();
+    CHECK(
+        CreateMsgPackChunkReaderFromBuffer(std::span { reinterpret_cast<uint8_t const*>(flushed.data()), flushed.size() }, 2)
+            ->ReadBatch(batch));
+    CHECK(batch.rowCount == 0);
+}
+
+TEST_CASE("MsgPack: a column declaring more values than one batch holds is refused", "[SqlBackup][MsgPack]")
+{
+    constexpr auto TooMany = uint32_t { 100'001 };
+    SECTION("a string column")
+    {
+        auto builder = MsgPackBuilder {};
+        BeginOneColumnBatch(builder, "str");
+        builder.WriteArray32(TooMany);
+        builder.WriteRaw(std::vector<uint8_t>(TooMany, uint8_t { 0xA0 })); // empty strings
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("a binary column")
+    {
+        auto builder = MsgPackBuilder {};
+        BeginOneColumnBatch(builder, "bin");
+        builder.WriteArray32(TooMany);
+        for ([[maybe_unused]] auto const _: std::views::iota(uint32_t { 0 }, TooMany))
+            builder.WriteBin8(std::span<uint8_t const> {});
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("a packed number column")
+    {
+        auto builder = MsgPackBuilder {};
+        BeginOneColumnBatch(builder, "i64");
+        builder.WriteBin32(std::vector<uint8_t>(std::size_t { TooMany } * 8, uint8_t { 0 }));
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+    SECTION("a packed boolean array")
+    {
+        auto builder = MsgPackBuilder {};
+        BeginOneColumnBatch(builder, "i64");
+        builder.WriteBin8(std::vector<uint8_t>(8, uint8_t { 0 }));
+        builder.WriteFixStr("n");
+        builder.WriteFixArray(2);
+        builder.WriteUint32(TooMany);
+        builder.WriteBin16(std::vector<uint8_t>((TooMany + 7) / 8, uint8_t { 0 }));
+        CHECK_THROWS_AS(ReadFirstBatch(builder), std::out_of_range);
+    }
+}
+
+TEST_CASE("MsgPack: without its table's column count a batch may declare no more columns than a table has",
+          "[SqlBackup][MsgPack]")
+{
+    auto builder = MsgPackBuilder {};
+    builder.WriteArray32(32'768);
+    builder.WriteRaw(std::vector<uint8_t>(32'768, uint8_t { 0x80 }));
+    auto const data = builder.Data();
+    auto const bytes = std::span { reinterpret_cast<uint8_t const*>(data.data()), data.size() };
+    auto batch = ColumnBatch {};
+    CHECK_THROWS_AS(CreateMsgPackChunkReaderFromBuffer(bytes)->ReadBatch(batch), std::runtime_error);
+}
+
+TEST_CASE("MsgPack: a batch whose columns hold different row counts is refused", "[SqlBackup][MsgPack]")
+{
+    // Column 1 holds two rows, column 2 none: a reader would otherwise pad it with NULLs.
+    auto builder = MsgPackBuilder {};
+    builder.WriteFixArray(2);
+    builder.WriteFixMap(3);
+    builder.WriteFixStr("t");
+    builder.WriteFixStr("i64");
+    builder.WriteFixStr("d");
+    builder.WriteBin8(std::vector<uint8_t>(16, uint8_t { 0 }));
+    WriteNoNulls(builder, 2);
+    builder.WriteFixMap(0);
+    CHECK_THROWS_AS(ReadFirstBatch(builder), std::runtime_error);
+
+    // The values may not differ in count from the NULL flags either.
+    auto values = MsgPackBuilder {};
+    BeginOneColumnBatch(values, "i64");
+    values.WriteBin8(std::vector<uint8_t>(8, uint8_t { 0 }));
+    WriteNoNulls(values, 2);
+    CHECK_THROWS_AS(ReadFirstBatch(values), std::runtime_error);
 }
