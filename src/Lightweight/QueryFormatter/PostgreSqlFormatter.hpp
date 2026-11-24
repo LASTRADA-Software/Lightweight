@@ -83,11 +83,28 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         auto tagNumber = 0;
         while (schema.contains(tag))
             tag = std::format("$lw{}$", ++tagNumber);
-        return std::format(R"(DO {0} BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = '{1}') THEN )"
+        return std::format(R"(DO {0} BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = {1}) THEN )"
                            R"(CREATE SCHEMA "{2}"; END IF; END {0})",
                            tag,
-                           DoubleQuoteCharacter(schema, '\''),
+                           StringLiteral(schema),
                            DoubleQuoteCharacter(schema, '"'));
+    }
+
+    /// A plain `'...'` literal, or for a value holding a backslash an escape string literal, `E'...'` with
+    /// backslashes and quotes doubled: in a plain literal a backslash escapes the character after it when the
+    /// session has `standard_conforming_strings` off, while an escape string literal reads the same under
+    /// either setting.
+    [[nodiscard]] std::string StringLiteral(std::string_view value) const noexcept override
+    {
+        if (!value.contains('\\'))
+            return SQLiteQueryFormatter::StringLiteral(value);
+        return std::format("E'{}'", DoubleQuoteCharacter(DoubleQuoteCharacter(value, '\\'), '\''));
+    }
+
+    /// A one-character literal, escaped as StringLiteral(std::string_view) does.
+    [[nodiscard]] std::string StringLiteral(char value) const noexcept override
+    {
+        return StringLiteral(std::string_view { &value, 1 });
     }
 
     [[nodiscard]] StringList DropTable(std::string_view schemaName,

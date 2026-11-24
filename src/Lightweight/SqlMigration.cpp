@@ -2004,15 +2004,15 @@ namespace
     auto MakeWidthLookup(SqlConnection& connection)
     {
         return [&connection](MigrationRenderContext& ctx, std::string_view schema, std::string_view table) {
-            auto const sql =
-                schema.empty()
-                    ? std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
-                                  "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{}'",
-                                  table)
-                    : std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
-                                  "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{}' AND TABLE_NAME = '{}'",
-                                  schema,
-                                  table);
+            auto const& formatter = connection.QueryFormatter();
+            auto const sql = schema.empty()
+                                 ? std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
+                                               "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = {}",
+                                               formatter.StringLiteral(table))
+                                 : std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
+                                               "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = {} AND TABLE_NAME = {}",
+                                               formatter.StringLiteral(schema),
+                                               formatter.StringLiteral(table));
 
             auto stmt = SqlStatement { connection };
             try

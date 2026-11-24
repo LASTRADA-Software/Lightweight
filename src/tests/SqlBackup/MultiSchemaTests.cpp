@@ -354,6 +354,11 @@ TEST_CASE("SqlQueryFormatter: schema support and CREATE SCHEMA per dialect", "[S
     CHECK(SqlQueryFormatter::PostgrSQL().CreateSchemaIfNotExists(R"(a"b'c)")
           == R"(DO $lw$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'a"b''c') THEN )"
              R"(CREATE SCHEMA "a""b'c"; END IF; END $lw$)");
+    // A name holding a backslash goes into an escape string literal, which reads a backslash the same whatever
+    // standard_conforming_strings says.
+    CHECK(SqlQueryFormatter::PostgrSQL().CreateSchemaIfNotExists(R"(a\)")
+          == R"(DO $lw$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = E'a\\') THEN )"
+             R"(CREATE SCHEMA "a\"; END IF; END $lw$)");
     // The dollar-quote tag never occurs in the name, which would otherwise end the DO body.
     CHECK(SqlQueryFormatter::PostgrSQL().CreateSchemaIfNotExists("x$lw$y")
           == R"(DO $lw1$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'x$lw$y') THEN )"
@@ -903,4 +908,62 @@ TEST_CASE_METHOD(SqlTestFixture,
         CHECK(CountRows(R"("item")") == -1);
     }
     cleanup();
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlQueryFormatter: the PostgreSQL schema guard reads a name ending in a backslash as written",
+                 "[SqlBackup][MultiSchema]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::POSTGRESQL)
+        SKIP("PostgreSQL-only: standard_conforming_strings decides there what a backslash in a string literal does");
+
+    auto const schema = std::string { "lw_l7_trailing\\" };
+    auto const cleanup = detail::Finally([&] {
+        (void) ExecuteIgnoringErrors(stmt, "SET standard_conforming_strings = on");
+        (void) ExecuteIgnoringErrors(stmt,
+                                     std::format("DROP SCHEMA IF EXISTS {}", SqlQueryFormatter::QuoteIdentifier(schema)));
+    });
+
+    // With the setting off, a backslash in a plain '...' literal escapes the character after it.
+    (void) stmt.ExecuteDirect("SET standard_conforming_strings = off");
+    CHECK_NOTHROW((void) stmt.ExecuteDirect(SqlQueryFormatter::PostgrSQL().CreateSchemaIfNotExists(schema)));
+    (void) stmt.ExecuteDirect("SET standard_conforming_strings = on");
+
+    CHECK(stmt.ExecuteDirectScalar<int>(std::format("SELECT COUNT(*) FROM pg_namespace WHERE nspname = {}",
+                                                    SqlQueryFormatter::PostgrSQL().StringLiteral(schema)))
+              .value_or(0)
+          == 1);
+}
+
+TEST_CASE("SqlQueryFormatter: a PostgreSQL string literal holding a backslash is an escape string literal",
+          "[SqlBackup][MultiSchema]")
+{
+    auto const& formatter = SqlQueryFormatter::PostgrSQL();
+    // Without a backslash, the plain literal as before.
+    CHECK(formatter.StringLiteral("it's") == "'it''s'");
+    CHECK(formatter.StringLiteral('x') == "'x'");
+    CHECK(formatter.StringLiteral(R"(C:\Temp\)") == R"(E'C:\\Temp\\')");
+    CHECK(formatter.StringLiteral(R"(a\'b)") == R"(E'a\\''b')");
+    CHECK(formatter.StringLiteral('\\') == R"(E'\\')");
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlQueryFormatter: a PostgreSQL string literal reads a backslash as written either way",
+                 "[SqlBackup][MultiSchema]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::POSTGRESQL)
+        SKIP("PostgreSQL-only: standard_conforming_strings decides there what a backslash in a string literal does");
+    auto const cleanup =
+        detail::Finally([&] { (void) ExecuteIgnoringErrors(stmt, "SET standard_conforming_strings = on"); });
+
+    auto const setting = GENERATE(as<std::string_view> {}, "on", "off");
+    auto const value = GENERATE(as<std::string> {}, R"(C:\Temp\)", R"(a\'b)", "plain");
+    CAPTURE(setting, value);
+    (void) stmt.ExecuteDirect(std::format("SET standard_conforming_strings = {}", setting));
+    CHECK(
+        stmt.ExecuteDirectScalar<std::string>(std::format("SELECT {}", SqlQueryFormatter::PostgrSQL().StringLiteral(value)))
+            .value_or("")
+        == value);
 }
