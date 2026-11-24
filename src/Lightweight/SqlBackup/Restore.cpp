@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -521,6 +522,120 @@ namespace
                               .message = std::format("Table failed: {} (chunk {})", EscapedName(reason), chunk.chunkPath) });
         return ChunkRestoreOutcome::TableFailed;
     }
+
+    /// Reads the indexes the target table has right after it was created: those the database made for
+    /// its UNIQUE constraints (SQLite's sqlite_autoindex_*, PostgreSQL's <table>_<column>_key). The
+    /// schema reader reported the same indexes of the source table, so the archive lists them as well.
+    /// @param conn The connection to the target database.
+    /// @param schema The target schema, or empty.
+    /// @param table The target table.
+    /// @return The table's indexes; none when the table cannot be read.
+    [[nodiscard]] std::vector<SqlSchema::IndexDefinition> IndexesOfCreatedTable(SqlConnection& conn,
+                                                                                std::string const& schema,
+                                                                                std::string const& table)
+    {
+        try
+        {
+            auto stmt = SqlStatement { conn };
+            auto const created = SqlSchema::ReadTable(
+                stmt, SqlSchema::FullyQualifiedTableName { .catalog = {}, .schema = schema, .table = table });
+            return created ? created->indexes : std::vector<SqlSchema::IndexDefinition> {};
+        }
+        catch (SqlException const&)
+        {
+            return {};
+        }
+    }
+
+    /// Tells whether SQLite reserves @p indexName: it names the indexes of UNIQUE and PRIMARY KEY
+    /// constraints sqlite_autoindex_*, and refuses a statement that creates any name starting with
+    /// "sqlite_", in any letter case.
+    /// @param indexName The index name.
+    /// @return Whether the name is reserved.
+    [[nodiscard]] bool IsSqliteReservedName(std::string_view indexName)
+    {
+        constexpr auto reservedPrefix = std::string_view { "sqlite_" };
+        return indexName.size() >= reservedPrefix.size()
+               && std::ranges::equal(indexName.substr(0, reservedPrefix.size()), reservedPrefix, [](char a, char b) {
+                      return std::tolower(static_cast<unsigned char>(a)) == b;
+                  });
+    }
+
+    /// The name restore creates @p index of table @p tableName under: its own, unless SQLite reserves
+    /// it, then one made of the table and column names - as an archive of a SQLite database names the
+    /// index of a multi-column UNIQUE constraint, which no column declaration carries.
+    /// @param tableName The name of the table the index is created on.
+    /// @param index The index.
+    /// @return The name to create the index under.
+    [[nodiscard]] std::string RestoredIndexName(std::string_view tableName, SqlSchema::IndexDefinition const& index)
+    {
+        if (!IsSqliteReservedName(index.name))
+            return index.name;
+        auto name = std::string { tableName };
+        for (auto const& column: index.columns)
+            name += std::format("_{}", column);
+        name += index.isUnique ? "_key" : "_index";
+        return name;
+    }
+
+    /// Tells whether @p index is named as a database names the index it makes for a UNIQUE constraint:
+    /// SQLite sqlite_autoindex_<table>_<n>, PostgreSQL <table>_<columns>_key, SQL Server UQ__<...>.
+    /// @param tableName The name of the table in the archive.
+    /// @param index An index from the archive.
+    /// @return Whether the name is such a constraint's.
+    [[nodiscard]] bool IsConstraintIndexName(std::string_view tableName, SqlSchema::IndexDefinition const& index)
+    {
+        auto postgreSqlName = std::string { tableName };
+        for (auto const& column: index.columns)
+            postgreSqlName += std::format("_{}", column);
+        postgreSqlName += "_key";
+        return IsSqliteReservedName(index.name) || index.name == postgreSqlName || index.name.starts_with("UQ__");
+    }
+
+    /// Returns the archive indexes of a table that creating the table did not make already. An index the
+    /// table has accounts for one archive index: first for the archive index of its name on the same
+    /// columns; then, if no archive index has its name, for a unique archive index on the same columns
+    /// that is named as a UNIQUE constraint's index (see IsConstraintIndexName()). Each database names
+    /// such an index its own way, so an archive taken on one database names it as the target does not;
+    /// an index of a name of its own is created, even when a constraint covers the same columns.
+    /// @param tableName The name of the table in the archive.
+    /// @param existing The indexes the target table has.
+    /// @param archived The table's indexes in the archive.
+    /// @return The archive indexes to create, in archive order.
+    [[nodiscard]] std::vector<SqlSchema::IndexDefinition> MissingIndexes(
+        std::string_view tableName,
+        std::vector<SqlSchema::IndexDefinition> existing,
+        std::vector<SqlSchema::IndexDefinition> const& archived)
+    {
+        // Takes the first index of `existing` that `matches`, and tells whether there was one.
+        auto const take = [&existing](auto const& matches) {
+            auto const found = std::ranges::find_if(existing, matches);
+            if (found == existing.end())
+                return false;
+            existing.erase(found);
+            return true;
+        };
+        auto unmatched = std::vector<SqlSchema::IndexDefinition> {};
+        for (auto const& index: archived)
+            if (!take([&index](SqlSchema::IndexDefinition const& candidate) {
+                    return candidate.name == index.name && candidate.columns == index.columns;
+                }))
+                unmatched.push_back(index);
+
+        auto const isArchivedName = [&archived](std::string const& name) {
+            return std::ranges::contains(archived, name, &SqlSchema::IndexDefinition::name);
+        };
+        auto missing = std::vector<SqlSchema::IndexDefinition> {};
+        for (auto const& index: unmatched)
+        {
+            auto const constraintIndex = index.isUnique && IsConstraintIndexName(tableName, index);
+            if (!constraintIndex || !take([&](SqlSchema::IndexDefinition const& candidate) {
+                    return candidate.isUnique && candidate.columns == index.columns && !isArchivedName(candidate.name);
+                }))
+                missing.push_back(index);
+        }
+        return missing;
+    }
 } // namespace
 
 void SettleFailedTableRows(RestoreContext& ctx, std::string const& tableName)
@@ -804,6 +919,32 @@ void RestoreWorker(RestoreContext ctx, SqlConnection& workerConn)
     }
 }
 
+namespace
+{
+    /// Builds the statement that creates @p index on the restored table.
+    /// @param targetSchema The target schema, or empty.
+    /// @param targetTableName The target table.
+    /// @param index The index, as the archive describes it.
+    /// @return The CREATE INDEX statement.
+    [[nodiscard]] std::string CreateIndexStatement(std::string const& targetSchema,
+                                                   std::string const& targetTableName,
+                                                   SqlSchema::IndexDefinition const& index)
+    {
+        auto columnList = std::string {};
+        for (auto const& column: index.columns)
+        {
+            if (!columnList.empty())
+                columnList += ", ";
+            columnList += SqlQueryFormatter::QuoteIdentifier(column);
+        }
+        return std::format("CREATE {}INDEX {} ON {} ({})",
+                           index.isUnique ? "UNIQUE " : "",
+                           SqlQueryFormatter::QuoteIdentifier(RestoredIndexName(targetTableName, index)),
+                           FormatTableName(targetSchema, targetTableName),
+                           columnList);
+    }
+} // namespace
+
 void RestoreIndexes(SqlConnectionString const& connectionString,
                     std::string const& schema,
                     std::map<std::string, TableInfo> const& tableMap,
@@ -821,39 +962,25 @@ void RestoreIndexes(SqlConnectionString const& connectionString,
     }
     ApplyRestoreSessionSettings(conn, RestoreSession::CreateIndexes, 0);
 
-    // SQLite doesn't support schemas - skip schema prefix for SQLite
-    bool const isSQLite = conn.ServerType() == SqlServerType::SQLITE;
+    // A database without schemas (SQLite) gets no schema prefix.
+    bool const supportsSchemas = conn.QueryFormatter().SupportsSchemas();
 
     for (auto const& [tableName, info]: tableMap)
     {
         if (info.indexes.empty())
             continue;
 
-        for (auto const& idx: info.indexes)
+        auto const targetSchema = supportsSchemas ? TargetSchema(info, schema) : std::string {};
+        auto const targetTableName = TargetTableName(tableName, info);
+        for (auto const& idx: MissingIndexes(info.name.empty() ? tableName : info.name,
+                                             IndexesOfCreatedTable(conn, targetSchema, targetTableName),
+                                             info.indexes))
         {
             try
             {
-                // Build column list for the CREATE INDEX statement
-                std::string columnList;
-                for (size_t i = 0; i < idx.columns.size(); ++i)
-                {
-                    if (i > 0)
-                        columnList += ", ";
-                    columnList += SqlQueryFormatter::QuoteIdentifier(idx.columns[i]);
-                }
-
-                // Build the CREATE INDEX statement
-                std::string const uniqueKeyword = idx.isUnique ? "UNIQUE " : "";
-                auto const targetTableName = TargetTableName(tableName, info);
-                std::string const formattedTableName =
-                    FormatTableName(isSQLite ? std::string {} : TargetSchema(info, schema), targetTableName);
-                std::string const sql = std::format("CREATE {}INDEX {} ON {} ({})",
-                                                    uniqueKeyword,
-                                                    SqlQueryFormatter::QuoteIdentifier(idx.name),
-                                                    formattedTableName,
-                                                    columnList);
-
-                SqlStatement { conn }.ExecuteDirect(sql).ConsumePendingResults();
+                SqlStatement { conn }
+                    .ExecuteDirect(CreateIndexStatement(targetSchema, targetTableName, idx))
+                    .ConsumePendingResults();
 
                 progress.Update({ .state = Progress::State::InProgress,
                                   .tableName = tableName,

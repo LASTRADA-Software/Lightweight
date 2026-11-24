@@ -11,11 +11,13 @@
 #include <Lightweight/SqlStatement.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <filesystem>
 #include <format>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <ranges>
@@ -871,4 +873,126 @@ TEST_CASE("SqlBackup: only the data chunk names backup writes are chunks", "[Sql
     CHECK_FALSE(SqlBackup::detail::IsChunkFileName("data/t/\x1B[2J.msgpack"));
     CHECK_FALSE(SqlBackup::detail::IsChunkFileName("data/t/0001.msgpack.zip"));
     CHECK(SqlBackup::detail::EscapedName("a\x1B[2J") == R"(a\x1B[2J)");
+}
+
+// ================================================================================================
+// UNIQUE constraints, whose indexes the database names and creates with the table
+// ================================================================================================
+
+namespace
+{
+
+/// Backs up the database and restores the archive into it.
+/// @return The restore's errors and warnings, in that order.
+std::vector<std::string> BackupAndRestore(std::filesystem::path const& archive)
+{
+    auto backup = RecordingProgress {};
+    SqlBackup::Backup(archive, SqlConnection::DefaultConnectionString(), 1, backup.manager);
+    auto messages = std::move(backup.errors);
+
+    auto restore = RecordingProgress {};
+    SqlBackup::Restore(archive, SqlConnection::DefaultConnectionString(), 1, restore.manager);
+    std::ranges::move(restore.errors, std::back_inserter(messages));
+    std::ranges::move(restore.warnings, std::back_inserter(messages));
+    return messages;
+}
+
+/// @return The names of the indexes the schema reader reports for @p tableName.
+std::vector<std::string> IndexNamesOf(SqlStatement& stmt, std::string_view tableName)
+{
+    auto names = std::vector<std::string> {};
+    for (auto const& table: SqlSchema::ReadAllTables(stmt, stmt.Connection().DatabaseName(), /*schema=*/""))
+        if (table.name == tableName)
+            for (auto const& index: table.indexes)
+                names.push_back(index.name);
+    return names;
+}
+
+} // namespace
+
+TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: a UNIQUE column constraint survives backup and restore", "[SqlBackup]")
+{
+    std::filesystem::path const archive = "unique_constraint_backup.zip";
+    auto const archiveCleaner = ScopedFileRemoved { archive };
+    auto stmt = SqlStatement {};
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "BkUnique" ("id" INTEGER NOT NULL PRIMARY KEY, "code" VARCHAR(20) UNIQUE))");
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "BkUnique" ("id", "code") VALUES (1, 'a'))");
+
+    // Restored without an error or warning: the index that backs the constraint is not created twice.
+    auto const messages = BackupAndRestore(archive);
+    CAPTURE(messages);
+    CHECK(messages.empty());
+
+    // The restored table still refuses a second row with the same code.
+    CHECK(stmt.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "BkUnique")").value_or(0) == 1);
+    CHECK_THROWS_AS((void) stmt.ExecuteDirect(R"(INSERT INTO "BkUnique" ("id", "code") VALUES (2, 'a'))"), SqlException);
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlBackup: a multi-column UNIQUE constraint of a SQLite table survives backup and restore",
+                 "[SqlBackup][SQLite]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::SQLITE)
+        SKIP("SQLite-only: it names the index of a UNIQUE constraint sqlite_autoindex_*, which no statement may create");
+
+    std::filesystem::path const archive = "unique_pair_backup.zip";
+    auto const archiveCleaner = ScopedFileRemoved { archive };
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "BkPair" ("id" INTEGER PRIMARY KEY, "a" INT, "b" INT, UNIQUE ("a", "b")))");
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "BkPair" ("id", "a", "b") VALUES (1, 1, 1))");
+    REQUIRE(IndexNamesOf(stmt, "BkPair") == std::vector<std::string> { "sqlite_autoindex_BkPair_1" });
+
+    auto const messages = BackupAndRestore(archive);
+    CAPTURE(messages);
+    CHECK(messages.empty());
+
+    // The pair is unique again, through an index of a name of its own.
+    CHECK_THROWS_AS((void) stmt.ExecuteDirect(R"(INSERT INTO "BkPair" ("id", "a", "b") VALUES (2, 1, 1))"), SqlException);
+    auto const names = IndexNamesOf(stmt, "BkPair");
+    REQUIRE(names.size() == 1);
+    CHECK_FALSE(names.front().starts_with("sqlite_"));
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlBackup: the index of a UNIQUE column named as another database names it is not created twice",
+                 "[SqlBackup]")
+{
+    std::filesystem::path const archive = "unique_foreign_name.zip";
+    std::filesystem::path const rewritten = "unique_foreign_name_rewritten.zip";
+    auto const archiveCleaner = ScopedFileRemoved { archive };
+    auto const rewrittenCleaner = ScopedFileRemoved { rewritten };
+    auto stmt = SqlStatement {};
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "BkUniqueX" ("id" INTEGER NOT NULL PRIMARY KEY, "code" VARCHAR(20) UNIQUE))");
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "BkUniqueX" ("id", "code") VALUES (1, 'a'))");
+    auto backup = RecordingProgress {};
+    SqlBackup::Backup(archive, SqlConnection::DefaultConnectionString(), 1, backup.manager);
+    REQUIRE(backup.errors.empty());
+
+    // The archive names the constraint's index as SQLite, PostgreSQL or SQL Server would.
+    auto const foreignName =
+        GENERATE(as<std::string> {}, "sqlite_autoindex_BkUniqueX_1", "BkUniqueX_code_key", "UQ__BkUniqueX__1");
+    CAPTURE(foreignName);
+    RewriteArchiveMetadata(archive, rewritten, [&foreignName](std::string const& text) {
+        auto metadata = nlohmann::json::parse(text);
+        for (auto& table: metadata["schema"])
+            if (table["name"].get<std::string>() == "BkUniqueX")
+                table["indexes"] =
+                    nlohmann::json::array({ { { "name", foreignName }, { "columns", { "code" } }, { "is_unique", true } } });
+        return metadata.dump();
+    });
+
+    auto restore = RecordingProgress {};
+    SqlBackup::Restore(rewritten, SqlConnection::DefaultConnectionString(), 1, restore.manager);
+    CAPTURE(restore.errors, restore.warnings);
+    CHECK(restore.errors.empty());
+    CHECK(restore.warnings.empty());
+
+    // One index on the column, which still refuses a second row with the same code.
+    auto indexesOnCode = 0;
+    for (auto const& table: SqlSchema::ReadAllTables(stmt, stmt.Connection().DatabaseName(), /*schema=*/""))
+        if (table.name == "BkUniqueX")
+            indexesOnCode += static_cast<int>(std::ranges::count(
+                table.indexes, std::vector<std::string> { "code" }, &SqlSchema::IndexDefinition::columns));
+    CHECK(indexesOnCode == 1);
+    CHECK_THROWS_AS((void) stmt.ExecuteDirect(R"(INSERT INTO "BkUniqueX" ("id", "code") VALUES (2, 'a'))"), SqlException);
 }
