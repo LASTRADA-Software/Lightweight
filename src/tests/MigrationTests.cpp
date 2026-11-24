@@ -246,7 +246,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "Revert Migration", "[SqlMigration]")
 
     // Verify Applied
     auto appliedIds = migrationManager.GetAppliedMigrationIds();
-    CHECK(appliedIds.size() == 1);
+    REQUIRE(appliedIds.size() == 1);
     CHECK(appliedIds[0].value == 202412102213);
 
     // Verify Side Effect
@@ -357,6 +357,96 @@ TEST_CASE_METHOD(SqlMigrationTestFixture,
     CHECK(storedValue() == 10);
     auto const applied = manager.GetAppliedMigrationIds();
     CHECK(std::ranges::find(applied, SqlMigration::MigrationTimestamp { 202610170102 }) == applied.end());
+}
+
+namespace
+{
+
+/// Records the SQLSTATE of every error reported to the logger while it is installed.
+class SqlStateRecordingLogger: public SqlLogger::Null
+{
+  public:
+    SqlStateRecordingLogger()
+    {
+        SqlLogger::SetLogger(*this);
+    }
+
+    ~SqlStateRecordingLogger() override
+    {
+        SqlLogger::SetLogger(_previous);
+    }
+
+    SqlStateRecordingLogger(SqlStateRecordingLogger const&) = delete;
+    SqlStateRecordingLogger(SqlStateRecordingLogger&&) = delete;
+    SqlStateRecordingLogger& operator=(SqlStateRecordingLogger const&) = delete;
+    SqlStateRecordingLogger& operator=(SqlStateRecordingLogger&&) = delete;
+
+    void OnError(SqlErrorInfo const& errorInfo, std::source_location /*sourceLocation*/) override
+    {
+        _sqlStates.push_back(errorInfo.sqlState);
+    }
+
+    /// @return The SQLSTATE of each error reported, in order.
+    [[nodiscard]] std::vector<std::string> const& SqlStates() const noexcept
+    {
+        return _sqlStates;
+    }
+
+  private:
+    SqlLogger& _previous = SqlLogger::GetLogger();
+    std::vector<std::string> _sqlStates;
+};
+
+} // namespace
+
+// After SQLite ended a migration's transaction by itself, the SQLite ODBC driver still believes one is open. The
+// next migration on the manager's connection must still run in a transaction of its own, and the connection must
+// close without an open transaction.
+TEST_CASE_METHOD(SqlMigrationTestFixture,
+                 "Migration: after SQLite rolled a migration back by itself the next one still runs in a transaction",
+                 "[SqlMigration]")
+{
+    if (SqlStatement {}.Connection().ServerType() != SqlServerType::SQLITE)
+        SKIP("INSERT OR ROLLBACK and RAISE(ROLLBACK) are SQLite syntax");
+    // How SQLite ends the step's transaction by itself: a conflict clause, or a trigger.
+    auto const rollingBack = GENERATE(as<std::string> {},
+                                      R"(INSERT OR ROLLBACK INTO "AutoRb" ("v") VALUES (1))",
+                                      R"(INSERT INTO "AutoRb" ("v") VALUES (2))");
+    CAPTURE(rollingBack);
+    auto& manager = SqlMigration::MigrationManager::GetInstance();
+    auto const first = SqlMigration::Migration<202611240001>("create AutoRb", [](SqlMigrationQueryBuilder& plan) {
+        plan.RawSql(R"(CREATE TABLE "AutoRb"("v" INTEGER UNIQUE))");
+        plan.RawSql(R"(CREATE TRIGGER "AutoRbRefuse" BEFORE INSERT ON "AutoRb" WHEN NEW."v" = 2 )"
+                    R"(BEGIN SELECT RAISE(ROLLBACK, 'refused'); END)");
+        plan.RawSql(R"(INSERT INTO "AutoRb" ("v") VALUES (1))");
+    });
+    auto const second = SqlMigration::Migration<202611240002>(
+        "rolled back by SQLite", [&rollingBack](SqlMigrationQueryBuilder& plan) { plan.RawSql(rollingBack); });
+    {
+        auto const _ = ScopedSqlNullLogger {}; // the failure is expected
+        CHECK_THROWS_AS(manager.ApplyPendingMigrations(), SqlMigration::MigrationException);
+    }
+
+    // A later migration on the same connection that fails after creating a table leaves no table behind.
+    auto const later =
+        SqlMigration::Migration<202611240003>("fails after a CREATE TABLE", [](SqlMigrationQueryBuilder& plan) {
+            plan.RawSql(R"(CREATE TABLE "AfterRb"("x" INTEGER))");
+            plan.RawSql("THIS_IS_INVALID_SQL_AFTER_ROLLBACK");
+        });
+    {
+        auto const _ = ScopedSqlNullLogger {}; // the failure is expected
+        CHECK_THROWS_AS(manager.ApplySingleMigration(later), SqlMigration::MigrationException);
+    }
+    auto stmt = SqlStatement {};
+    CHECK_FALSE(SqlSchema::ReadTable(stmt, { .catalog = {}, .schema = {}, .table = "AfterRb" }).has_value());
+    auto const applied = manager.GetAppliedMigrationIds();
+    CHECK(applied == std::vector { SqlMigration::MigrationTimestamp { 202611240001 } });
+
+    // The manager's connection holds no transaction the driver would refuse to disconnect with.
+    auto const recorder = SqlStateRecordingLogger {};
+    manager.CloseDataMapper();
+    CAPTURE(recorder.SqlStates());
+    CHECK(recorder.SqlStates().empty());
 }
 
 TEST_CASE_METHOD(SqlMigrationTestFixture, "MigrationException carries structured context", "[SqlMigration]")
@@ -588,7 +678,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "MarkMigrationAsApplied", "[SqlMigrati
 
     // Should appear in applied list
     auto appliedIds = manager.GetAppliedMigrationIds();
-    CHECK(appliedIds.size() == 1);
+    REQUIRE(appliedIds.size() == 1);
     CHECK(appliedIds[0].value == 202501240004);
 
     // Table should NOT exist (we didn't execute, just marked)
@@ -654,7 +744,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "RevertToMigration", "[SqlMigration]")
 
     // Should now have only 1 applied migration
     auto appliedIds = manager.GetAppliedMigrationIds();
-    CHECK(appliedIds.size() == 1);
+    REQUIRE(appliedIds.size() == 1);
     CHECK(appliedIds[0].value == 202501240010);
 
     // Tables 2 and 3 should not exist
@@ -779,7 +869,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "Migration dependencies applied in dec
     CHECK_NOTHROW(manager.ApplyPendingMigrations());
 
     auto const appliedIds = manager.GetAppliedMigrationIds();
-    CHECK(appliedIds.size() == 2);
+    REQUIRE(appliedIds.size() == 2);
     CHECK(appliedIds[0] == SqlMigration::TimestampOf<decltype(migrationA)>);
     CHECK(appliedIds[1] == SqlMigration::TimestampOf<decltype(migrationB)>);
 }
