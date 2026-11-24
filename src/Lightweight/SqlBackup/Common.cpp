@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "../SqlQueryFormatter.hpp"
 #include "../SqlStatement.hpp"
 #include "Common.hpp"
 
@@ -112,20 +113,9 @@ std::string CurrentDateTime()
 
 std::string FormatTableName(std::string_view schema, std::string_view table)
 {
-    auto const quoted = [](std::string_view name) {
-        auto result = std::string { '"' };
-        for (char const character: name)
-        {
-            result += character;
-            if (character == '"')
-                result += '"';
-        }
-        result += '"';
-        return result;
-    };
     if (schema.empty())
-        return quoted(table);
-    return std::format("{}.{}", quoted(schema), quoted(table));
+        return SqlQueryFormatter::QuoteIdentifier(table);
+    return std::format("{}.{}", SqlQueryFormatter::QuoteIdentifier(schema), SqlQueryFormatter::QuoteIdentifier(table));
 }
 
 std::string ChunkDirectory(std::string_view schema, std::string_view table)

@@ -166,6 +166,7 @@ set(SOURCE_FILES
     SqlBackup/SqlBackupIndexTests.cpp
     SqlBackup/ProductionReadinessTests.cpp
     SqlBackup/BoolColumnTests.cpp
+    SqlBackup/IdentifierQuotingTests.cpp
     SqlBackup/ArchiveLimitsTests.cpp
     dbtool/StandardProgressManagerTests.cpp
     dbtool/BackupDiffTests.cpp

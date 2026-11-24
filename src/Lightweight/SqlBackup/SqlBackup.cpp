@@ -5,6 +5,7 @@
 #include "../SqlConnection.hpp"
 #include "../SqlMigration.hpp"
 #include "../SqlQuery.hpp"
+#include "../SqlQueryFormatter.hpp"
 #include "../SqlSchema.hpp"
 #include "../SqlStatement.hpp"
 #include "../ThreadSafeQueue.hpp"
@@ -1087,7 +1088,7 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
 
             if (!first)
                 info.fields += ",";
-            info.fields += '"' + col.name + '"';
+            info.fields += SqlQueryFormatter::QuoteIdentifier(col.name);
             first = false;
 
             bool const isBinary = typeStr == "binary" || typeStr == "varbinary";

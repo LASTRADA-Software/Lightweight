@@ -836,17 +836,19 @@ void RestoreIndexes(SqlConnectionString const& connectionString,
                 {
                     if (i > 0)
                         columnList += ", ";
-                    columnList += std::format(R"("{}")", idx.columns[i]);
+                    columnList += SqlQueryFormatter::QuoteIdentifier(idx.columns[i]);
                 }
 
                 // Build the CREATE INDEX statement
                 std::string const uniqueKeyword = idx.isUnique ? "UNIQUE " : "";
                 auto const targetTableName = TargetTableName(tableName, info);
-                std::string const formattedTableName = isSQLite
-                                                           ? std::format(R"("{}")", targetTableName)
-                                                           : FormatTableName(TargetSchema(info, schema), targetTableName);
-                std::string const sql = std::format(
-                    R"(CREATE {}INDEX "{}" ON {} ({}))", uniqueKeyword, idx.name, formattedTableName, columnList);
+                std::string const formattedTableName =
+                    FormatTableName(isSQLite ? std::string {} : TargetSchema(info, schema), targetTableName);
+                std::string const sql = std::format("CREATE {}INDEX {} ON {} ({})",
+                                                    uniqueKeyword,
+                                                    SqlQueryFormatter::QuoteIdentifier(idx.name),
+                                                    formattedTableName,
+                                                    columnList);
 
                 SqlStatement { conn }.ExecuteDirect(sql).ConsumePendingResults();
 
@@ -1047,8 +1049,9 @@ std::set<std::string> CreateTablesInOrder(SqlConnection& conn,
                 std::string const formattedTableName = FormatTableName(TargetSchema(info, schema), targetTableName);
                 try
                 {
-                    (void) SqlStatement { conn }.ExecuteDirect(
-                        std::format("ALTER TABLE {} DROP CONSTRAINT IF EXISTS \"{}\"", formattedTableName, fkName));
+                    (void) SqlStatement { conn }.ExecuteDirect(std::format("ALTER TABLE {} DROP CONSTRAINT IF EXISTS {}",
+                                                                           formattedTableName,
+                                                                           SqlQueryFormatter::QuoteIdentifier(fkName)));
                 }
                 catch (...) // NOLINT(bugprone-empty-catch)
                 {
