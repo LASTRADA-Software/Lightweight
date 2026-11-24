@@ -603,7 +603,12 @@ std::expected<RestoreChunkInfo, FetchChunkError> FetchNextRestoreChunk(RestoreCo
     {
         ZoneScopedN("Restore::UnzipChunk");
         auto const lock = std::scoped_lock(ctx.fileMutex);
-        content = ReadZipEntry<std::vector<uint8_t>>(ctx.zip, entryInfo.index, entryInfo.size);
+        auto read =
+            ReadZipEntry<std::vector<uint8_t>>(ctx.zip, entryInfo.index, entryInfo.size, ctx.restoreSettings.maxEntryBytes);
+        if (!read)
+            return std::unexpected(FetchChunkError {
+                .tableName = tableName, .message = std::format("Unreadable chunk {}: {}", path, read.error()) });
+        content = std::move(*read);
     }
 
     // Verify checksum if available

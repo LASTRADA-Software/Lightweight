@@ -125,6 +125,17 @@ struct RestoreSettings
     /// Memory limit in bytes (0 = auto-detect from system).
     std::size_t memoryLimitBytes = 0;
 
+    /// The largest uncompressed size of one archive entry that restore reads into memory: a data
+    /// chunk, `metadata.json` or `checksums.json` (these two at most 64 MiB in any case). An archive
+    /// states each entry's size itself, so a larger one is refused before memory is set aside for it:
+    /// a data chunk as an unreadable chunk of its table, `metadata.json` or `checksums.json` by failing
+    /// the restore. dbtool sets it with `--max-entry-size`.
+    ///
+    /// Default: 1 GiB, 100 times the default BackupSettings::chunkSizeBytes. A chunk ends after
+    /// the row that reaches that limit, so a single large value can take it well past it; raise
+    /// this for archives of tables holding values near the limit, or taken with a larger chunk size.
+    std::size_t maxEntryBytes = 1024ULL * 1024 * 1024;
+
     /// If true, only recreate schema without importing data.
     bool schemaOnly = false;
 };

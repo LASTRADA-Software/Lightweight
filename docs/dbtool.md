@@ -1097,6 +1097,7 @@ archives of older versions hold it, and two of them differ in it by the record o
 | `--without-backup` | For `migrate`, `apply`, `migrate-to-release`: run although a required backup is missing; warns and records a `waived` row. Not with `--backup-to` | |
 | `--schema-only` | For backup/restore: skip data, transferring schema only | |
 | `--memory-limit <SIZE>` | Memory limit for restore (accepts the size suffixes below) | |
+| `--max-entry-size <SIZE>` | Largest archive entry `restore`, its `--dry-run` and `backup-diff` read (default `1G`; accepts the size suffixes below; see [the backup format](sql-backup-format.md#36-limits-on-restore)). Raise it for an archive whose chunks hold values of several hundred MiB | |
 | `--batch-size <N>` | Rows per batch for restore | |
 | `--ignore-table <NAME>` | For `backup-diff`: report differences in this table but do not fail. Repeatable. In a multi-schema archive a table is `<schema>/<table>` or `<schema>.<table>` (dots in names written as `_`); a bare table name also matches when only one schema holds it, and is refused as ambiguous otherwise. A name that matches no table is reported as a warning | |
 | `--profile <NAME>` | Named profile from the configuration file | store default |

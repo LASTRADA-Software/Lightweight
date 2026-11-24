@@ -175,21 +175,15 @@ namespace
         return resolved;
     }
 
-    /// Reads a zip entry fully into a byte buffer. Returns an empty optional on any read failure.
-    std::optional<std::vector<uint8_t>> ReadEntryBytes(zip_t* zip, ChunkEntry const& entry)
+    /// Reads a zip entry fully into a byte buffer. Returns an empty optional on any read failure, and for
+    /// an entry the archive declares larger than @p maxEntryBytes.
+    std::optional<std::vector<uint8_t>> ReadEntryBytes(zip_t* zip, ChunkEntry const& entry, std::size_t maxEntryBytes)
     {
-        zip_file_t* file = zip_fopen_index(zip, entry.index, 0);
-        if (!file)
+        auto data = SqlBackup::detail::ReadZipEntry<std::vector<uint8_t>>(
+            zip, static_cast<zip_int64_t>(entry.index), entry.size, maxEntryBytes);
+        if (!data)
             return std::nullopt;
-
-        std::vector<uint8_t> data(entry.size);
-        zip_int64_t const bytesRead = zip_fread(file, data.data(), entry.size);
-        zip_fclose(file);
-
-        if (bytesRead < 0 || std::cmp_not_equal(bytesRead, entry.size))
-            return std::nullopt;
-
-        return data;
+        return std::move(*data);
     }
 
     /// Appends a length-prefixed, type-tagged encoding of one cell to `out`.
@@ -292,14 +286,14 @@ namespace
     /// Reads every chunk of one table from one archive and folds the rows into a multiset of
     /// per-row SHA-256 digests. Chunks are processed and released one at a time so we never hold
     /// the whole table (let alone the whole archive) in memory.
-    TableRowset BuildTableRowset(zip_t* zip, std::vector<ChunkEntry> const& chunks)
+    TableRowset BuildTableRowset(zip_t* zip, std::vector<ChunkEntry> const& chunks, std::size_t maxEntryBytes)
     {
         TableRowset out;
         std::string rowEncoding;
 
         for (auto const& chunk: chunks)
         {
-            auto bytes = ReadEntryBytes(zip, chunk);
+            auto bytes = ReadEntryBytes(zip, chunk, maxEntryBytes);
             if (!bytes)
             {
                 out.ok = false;
@@ -383,14 +377,15 @@ namespace
                                        std::vector<ChunkEntry> const& rightChunks,
                                        std::string const& name,
                                        bool ignored,
-                                       size_t maxExamples)
+                                       size_t maxExamples,
+                                       std::size_t maxEntryBytes)
     {
         BackupDiffEvent event;
         event.table = name;
         event.ignored = ignored;
 
-        auto const leftRowset = BuildTableRowset(leftZip, leftChunks);
-        auto const rightRowset = BuildTableRowset(rightZip, rightChunks);
+        auto const leftRowset = BuildTableRowset(leftZip, leftChunks, maxEntryBytes);
+        auto const rightRowset = BuildTableRowset(rightZip, rightChunks, maxEntryBytes);
         if (!leftRowset.ok || !rightRowset.ok)
         {
             event.kind = BackupDiffEvent::Kind::ReadError;
@@ -436,7 +431,8 @@ namespace
 BackupDiffResult BackupDiff(std::filesystem::path const& left,
                             std::filesystem::path const& right,
                             std::set<std::string> const& ignoreTables,
-                            BackupDiffObserver* observer)
+                            BackupDiffObserver* observer,
+                            std::size_t maxEntryBytes)
 {
     constexpr size_t MaxExamples = 3;
 
@@ -511,8 +507,14 @@ BackupDiffResult BackupDiff(std::filesystem::path const& left,
 
         ++result.comparedTables;
         bool const isIgnored = ignored.contains(name);
-        auto const event = CompareCommonTable(
-            leftZip.Handle(), rightZip.Handle(), leftChunks.at(name), rightChunks.at(name), name, isIgnored, MaxExamples);
+        auto const event = CompareCommonTable(leftZip.Handle(),
+                                              rightZip.Handle(),
+                                              leftChunks.at(name),
+                                              rightChunks.at(name),
+                                              name,
+                                              isIgnored,
+                                              MaxExamples,
+                                              maxEntryBytes);
         emit(event);
 
         switch (event.kind)

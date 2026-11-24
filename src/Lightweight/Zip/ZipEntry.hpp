@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -59,9 +60,12 @@ class LIGHTWEIGHT_API ZipEntry final
 
     /// Reads all data from the entry.
     ///
-    /// @param expectedSize The expected size of the entry in bytes.
+    /// @param expectedSize The expected size of the entry in bytes; an archive states it itself, so it is
+    ///                     checked against @p maxBytes before it sizes the buffer.
+    /// @param maxBytes The largest size accepted.
     /// @return A vector containing all entry data, or a ZipError on failure.
-    [[nodiscard]] std::expected<std::vector<uint8_t>, ZipError> ReadAll(size_t expectedSize);
+    [[nodiscard]] std::expected<std::vector<uint8_t>, ZipError> ReadAll(
+        size_t expectedSize, size_t maxBytes = std::numeric_limits<size_t>::max());
 
     /// Closes the entry.
     void Close() noexcept;

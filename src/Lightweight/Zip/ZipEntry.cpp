@@ -2,6 +2,7 @@
 
 #include "ZipEntry.hpp"
 
+#include <format>
 #include <utility>
 
 namespace Lightweight::Zip
@@ -56,10 +57,14 @@ std::expected<size_t, ZipError> ZipEntry::Read(std::span<uint8_t> buffer)
     return static_cast<size_t>(bytesRead);
 }
 
-std::expected<std::vector<uint8_t>, ZipError> ZipEntry::ReadAll(size_t expectedSize)
+std::expected<std::vector<uint8_t>, ZipError> ZipEntry::ReadAll(size_t expectedSize, size_t maxBytes)
 {
     if (!m_file)
         return std::unexpected(ZipError::Custom(ZipErrorCode::ReadFailed, "Entry is not open"));
+    if (expectedSize > maxBytes)
+        return std::unexpected(ZipError::Custom(
+            ZipErrorCode::ReadFailed,
+            std::format("the entry declares {} bytes, more than the {} bytes read for one entry", expectedSize, maxBytes)));
 
     std::vector<uint8_t> data;
     data.resize(expectedSize);

@@ -10,6 +10,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -163,14 +164,19 @@ class LIGHTWEIGHT_API ZipArchive final
     /// Reads an entire entry as binary data.
     ///
     /// @param index The entry index.
+    /// @param maxBytes The largest size accepted: the archive states the entry's size itself, and a
+    ///                 larger one is refused before memory is set aside for it.
     /// @return The entry contents as a byte vector, or a ZipError on failure.
-    [[nodiscard]] std::expected<std::vector<uint8_t>, ZipError> ReadEntry(zip_int64_t index) const;
+    [[nodiscard]] std::expected<std::vector<uint8_t>, ZipError> ReadEntry(
+        zip_int64_t index, std::size_t maxBytes = std::numeric_limits<std::size_t>::max()) const;
 
     /// Reads an entire entry as a string.
     ///
     /// @param index The entry index.
+    /// @param maxBytes The largest size accepted (see ReadEntry()).
     /// @return The entry contents as a string, or a ZipError on failure.
-    [[nodiscard]] std::expected<std::string, ZipError> ReadEntryAsString(zip_int64_t index) const;
+    [[nodiscard]] std::expected<std::string, ZipError> ReadEntryAsString(
+        zip_int64_t index, std::size_t maxBytes = std::numeric_limits<std::size_t>::max()) const;
 
     // =========================================================================
     // Writing

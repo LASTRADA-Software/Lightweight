@@ -7,6 +7,7 @@
 #include "../SqlRetryPolicy.hpp"
 #include "SqlBackup.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <expected>
@@ -183,28 +184,50 @@ LIGHTWEIGHT_API std::string CurrentDateTime();
 
 /// Reads a ZIP entry into a container.
 ///
+/// The entry's size is the uncompressed size the archive declares, which an untrusted archive may
+/// state at will: it is checked against @p maxBytes before it sizes the container, and the read
+/// never yields more than it.
+///
 /// @tparam Container The container type (e.g., std::string, std::vector<uint8_t>).
 /// @param zip The ZIP archive handle.
 /// @param index The index of the entry to read.
-/// @param size The size of the entry in bytes.
-/// @return The container with the entry contents, or empty on failure.
+/// @param size The size of the entry in bytes, as the archive declares it.
+/// @param maxBytes The largest size accepted (see RestoreSettings::maxEntryBytes).
+/// @return The entry's contents, or why they were not read.
 template <typename Container>
-Container ReadZipEntry(zip_t* zip, zip_int64_t index, zip_uint64_t size)
+std::expected<Container, std::string> ReadZipEntry(zip_t* zip, zip_int64_t index, zip_uint64_t size, std::size_t maxBytes)
 {
+    if (size > maxBytes)
+        return std::unexpected { std::format(
+            "the archive declares {} bytes for it, more than the {} bytes restore reads for one entry", size, maxBytes) };
+
     zip_file_t* file = zip_fopen_index(zip, static_cast<zip_uint64_t>(index), 0);
     if (!file)
-        return {}; // LCOV_EXCL_LINE - zip file open failure
+        return std::unexpected { std::string { "it cannot be opened" } }; // LCOV_EXCL_LINE
 
     Container data;
-    data.resize(size);
+    data.resize(static_cast<std::size_t>(size));
 
     zip_int64_t bytesRead = zip_fread(file, data.data(), size);
     zip_fclose(file);
 
     if (bytesRead < 0 || std::cmp_not_equal(bytesRead, size))
-        return {}; // LCOV_EXCL_LINE - zip file read failure
+        return std::unexpected { std::string { "it cannot be read in full" } }; // LCOV_EXCL_LINE
 
     return data;
+}
+
+/// The largest `metadata.json` or `checksums.json` restore reads, whatever RestoreSettings::maxEntryBytes
+/// allows: each is parsed into a document several times its size, and the metadata of a large schema
+/// stays far below it.
+inline constexpr std::size_t MaxMetadataEntryBytes = 64ULL * 1024 * 1024;
+
+/// The limit for `metadata.json` and `checksums.json` under @p maxEntryBytes.
+/// @param maxEntryBytes The limit for one archive entry (see RestoreSettings::maxEntryBytes).
+/// @return The smaller of @p maxEntryBytes and MaxMetadataEntryBytes.
+[[nodiscard]] constexpr std::size_t MetadataEntryLimit(std::size_t maxEntryBytes) noexcept
+{
+    return std::min(maxEntryBytes, MaxMetadataEntryBytes);
 }
 
 /// Formats a table name with optional schema prefix.

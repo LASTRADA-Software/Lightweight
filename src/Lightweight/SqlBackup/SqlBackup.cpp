@@ -1155,11 +1155,14 @@ std::expected<std::vector<std::string>, std::string> ReadArchiveSchemas(std::fil
     zip_int64_t const metadataIndex = zip_name_locate(zip.get(), "metadata.json", 0);
     if (metadataIndex < 0 || zip_stat_index(zip.get(), static_cast<zip_uint64_t>(metadataIndex), 0, &metadataStat) < 0)
         return std::unexpected { "metadata.json not found in archive" };
-    auto const metadataText = detail::ReadZipEntry<std::string>(zip.get(), metadataIndex, metadataStat.size);
+    auto const metadataText =
+        detail::ReadZipEntry<std::string>(zip.get(), metadataIndex, metadataStat.size, detail::MaxMetadataEntryBytes);
+    if (!metadataText)
+        return std::unexpected { std::format("metadata.json cannot be read: {}", metadataText.error()) };
 
     try
     {
-        auto const metadata = nlohmann::json::parse(metadataText);
+        auto const metadata = nlohmann::json::parse(*metadataText);
         if (metadata.value("format_version", "") == MultiSchemaFormatVersion)
             return metadata.value("schema_names", std::vector<std::string> {});
         return std::vector<std::string> { metadata.value("schema_name", "") };
@@ -1189,7 +1192,7 @@ namespace
         auto const index = archive.LocateEntry("metadata.json");
         if (!index)
             return std::unexpected { "metadata.json not found in archive" };
-        auto const text = archive.ReadEntryAsString(*index);
+        auto const text = archive.ReadEntryAsString(*index, detail::MaxMetadataEntryBytes);
         if (!text)
             return std::unexpected { std::format("Failed to read metadata.json: {}", text.error().message) };
         try
@@ -1207,7 +1210,7 @@ namespace
         auto const index = archive.LocateEntry("checksums.json");
         if (!index)
             return ChecksumList {};
-        auto const text = archive.ReadEntryAsString(*index);
+        auto const text = archive.ReadEntryAsString(*index, detail::MaxMetadataEntryBytes);
         if (!text)
             return std::unexpected { std::format("Failed to read checksums.json: {}", text.error().message) };
         try
@@ -1225,6 +1228,30 @@ namespace
         }
     }
 
+    /// The piece size in which an entry is read to hash it.
+    constexpr std::size_t HashPieceBytes = 1024 * 1024;
+
+    /// SHA-256 of entry @p index, lowercase hex, read in pieces: however large the archive declares the
+    /// entry, hashing it sets no more memory aside than one piece.
+    std::expected<std::string, Zip::ZipError> HashEntry(Zip::ZipArchive const& archive, zip_int64_t index)
+    {
+        auto entry = archive.OpenEntry(index);
+        if (!entry)
+            return std::unexpected { entry.error() };
+        auto buffer = std::vector<uint8_t>(HashPieceBytes);
+        auto hasher = Sha256 {};
+        while (true)
+        {
+            auto const read = entry->Read(buffer);
+            if (!read)
+                return std::unexpected { read.error() };
+            if (*read == 0)
+                break;
+            hasher.Update(buffer.data(), *read);
+        }
+        return Sha256::ToHex(hasher.Finalize());
+    }
+
     /// Hashes each listed entry; @return how many matched, or a message naming the first that does not.
     std::expected<std::size_t, std::string> VerifyListedEntries(Zip::ZipArchive const& archive, ChecksumList const& listed)
     {
@@ -1234,10 +1261,10 @@ namespace
             auto const index = archive.LocateEntry(name);
             if (!index)
                 return std::unexpected { std::format("{} is listed in checksums.json but missing from the archive", name) };
-            auto const content = archive.ReadEntry(*index);
-            if (!content)
-                return std::unexpected { std::format("Failed to read {}: {}", name, content.error().message) };
-            if (Sha256::Hash(content->data(), content->size()) != expectedHash)
+            auto const hash = HashEntry(archive, *index);
+            if (!hash)
+                return std::unexpected { std::format("Failed to read {}: {}", name, hash.error().message) };
+            if (*hash != expectedHash)
                 return std::unexpected { std::format("checksum mismatch in {}", name) };
             ++verified;
         }
@@ -1359,7 +1386,7 @@ namespace
         if (expectedHash == listed->end())
             return std::unexpected { std::format("{} is not listed in checksums.json", entryName) };
 
-        auto content = archive->ReadEntry(*index);
+        auto content = archive->ReadEntry(*index, RestoreSettings {}.maxEntryBytes);
         if (!content)
             return std::unexpected { std::format("Failed to read attachment {}: {}", name, content.error().message) };
         if (Sha256::Hash(content->data(), content->size()) != expectedHash->second)
@@ -1519,7 +1546,19 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     }
     // LCOV_EXCL_STOP
 
-    auto const metadataStr = detail::ReadZipEntry<std::string>(zip, metadataIndex, metaStat.size);
+    auto const metadataRead = detail::ReadZipEntry<std::string>(
+        zip, metadataIndex, metaStat.size, detail::MetadataEntryLimit(restoreSettings.maxEntryBytes));
+    if (!metadataRead)
+    {
+        progress.Update({ .state = Progress::State::Error,
+                          .tableName = "",
+                          .currentRows = 0,
+                          .totalRows = 0,
+                          .message = std::format("metadata.json cannot be read: {}", metadataRead.error()) });
+        zip_close(zip);
+        return {};
+    }
+    auto const& metadataStr = *metadataRead;
     nlohmann::json const metadata = nlohmann::json::parse(metadataStr);
 
     // Validate format version
@@ -1564,10 +1603,21 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         zip_stat_t checksumStat;
         if (zip_stat_index(zip, static_cast<zip_uint64_t>(checksumIndex), 0, &checksumStat) >= 0)
         {
-            auto const checksumsStr = detail::ReadZipEntry<std::string>(zip, checksumIndex, checksumStat.size);
+            auto const checksumsStr = detail::ReadZipEntry<std::string>(
+                zip, checksumIndex, checksumStat.size, detail::MetadataEntryLimit(restoreSettings.maxEntryBytes));
+            if (!checksumsStr)
+            {
+                progress.Update({ .state = Progress::State::Error,
+                                  .tableName = "",
+                                  .currentRows = 0,
+                                  .totalRows = 0,
+                                  .message = std::format("checksums.json cannot be read: {}", checksumsStr.error()) });
+                zip_close(zip);
+                return {};
+            }
             try
             {
-                nlohmann::json const checksumsJson = nlohmann::json::parse(checksumsStr);
+                nlohmann::json const checksumsJson = nlohmann::json::parse(*checksumsStr);
                 if (checksumsJson.contains("files") && checksumsJson["files"].is_object())
                 {
                     for (auto const& [name, hash]: checksumsJson["files"].items())
@@ -1778,9 +1828,10 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     }
 
     // Calculate restore settings based on available memory and concurrency
-    RestoreSettings const effectiveSettings = restoreSettings.memoryLimitBytes > 0
-                                                  ? restoreSettings
-                                                  : CalculateRestoreSettings(GetAvailableSystemMemory(), concurrency);
+    RestoreSettings effectiveSettings = restoreSettings.memoryLimitBytes > 0
+                                            ? restoreSettings
+                                            : CalculateRestoreSettings(GetAvailableSystemMemory(), concurrency);
+    effectiveSettings.maxEntryBytes = restoreSettings.maxEntryBytes; // a limit, not a memory-derived tuning
 
     detail::FailedTables failedDataTables;
     detail::RestoreFailureLog failureLog;

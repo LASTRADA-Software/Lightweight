@@ -1121,6 +1121,35 @@ def expect_exit(result, returncode, *fragments):
         sys.exit(1)
 
 
+def test_restore_entry_limit(dbtool, plugins_dir, connection_string):
+    """--max-entry-size limits what restore and its dry run read of one archive entry."""
+    print("--- 18c. restore reads no archive entry larger than --max-entry-size ---")
+    base_cmd = [dbtool, "--plugins-dir", plugins_dir, "--connection-string", connection_string]
+    table = "l7cli_entry_limit"
+
+    def drop():
+        run_command(base_cmd + ["exec", f'DROP TABLE IF EXISTS "{table}"'], check=False)
+
+    drop()
+    try:
+        run_command(base_cmd + ["exec", f'CREATE TABLE "{table}" ("id" INTEGER NOT NULL PRIMARY KEY)'])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            archive = os.path.join(tmpdir, "archive.zip")
+            run_command(base_cmd + ["backup", "--output", archive, "--filter-tables", table])
+            limited = run_command(base_cmd + ["restore", "--dry-run", "--max-entry-size", "16", "--input", archive],
+                                  check=False)
+            expect_exit(limited, 1, "metadata.json cannot be read")
+            unreadable = run_command(base_cmd + ["restore", "--max-entry-size=16", "--input", archive], check=False)
+            expect_exit(unreadable, 1, "metadata.json cannot be read")
+            allowed = run_command(base_cmd + ["restore", "--max-entry-size", "1M", "--input", archive], check=False)
+            expect_exit(allowed, 0)
+            too_large = run_command(base_cmd + ["restore", "--dry-run", "--max-entry-size", "99999999999999999999999G", "--input", archive],
+                                    check=False)
+            expect_exit(too_large, 1, "too large")
+    finally:
+        drop()
+
+
 def test_restore_failure_report(dbtool, plugins_dir, connection_string):
     """A restore whose archive holds rows the database rejects keeps going, prints a "Restore failures"
     block naming the table, its failed rows and the reason, and exits non-zero."""
@@ -1994,6 +2023,7 @@ def main():
 
     test_backup_requirement(args.dbtool, args.plugins_dir, connection_string)
 
+    test_restore_entry_limit(args.dbtool, args.plugins_dir, connection_string)
     test_restore_failure_report(args.dbtool, args.plugins_dir, connection_string)
 
     if is_sqlite:

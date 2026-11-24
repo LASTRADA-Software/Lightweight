@@ -32,6 +32,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -314,6 +315,9 @@ void PrintUsage()
     std::println("                            Accepts: bytes, K/KB, M/MB, G/GB suffixes");
     std::println("  {}--batch-size{} {}<N>{}          Batch size for restore (default: auto-calculated)",
                  c.option, c.reset, c.param, c.reset);
+    std::println("  {}--max-entry-size{} {}<SIZE>{}   Largest archive entry restore and backup-diff read (default: 1G)",
+                 c.option, c.reset, c.param, c.reset);
+    std::println("                            Accepts: bytes, K/KB, M/MB, G/GB suffixes");
     std::println("  {}--progress{} {}<TYPE>{}         Progress output type: unicode (default), ascii, logline",
                  c.option, c.reset, c.param, c.reset);
     std::println("  {}--dry-run{}, {}-n{}             Show what would be done without doing it (`apply` rejects it)",
@@ -481,6 +485,7 @@ struct Options
     std::string chunkSize = "10M";             ///< Chunk size for backup (supports K/M/G suffixes)
     std::string memoryLimit;                   ///< Memory limit for restore (supports K/M/G suffixes)
     std::string batchSize;                     ///< Batch size for restore (rows per batch)
+    std::string maxEntrySize; ///< Largest archive entry restore and backup-diff read (supports K/M/G suffixes)
     bool pluginsDirSet = false;
     bool connectionStringSet = false;
     bool dryRun = false;                 ///< If true, show what would be done without actually doing it
@@ -1076,6 +1081,16 @@ std::expected<Options, std::string> ParseArguments(int argc, char** argv)
         else if (arg.starts_with("--batch-size="))
         {
             options.batchSize = arg.substr(13);
+        }
+        else if (arg == "--max-entry-size")
+        {
+            if (i + 1 >= argc)
+                return std::unexpected { "Error: --max-entry-size requires an argument" };
+            options.maxEntrySize = argv[++i];
+        }
+        else if (arg.starts_with("--max-entry-size="))
+        {
+            options.maxEntrySize = arg.substr(17);
         }
         else if (arg.starts_with("--filter-tables="))
         {
@@ -2719,7 +2734,11 @@ std::expected<std::size_t, std::string> ParseSizeWithSuffix(std::string_view siz
     else
         return std::unexpected { std::format("Unknown size suffix '{}'. Use: K, KB, M, MB, G, GB", suffix) };
 
-    return static_cast<std::size_t>(value * static_cast<double>(multiplier));
+    // A value the size type cannot hold would make the conversion undefined.
+    auto const bytes = value * static_cast<double>(multiplier);
+    if (!(bytes < static_cast<double>(std::numeric_limits<std::size_t>::max())))
+        return std::unexpected { std::format("Invalid size '{}': too large", sizeStr) };
+    return static_cast<std::size_t>(bytes);
 }
 
 /// Parses backup settings from CLI options.
@@ -3241,6 +3260,14 @@ std::expected<Lightweight::SqlBackup::RestoreSettings, std::string> ParseRestore
         }
     }
 
+    if (!options.maxEntrySize.empty())
+    {
+        auto const maxEntryBytes = ParseSizeWithSuffix(options.maxEntrySize);
+        if (!maxEntryBytes)
+            return std::unexpected { std::format("Invalid maximum entry size: {}", maxEntryBytes.error()) };
+        settings.maxEntryBytes = *maxEntryBytes;
+    }
+
     settings.schemaOnly = options.schemaOnly;
 
     return settings;
@@ -3311,20 +3338,30 @@ int RestoreDryRun(Options const& options, std::string const& schema)
         return EXIT_FAILURE;
     }
 
-    auto const metadataIndexU = static_cast<zip_uint64_t>(metadataIndex);
+    auto const settings = ParseRestoreSettings(options);
+    if (!settings)
+    {
+        std::println(std::cerr, "Error: {}", settings.error());
+        zip_close(zip);
+        return EXIT_FAILURE;
+    }
     zip_stat_t metaStat;
-    zip_stat_index(zip, metadataIndexU, 0, &metaStat);
-
-    zip_file_t* file = zip_fopen_index(zip, metadataIndexU, 0);
-    if (!file)
+    if (zip_stat_index(zip, static_cast<zip_uint64_t>(metadataIndex), 0, &metaStat) < 0)
     {
         std::println(std::cerr, "Error: Failed to open metadata.json in backup.");
         zip_close(zip);
         return EXIT_FAILURE;
     }
-    std::string metadataStr(metaStat.size, '\0');
-    zip_fread(file, metadataStr.data(), metaStat.size);
-    zip_fclose(file);
+    // The archive states the entry's size itself: read no more than restore would.
+    auto const metadataRead = Lightweight::SqlBackup::detail::ReadZipEntry<std::string>(
+        zip, metadataIndex, metaStat.size, Lightweight::SqlBackup::detail::MetadataEntryLimit(settings->maxEntryBytes));
+    if (!metadataRead)
+    {
+        std::println(std::cerr, "Error: metadata.json cannot be read: {}", metadataRead.error());
+        zip_close(zip);
+        return EXIT_FAILURE;
+    }
+    auto const& metadataStr = *metadataRead;
 
     Lightweight::SqlBackup::NullProgressManager nullPm;
     auto tableMap = Lightweight::SqlBackup::ParseSchema(metadataStr, &nullPm);
@@ -3514,8 +3551,16 @@ int BackupDiffCommand(Options const& options)
     std::println("  right (candidate): {}", options.rightFile.string());
     std::println("");
 
+    auto const settings = ParseRestoreSettings(options);
+    if (!settings)
+    {
+        std::println(std::cerr, "Error: {}", settings.error());
+        return EXIT_FAILURE;
+    }
+
     ConsoleBackupDiffObserver observer;
-    auto const result = Tools::BackupDiff(options.leftFile, options.rightFile, options.ignoreTables, &observer);
+    auto const result =
+        Tools::BackupDiff(options.leftFile, options.rightFile, options.ignoreTables, &observer, settings->maxEntryBytes);
 
     if (!result.archivesReadable)
     {

@@ -147,6 +147,22 @@ For performance, numeric types (`i64`, `f64`) are stored as a single binary blob
 - **Endianness**: **Big-Endian**.
 - **Example**: 3 integers would be stored as a `3 * 8 = 24` byte blob.
 
+### 3.6 Limits on Restore
+
+An archive states every size and count it holds itself, so restore checks each one before it sets memory
+aside for it:
+
+- **One archive entry** may declare at most `RestoreSettings::maxEntryBytes` uncompressed bytes (default
+  1 GiB; dbtool: `--max-entry-size`). A larger data chunk is an unreadable chunk of its table; a value
+  larger than a chunk's usual size can make a chunk of a `VARBINARY(MAX)` or `TEXT` column legitimately
+  larger, so raise the limit for such archives.
+- **`metadata.json` and `checksums.json`** are read up to 64 MiB, or the entry limit if that is smaller; a
+  larger one fails the restore.
+- **A batch** must declare as many columns as its table has, and a column at most 100,000 values, the most
+  the writer puts into one batch.
+- **Verification** and `backup-diff` read every entry under the same limits; verification hashes an entry
+  piece by piece.
+
 ## 4. File Extension
 
 - **Extension**: `.msgpack`
