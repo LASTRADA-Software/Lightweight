@@ -2535,8 +2535,11 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable RenameTo", "[SqlQueryBuilder][Migra
             migration.AlterTable("Table").RenameTo("NewTable");
             return migration.GetPlan();
         },
-        QueryExpectations::All(R"sql(ALTER TABLE "Table" RENAME TO "NewTable";
-                               )sql"));
+        QueryExpectations {
+            .sqlite = R"sql(ALTER TABLE "Table" RENAME TO "NewTable";)sql",
+            .postgres = R"sql(ALTER TABLE "Table" RENAME TO "NewTable";)sql",
+            .sqlServer = R"sql(EXEC sp_rename N'[Table]', N'NewTable';)sql",
+        });
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "AlterTable AddIndex", "[SqlQueryBuilder][Migration]")
@@ -2571,7 +2574,11 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable DropIndex", "[SqlQueryBuilder][Migr
             migration.AlterTable("Table").DropIndex("column");
             return migration.GetPlan();
         },
-        QueryExpectations::All(R"sql(DROP INDEX "Table_column_index";)sql"));
+        QueryExpectations {
+            .sqlite = R"sql(DROP INDEX "Table_column_index";)sql",
+            .postgres = R"sql(DROP INDEX "Table_column_index";)sql",
+            .sqlServer = R"sql(DROP INDEX "Table_column_index" ON "Table";)sql",
+        });
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "CreateIndex single column", "[SqlQueryBuilder][Migration]")
@@ -3132,7 +3139,7 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable foreign keys and IfExists guards SQ
                     DROP INDEX "Orders_user_id_index";
                     DROP INDEX IF EXISTS "Orders_email_index";
                 )sql",
-                .sqlServer = "DROP INDEX \"Orders_user_id_index\";\n"
+                .sqlServer = "DROP INDEX \"Orders_user_id_index\" ON \"Orders\";\n"
                              "IF EXISTS (SELECT * FROM sys.indexes WHERE name = N'Orders_email_index' AND object_id = "
                              "OBJECT_ID(N'\"Orders\"'))\n"
                              "DROP INDEX \"Orders_email_index\" ON \"Orders\";",
@@ -4024,10 +4031,16 @@ TEST_CASE_METHOD(SqlTestFixture,
     }
 
     auto migration = stmt.Connection().Migration();
+    migration.AlterTable(names.table).DropIndex(names.value);
     migration.AlterTable(names.table).DropColumn(names.renamed);
-    migration.DropTable(names.table);
+    migration.AlterTable(names.table).RenameTo(names.other);
     ExecutePlan(stmt, migration.GetPlan());
     CHECK_THROWS_AS((void) stmt.ExecuteDirect(query().Select().Field(names.id).All()), SqlException);
+    CHECK(stmt.ExecuteDirectScalar<int>(stmt.Connection().Query(names.other).Select().Count()).value_or(0) == 1);
+
+    auto dropMigration = stmt.Connection().Migration();
+    dropMigration.DropTable(names.other);
+    ExecutePlan(stmt, dropMigration.GetPlan());
 }
 
 TEST_CASE_METHOD(SqlTestFixture,

@@ -290,12 +290,21 @@ EXEC sp_executesql @sql;)",
         return out;
     }
 
-  public:
-    [[nodiscard]] std::string QualifiedTableName(std::string_view schema, std::string_view table) const override
+    /// Quotes @p table, qualified by @p schema unless it is empty, in SQL Server's bracket form.
+    /// @param schema The schema name, or empty.
+    /// @param table The table name.
+    /// @return The bracket-quoted, optionally schema-qualified name.
+    [[nodiscard]] static std::string QuoteBracketIdentifiers(std::string_view schema, std::string_view table)
     {
         if (schema.empty())
             return QuoteBracketIdentifier(table);
         return std::format("{}.{}", QuoteBracketIdentifier(schema), QuoteBracketIdentifier(table));
+    }
+
+  public:
+    [[nodiscard]] std::string QualifiedTableName(std::string_view schema, std::string_view table) const override
+    {
+        return QuoteBracketIdentifiers(schema, table);
     }
 
     [[nodiscard]] std::string QueryLastInsertId(std::string_view /*tableName*/) const override
@@ -625,9 +634,11 @@ EXEC sp_executesql @sql;)",
             sqlQueryString << std::visit(
                 detail::overloaded {
                     [schemaName, tableName](RenameTable const& actualCommand) -> std::string {
-                        return std::format("ALTER TABLE {} RENAME TO {};",
-                                           FormatTableName(schemaName, tableName),
-                                           QuoteIdentifier(actualCommand.newTableName));
+                        // SQL Server has no `ALTER TABLE ... RENAME TO`; `sp_rename` takes the bracket-quoted
+                        // object name and the new name as it is.
+                        return std::format("EXEC sp_rename N'{}', N'{}';",
+                                           DoubleQuoteCharacter(QuoteBracketIdentifiers(schemaName, tableName), '\''),
+                                           DoubleQuoteCharacter(actualCommand.newTableName, '\''));
                     },
                     [schemaName, tableName, this](AddColumn const& actualCommand) -> std::string {
                         return std::format("ALTER TABLE {} ADD {} {} {};",
@@ -646,11 +657,8 @@ EXEC sp_executesql @sql;)",
                     [schemaName, tableName](RenameColumn const& actualCommand) -> std::string {
                         // SQL Server has no `ALTER TABLE ... RENAME COLUMN`; `sp_rename` takes a
                         // bracket-quoted object name, with `]` doubled inside identifiers.
-                        auto objectName = std::string {};
-                        if (!schemaName.empty())
-                            objectName += QuoteBracketIdentifier(schemaName) + '.';
-                        objectName +=
-                            QuoteBracketIdentifier(tableName) + '.' + QuoteBracketIdentifier(actualCommand.oldColumnName);
+                        auto const objectName = QuoteBracketIdentifiers(schemaName, tableName) + '.'
+                                                + QuoteBracketIdentifier(actualCommand.oldColumnName);
                         return std::format("EXEC sp_rename N'{}', N'{}', N'COLUMN';",
                                            DoubleQuoteCharacter(objectName, '\''),
                                            DoubleQuoteCharacter(actualCommand.newColumnName, '\''));
@@ -670,8 +678,10 @@ EXEC sp_executesql @sql;)",
                                            QuoteIdentifier(actualCommand.columnName));
                     },
                     [schemaName, tableName](DropIndex const& actualCommand) -> std::string {
-                        return std::format("DROP INDEX {};",
-                                           QuoteIdentifier(IndexName(schemaName, tableName, actualCommand.columnName)));
+                        // SQL Server names an index within its table only.
+                        return std::format("DROP INDEX {} ON {};",
+                                           QuoteIdentifier(IndexName(schemaName, tableName, actualCommand.columnName)),
+                                           FormatTableName(schemaName, tableName));
                     },
                     [schemaName, tableName, this](AddForeignKey const& actualCommand) -> std::string {
                         // Idempotent ADD CONSTRAINT — re-applying a migration must be a no-op.
