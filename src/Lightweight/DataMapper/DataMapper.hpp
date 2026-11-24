@@ -724,11 +724,9 @@ class DataMapper
             {
                 if (!fields.empty())
                     fields += ", ";
-                fields += '"';
-                fields += RecordTableName<Record>;
-                fields += "\".\"";
-                fields += FieldNameAt<I, Record>;
-                fields += '"';
+                fields += SqlQueryFormatter::QuoteIdentifier(RecordTableName<Record>);
+                fields += '.';
+                fields += SqlQueryFormatter::QuoteIdentifier(FieldNameAt<I, Record>);
             }
         });
         return fields;
@@ -1807,19 +1805,20 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
     records.reserve(limit);
-    stmt.Prepare(
-        _formatter.SelectRange(this->_query.distinct,
-                               _fields,
-                               RecordTableName<Record>,
-                               this->_query.searchCondition.tableAlias,
-                               this->_query.searchCondition.tableJoins,
-                               this->_query.searchCondition.condition,
-                               !this->_query.orderBy.empty()
-                                   ? this->_query.orderBy
-                                   : std::format(" ORDER BY \"{}\" ASC", FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>),
-                               this->_query.groupBy,
-                               offset,
-                               limit));
+    stmt.Prepare(_formatter.SelectRange(
+        this->_query.distinct,
+        _fields,
+        RecordTableName<Record>,
+        this->_query.searchCondition.tableAlias,
+        this->_query.searchCondition.tableJoins,
+        this->_query.searchCondition.condition,
+        !this->_query.orderBy.empty()
+            ? this->_query.orderBy
+            : std::format(" ORDER BY {} ASC",
+                          SqlQueryFormatter::QuoteIdentifier(FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>)),
+        this->_query.groupBy,
+        offset,
+        limit));
     Derived::ReadResults(stmt.Connection(), stmt.ExecuteWithVariants(_boundInputs), &records);
     if constexpr (QueryOptions.loadRelations)
     {
@@ -1838,19 +1837,20 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
     records.reserve(limit);
-    stmt.Prepare(
-        _formatter.SelectRange(this->_query.distinct,
-                               detail::FullyQualifiedNamesOf<ReferencedFields...>,
-                               RecordTableName<Record>,
-                               this->_query.searchCondition.tableAlias,
-                               this->_query.searchCondition.tableJoins,
-                               this->_query.searchCondition.condition,
-                               !this->_query.orderBy.empty()
-                                   ? this->_query.orderBy
-                                   : std::format(" ORDER BY \"{}\" ASC", FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>),
-                               this->_query.groupBy,
-                               offset,
-                               limit));
+    stmt.Prepare(_formatter.SelectRange(
+        this->_query.distinct,
+        detail::FullyQualifiedNamesOf<ReferencedFields...>,
+        RecordTableName<Record>,
+        this->_query.searchCondition.tableAlias,
+        this->_query.searchCondition.tableJoins,
+        this->_query.searchCondition.condition,
+        !this->_query.orderBy.empty()
+            ? this->_query.orderBy
+            : std::format(" ORDER BY {} ASC",
+                          SqlQueryFormatter::QuoteIdentifier(FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>)),
+        this->_query.groupBy,
+        offset,
+        limit));
 
     auto reader = stmt.ExecuteWithVariants(_boundInputs);
     auto const outputColumnsBound = detail::CanSafelyBindOutputColumns<Record>(stmt.Connection().ReadsBoundColumnsAgain());
@@ -2224,9 +2224,9 @@ std::optional<RecordPrimaryKeyType<Record>> DataMapper::GenerateAutoAssignPrimar
                     if (primaryKeyField.Value() == ValueType {})
                     {
                         auto maxId = SqlStatement { _connection }.ExecuteDirectScalar<ValueType>(
-                            std::format(R"sql(SELECT MAX("{}") FROM "{}")sql",
-                                        FieldNameAt<PrimaryKeyIndex, Record>,
-                                        RecordTableName<Record>));
+                            std::format("SELECT MAX({}) FROM {}",
+                                        SqlQueryFormatter::QuoteIdentifier(FieldNameAt<PrimaryKeyIndex, Record>),
+                                        SqlQueryFormatter::QuoteIdentifier(RecordTableName<Record>)));
                         result = maxId.value_or(ValueType {}) + 1;
                     }
                 }

@@ -22,54 +22,65 @@ namespace Aggregate
     {
         if (field == "*")
             return SqlFieldExpression { .expression = "COUNT(*)" };
-        return SqlFieldExpression { .expression = std::format("COUNT(\"{}\")", field) };
+        return SqlFieldExpression { .expression = std::format("COUNT({})", SqlQueryFormatter::QuoteIdentifier(field)) };
     }
 
     inline SqlFieldExpression Count(SqlQualifiedTableColumnName const& field) noexcept
     {
         if (field.columnName == "*")
-            return SqlFieldExpression { .expression = std::format(R"(COUNT("{}".*))", field.tableName) };
-        return SqlFieldExpression { .expression = std::format(R"(COUNT("{}"."{}"))", field.tableName, field.columnName) };
+            return SqlFieldExpression { .expression = std::format("COUNT({}.*)",
+                                                                  SqlQueryFormatter::QuoteIdentifier(field.tableName)) };
+        return SqlFieldExpression { .expression = std::format("COUNT({}.{})",
+                                                              SqlQueryFormatter::QuoteIdentifier(field.tableName),
+                                                              SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
     }
 
     inline SqlFieldExpression Sum(std::string_view field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format("SUM(\"{}\")", field) };
+        return SqlFieldExpression { .expression = std::format("SUM({})", SqlQueryFormatter::QuoteIdentifier(field)) };
     }
 
     inline SqlFieldExpression Sum(SqlQualifiedTableColumnName const& field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format(R"(SUM("{}"."{}"))", field.tableName, field.columnName) };
+        return SqlFieldExpression { .expression = std::format("SUM({}.{})",
+                                                              SqlQueryFormatter::QuoteIdentifier(field.tableName),
+                                                              SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
     }
 
     inline SqlFieldExpression Avg(std::string_view field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format("AVG(\"{}\")", field) };
+        return SqlFieldExpression { .expression = std::format("AVG({})", SqlQueryFormatter::QuoteIdentifier(field)) };
     }
 
     inline SqlFieldExpression Avg(SqlQualifiedTableColumnName const& field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format(R"(AVG("{}"."{}"))", field.tableName, field.columnName) };
+        return SqlFieldExpression { .expression = std::format("AVG({}.{})",
+                                                              SqlQueryFormatter::QuoteIdentifier(field.tableName),
+                                                              SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
     }
 
     inline SqlFieldExpression Min(std::string_view field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format("MIN(\"{}\")", field) };
+        return SqlFieldExpression { .expression = std::format("MIN({})", SqlQueryFormatter::QuoteIdentifier(field)) };
     }
 
     inline SqlFieldExpression Min(SqlQualifiedTableColumnName const& field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format(R"(MIN("{}"."{}"))", field.tableName, field.columnName) };
+        return SqlFieldExpression { .expression = std::format("MIN({}.{})",
+                                                              SqlQueryFormatter::QuoteIdentifier(field.tableName),
+                                                              SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
     }
 
     inline SqlFieldExpression Max(std::string_view field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format("MAX(\"{}\")", field) };
+        return SqlFieldExpression { .expression = std::format("MAX({})", SqlQueryFormatter::QuoteIdentifier(field)) };
     }
 
     inline SqlFieldExpression Max(SqlQualifiedTableColumnName const& field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format(R"(MAX("{}"."{}"))", field.tableName, field.columnName) };
+        return SqlFieldExpression { .expression = std::format("MAX({}.{})",
+                                                              SqlQueryFormatter::QuoteIdentifier(field.tableName),
+                                                              SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
     }
 
 } // namespace Aggregate
@@ -302,11 +313,11 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::Fields(std::string_view const& fir
     if (!_query.fields.empty())
         fragment << ", "sv;
 
-    fragment << '"' << firstField << '"';
+    fragment << SqlQueryFormatter::QuoteIdentifier(firstField);
     RecordProjectedFieldName(std::string(firstField));
 
     if constexpr (sizeof...(MoreFields) > 0)
-        (((fragment << R"(, ")"sv << moreFields << '"'),
+        (((fragment << ", "sv << SqlQueryFormatter::QuoteIdentifier(std::string_view(moreFields))),
           RecordProjectedFieldName(std::string(std::string_view(moreFields)))),
          ...);
 

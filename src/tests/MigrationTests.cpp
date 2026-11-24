@@ -6239,3 +6239,46 @@ TEST_CASE_METHOD(SqlMigrationTestFixture,
     // The session's own search path is back after the unit.
     CHECK(CatalogScalar(stmt, "SELECT current_setting('search_path')") == "public");
 }
+
+TEST_CASE_METHOD(SqlMigrationTestFixture,
+                 "Migration: the SQLite table rebuild quotes the names of the foreign key it adds",
+                 "[SqlMigration]")
+{
+    using namespace SqlColumnTypeDefinitions;
+    if (SqlStatement {}.Connection().ServerType() != SqlServerType::SQLITE)
+        SKIP("Adding a foreign key rebuilds the table on SQLite only");
+
+    auto const createTables = SqlMigration::Migration<202611250001>(
+        "create tables with quotes in their names",
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.CreateTable("RbQ\"P").PrimaryKey("i\"d", Integer());
+            plan.CreateTable("RbQ\"C").PrimaryKey("id", Integer()).Column("p\"id", Integer());
+            plan.CreateTable("RbQ\"C2").PrimaryKey("id", Integer()).Column("a\"1", Integer()).Column("a\"2", Integer());
+            plan.CreateTable("RbQ\"P2").PrimaryKey("k\"1", Integer()).PrimaryKey("k\"2", Integer());
+        },
+        [](SqlMigrationQueryBuilder&) {});
+    auto const addForeignKeys = SqlMigration::Migration<202611250002>(
+        "add foreign keys",
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.AlterTable("RbQ\"C").AddForeignKey(
+                "p\"id", SqlForeignKeyReferenceDefinition { .tableName = "RbQ\"P", .columnName = "i\"d" });
+            plan.AlterTable("RbQ\"C2").AddCompositeForeignKey({ "a\"1", "a\"2" }, "RbQ\"P2", { "k\"1", "k\"2" });
+        },
+        [](SqlMigrationQueryBuilder&) {});
+
+    auto& manager = SqlMigration::MigrationManager::GetInstance();
+    manager.CreateMigrationHistory();
+    REQUIRE(manager.ApplyPendingMigrations() == 2);
+
+    auto stmt = SqlStatement {};
+    auto const referencedTables = [&stmt](std::string_view table) {
+        auto names = std::vector<std::string> {};
+        auto cursor = stmt.ExecuteDirect(std::format("SELECT \"table\" FROM pragma_foreign_key_list({})",
+                                                     SqlQueryFormatter::Sqlite().StringLiteral(table)));
+        while (cursor.FetchRow())
+            names.push_back(cursor.GetColumn<std::string>(1));
+        return names;
+    };
+    CHECK(referencedTables("RbQ\"C") == std::vector<std::string> { "RbQ\"P" });
+    CHECK(referencedTables("RbQ\"C2") == std::vector<std::string> { "RbQ\"P2", "RbQ\"P2" });
+}

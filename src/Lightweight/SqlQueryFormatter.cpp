@@ -20,6 +20,87 @@ std::string SqlQueryFormatter::QuoteIdentifier(std::string_view name)
     return std::format(R"("{}")", DoubleQuoteCharacter(name, '"'));
 }
 
+std::string SqlQueryFormatter::IndexName(std::string_view schema, std::string_view table, std::string_view column)
+{
+    if (schema.empty())
+        return std::format("{}_{}_index", table, column);
+    return std::format("{}_{}_{}_index", schema, table, column);
+}
+
+std::string SqlQueryFormatter::QuoteBracketIdentifier(std::string_view name)
+{
+    return std::format("[{}]", DoubleQuoteCharacter(name, ']'));
+}
+
+namespace
+{
+    /// The length of the quoted identifier that starts @p text - `"..."` with inner double quotes doubled, or
+    /// `[...]` as @p brackets reads it - or 0 when none does or it is not closed.
+    /// @param text The text.
+    /// @param brackets How the dialect reads a bracketed name.
+    /// @return The number of characters of the quoted identifier, its quotes included.
+    [[nodiscard]] std::size_t QuotedIdentifierLength(std::string_view text, BracketIdentifiers brackets) noexcept
+    {
+        auto const bracketed = text.starts_with('[') && brackets != BracketIdentifiers::None;
+        if (!text.starts_with('"') && !bracketed)
+            return 0;
+        auto const close = bracketed ? ']' : '"';
+        auto const doubling = !bracketed || brackets == BracketIdentifiers::DoubledClosingBracket;
+        // Up to the closing character that is not doubled (where doubling escapes it).
+        auto position = std::size_t { 1 };
+        while (position < text.size())
+        {
+            if (text[position] != close)
+                ++position;
+            else if (doubling && position + 1 < text.size() && text[position + 1] == close)
+                position += 2;
+            else
+                return position + 1;
+        }
+        return 0;
+    }
+
+    /// Reads @p text as one or more quoted identifiers joined by dots (see QuotedIdentifierLength()), and
+    /// nothing else.
+    ///
+    /// The chain comes back as written, except that on a dialect that ends `[...]` at the first `]` (SQLite)
+    /// each bracketed part is written as the same name in double quotes: the database reads both alike, but
+    /// the SQLite ODBC driver's own scan of the statement does not read `[...]` as quoted, and rewrote a
+    /// `{...}` it found in a bracketed name.
+    /// @param text The text.
+    /// @param brackets How the dialect reads a bracketed name.
+    /// @return The chain as it goes into a statement, or none when @p text is no such chain.
+    [[nodiscard]] std::optional<std::string> QuotedIdentifierChain(std::string_view text, BracketIdentifiers brackets)
+    {
+        auto chain = std::string {};
+        while (true)
+        {
+            auto const length = QuotedIdentifierLength(text, brackets);
+            if (length == 0)
+                return std::nullopt;
+            auto const part = text.substr(0, length);
+            if (part.starts_with('[') && brackets == BracketIdentifiers::UpToFirstClosingBracket)
+                chain += SqlQueryFormatter::QuoteIdentifier(part.substr(1, part.size() - 2));
+            else
+                chain += part;
+            text.remove_prefix(length);
+            if (text.empty())
+                return chain;
+            if (text.front() != '.' || text.size() == 1)
+                return std::nullopt;
+            chain += '.';
+            text.remove_prefix(1);
+        }
+    }
+} // namespace
+
+std::string SqlQueryFormatter::FormatTableReference(std::string_view table, BracketIdentifiers brackets)
+{
+    if (auto chain = QuotedIdentifierChain(table, brackets))
+        return std::move(*chain);
+    return QuoteIdentifier(table);
+}
+
 std::string SqlQueryFormatter::FormatTableName(std::string_view schema, std::string_view table)
 {
     if (schema.empty())
@@ -119,8 +200,10 @@ namespace
                                                    R"("acquired_at" TEXT DEFAULT CURRENT_TIMESTAMP);)",
                                                    kSqliteLockTableName));
 
-                [[maybe_unused]] auto insertCursor = stmt.ExecuteDirect(
-                    std::format(R"(INSERT INTO "{}" ("lock_name") VALUES ('{}');)", kSqliteLockTableName, lockName));
+                [[maybe_unused]] auto insertCursor =
+                    stmt.ExecuteDirect(std::format(R"(INSERT INTO "{}" ("lock_name") VALUES ({});)",
+                                                   kSqliteLockTableName,
+                                                   SqlQueryFormatter::Sqlite().StringLiteral(lockName)));
                 return {};
             }
             catch (SqlException const& ex)
@@ -148,8 +231,10 @@ namespace
             try
             {
                 auto stmt = SqlStatement { connection };
-                [[maybe_unused]] auto deleteCursor = stmt.ExecuteDirect(
-                    std::format(R"(DELETE FROM "{}" WHERE "lock_name" = '{}';)", kSqliteLockTableName, lockName));
+                [[maybe_unused]] auto deleteCursor =
+                    stmt.ExecuteDirect(std::format(R"(DELETE FROM "{}" WHERE "lock_name" = {};)",
+                                                   kSqliteLockTableName,
+                                                   SqlQueryFormatter::Sqlite().StringLiteral(lockName)));
                 return {};
             }
             catch (SqlException const& ex)
@@ -205,11 +290,12 @@ namespace
             auto const sql = std::format("DECLARE @nocount INT = @@OPTIONS & 512; "
                                          "SET NOCOUNT ON; "
                                          "DECLARE @result INT; "
-                                         "EXEC @result = sp_getapplock @Resource = N'{}', @LockMode = N'Exclusive', "
+                                         "DECLARE @resource NVARCHAR(255) = {}; "
+                                         "EXEC @result = sp_getapplock @Resource = @resource, @LockMode = N'Exclusive', "
                                          "@LockTimeout = {}, @LockOwner = N'Session'; "
                                          "IF @nocount = 0 SET NOCOUNT OFF; "
                                          "SELECT @result;",
-                                         lockName,
+                                         SqlQueryFormatter::SqlServer().StringLiteral(lockName),
                                          timeout.count());
 
             try
@@ -294,9 +380,10 @@ namespace
                 // the connection clean.
                 [[maybe_unused]] auto releaseCursor =
                     stmt.ExecuteDirect(std::format("DECLARE @nocount INT = @@OPTIONS & 512; SET NOCOUNT ON; "
-                                                   "EXEC sp_releaseapplock @Resource = N'{}', @LockOwner = N'Session'; "
+                                                   "DECLARE @resource NVARCHAR(255) = {}; "
+                                                   "EXEC sp_releaseapplock @Resource = @resource, @LockOwner = N'Session'; "
                                                    "IF @nocount = 0 SET NOCOUNT OFF;",
-                                                   lockName));
+                                                   SqlQueryFormatter::SqlServer().StringLiteral(lockName)));
                 return {};
             }
             catch (SqlException const& ex)
@@ -348,7 +435,8 @@ namespace
             try
             {
                 [[maybe_unused]] auto lockCursor =
-                    stmt.ExecuteDirect(std::format("SELECT pg_advisory_lock(hashtext('{}')::bigint);", lockName));
+                    stmt.ExecuteDirect(std::format("SELECT pg_advisory_lock(hashtext({})::bigint);",
+                                                   SqlQueryFormatter::PostgrSQL().StringLiteral(lockName)));
                 return {};
             }
             catch (SqlException const& ex)
@@ -380,7 +468,8 @@ namespace
             {
                 auto stmt = SqlStatement { connection };
                 [[maybe_unused]] auto unlockCursor =
-                    stmt.ExecuteDirect(std::format("SELECT pg_advisory_unlock(hashtext('{}')::bigint);", lockName));
+                    stmt.ExecuteDirect(std::format("SELECT pg_advisory_unlock(hashtext({})::bigint);",
+                                                   SqlQueryFormatter::PostgrSQL().StringLiteral(lockName)));
                 return {};
             }
             catch (SqlException const& ex)

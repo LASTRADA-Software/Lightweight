@@ -7,6 +7,7 @@
 #include "SqlQuery/MigrationPlan.hpp"
 #include "SqlServerType.hpp"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -15,6 +16,17 @@ namespace Lightweight
 
 class SqlAdvisoryLockHandler;
 class SqlRetryClassifier;
+
+/// How a dialect reads a name between square brackets, `[name]`.
+enum class BracketIdentifiers : std::uint8_t
+{
+    /// Not as a name: a bracket is no quote character (PostgreSQL).
+    None,
+    /// Up to the first closing bracket, which nothing escapes (SQLite).
+    UpToFirstClosingBracket,
+    /// Up to a closing bracket that is not doubled; `]]` stands for one inside the name (SQL Server).
+    DoubledClosingBracket,
+};
 
 /// API to format SQL queries for different SQL dialects.
 class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
@@ -325,6 +337,18 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
         return {};
     }
 
+    /// @brief Tells how this dialect reads a name between square brackets.
+    ///
+    /// A name the caller passes as already quoted (see FormatTableReference()) is used as written only
+    /// when the dialect reads it as the same quoted name: on a dialect without bracket quoting the
+    /// brackets would be SQL.
+    ///
+    /// @return How a bracketed name is read; the base reads none.
+    [[nodiscard]] virtual BracketIdentifiers BracketIdentifierQuoting() const noexcept
+    {
+        return BracketIdentifiers::None;
+    }
+
     /// @brief Returns the statements a connection executes after connecting to realise @p settings.
     ///
     /// Only the SQLite dialect has these settings, and emits one @c PRAGMA per setting; every other
@@ -562,6 +586,32 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
   protected:
     /// Formats a table name with optional schema prefix.
     static std::string FormatTableName(std::string_view schema, std::string_view table);
+
+    /// The name of the index AddIndex creates on @p column: `<table>_<column>_index`, prefixed with
+    /// `<schema>_` when a schema is given.
+    /// @param schema The schema, or empty.
+    /// @param table The table.
+    /// @param column The indexed column.
+    /// @return The unquoted index name.
+    static std::string IndexName(std::string_view schema, std::string_view table, std::string_view column);
+
+    /// Formats a table name for a FROM, INSERT, UPDATE or DELETE clause.
+    ///
+    /// A name that is already a complete quoted identifier, or a dot-separated chain of them (what
+    /// QualifiedTableName() returns: `"s"."t"`, `[s].[t]`), is used as it is. Anything else is quoted
+    /// as one identifier, so that a name holding a quote cannot end it early, even one that merely
+    /// starts with a quote character. A bracketed part counts as quoted only as @p brackets reads it; where
+    /// `[...]` ends at the first `]` (SQLite), it goes in as the same name in double quotes, as that
+    /// dialect's ODBC driver does not read brackets as quotes.
+    /// @param table The table name, plain or already quoted.
+    /// @param brackets How the dialect reads a bracketed name (see BracketIdentifierQuoting()).
+    /// @return The table name as it goes into the statement.
+    static std::string FormatTableReference(std::string_view table, BracketIdentifiers brackets);
+
+    /// Quotes @p name as a SQL Server identifier: between brackets, with every closing bracket it holds doubled.
+    /// @param name The identifier.
+    /// @return The bracket-quoted identifier.
+    static std::string QuoteBracketIdentifier(std::string_view name);
 
     /// Doubles every @p quote in @p text, so @p text can be embedded between two such quotes.
     /// @param text The text to embed.

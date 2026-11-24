@@ -2,6 +2,7 @@
 
 #include <Lightweight/DataBinder/Core.hpp>
 #include <Lightweight/SqlConnection.hpp>
+#include <Lightweight/SqlQuery.hpp>
 #include <Lightweight/SqlQueryFormatter.hpp>
 #include <Lightweight/SqlServerType.hpp>
 
@@ -363,4 +364,85 @@ TEST_CASE("SqlQueryFormatter: only the SQLite formatter resynchronises an ended 
     // A server type without a formatter answers none, rather than dereferencing a missing formatter.
     CHECK(SqlQueryFormatter::ResyncEndedTransactionStatementFor(SqlServerType::MYSQL).empty());
     CHECK(SqlQueryFormatter::ResyncEndedTransactionStatementFor(SqlServerType::UNKNOWN).empty());
+}
+
+// ================================================================================================
+// Identifiers from a catalog or an archive are quoted with their own quote characters doubled
+// ================================================================================================
+
+TEST_CASE("SqlQueryFormatter quotes a name that holds its own quote character", "[SqlQueryFormatter]")
+{
+    CHECK(SqlQueryFormatter::QuoteIdentifier(R"(a"b)") == R"("a""b")");
+    CHECK(SqlQueryFormatter::Sqlite().QualifiedTableName("", R"(a"b)") == R"("a""b")");
+    CHECK(SqlQueryFormatter::SqlServer().QualifiedTableName("s]x", "a]b") == "[s]]x].[a]]b]");
+
+    auto const column = SqlColumnDeclaration { .name = R"(c"1)",
+                                               .type = SqlColumnTypeDefinitions::Integer {},
+                                               .primaryKey = SqlPrimaryKeyType::MANUAL,
+                                               .required = true };
+    for (auto const* const formatter:
+         { &SqlQueryFormatter::Sqlite(), &SqlQueryFormatter::PostgrSQL(), &SqlQueryFormatter::SqlServer() })
+    {
+        auto const create = formatter->CreateTable("", R"(t"1)", { column }, {});
+        REQUIRE_FALSE(create.empty());
+        INFO(create.front());
+        CHECK(create.front().contains(R"("c""1")"));
+        CHECK_FALSE(create.front().contains(R"("c"1")"));
+
+        for (auto const& drop: formatter->DropTable("", R"(t'1)", /*ifExists=*/true, /*cascade=*/true))
+        {
+            INFO(drop);
+            // A quote inside a literal is doubled; nowhere does the name end a literal early.
+            CHECK_FALSE(drop.contains(R"('t'1')"));
+        }
+    }
+}
+
+TEST_CASE("SqlQueryBuilder takes a table name as already quoted only when it is a complete quoted identifier",
+          "[SqlQueryFormatter]")
+{
+    auto const fromClause = [](std::string_view table) {
+        auto const sql = SqlQueryBuilder(SqlQueryFormatter::Sqlite()).FromTable(table).Select().Field("id").All().ToSql();
+        auto const from = sql.find(" FROM ");
+        return from == std::string::npos ? sql : sql.substr(from + 6);
+    };
+
+    // What FromSchemaTable() produces, and other complete quoted identifiers, are used as written.
+    CHECK(fromClause(R"("s"."t")") == R"("s"."t")");
+    // On SQLite a bracketed part goes in as the same name in double quotes (see the next test case).
+    CHECK(fromClause("[s].[t]") == R"("s"."t")");
+    CHECK(fromClause(R"("a""b")") == R"("a""b")");
+    // A name that merely starts with a quote character is quoted as one name.
+    CHECK(fromClause(R"("t" x)") == R"("""t"" x")");
+    CHECK(fromClause(R"("t)") == R"("""t")");
+    CHECK(fromClause("[t]x") == R"("[t]x")");
+    CHECK(fromClause(R"("s".)") == R"("""s"".")");
+    CHECK(fromClause("plain") == R"("plain")");
+}
+
+TEST_CASE("SqlQueryBuilder takes a bracketed table name as quoted only where the dialect reads it so", "[SqlQueryFormatter]")
+{
+    auto const fromClause = [](SqlQueryFormatter const& formatter, std::string_view table) {
+        auto const sql = SqlQueryBuilder(formatter).FromTable(table).Select().Field("id").All().ToSql();
+        auto const from = sql.find(" FROM ");
+        return from == std::string::npos ? sql : sql.substr(from + 6);
+    };
+
+    // PostgreSQL has no bracket quoting: the brackets are part of the one name.
+    CHECK(fromClause(SqlQueryFormatter::PostgrSQL(), "[a]") == R"("[a]")");
+    CHECK(fromClause(SqlQueryFormatter::PostgrSQL(), R"("s".[t])") == R"("""s"".[t]")");
+    CHECK(fromClause(SqlQueryFormatter::PostgrSQL(), R"("s"."t")") == R"("s"."t")");
+    // SQL Server reads ]] as a bracket inside the name.
+    CHECK(fromClause(SqlQueryFormatter::SqlServer(), "[a]]b]") == "[a]]b]");
+    CHECK(fromClause(SqlQueryFormatter::SqlServer(), "[s].[t]") == "[s].[t]");
+    // SQLite ends a bracketed name at the first ], so [a]]b] is no single quoted name there.
+    CHECK(fromClause(SqlQueryFormatter::Sqlite(), "[a]]b]") == R"("[a]]b]")");
+    // SQLite reads [x] and "x" as the same name, but its ODBC driver does not read brackets as quotes: each
+    // bracketed part of a chain goes in double-quoted.
+    CHECK(fromClause(SqlQueryFormatter::Sqlite(), "[a]") == R"("a")");
+    CHECK(fromClause(SqlQueryFormatter::Sqlite(), "[a b]") == R"("a b")");
+    CHECK(fromClause(SqlQueryFormatter::Sqlite(), R"([a"b])") == R"("a""b")");
+    CHECK(fromClause(SqlQueryFormatter::Sqlite(), R"([s]."t")") == R"("s"."t")");
+    CHECK(fromClause(SqlQueryFormatter::Sqlite(), R"("s".[{t])") == R"("s"."{t")");
+    CHECK(fromClause(SqlQueryFormatter::Sqlite(), "[]") == R"("")");
 }

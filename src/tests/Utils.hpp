@@ -913,7 +913,8 @@ class SqlTestFixture
                 if (m_createdTables.empty())
                     m_createdTables = GetAllTableNames(stmt);
                 for (auto& createdTable: std::views::reverse(m_createdTables))
-                    (void) stmt.ExecuteDirect(std::format("DROP TABLE IF EXISTS \"{}\" CASCADE", createdTable));
+                    (void) stmt.ExecuteDirect(std::format("DROP TABLE IF EXISTS {} CASCADE",
+                                                          Lightweight::SqlQueryFormatter::QuoteIdentifier(createdTable)));
                 break;
         }
         m_createdTables.clear();

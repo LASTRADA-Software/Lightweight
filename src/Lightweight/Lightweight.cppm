@@ -43,6 +43,7 @@ export namespace Lightweight
 using Lightweight::AliasedTableName;
 using Lightweight::AutoDetectRelation;
 using Lightweight::BelongsTo;
+using Lightweight::BracketIdentifiers;
 using Lightweight::BuildConnectionString;
 using Lightweight::ClassifyOdbcResult;
 using Lightweight::CompositeForeignKey;

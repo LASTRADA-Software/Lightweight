@@ -2687,7 +2687,7 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable AddForeignKeyColumn", "[SqlQueryBui
                     )sql",
             .sqlServer = R"sql(
                         ALTER TABLE "Table" ADD "other_id" INTEGER NOT NULL;
-                        IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Table_other_id') ALTER TABLE "Table" ADD CONSTRAINT "FK_Table_other_id" FOREIGN KEY ("other_id") REFERENCES "OtherTable"("id");
+                        IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Table_other_id') ALTER TABLE "Table" ADD CONSTRAINT "FK_Table_other_id" FOREIGN KEY ("other_id") REFERENCES "OtherTable"("id");
                     )sql",
         });
 }
@@ -3061,7 +3061,7 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable foreign keys and IfExists guards SQ
                 .postgres = R"sql(DO $$ BEGIN ALTER TABLE "Orders" ADD CONSTRAINT "FK_Orders_user_id" )sql"
                             R"sql(FOREIGN KEY ("user_id") REFERENCES "Users"("id"); )sql"
                             R"sql(EXCEPTION WHEN duplicate_object THEN NULL; END $$;)sql",
-                .sqlServer = R"sql(IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Orders_user_id') )sql"
+                .sqlServer = R"sql(IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Orders_user_id') )sql"
                              R"sql(ALTER TABLE "Orders" ADD CONSTRAINT "FK_Orders_user_id" )sql"
                              R"sql(FOREIGN KEY ("user_id") REFERENCES "Users"("id");)sql",
             });
@@ -3107,9 +3107,10 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable foreign keys and IfExists guards SQ
                     ALTER TABLE "Orders" DROP COLUMN IF EXISTS "legacy";
                 )sql",
                 .sqlServer =
-                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('\"Orders\"') AND name = 'note')\n"
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'\"Orders\"') AND name = "
+                    "N'note')\n"
                     "ALTER TABLE \"Orders\" ADD \"note\" VARCHAR(50) NOT NULL;\n"
-                    "IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('\"Orders\"') AND name = 'legacy')\n"
+                    "IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'\"Orders\"') AND name = N'legacy')\n"
                     "ALTER TABLE \"Orders\" DROP COLUMN \"legacy\";",
             });
     }
@@ -3132,8 +3133,8 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable foreign keys and IfExists guards SQ
                     DROP INDEX IF EXISTS "Orders_email_index";
                 )sql",
                 .sqlServer = "DROP INDEX \"Orders_user_id_index\";\n"
-                             "IF EXISTS (SELECT * FROM sys.indexes WHERE name = 'Orders_email_index' AND object_id = "
-                             "OBJECT_ID('Orders'))\n"
+                             "IF EXISTS (SELECT * FROM sys.indexes WHERE name = N'Orders_email_index' AND object_id = "
+                             "OBJECT_ID(N'\"Orders\"'))\n"
                              "DROP INDEX \"Orders_email_index\" ON \"Orders\";",
             });
     }
@@ -3959,4 +3960,131 @@ TEST_CASE_METHOD(SqlTestFixture, "A bound HAVING executes against the driver", "
         CHECK(cursor.GetColumn<std::string>(1) == "Brown");
         CHECK(!cursor.FetchRow());
     }
+}
+
+namespace
+{
+
+/// Table and column names that end a naively quoted identifier or string literal on every supported database.
+struct QuoteHoldingNames
+{
+    std::string table = "Qb\"T'];--x";
+    std::string other = "Qb\"O'];--x";
+    std::string id = "i\"d'";
+    std::string value = "v]a\"l';";
+    std::string added = "a\"d]'";
+    std::string renamed = "r\"n]'";
+};
+
+/// Executes every statement of @p plan on @p stmt.
+void ExecutePlan(SqlStatement& stmt, SqlMigrationPlan const& plan)
+{
+    for (auto const& sql: plan.ToSql())
+        (void) stmt.ExecuteDirect(sql);
+}
+
+/// Creates the table of @p names through the migration builder, then adds, renames and indexes a column.
+void CreateQuoteHoldingTable(SqlStatement& stmt, QuoteHoldingNames const& names)
+{
+    using namespace SqlColumnTypeDefinitions;
+    auto migration = stmt.Connection().Migration();
+    migration.CreateTable(names.table).PrimaryKey(names.id, Integer()).Column(names.value, Varchar(30));
+    migration.AlterTable(names.table).AddNotRequiredColumn(names.added, Integer());
+    migration.AlterTable(names.table).RenameColumn(names.added, names.renamed);
+    migration.AlterTable(names.table).AddIndex(names.value);
+    ExecutePlan(stmt, migration.GetPlan());
+}
+
+} // namespace
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlQueryBuilder: table and column names holding quotes reach the database intact",
+                 "[SqlQueryBuilder][Migration]")
+{
+    auto stmt = SqlStatement {};
+    auto const names = QuoteHoldingNames {};
+    CreateQuoteHoldingTable(stmt, names);
+    auto const query = [&] {
+        return stmt.Connection().Query(names.table);
+    };
+
+    (void) stmt.ExecuteDirect(query().Insert().Set(names.id, 1).Set(names.value, "one").Set(names.renamed, 7));
+    (void) stmt.ExecuteDirect(query().Insert().Set(names.id, 2).Set(names.value, "two").Set(names.renamed, 8));
+    (void) stmt.ExecuteDirect(query().Update().Set(names.value, "uno").Where(names.id, 1));
+    (void) stmt.ExecuteDirect(query().Delete().Where(names.id, 2));
+
+    {
+        auto cursor = stmt.ExecuteDirect(
+            query().Select().Field(names.id).Field(names.value).Field(names.renamed).OrderBy(names.id).All());
+        REQUIRE(cursor.FetchRow());
+        CHECK(cursor.GetColumn<int>(1) == 1);
+        CHECK(cursor.GetColumn<std::string>(2) == "uno");
+        CHECK(cursor.GetColumn<int>(3) == 7);
+        CHECK_FALSE(cursor.FetchRow());
+    }
+
+    auto migration = stmt.Connection().Migration();
+    migration.AlterTable(names.table).DropColumn(names.renamed);
+    migration.DropTable(names.table);
+    ExecutePlan(stmt, migration.GetPlan());
+    CHECK_THROWS_AS((void) stmt.ExecuteDirect(query().Select().Field(names.id).All()), SqlException);
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlQueryBuilder: joins and migration data steps quote names holding quotes",
+                 "[SqlQueryBuilder][Migration]")
+{
+    using namespace SqlColumnTypeDefinitions;
+    auto stmt = SqlStatement {};
+    auto const names = QuoteHoldingNames {};
+    CreateQuoteHoldingTable(stmt, names);
+    {
+        auto migration = stmt.Connection().Migration();
+        migration.CreateTable(names.other).PrimaryKey(names.id, Integer()).Column(names.value, Varchar(30));
+        migration.Insert(names.table).Set(names.id, 1).Set(names.value, "one").Set(names.renamed, 1);
+        migration.Insert(names.other).Set(names.id, 1).Set(names.value, "first");
+        migration.Insert(names.other).Set(names.id, 2).Set(names.value, "second");
+        migration.Update(names.other).Set(names.value, "eins").Where(names.id, "=", 1);
+        migration.Delete(names.other).Where(names.id, "=", 2);
+        ExecutePlan(stmt, migration.GetPlan());
+    }
+
+    auto cursor =
+        stmt.ExecuteDirect(stmt.Connection()
+                               .Query(names.table)
+                               .Select()
+                               .Field(SqlQualifiedTableColumnName { .tableName = names.other, .columnName = names.value })
+                               .InnerJoin(std::string_view { names.other }, names.id, names.renamed)
+                               .All());
+    REQUIRE(cursor.FetchRow());
+    CHECK(cursor.GetColumn<std::string>(1) == "eins");
+    CHECK_FALSE(cursor.FetchRow());
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlQueryBuilder reads a bracketed table name as the same table on SQLite",
+                 "[SqlQueryFormatter]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::SQLITE)
+        SKIP("SQLite-only: the dialect whose bracketed names go in double-quoted");
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "BrT" ("id" INTEGER PRIMARY KEY))");
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "BrT" ("id") VALUES (1), (2))");
+    auto const query = SqlQueryBuilder(stmt.Connection().QueryFormatter()).FromTable("[BrT]").Select().Count();
+    CHECK(stmt.ExecuteDirectScalar<int>(query.ToSql()).value_or(0) == 2);
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlQueryBuilder reads a table named like an escape sequence through its bracketed name on SQLite",
+                 "[SqlQueryFormatter]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::SQLITE)
+        SKIP("SQLite-only: the dialect whose bracketed names go in double-quoted");
+    // The driver rewrote {fn in a bracketed name; it leaves the double-quoted form alone.
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "{fn" ("id" INTEGER PRIMARY KEY))");
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "{fn" ("id") VALUES (1), (2), (3))");
+    auto const query = SqlQueryBuilder(stmt.Connection().QueryFormatter()).FromTable("[{fn]").Select().Count();
+    CHECK(stmt.ExecuteDirectScalar<int>(query.ToSql()).value_or(0) == 3);
+    (void) stmt.ExecuteDirect(R"(DROP TABLE "{fn")");
 }
