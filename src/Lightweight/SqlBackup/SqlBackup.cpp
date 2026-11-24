@@ -1501,7 +1501,11 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     }
 
     int err = 0;
-    zip_t* zip = zip_open(Zip::ZipPathUtf8(inputFile).c_str(), ZIP_RDONLY, &err);
+    // Closed on every way out of the restore, including an exception.
+    auto const archive =
+        std::unique_ptr<zip_t, decltype(&zip_close)> { zip_open(Zip::ZipPathUtf8(inputFile).c_str(), ZIP_RDONLY, &err),
+                                                       &zip_close };
+    zip_t* const zip = archive.get();
     // LCOV_EXCL_START - Error handling for zip file operations
     if (!zip)
     {
@@ -1527,7 +1531,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                           .currentRows = 0,
                           .totalRows = 0,
                           .message = "metadata.json not found in archive" });
-        zip_close(zip);
         return {};
     }
     // LCOV_EXCL_STOP
@@ -1541,7 +1544,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                           .currentRows = 0,
                           .totalRows = 0,
                           .message = "Failed to stat metadata.json" });
-        zip_close(zip);
         return {};
     }
     // LCOV_EXCL_STOP
@@ -1555,11 +1557,23 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                           .currentRows = 0,
                           .totalRows = 0,
                           .message = std::format("metadata.json cannot be read: {}", metadataRead.error()) });
-        zip_close(zip);
         return {};
     }
     auto const& metadataStr = *metadataRead;
-    nlohmann::json const metadata = nlohmann::json::parse(metadataStr);
+    auto metadata = nlohmann::json {};
+    try
+    {
+        metadata = nlohmann::json::parse(metadataStr);
+    }
+    catch (nlohmann::json::exception const& exception)
+    {
+        progress.Update({ .state = Progress::State::Error,
+                          .tableName = "",
+                          .currentRows = 0,
+                          .totalRows = 0,
+                          .message = std::format("Malformed metadata.json: {}", exception.what()) });
+        return {};
+    }
 
     // Validate format version
     std::string const formatVersion = metadata.value("format_version", "");
@@ -1573,7 +1587,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                                                  formatVersion,
                                                  SingleSchemaFormatVersion,
                                                  MultiSchemaFormatVersion) });
-        zip_close(zip);
         return {};
     }
 
@@ -1589,7 +1602,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                                      "the schemas they come from; a target schema ('{}') cannot be applied to it",
                                      detail::JoinNames(metadata.value("schema_names", std::vector<std::string> {})),
                                      schema) });
-        zip_close(zip);
         return {};
     }
 
@@ -1612,7 +1624,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                                   .currentRows = 0,
                                   .totalRows = 0,
                                   .message = std::format("checksums.json cannot be read: {}", checksumsStr.error()) });
-                zip_close(zip);
                 return {};
             }
             try
@@ -1671,7 +1682,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                               .currentRows = 0,
                               .totalRows = std::nullopt,
                               .message = "Failed to connect to the target database: " + probe.LastError().message });
-            zip_close(zip);
             return {};
         }
         if (!probe.QueryFormatter().SupportsSchemas())
@@ -1686,7 +1696,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                                   .message = std::format("Restore refused: the target database has no schemas, and "
                                                          "these tables exist in more than one schema of the archive: {}",
                                                          detail::JoinNames(flattened.error())) });
-                zip_close(zip);
                 return {};
             }
             for (auto& [directory, key]: chunkTables)
@@ -1720,7 +1729,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                           .currentRows = 0,
                           .totalRows = std::nullopt,
                           .message = "Restore aborted: No tables could be created" });
-        zip_close(zip);
         progress.AllDone();
         return {};
     }
@@ -1741,7 +1749,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         if (failedTables > 0)
         {
             ReportConstraintsSkipped(progress, failedTables, tableMap.size());
-            zip_close(zip);
             progress.AllDone();
             return {};
         }
@@ -1749,7 +1756,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         detail::ApplyDatabaseConstraints(connectionString, effectiveSchema, filteredTableMap, progress);
         detail::RestoreIndexes(connectionString, effectiveSchema, filteredTableMap, progress);
 
-        zip_close(zip);
         progress.Update({ .state = Progress::State::Finished,
                           .tableName = "",
                           .currentRows = 0,
@@ -1872,7 +1878,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         if (!detail::ConnectWithRetry(
                 *conn, connectionString, retrySettings, progress, std::format("RestoreWorker {}", i + 1)))
         {
-            zip_close(zip);
             throw std::runtime_error(
                 std::format("Failed to create restore worker connection {}: {}", i + 1, conn->LastError().message));
         }
@@ -1914,7 +1919,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     if (auto const unrestoredTables = CountUnrestoredTables(report) + failedTables; unrestoredTables > 0)
     {
         ReportConstraintsSkipped(progress, unrestoredTables, tableMap.size());
-        zip_close(zip);
         progress.AllDone();
         return report;
     }
@@ -1922,7 +1926,6 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     detail::ApplyDatabaseConstraints(connectionString, effectiveSchema, filteredTableMap, progress);
     detail::RestoreIndexes(connectionString, effectiveSchema, filteredTableMap, progress);
 
-    zip_close(zip);
     progress.Update({ .state = Progress::State::Finished,
                       .tableName = "",
                       .currentRows = 0,

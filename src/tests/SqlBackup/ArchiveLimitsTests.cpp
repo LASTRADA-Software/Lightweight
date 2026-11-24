@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <format>
 #include <string>
+#include <system_error>
 
 using namespace Lightweight;
 using namespace Lightweight::SqlBackup::Tests;
@@ -99,4 +100,25 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto progress = RecordingProgressManager {};
     (void) SqlBackup::Restore(rewritten, SqlConnection::DefaultConnectionString(), 1, progress);
     CHECK(progress.HasErrorContaining("metadata.json cannot be read"));
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlBackup: a restore refusing malformed metadata reports it and lets go of the archive",
+                 "[SqlBackup]")
+{
+    std::filesystem::path const archive = "malformed_metadata.zip";
+    std::filesystem::path const rewritten = "malformed_metadata_rewritten.zip";
+    auto const archiveCleaner = ScopedFileRemoved { archive };
+    auto const rewrittenCleaner = ScopedFileRemoved { rewritten };
+    BackupOneLargeRow(archive, 10);
+    RewriteArchiveMetadata(archive, rewritten, [](std::string const&) { return std::string { "{ \"tables\": [" }; });
+
+    auto progress = RecordingProgressManager {};
+    CHECK_NOTHROW((void) SqlBackup::Restore(rewritten, SqlConnection::DefaultConnectionString(), 1, progress));
+    CHECK(progress.HasErrorContaining("Malformed metadata.json"));
+
+    // The archive is closed: on Windows an open handle would keep it from being removed.
+    auto error = std::error_code {};
+    std::filesystem::remove(rewritten, error);
+    CHECK_FALSE(error);
 }
