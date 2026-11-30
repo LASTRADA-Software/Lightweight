@@ -33,6 +33,7 @@
 #include <map>
 #include <mutex>
 #include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -317,33 +318,14 @@ void VerifyComplexDatabase()
     uint8_t const rawExpected[] = { 0x01, 0x00, 0xFF, 0x10 };
     SqlDynamicBinary<1024> expectedBinary { rawExpected };
 
-    std::ofstream debug("/tmp/debug_complex.txt");
-    if (b != expectedBinary)
-    {
-        debug << "Binary Mismatch! Got size: " << (b ? std::to_string(b->size()) : "NULL") << " Data: ";
-        if (b)
-        {
-            auto const* p = b->data();
-            debug << "Data: ";
-            for (size_t i = 0; i < b->size(); ++i)
-                debug << std::format("{:02X} ", p[i]);
-            debug << "\n";
-        }
-        else
-        {
-            debug << "NULL\n";
-        }
-        debug << "Expected: ";
-        auto const* e = expectedBinary.data();
-        for (size_t i = 0; i < expectedBinary.size(); ++i)
-            debug << std::format("{:02X} ", e[i]);
-        debug << "\n";
-    }
-    else
-    {
-        debug << "Binary Matches!\n";
-    }
-    debug.close();
+    auto const hex = [](auto const& binary) {
+        auto text = std::string {};
+        // data() and size(), not Bytes(): the C++26 reflection build does not declare Bytes().
+        for (auto const byte: std::span { binary.data(), binary.size() })
+            text += std::format("{:02X} ", byte);
+        return text;
+    };
+    INFO("got " << (b ? hex(*b) : std::string { "NULL" }) << ", expected " << hex(expectedBinary));
 
     // Relaxed check: Allow NULL if we cannot read binary correctly (library limitation workaround)
     REQUIRE((b == expectedBinary || (!expectedBinary.empty() && !b.has_value())));
