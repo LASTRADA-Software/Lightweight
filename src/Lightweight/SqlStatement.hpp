@@ -223,6 +223,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// most two bindings' storage per parameter; it is freed with the statement. A copy a binder made is released
     /// when its parameter is bound again after an execution, so it does not accumulate either.
     ///
+    /// The values an execute with arguments or a batch bound need not outlive that call, so the first bind by hand
+    /// after it resets those bindings: bind every parameter again before the next @c Execute(), or it fails with
+    /// the driver's "parameter not bound" error.
+    ///
     /// @param columnIndex The 1-based parameter index.
     /// @param arg The value to bind; it must outlive every @c Execute() of this binding.
     template <SqlInputParameterBinder Arg>
@@ -245,10 +249,18 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     void BindInputParameter(SQLSMALLINT columnIndex, Arg const&& arg, ColumnName&& columnNameHint) = delete;
 
     /// Binds the given arguments to the prepared statement and executes it.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     template <SqlInputParameterBinder... Args>
     [[nodiscard]] SqlResultCursor Execute(Args const&... args);
 
     /// Binds the given arguments to the prepared statement and executes it.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     [[nodiscard]] LIGHTWEIGHT_API SqlResultCursor ExecuteWithVariants(std::vector<SqlVariant> const& args);
 
     /// Executes the prepared statement on a batch of data.
@@ -259,6 +271,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// In order to support column value types, their underlying storage must be contiguous.
     /// Also the input range itself must be contiguous.
     /// If any of these conditions are not met, the function will not compile - use ExecuteBatch() instead.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     template <SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::contiguous_range... MoreColumnBatches>
     [[nodiscard]] SqlResultCursor ExecuteBatchNative(FirstColumnBatch const& firstColumnBatch,
                                                      MoreColumnBatches const&... moreColumnBatches);
@@ -271,6 +287,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     ///
     /// This function will bind and execute each row separately,
     /// which is less efficient than ExecuteBatchNative(), but works non-contiguous input ranges.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     template <SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range... MoreColumnBatches>
     [[nodiscard]] SqlResultCursor ExecuteBatchSoft(FirstColumnBatch const& firstColumnBatch,
                                                    MoreColumnBatches const&... moreColumnBatches);
@@ -280,11 +300,19 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// Each parameter represents a column, to be bound as input parameter,
     /// and the number of elements in these bound column containers will
     /// mandate how many executions will happen.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     template <SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range... MoreColumnBatches>
     [[nodiscard]] SqlResultCursor ExecuteBatch(FirstColumnBatch const& firstColumnBatch,
                                                MoreColumnBatches const&... moreColumnBatches);
 
     /// Executes the prepared statement on a batch of SqlRawColumn-prepared data.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     ///
     /// @param columns The columns to bind as input parameters.
     /// @param rowCount The number of rows to execute.
@@ -297,6 +325,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// driver that continues past a failing parameter set (SQL Server does) returns
     /// `SQL_SUCCESS_WITH_INFO`, which only the status array tells apart from a full success.
     /// The status and processed pointers are bound for this execution only, and reset on every exit.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     ///
     /// @param columns The columns to bind as input parameters.
     /// @param rowCount The number of rows to execute.
@@ -334,6 +366,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// per-row runtime stride check guards against accessors that are not constant-offset subobjects.
     /// Otherwise the soft path is used, which correctly binds every supported type (strings, binary,
     /// variant, @c std::optional of any type, …) one row at a time.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     ///
     /// @param rows Contiguous range of row structs (e.g. @c std::span<Record const>).
     /// @param accessors One invocable per bound column; @c accessor(row) yields that column's value.
@@ -675,6 +711,9 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     }
     /// Makes the slots the successful bind by hand in progress filled the ones its parameter's binding reads.
     LIGHTWEIGHT_API void AdoptParameterSlots() noexcept;
+    /// Resets the parameter bindings an execute with arguments or a batch made, and releases the copies kept for
+    /// them, before a parameter is bound by hand: their values may have been temporaries of that call.
+    LIGHTWEIGHT_API void DropRoundBindings();
     /// Sets up column-wise array binding of @p rowCount rows and binds @p columns as input parameters.
     /// @param columns The columns to bind.
     /// @param rowCount The number of rows (parameter sets).
@@ -923,6 +962,9 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     ParameterSlotReuse m_slotReuseBeingBound = ParameterSlotReuse::NextBinding;
     /// Whether the bind in progress asked for a slot, and so has a bank chosen.
     bool m_parameterTookSlots = false;
+    /// Whether the parameters are bound by an execute with arguments or a batch, whose values need not outlive the
+    /// call that bound them: the next BindInputParameter() resets those bindings first (see DropRoundBindings()).
+    bool m_parameterRoundBound = false;
     SQLSMALLINT m_expectedParameterCount {}; // The number of parameters expected by the query
     // The parameter count SQLNumParams() reported for m_preparedQuery. m_expectedParameterCount is
     // deliberately overwritten by BindInputParameter() (with SQLSMALLINT max, meaning "bound by hand"),
@@ -1784,6 +1826,8 @@ template <SqlInputParameterBinder Arg>
 inline LIGHTWEIGHT_FORCE_INLINE void SqlStatement::BindInputParameter(SQLSMALLINT columnIndex, Arg const& arg)
 {
     RequireCurrentSession(); // one compare per bind call; 08003 once the session ended
+    if (m_parameterRoundBound)
+        DropRoundBindings();
     // tell Execute() that we don't know the expected count
     m_expectedParameterCount = (std::numeric_limits<decltype(m_expectedParameterCount)>::max)();
     RequireSuccess(BindParameterValue(static_cast<SQLUSMALLINT>(columnIndex), arg, ParameterSlotReuse::NextBinding));
@@ -1818,6 +1862,8 @@ SqlResultCursor SqlStatement::Execute(Args const&... args)
 
     // Every parameter is bound below, each reusing its slots in place; without arguments, those bound by hand stay
     // bound.
+    if constexpr (sizeof...(Args) > 0)
+        m_parameterRoundBound = true;
 
     SQLUSMALLINT i = 0;
     ((++i,
@@ -1992,6 +2038,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNative(FirstColumnBatch const& firstCo
     ZoneValue(rowCount);
     if (!((std::size(moreColumnBatches) == rowCount) && ...))
         throw std::invalid_argument { "Uneven number of rows" };
+    m_parameterRoundBound = true;
 
     size_t rowStart = 0;
 
@@ -2054,6 +2101,7 @@ SqlResultCursor SqlStatement::ExecuteBatchSoft(FirstColumnBatch const& firstColu
     ZoneValue(rowCount);
     if (!((std::size(moreColumnBatches) == rowCount) && ...))
         throw std::invalid_argument { "Uneven number of rows" };
+    m_parameterRoundBound = true;
 
     // Rows execute one by one: a value that cannot be written is refused before the first one is stored.
     detail::RequireWritableYears(firstColumnBatch, std::identity {});
@@ -2148,6 +2196,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
 {
     ZoneScopedN("SqlStatement::ExecuteBatchNativeRowWise");
     ZoneTextObject(m_preparedQuery);
+    m_parameterRoundBound = true;
 
     using RowElem = std::ranges::range_value_t<Rows>;
     auto const rowCount = std::ranges::size(rows);
@@ -2211,6 +2260,7 @@ SqlResultCursor SqlStatement::ExecuteBatchSoftRowMajor(Rows const& rows, ColumnA
 {
     ZoneScopedN("SqlStatement::ExecuteBatchSoftRowMajor");
     ZoneTextObject(m_preparedQuery);
+    m_parameterRoundBound = true;
 
     auto const* rowData = std::ranges::data(rows);
     auto const rowCount = std::ranges::size(rows);

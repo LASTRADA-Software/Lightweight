@@ -357,6 +357,14 @@ std::byte* SqlStatement::ProvideBatchStagingBuffer(std::size_t byteCount)
     return slot.data();
 }
 
+void SqlStatement::DropRoundBindings()
+{
+    // A parameter that is not bound again then fails the execute instead of reading a value that is gone.
+    RequireSuccess(SQLFreeStmt(m_hStmt, SQL_RESET_PARAMS));
+    DropInputParameterKeepAlives();
+    m_parameterRoundBound = false;
+}
+
 std::optional<SQLSMALLINT> SqlStatement::DescribeInputParameterType(SQLUSMALLINT column) noexcept
 {
     if (!m_data->describedParameterTypes)
@@ -652,6 +660,7 @@ SqlStatement::SqlStatement(SqlStatement&& other) noexcept:
     m_preparedQuery { std::move(other.m_preparedQuery) },
     m_projectedFieldNames { std::move(other.m_projectedFieldNames) },
     m_projectionHasWildcard { other.m_projectionHasWildcard },
+    m_parameterRoundBound { other.m_parameterRoundBound },
     m_expectedParameterCount { other.m_expectedParameterCount },
     m_preparedParameterCount { other.m_preparedParameterCount },
     m_reusedPreparedQuery { other.m_reusedPreparedQuery },
@@ -681,6 +690,7 @@ SqlStatement& SqlStatement::operator=(SqlStatement&& other) noexcept
     m_reusedPreparedQuery = other.m_reusedPreparedQuery;
     m_projectedFieldNames = std::move(other.m_projectedFieldNames);
     m_projectionHasWildcard = other.m_projectionHasWildcard;
+    m_parameterRoundBound = other.m_parameterRoundBound;
     m_preparedStatementCaching = other.m_preparedStatementCaching;
 
     other.m_data.reset();
@@ -900,6 +910,7 @@ bool SqlStatement::ReleasePreparedHandle(SqlPreparedStatementCache& cache) noexc
     DropOutputColumnBindings();
     SQLFreeStmt(m_hStmt, SQL_RESET_PARAMS);
     DropInputParameterKeepAlives();
+    m_parameterRoundBound = false;
     ResetParameterArrayBinding();
 
     // A statement attribute outlives SQLFreeStmt, so the handle's next user would inherit this timeout.
@@ -1048,6 +1059,7 @@ void SqlStatement::Prepare(std::string_view query) &
     m_data->batchStagingBuffers.clear();
     // The parameter bindings are reset below. Each parameter's slots stay allocated for its next binding, so
     // re-preparing (as DataMapper's Create() does) reallocates nothing.
+    m_parameterRoundBound = false;
 
     // Reset parameter-array binding attributes that a preceding batch execution may have left on the
     // handle. SqlStatement handles are reused (e.g. by DataMapper) across single and batched executes;
@@ -1239,6 +1251,7 @@ SqlResultCursor SqlStatement::ExecuteDirect(std::string_view const& query, std::
     {
         RequireSuccess(SQLFreeStmt(m_hStmt, SQL_RESET_PARAMS));
         DropInputParameterKeepAlives();
+        m_parameterRoundBound = false;
     }
     m_data->batchIndicators.clear();
 
@@ -1278,6 +1291,8 @@ SqlResultCursor SqlStatement::ExecuteWithVariants(std::vector<SqlVariant> const&
         throw std::invalid_argument { "Invalid argument count" };
 
     // Every parameter is bound below, each reusing its slots; without arguments, those bound by hand stay bound.
+    if (!args.empty())
+        m_parameterRoundBound = true;
 
 #if !defined(__cpp_lib_ranges_enumerate)
     int i { -1 };
@@ -1312,6 +1327,7 @@ void SqlStatement::BindRawBatchColumns(std::span<SqlRawColumn const> columns,
 {
     if (m_expectedParameterCount != static_cast<SQLSMALLINT>(columns.size()))
         throw std::invalid_argument { "Invalid number of columns" };
+    m_parameterRoundBound = true;
 
     static SQLLEN ZeroOffset = 0;
     // clang-format off
@@ -1425,6 +1441,7 @@ RowArrayCursor SqlStatement::ExecuteBatchFetch(std::string_view query, std::size
     {
         RequireSuccess(SQLFreeStmt(m_hStmt, SQL_RESET_PARAMS));
         DropInputParameterKeepAlives();
+        m_parameterRoundBound = false;
     }
     m_data->batchIndicators.clear();
 

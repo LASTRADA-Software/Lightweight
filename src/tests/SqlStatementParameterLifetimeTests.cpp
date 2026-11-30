@@ -14,7 +14,9 @@
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <optional>
 #include <ranges>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -420,4 +422,248 @@ TEST_CASE_METHOD(SqlTestFixture, "A parameter staged by the binder survives a se
     CheckValueAndVariantExecutedTwice("StagedNumeric",
                                       SqlColumnTypeDefinitions::Decimal { .precision = 18, .scale = 4 },
                                       SqlDynamicNumeric { .unscaledValue = -1'234'567, .precision = 18, .scale = 4 });
+}
+
+namespace
+{
+
+/// Executes @p stmt's binding once more.
+/// @return The SQLSTATE the execute failed with, or "none".
+std::string StateOfExecute(SqlStatement& stmt)
+{
+    try
+    {
+        (void) stmt.Execute();
+        return "none";
+    }
+    catch (SqlException const& error)
+    {
+        return error.info().sqlState;
+    }
+}
+
+/// The number of rows of table @p tableName, read through a statement of its own.
+int RowCountOf(std::string_view tableName)
+{
+    return SqlStatement {}.ExecuteDirectScalar<int>(std::format(R"(SELECT COUNT(*) FROM "{}")", tableName)).value_or(-1);
+}
+
+} // namespace
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A bind by hand after an execute with arguments does not execute that execute's values again",
+                 "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    CreateTable(stmt, "StaleRound", SqlColumnTypeDefinitions::NVarchar { .size = 20 });
+    stmt.Prepare(R"(INSERT INTO "StaleRound" ("id", "value") VALUES (?, ?))");
+
+    // The arguments are temporaries of the call; the copy parameter 1's binder made is kept while the binding lasts.
+    auto roundCopy = std::weak_ptr<int const> {};
+    (void) stmt.Execute(CopiedInteger { .value = 1, .observer = &roundCopy }, std::string { "first" });
+    CHECK_FALSE(roundCopy.expired());
+
+    // Binding parameter 2 by hand ends that round's bindings: parameter 1, not bound again, fails the execute
+    // instead of reading a value that is gone.
+    auto const second = std::string { "second" };
+    stmt.BindInputParameter(2, second);
+    CHECK(roundCopy.expired());
+    auto const state = StateOfExecute(stmt);
+    INFO("an execute with parameter 1 unbound failed with " << state);
+    CHECK(state != "none");
+    CHECK(RowCountOf("StaleRound") == 1);
+
+    // Bound again, both parameters execute, any number of times.
+    auto const secondId = 2;
+    stmt.BindInputParameter(1, secondId);
+    (void) stmt.Execute();
+    auto const thirdId = 3;
+    stmt.BindInputParameter(1, thirdId);
+    (void) stmt.Execute();
+    CHECK(RowCountOf("StaleRound") == 3);
+    auto reader = SqlStatement {};
+    CHECK(ReadValue<std::string>(reader, "StaleRound", 3) == "second");
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A bind by hand after an execute with arguments that failed does not execute its values again",
+                 "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    CreateTable(stmt, "StaleFailedRound", SqlColumnTypeDefinitions::Integer {});
+    stmt.Prepare(R"(INSERT INTO "StaleFailedRound" ("id", "value") VALUES (?, ?))");
+
+    // Parameter 1 binds, parameter 2's bind fails: the call throws with parameter 1 bound to its temporary.
+    auto roundCopy = std::weak_ptr<int const> {};
+    auto rejectedCopy = std::weak_ptr<int const> {};
+    CHECK_THROWS_AS(stmt.Execute(CopiedInteger { .value = 1, .observer = &roundCopy },
+                                 UnbindableInteger { .value = 2, .observer = &rejectedCopy }),
+                    SqlException);
+    CHECK_FALSE(roundCopy.expired());
+
+    auto const value = 7;
+    stmt.BindInputParameter(2, value);
+    CHECK(roundCopy.expired());
+    auto const state = StateOfExecute(stmt);
+    INFO("an execute with parameter 1 unbound failed with " << state);
+    CHECK(state != "none");
+    CHECK(RowCountOf("StaleFailedRound") == 0);
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "A bind by hand after a batch does not execute the batch's values again", "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    CreateTable(stmt, "StaleBatch", SqlColumnTypeDefinitions::Integer {});
+    stmt.Prepare(R"(INSERT INTO "StaleBatch" ("id", "value") VALUES (?, ?))");
+    {
+        auto const ids = std::array { 1, 2 };
+        auto const values = std::array { 10, 20 };
+        (void) stmt.ExecuteBatchNative(ids, values);
+    }
+
+    auto const value = 30;
+    stmt.BindInputParameter(2, value);
+    auto const state = StateOfExecute(stmt);
+    INFO("an execute with parameter 1 unbound failed with " << state);
+    CHECK(state != "none");
+    CHECK(RowCountOf("StaleBatch") == 2);
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A bind by hand after ExecuteWithVariants does not execute its values again",
+                 "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    CreateTable(stmt, "StaleVariants", SqlColumnTypeDefinitions::Integer {});
+    stmt.Prepare(R"(INSERT INTO "StaleVariants" ("id", "value") VALUES (?, ?))");
+    (void) stmt.ExecuteWithVariants({ SqlVariant { 1 }, SqlVariant { 10 } });
+
+    auto const value = 20;
+    stmt.BindInputParameter(2, value);
+    auto const state = StateOfExecute(stmt);
+    INFO("an execute with parameter 1 unbound failed with " << state);
+    CHECK(state != "none");
+    CHECK(RowCountOf("StaleVariants") == 1);
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A bind by hand after ExecuteBatchSoft does not execute the batch's values again",
+                 "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    CreateTable(stmt, "StaleSoftBatch", SqlColumnTypeDefinitions::Integer {});
+    stmt.Prepare(R"(INSERT INTO "StaleSoftBatch" ("id", "value") VALUES (?, ?))");
+    {
+        auto const ids = std::vector { 1, 2 };
+        auto const values = std::vector { 10, 20 };
+        (void) stmt.ExecuteBatchSoft(ids, values);
+    }
+
+    auto const value = 30;
+    stmt.BindInputParameter(2, value);
+    auto const state = StateOfExecute(stmt);
+    INFO("an execute with parameter 1 unbound failed with " << state);
+    CHECK(state != "none");
+    CHECK(RowCountOf("StaleSoftBatch") == 2);
+}
+
+namespace
+{
+
+/// A row of a row-major batch.
+struct StaleRow
+{
+    int id {};
+    int value {};
+};
+
+} // namespace
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A bind by hand after a row-major batch does not execute the batch's values again",
+                 "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    CreateTable(stmt, "StaleRowBatch", SqlColumnTypeDefinitions::Integer {});
+    stmt.Prepare(R"(INSERT INTO "StaleRowBatch" ("id", "value") VALUES (?, ?))");
+    {
+        auto const rows = std::vector { StaleRow { .id = 1, .value = 10 }, StaleRow { .id = 2, .value = 20 } };
+        (void) stmt.ExecuteBatch(
+            rows,
+            [](StaleRow const& row) -> int const& { return row.id; },
+            [](StaleRow const& row) -> int const& { return row.value; });
+    }
+
+    auto const value = 30;
+    stmt.BindInputParameter(2, value);
+    auto const state = StateOfExecute(stmt);
+    INFO("an execute with parameter 1 unbound failed with " << state);
+    CHECK(state != "none");
+    CHECK(RowCountOf("StaleRowBatch") == 2);
+}
+
+namespace
+{
+
+/// A value whose binder takes a slot of its parameter and then throws.
+struct ThrowingValue
+{
+};
+
+/// A row of a row-wise batch whose optional column takes row-strided indicator storage.
+struct OptionalRow
+{
+    std::int64_t id {};
+    std::optional<std::int64_t> value;
+};
+
+} // namespace
+
+namespace Lightweight
+{
+
+/// Takes a staging slot of its parameter, then throws, as a binder may that is not @c noexcept.
+template <>
+struct SqlDataBinder<ThrowingValue>
+{
+    static SQLRETURN InputParameter(SQLHSTMT /*stmt*/,
+                                    SQLUSMALLINT /*column*/,
+                                    ThrowingValue const& /*value*/,
+                                    SqlDataBinderCallback& cb)
+    {
+        (void) cb.ProvideBatchStagingBuffer(sizeof(std::int64_t));
+        throw std::runtime_error { "binder failed" };
+    }
+};
+
+} // namespace Lightweight
+
+TEST_CASE_METHOD(SqlTestFixture, "A binder that throws leaves no bind in progress behind", "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](auto& migration) {
+        migration.CreateTable("AfterThrowingBinder")
+            .RequiredColumn("id", SqlColumnTypeDefinitions::Bigint {})
+            .Column("value", SqlColumnTypeDefinitions::Bigint {});
+    });
+    stmt.Prepare(R"(INSERT INTO "AfterThrowingBinder" ("id", "value") VALUES (?, ?))");
+    auto const throwing = ThrowingValue {};
+    CHECK_THROWS_AS(stmt.BindInputParameter(2, throwing), std::runtime_error);
+
+    // A batch whose binders take their storage outside any parameter bind, after the throw.
+    stmt.Prepare(R"(INSERT INTO "AfterThrowingBinder" ("id", "value") VALUES (?, ?))");
+    auto const rows = std::vector { OptionalRow { .id = 1, .value = 10 },
+                                    OptionalRow { .id = 2, .value = std::nullopt },
+                                    OptionalRow { .id = 3, .value = 30 } };
+    (void) stmt.ExecuteBatch(
+        rows,
+        [](OptionalRow const& row) -> std::int64_t const& { return row.id; },
+        [](OptionalRow const& row) -> std::optional<std::int64_t> const& { return row.value; });
+
+    auto reader = SqlStatement {};
+    CHECK(RowCountOf("AfterThrowingBinder") == 3);
+    CHECK(ReadValue<std::int64_t>(reader, "AfterThrowingBinder", 1) == 10);
+    CHECK(reader.ExecuteDirectScalar<std::int64_t>(R"(SELECT "value" FROM "AfterThrowingBinder" WHERE "id" = 2)")
+          == std::nullopt);
+    CHECK(ReadValue<std::int64_t>(reader, "AfterThrowingBinder", 3) == 30);
 }
