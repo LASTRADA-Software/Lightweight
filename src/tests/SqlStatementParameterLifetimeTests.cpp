@@ -9,9 +9,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -322,4 +325,99 @@ TEST_CASE_METHOD(SqlTestFixture, "A prepared statement runs a native batch twice
     CHECK(ReadValue<std::string>(stmt, "BatchTwice", 2) == "b");
     CHECK(ReadValue<std::string>(stmt, "BatchTwice", 3) == "c");
     CHECK(ReadValue<std::string>(stmt, "BatchTwice", 4) == "d");
+}
+
+namespace
+{
+
+/// Takes and overwrites memory an execute may have released, as any later allocation could.
+/// @return The buffers, to be kept alive until the next execute has read its parameters.
+std::vector<std::vector<char>> Scribble()
+{
+    auto scribbles = std::vector<std::vector<char>> {};
+    for (auto const size: std::views::iota(std::size_t { 1 }, std::size_t { 600 }))
+        scribbles.emplace_back(size, 'x');
+    return scribbles;
+}
+
+/// Binds @p bound once as parameter 2 of an insert into the new table @p tableName, executes the insert twice
+/// (re-binding only the id), and checks that both rows read back as @p expected. The id is an int8_t, which SQLite
+/// stages too, and is bound after the value: an execute that handed the slots back for reuse while the value is
+/// still bound would give the re-bound id the value's slot, and the second row would store the id as its value.
+template <typename Read, typename Bound>
+void CheckBoundOnceExecutedTwice(std::string_view tableName,
+                                 SqlColumnTypeDefinition const& valueType,
+                                 Bound const& bound,
+                                 Read const& expected)
+{
+    INFO("table " << tableName);
+    auto stmt = SqlStatement {};
+    CreateTable(stmt, tableName, valueType);
+    stmt.Prepare(std::format(R"(INSERT INTO "{}" ("id", "value") VALUES (?, ?))", tableName));
+
+    auto const firstId = std::int8_t { 1 };
+    stmt.BindInputParameter(2, bound);
+    stmt.BindInputParameter(1, firstId);
+    (void) stmt.Execute();
+
+    // The second execute reads parameter 2 from whatever the binder staged for the first one.
+    auto const scribbles = Scribble();
+    auto const secondId = std::int8_t { 2 };
+    stmt.BindInputParameter(1, secondId);
+    (void) stmt.Execute();
+
+    CHECK(ReadValue<Read>(stmt, tableName, 1) == expected);
+    CHECK(ReadValue<Read>(stmt, tableName, 2) == expected);
+}
+
+/// Binds @p value once, directly and held in a SqlVariant, and checks that a second execute stores it again.
+template <typename T>
+void CheckValueAndVariantExecutedTwice(std::string_view tableName, SqlColumnTypeDefinition const& valueType, T const& value)
+{
+    CheckBoundOnceExecutedTwice(tableName, valueType, value, value);
+    auto const variant = SqlVariant { SqlVariant::InnerType { std::in_place_type<T>, value } };
+    CheckBoundOnceExecutedTwice(std::format("{}Variant", tableName), valueType, variant, value);
+}
+
+} // namespace
+
+TEST_CASE_METHOD(SqlTestFixture, "A parameter staged by the binder survives a second execute", "[SqlStatement]")
+{
+    using namespace std::chrono_literals;
+
+    // On SQLite, int8_t and uint32_t bind a 64-bit copy; elsewhere they, and the other integers, bind in place.
+    CheckValueAndVariantExecutedTwice("StagedInt8", SqlColumnTypeDefinitions::Bigint {}, std::int8_t { -128 });
+    CheckValueAndVariantExecutedTwice("StagedUInt16", SqlColumnTypeDefinitions::Bigint {}, std::uint16_t { 65535 });
+    CheckValueAndVariantExecutedTwice("StagedUInt32", SqlColumnTypeDefinitions::Bigint {}, std::uint32_t { 4294967295U });
+    CheckValueAndVariantExecutedTwice("StagedUInt64", SqlColumnTypeDefinitions::Bigint {}, 9'223'372'036'854'775'807ULL);
+    CheckValueAndVariantExecutedTwice("StagedBool", SqlColumnTypeDefinitions::Bool {}, true);
+
+    // Narrow text binds a UTF-16 copy where the driver would reinterpret its bytes (psqlODBC on Windows, SQLite's
+    // OEMCP option); UTF-16 text and a fixed-capacity UTF-16 string bind in place.
+    CheckValueAndVariantExecutedTwice(
+        "StagedNarrowText", SqlColumnTypeDefinitions::NVarchar { .size = 40 }, std::string { "bound once" });
+    CheckValueAndVariantExecutedTwice(
+        "StagedWideText", SqlColumnTypeDefinitions::NVarchar { .size = 40 }, std::u16string { u"gebunden äöü" });
+    CheckBoundOnceExecutedTwice("StagedFixedWideText",
+                                SqlColumnTypeDefinitions::NVarchar { .size = 40 },
+                                SqlUtf16String<20> { u"fest äöü" },
+                                std::u16string { u"fest äöü" });
+
+    // The legacy SQL Server driver binds a truncated copy of a date-time; a GUID binds a wire-order copy, or its text
+    // on SQLite; a decimal binds its literal. The in-box SQL Server driver (SQLSRV32.DLL) implements no date
+    // parameter: it answers HYC00.
+    auto const probe = SqlStatement {};
+    if (probe.Connection().ServerType() != SqlServerType::MICROSOFT_SQL || probe.Connection().DriverName() != "SQLSRV32.DLL")
+        CheckValueAndVariantExecutedTwice(
+            "StagedDate", SqlColumnTypeDefinitions::Date {}, SqlDate { 2026y, std::chrono::May, 15d });
+    CheckValueAndVariantExecutedTwice(
+        "StagedDateTime",
+        SqlColumnTypeDefinitions::DateTime {},
+        SqlDateTime { 2026y / std::chrono::May / 15d,
+                      std::chrono::hh_mm_ss<SqlDateTime::duration_type> { 12h + 34min + 56s } });
+    CheckValueAndVariantExecutedTwice(
+        "StagedGuid", SqlColumnTypeDefinitions::Guid {}, SqlGuid::UnsafeParse("1E772AED-3E73-4C72-8684-5DFFAA17330E"));
+    CheckValueAndVariantExecutedTwice("StagedNumeric",
+                                      SqlColumnTypeDefinitions::Decimal { .precision = 18, .scale = 4 },
+                                      SqlDynamicNumeric { .unscaledValue = -1'234'567, .precision = 18, .scale = 4 });
 }
