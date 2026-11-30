@@ -85,6 +85,8 @@
         #define WIN32_LEAN_AND_MEAN
     #endif
     #include <windows.h>
+    // shellapi.h needs the Windows types; keep it after windows.h.
+    #include <shellapi.h>
 #endif
 
 using namespace Lightweight;
@@ -3713,8 +3715,15 @@ int ExecQuery(Options const& options)
             {
                 if (i != 1)
                     std::print("\t");
-                auto const value = cursor.GetNullableColumn<std::string>(static_cast<SQLUSMALLINT>(i));
-                std::print("{}", value.value_or(std::string { "(null)" }));
+                // Read as UTF-16: a narrow read returns the server's code page, not the UTF-8 the console expects.
+                auto const value = cursor.GetNullableColumn<std::u16string>(static_cast<SQLUSMALLINT>(i));
+                if (value)
+                {
+                    auto const utf8 = ToUtf8(std::u16string_view { *value });
+                    std::print("{}", std::string_view { reinterpret_cast<char const*>(utf8.data()), utf8.size() });
+                }
+                else
+                    std::print("(null)");
             }
             std::println("");
             ++rowCount;
@@ -4025,6 +4034,41 @@ int ResolveSecretCommand(Options const& options)
 }
 
 #if defined(_WIN32)
+/// The command line as UTF-8. The narrow argv holds the ANSI code page, which cannot carry every character and which
+/// the library's UTF-8 query text would drop.
+[[nodiscard]] std::vector<std::string> Utf8Arguments()
+{
+    auto count = 0;
+    auto* const wideArguments = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (wideArguments == nullptr)
+        return {};
+    auto arguments = std::vector<std::string> {};
+    for (auto const* wideArgument: std::span { wideArguments, static_cast<size_t>(count) })
+    {
+        auto const utf8 = ToUtf8(std::u16string_view { reinterpret_cast<char16_t const*>(wideArgument) });
+        arguments.emplace_back(reinterpret_cast<char const*>(utf8.data()), utf8.size());
+    }
+    LocalFree(static_cast<HLOCAL>(wideArguments));
+    return arguments;
+}
+
+/// Replaces the `exec` query passed on the command line with its UTF-8 text; other arguments stay in the ANSI code
+/// page, which is what the file paths among them are read in.
+void UseUtf8ExecQuery(Options& options)
+{
+    if (options.command != "exec" || options.argument.empty() || options.argument == "-")
+        return;
+    auto arguments = Utf8Arguments();
+    if (arguments.empty())
+        return;
+    auto argumentPointers = std::vector<char*> {};
+    for (auto& argument: arguments)
+        argumentPointers.push_back(argument.data());
+    if (auto const utf8Options = ParseArguments(static_cast<int>(argumentPointers.size()), argumentPointers.data());
+        utf8Options && utf8Options->command == "exec")
+        options.argument = utf8Options->argument;
+}
+
 /// Enables VT sequence processing and UTF-8 output on the Windows console.
 void ConfigureWindowsConsole()
 {
@@ -4124,6 +4168,7 @@ int main(int argc, char** argv)
 #if defined(_WIN32)
         TraceBreadcrumb("main: configuring Windows console");
         ConfigureWindowsConsole();
+        UseUtf8ExecQuery(options);
 #endif
 
         if (options.command.empty())

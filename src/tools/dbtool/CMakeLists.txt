@@ -54,3 +54,7 @@ endif()
 # Enable coverage instrumentation
 enable_coverage_for_target(dbtool_lib)
 enable_coverage_for_target(dbtool)
+
+if(WIN32)
+    target_link_libraries(dbtool PRIVATE shell32) # CommandLineToArgvW
+endif()
