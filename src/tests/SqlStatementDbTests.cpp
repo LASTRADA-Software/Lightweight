@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -2231,4 +2232,259 @@ TEST_CASE_METHOD(SqlTestFixture,
     CHECK(read() == std::pair { first, second });
     stmt.BindInputParameter(2, longer);
     CHECK(read() == std::pair { first, longer });
+}
+
+namespace
+{
+/// A value bound through its own binder, after asking the statement for one indicator and one staging slot on
+/// behalf of the parameter and recording which ones it got: a statement that hands the parameter new slots for
+/// every bind shows new addresses.
+template <typename T>
+struct ProbedValue
+{
+    T value {};
+    ParameterSlotRecorder* recorder {};
+};
+} // namespace
+
+template <typename T>
+struct Lightweight::SqlDataBinder<ProbedValue<T>>
+{
+    static SQLRETURN InputParameter(SQLHSTMT hStmt,
+                                    SQLUSMALLINT column,
+                                    ProbedValue<T> const& probed,
+                                    SqlDataBinderCallback& cb) noexcept
+    {
+        auto const* const indicator = cb.ProvideInputIndicator();
+        auto const* const stagingBuffer = cb.ProvideBatchStagingBuffer(sizeof(SQLLEN));
+        probed.recorder->Record(indicator, stagingBuffer);
+        return SqlDataBinder<T>::InputParameter(hStmt, column, probed.value, cb);
+    }
+
+    static std::string Inspect(ProbedValue<T> const& /*probed*/) noexcept
+    {
+        return "probed";
+    }
+};
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "Binding by hand and executing in a loop reuses each parameter's slots",
+                 "[SqlStatement][ParameterSlots]")
+{
+    using namespace std::chrono_literals;
+
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("HandBoundSlots")
+            .PrimaryKey("Id", SqlColumnTypeDefinitions::Integer {})
+            .Column("S", SqlColumnTypeDefinitions::Varchar { .size = 40 })
+            .Column("U", SqlColumnTypeDefinitions::NVarchar { .size = 40 })
+            .Column("O", SqlColumnTypeDefinitions::Integer {})
+            .Column("G", SqlColumnTypeDefinitions::Guid {})
+            .Column("N", SqlColumnTypeDefinitions::Decimal { .precision = 18, .scale = 4 })
+            .Column("DT", SqlColumnTypeDefinitions::DateTime {})
+            .Column("I8", SqlColumnTypeDefinitions::Bigint {})
+            .Column("U32", SqlColumnTypeDefinitions::Bigint {});
+    });
+
+    struct Row
+    {
+        int id;
+        std::string text;
+        std::u16string wideText;
+        std::optional<int> optional;
+        SqlGuid guid;
+        SqlDynamicNumeric number;
+        SqlDateTime dateTime;
+        std::int8_t small;
+        std::uint32_t large;
+    };
+    // Values that differ from round to round, and a NULL every other round.
+    auto const rowFor = [](int id) {
+        auto guid = SqlGuid {};
+        std::ranges::fill(guid.data, static_cast<std::uint8_t>(id % 251));
+        return Row {
+            .id = id,
+            .text = std::format("text {}", id),
+            .wideText = std::u16string(static_cast<std::size_t>(1 + (id % 30)), u'ä'),
+            .optional = id % 2 == 0 ? std::optional { id } : std::nullopt,
+            .guid = guid,
+            .number = SqlDynamicNumeric { .unscaledValue = (id * 12'345) - 6'000'000, .precision = 18, .scale = 4 },
+            .dateTime =
+                SqlDateTime { std::chrono::year_month_day { 2026y / std::chrono::January / 1d },
+                              std::chrono::hh_mm_ss<SqlDateTime::duration_type> { std::chrono::seconds { id % 86'400 } } },
+            .small = static_cast<std::int8_t>((id % 256) - 128),
+            .large = 4'294'967'295U - static_cast<std::uint32_t>(id),
+        };
+    };
+
+    constexpr auto Rounds = 2000;
+    auto recorders = std::array<ParameterSlotRecorder, 9> {};
+    stmt.Prepare(R"(INSERT INTO "HandBoundSlots" ("Id", "S", "U", "O", "G", "N", "DT", "I8", "U32"))"
+                 R"( VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?))");
+    for (auto const id: std::views::iota(1, Rounds + 1))
+    {
+        auto const row = rowFor(id);
+        auto const idValue = ProbedValue<int> { .value = row.id, .recorder = recorders.data() };
+        auto const text = ProbedValue<std::string> { .value = row.text, .recorder = &recorders[1] };
+        auto const wideText = ProbedValue<std::u16string> { .value = row.wideText, .recorder = &recorders[2] };
+        auto const optional = ProbedValue<std::optional<int>> { .value = row.optional, .recorder = &recorders[3] };
+        auto const guid = ProbedValue<SqlGuid> { .value = row.guid, .recorder = &recorders[4] };
+        auto const number = ProbedValue<SqlDynamicNumeric> { .value = row.number, .recorder = &recorders[5] };
+        auto const dateTime = ProbedValue<SqlDateTime> { .value = row.dateTime, .recorder = &recorders[6] };
+        auto const small = ProbedValue<std::int8_t> { .value = row.small, .recorder = &recorders[7] };
+        auto const large = ProbedValue<std::uint32_t> { .value = row.large, .recorder = &recorders[8] };
+        stmt.BindInputParameter(1, idValue);
+        stmt.BindInputParameter(2, text);
+        stmt.BindInputParameter(3, wideText);
+        stmt.BindInputParameter(4, optional);
+        stmt.BindInputParameter(5, guid);
+        stmt.BindInputParameter(6, number);
+        stmt.BindInputParameter(7, dateTime);
+        stmt.BindInputParameter(8, small);
+        stmt.BindInputParameter(9, large);
+        (void) stmt.Execute();
+    }
+    // Each parameter alternates between the slots of its bound binding and those of its next one.
+    for (auto const& recorder: recorders)
+    {
+        CHECK(recorder.indicators.size() <= 2);
+        CHECK(recorder.stagingBuffers.size() <= 2);
+    }
+
+    // The late rounds stored their own values. One column read per call, in order, as drivers other than SQLite
+    // refuse to read a column twice or out of order.
+    auto reader = SqlStatement {};
+    for (auto const id: { Rounds - 1, Rounds })
+    {
+        INFO("row " << id);
+        auto const expected = rowFor(id);
+        auto cursor = reader.ExecuteDirect(
+            std::format(R"(SELECT "S", "U", "O", "G", "N", "DT", "I8", "U32" FROM "HandBoundSlots" WHERE "Id" = {})", id));
+        REQUIRE(cursor.FetchRow());
+        CHECK(cursor.GetColumn<std::string>(1) == expected.text);
+        CHECK((cursor.GetColumn<std::u16string>(2) == expected.wideText));
+        CHECK(cursor.GetColumn<std::optional<int>>(3) == expected.optional);
+        CHECK(cursor.GetColumn<SqlGuid>(4) == expected.guid);
+        CHECK(cursor.GetColumn<SqlDynamicNumeric>(5) == expected.number);
+        CHECK(std::format("{}", cursor.GetColumn<SqlDateTime>(6)) == std::format("{}", expected.dateTime));
+        CHECK(cursor.GetColumn<std::int8_t>(7) == expected.small);
+        CHECK(cursor.GetColumn<std::uint32_t>(8) == expected.large);
+    }
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "Rebinding one parameter by hand in a loop keeps the other parameter's binding",
+                 "[SqlStatement][ParameterSlots]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("HandBoundMix")
+            .PrimaryKey("Id", SqlColumnTypeDefinitions::Integer {})
+            .Column("U", SqlColumnTypeDefinitions::NVarchar { .size = 40 })
+            .Column("G", SqlColumnTypeDefinitions::Guid {});
+    });
+
+    // Parameters 2 and 3 bind copies once; parameter 1 is bound again for every one of many rounds.
+    constexpr auto Rounds = 1000;
+    auto const text = std::u8string { u8"bound once, äöü" };
+    auto const guid = SqlGuid::UnsafeParse("1E772AED-3E73-4C72-8684-5DFFAA17330E");
+    auto recorder = ParameterSlotRecorder {};
+    stmt.Prepare(R"(INSERT INTO "HandBoundMix" ("Id", "U", "G") VALUES (?, ?, ?))");
+    stmt.BindInputParameter(2, text);
+    stmt.BindInputParameter(3, guid);
+    for (auto const id: std::views::iota(1, Rounds + 1))
+    {
+        auto const probedId = ProbedValue<int> { .value = id, .recorder = &recorder };
+        stmt.BindInputParameter(1, probedId);
+        (void) stmt.Execute();
+    }
+    CHECK(recorder.indicators.size() <= 2);
+    CHECK(recorder.stagingBuffers.size() <= 2);
+    CHECK(stmt.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "HandBoundMix")") == std::optional { Rounds });
+    CHECK(stmt.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "HandBoundMix" WHERE "G" IS NULL OR "U" IS NULL)")
+          == std::optional { 0 });
+    auto reader = SqlStatement {};
+    for (auto const id: { 1, Rounds / 2, Rounds })
+    {
+        INFO("row " << id);
+        auto cursor = reader.ExecuteDirect(std::format(R"(SELECT "U", "G" FROM "HandBoundMix" WHERE "Id" = {})", id));
+        REQUIRE(cursor.FetchRow());
+        CHECK(cursor.GetColumn<std::u8string>(1) == text);
+        CHECK(cursor.GetColumn<SqlGuid>(2) == guid);
+    }
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "Parameters bound by hand in any order keep their slots apart",
+                 "[SqlStatement][ParameterSlots]")
+{
+    constexpr auto ParameterCount = 40;
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        auto table = migration.CreateTable("ManyParameters");
+        for (auto const index: std::views::iota(1, ParameterCount + 1))
+            table.Column(std::format("C{}", index), SqlColumnTypeDefinitions::NVarchar { .size = 10 });
+    });
+    auto columns = std::string {};
+    auto markers = std::string {};
+    for (auto const index: std::views::iota(1, ParameterCount + 1))
+    {
+        columns += std::format("{}\"C{}\"", index == 1 ? "" : ", ", index);
+        markers += index == 1 ? "?" : ", ?";
+    }
+    auto const valuesFor = [](char prefix) {
+        auto values = std::vector<std::string> {};
+        for (auto const index: std::views::iota(1, ParameterCount + 1))
+            values.push_back(std::format("{}{}", prefix, index));
+        return values;
+    };
+    auto const first = valuesFor('a');
+    auto const second = valuesFor('b');
+
+    // The last parameter takes its slots first; the others then add theirs, and bound again in descending order
+    // each parameter takes its other slots while every parameter after it is bound already.
+    stmt.Prepare(std::format(R"(INSERT INTO "ManyParameters" ({}) VALUES ({}))", columns, markers));
+    stmt.BindInputParameter(ParameterCount, first.back());
+    for (auto const index: std::views::iota(1, ParameterCount))
+        stmt.BindInputParameter(static_cast<SQLSMALLINT>(index), first[static_cast<std::size_t>(index - 1)]);
+    (void) stmt.Execute();
+    for (auto const index: std::views::iota(1, ParameterCount + 1) | std::views::reverse)
+        stmt.BindInputParameter(static_cast<SQLSMALLINT>(index), second[static_cast<std::size_t>(index - 1)]);
+    (void) stmt.Execute();
+
+    // One column read per call, in order, as drivers other than SQLite refuse to read a column twice or out of order.
+    auto reader = SqlStatement {};
+    auto cursor = reader.ExecuteDirect(std::format(R"(SELECT {} FROM "ManyParameters" ORDER BY "C1")", columns));
+    for (auto const* const expected: { &first, &second })
+    {
+        REQUIRE(cursor.FetchRow());
+        for (auto const index: std::views::iota(1, ParameterCount + 1))
+        {
+            INFO("column " << index);
+            CHECK(cursor.GetColumn<std::string>(static_cast<SQLUSMALLINT>(index))
+                  == (*expected)[static_cast<std::size_t>(index - 1)]);
+        }
+    }
+    CHECK_FALSE(cursor.FetchRow());
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "Binding through a statement without a handle fails", "[SqlStatement]")
+{
+    auto const text = std::string { "text" };
+    auto const number = 1;
+
+    // Constructed without a connection: nothing may be bound into the state all such statements share.
+    auto detached = SqlStatement { std::nullopt };
+    CHECK_THROWS_AS(detached.BindInputParameter(1, text), SqlException);
+    CHECK_THROWS_AS(detached.BindInputParameter(1, number), SqlException);
+
+    // Moved from: the statement has no state of its own left.
+    auto statements = std::vector<SqlStatement> {};
+    statements.emplace_back();
+    statements.front().Prepare("SELECT ?");
+    auto const taken = std::move(statements.front());
+    CHECK_THROWS_AS(statements.front().BindInputParameter(1, text), SqlException);
+    CHECK_THROWS_AS(statements.front().BindInputParameter(1, number), SqlException);
+    CHECK(taken.IsAlive());
 }

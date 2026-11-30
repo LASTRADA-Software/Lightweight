@@ -218,13 +218,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// @c int8_t and @c uint32_t. For those, a change to @p arg after binding is not seen by the next
     /// @c Execute(): bind the value again (or pass it to @c Execute()) after changing it.
     ///
-    /// The indicator and staging storage a bind takes stays allocated until the next @c Prepare(): binding
-    /// by hand and executing with @c Execute() in a loop grows it by one slot per bind, since a parameter
-    /// left bound from an earlier round may still use any earlier slot. @c Execute() with arguments binds
-    /// every parameter and reuses the slots, so prefer it (or @c Prepare() per round) for long loops. A
-    /// statement used only for direct queries (parameters bound by hand, then @c ExecuteDirect(), never
-    /// @c Prepare()) gives this storage back only when it is destroyed. A copy a binder made is released when its
-    /// parameter is bound again after an execution, direct or prepared, so it does not accumulate.
+    /// The indicator and staging storage a bind takes belongs to its parameter and is reused by that
+    /// parameter's binding after next, so binding by hand and executing in a loop, prepared or direct, holds at
+    /// most two bindings' storage per parameter; it is freed with the statement. A copy a binder made is released
+    /// when its parameter is bound again after an execution, so it does not accumulate either.
     ///
     /// @param columnIndex The 1-based parameter index.
     /// @param arg The value to bind; it must outlive every @c Execute() of this binding.
@@ -643,15 +640,41 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     LIGHTWEIGHT_API std::byte* ProvideRowWiseFetchIndicators(std::size_t byteCount);
     /// Frees the storage of @ref ProvideRowWiseFetchIndicators, once the columns are unbound.
     LIGHTWEIGHT_API void ReleaseRowWiseFetchIndicators() noexcept;
-    /// Hands the input indicator and staging buffer slots of the previous binding round to the next one,
-    /// keeping their storage, so repeated executes of one prepared statement allocate no new slots.
-    /// Only called where every parameter is bound again before the next execute: a slot the driver
-    /// still points at for a parameter that is not bound again must not go to another parameter.
-    void ReuseParameterSlots() noexcept
+    /// How a bind uses the indicator and staging slots of its parameter (see @ref BindParameterValue()).
+    enum class ParameterSlotReuse : std::uint8_t
     {
-        m_inputIndicatorSlotsInUse = 0;
-        m_stagingBufferSlotsInUse = 0;
+        /// A bind by hand: it fills the parameter's other bank of slots, and the bank its binding reads becomes
+        /// free only once the bind has succeeded, so a failed bind leaves the binding intact.
+        NextBinding,
+        /// A round that binds every parameter anew: the bind reuses, and may resize, the slots its parameter's
+        /// binding reads. Safe only because such a round's bindings are never executed again unless every
+        /// parameter was bound anew: Execute() without arguments refuses a round's parameter count, and a bind
+        /// by hand first resets the round's bindings. A failed bind of the round leaves its parameter reading
+        /// slots it changed, so neither guard may be relaxed without binding such rounds by hand instead.
+        InPlace,
+    };
+    /// Binds @p value as input parameter @p column, the binder taking its indicator and staging slots from
+    /// that parameter's own slots, so a parameter bound again and again holds at most two bindings' slots. A bind
+    /// that takes no slot touches no slot storage.
+    /// @param column The 1-based parameter index.
+    /// @param value The value to bind.
+    /// @param reuse How the bind uses the parameter's slots.
+    /// @return The binder's result.
+    template <typename T>
+    SQLRETURN BindParameterValue(SQLUSMALLINT column, T const& value, ParameterSlotReuse reuse)
+    {
+        m_parameterBeingBound = column;
+        m_slotReuseBeingBound = reuse;
+        m_parameterTookSlots = false;
+        // Ended on every exit, a throwing binder's too: a slot asked for outside a bind is a batch's.
+        auto const endBind = detail::Finally([this] { m_parameterBeingBound = 0; });
+        auto const result = SqlDataBinder<T>::InputParameter(m_hStmt, column, value, *this);
+        if (m_parameterTookSlots && reuse == ParameterSlotReuse::NextBinding && SQL_SUCCEEDED(result))
+            AdoptParameterSlots();
+        return result;
     }
+    /// Makes the slots the successful bind by hand in progress filled the ones its parameter's binding reads.
+    LIGHTWEIGHT_API void AdoptParameterSlots() noexcept;
     /// Sets up column-wise array binding of @p rowCount rows and binds @p columns as input parameters.
     /// @param columns The columns to bind.
     /// @param rowCount The number of rows (parameter sets).
@@ -894,10 +917,12 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     // column access. Empty when the query carried no mapping (raw SQL, or a wildcard projection).
     std::vector<std::string> m_projectedFieldNames;
     bool m_projectionHasWildcard = false;
-    // The input indicator and staging buffer slots handed out since the last ReuseParameterSlots(). The
-    // slots past these counts stay allocated, with their capacity, for the next binding round.
-    std::size_t m_inputIndicatorSlotsInUse {};
-    std::size_t m_stagingBufferSlotsInUse {};
+    /// The parameter a binder is binding through BindParameterValue(), or 0 outside a bind (a batch's slots).
+    SQLUSMALLINT m_parameterBeingBound = 0;
+    /// How the bind in progress uses its parameter's slots.
+    ParameterSlotReuse m_slotReuseBeingBound = ParameterSlotReuse::NextBinding;
+    /// Whether the bind in progress asked for a slot, and so has a bank chosen.
+    bool m_parameterTookSlots = false;
     SQLSMALLINT m_expectedParameterCount {}; // The number of parameters expected by the query
     // The parameter count SQLNumParams() reported for m_preparedQuery. m_expectedParameterCount is
     // deliberately overwritten by BindInputParameter() (with SQLSMALLINT max, meaning "bound by hand"),
@@ -1761,7 +1786,7 @@ inline LIGHTWEIGHT_FORCE_INLINE void SqlStatement::BindInputParameter(SQLSMALLIN
     RequireCurrentSession(); // one compare per bind call; 08003 once the session ended
     // tell Execute() that we don't know the expected count
     m_expectedParameterCount = (std::numeric_limits<decltype(m_expectedParameterCount)>::max)();
-    RequireSuccess(SqlDataBinder<Arg>::InputParameter(m_hStmt, static_cast<SQLUSMALLINT>(columnIndex), arg, *this));
+    RequireSuccess(BindParameterValue(static_cast<SQLUSMALLINT>(columnIndex), arg, ParameterSlotReuse::NextBinding));
 }
 
 /// @copydoc SqlStatement::BindInputParameter(SQLSMALLINT, Arg const&, ColumnName&&)
@@ -1791,14 +1816,13 @@ SqlResultCursor SqlStatement::Execute(Args const&... args)
         && !(m_expectedParameterCount == sizeof...(args)))
         throw std::invalid_argument { "Invalid argument count" };
 
-    // Every parameter is bound below; without arguments, those bound by hand keep their slots.
-    if constexpr (sizeof...(Args) > 0)
-        ReuseParameterSlots();
+    // Every parameter is bound below, each reusing its slots in place; without arguments, those bound by hand stay
+    // bound.
 
     SQLUSMALLINT i = 0;
     ((++i,
       SqlLogger::GetLogger().OnBindInputParameter({}, args),
-      RequireSuccess(SqlDataBinder<Args>::InputParameter(m_hStmt, i, args, *this))),
+      RequireSuccess(BindParameterValue(i, args, ParameterSlotReuse::InPlace))),
      ...);
 
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::Execute);
@@ -2039,11 +2063,8 @@ SqlResultCursor SqlStatement::ExecuteBatchSoft(FirstColumnBatch const& firstColu
     {
         std::apply(
             [&]<SqlInputParameterBinder... ColumnValues>(ColumnValues const&... columnsInRow) {
-                ReuseParameterSlots();
                 SQLUSMALLINT column = 0;
-                ((++column,
-                  RequireSuccess(SqlDataBinder<ColumnValues>::InputParameter(m_hStmt, column, columnsInRow, *this))),
-                 ...);
+                ((++column, RequireSuccess(BindParameterValue(column, columnsInRow, ParameterSlotReuse::InPlace))), ...);
                 {
                     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
                     RequireSuccess(SQLExecute(m_hStmt));
@@ -2158,7 +2179,6 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
     RequireSuccess(SQLSetStmtAttr(m_hStmt, SQL_ATTR_PARAMS_PROCESSED_PTR, &processedCount, 0));
     // clang-format on
 
-    ReuseParameterSlots();
     SQLUSMALLINT column = 0;
     auto const bindColumn = [&](auto const& accessor) {
         ++column;
@@ -2171,7 +2191,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
             RequireSuccess(SqlDataBinder<ValueType>::BatchRowWiseInputParameter(
                 m_hStmt, column, std::addressof(accessor(rowData[0])), sizeof(RowElem), rowCount, *this));
         else
-            RequireSuccess(SqlDataBinder<ValueType>::InputParameter(m_hStmt, column, accessor(rowData[0]), *this));
+            RequireSuccess(BindParameterValue(column, accessor(rowData[0]), ParameterSlotReuse::InPlace));
     };
     (bindColumn(accessors), ...);
 
@@ -2202,12 +2222,8 @@ SqlResultCursor SqlStatement::ExecuteBatchSoftRowMajor(Rows const& rows, ColumnA
     for (auto const rowIndex: std::views::iota(std::size_t { 0 }, rowCount))
     {
         auto const& row = rowData[rowIndex];
-        ReuseParameterSlots();
         SQLUSMALLINT column = 0;
-        ((++column,
-          RequireSuccess(SqlDataBinder<std::remove_cvref_t<decltype(accessors(row))>>::InputParameter(
-              m_hStmt, column, accessors(row), *this))),
-         ...);
+        ((++column, RequireSuccess(BindParameterValue(column, accessors(row), ParameterSlotReuse::InPlace))), ...);
         SqlLogger::GetLogger().OnExecute(m_preparedQuery);
         {
             LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::Execute);

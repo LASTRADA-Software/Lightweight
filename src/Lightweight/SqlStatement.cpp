@@ -18,6 +18,7 @@
 #include <format>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <new>
 #include <optional>
@@ -33,14 +34,9 @@ struct SqlStatement::Data
 {
     std::optional<SqlConnection> ownedConnection; // The connection object (if owned)
     std::vector<SQLLEN> indicators;               // Holds the indicators for the bound output columns
-    // Holds the indicators for the bound input parameters. An execute that binds every parameter anew, and
-    // Prepare(), reuse the slots (see SqlStatement::ReuseParameterSlots()). Parameters bound by hand with
-    // BindInputParameter() take a new slot per bind until the next Prepare(), since a partial rebind must not
-    // take a slot another bound parameter still uses. A deque, so a slot never moves while the driver points at it.
-    std::deque<SQLLEN> inputIndicators;
-    std::deque<std::vector<SQLLEN>> batchIndicators; // Holds the indicators for the bound batch input parameters
-    // Holds the scratch buffers of the input parameter binders, reused across executes like inputIndicators.
-    // A reused buffer grows only when its next user needs more bytes than it holds.
+    // Holds the indicators of a batch's input parameters, and of a binder run outside a parameter binding.
+    std::deque<std::vector<SQLLEN>> batchIndicators;
+    // Holds the scratch buffers of a batch's input parameters, and of a binder run outside a parameter binding.
     std::deque<std::vector<std::byte>> batchStagingBuffers;
     // The row-strided indicators of a row-wise fetch's columns (see SqlStatement::ProvideRowWiseFetchIndicators()).
     std::deque<std::vector<std::byte>> fetchIndicatorBuffers;
@@ -60,6 +56,67 @@ struct SqlStatement::Data
     // bindings clears every slot, so re-executing a binding never reads a released buffer.
     std::vector<InputParameterKeepAlive> inputParameterKeepAlives;
     std::uint64_t executionCount = 0; // executions so far, to tell a re-bind from a binder's further buffer
+
+    /// @brief The indicator and staging slots that one binding of an input parameter took.
+    ///
+    /// The driver keeps the addresses of these slots, so none may move while a binding reads it. The bank itself
+    /// never moves (see inlineParameterSlots and moreParameterSlots), so neither does @c firstIndicator; each
+    /// further indicator is an allocation of its own, which growing @c moreIndicators does not move; and growing
+    /// @c staging moves the inner vectors, whose buffers stay where they are. An empty vector allocates nothing in
+    /// release builds of libstdc++, libc++ and the MSVC STL (MSVC's debug iterators allocate a proxy for each).
+    struct InputParameterSlotBank
+    {
+        SQLLEN firstIndicator = 0;                           // the binding's first indicator: most take one at most
+        std::vector<std::unique_ptr<SQLLEN>> moreIndicators; // the indicators after the first
+        std::vector<std::vector<std::byte>> staging;         // a reused buffer grows only when its next user needs more
+        std::size_t indicatorsInUse = 0; // the indicators the bank's binding took; those after them are free
+        std::size_t stagingInUse = 0;    // the staging buffers the bank's binding took; those after them are free
+    };
+    /// @brief The slots of one input parameter. A bind by hand fills the bank its binding does not read, so a
+    /// failed bind leaves the bound slots alone, and a successful one makes that bank the bound one: the next bind
+    /// by hand reuses the other. An execute that binds every parameter anew reuses the bound bank in place (see
+    /// SqlStatement::ParameterSlotReuse::InPlace). Either way a parameter holds at most two bindings' slots, and
+    /// never a slot of another parameter.
+    struct InputParameterSlots
+    {
+        std::array<InputParameterSlotBank, 2> banks;
+        std::size_t bound = 0; // the bank the parameter's binding reads
+    };
+    /// The parameters whose slots live in the statement's own data, which never moves: a statement with no more
+    /// parameters than this takes no allocation for its slots but a staging buffer's or a second indicator's, on
+    /// any standard library (the map below is created only for a parameter after these).
+    static constexpr std::size_t InlineParameterSlotCount = 8;
+    std::array<InputParameterSlots, InlineParameterSlotCount> inlineParameterSlots; // parameters 1 to 8
+    // The parameters after those, created on the parameter's first slot request: an absurd parameter index costs
+    // one entry. A map's entries never move, so a parameter's slots keep their addresses when another is added.
+    // Held by pointer and created on first use, as some standard libraries' maps allocate when constructed.
+    std::unique_ptr<std::map<SQLUSMALLINT, InputParameterSlots>> moreParameterSlots;
+    InputParameterSlots* slotsBeingBound = nullptr; // the slots of the bind in progress, once it took one
+    std::size_t bankBeingBound = 0;                 // the bank the bind in progress takes its slots from
+
+    /// @brief The slot bank a bind of parameter @p column takes its slots from, chosen at the bind's first slot
+    /// request (@p tookSlots still false), from which on the bind takes the bank's slots from the first one.
+    InputParameterSlotBank& SlotBankFor(SQLUSMALLINT column, ParameterSlotReuse reuse, bool& tookSlots)
+    {
+        if (!tookSlots)
+        {
+            if (column <= InlineParameterSlotCount)
+                slotsBeingBound = &inlineParameterSlots[column - 1];
+            else
+            {
+                if (!moreParameterSlots)
+                    moreParameterSlots = std::make_unique<std::map<SQLUSMALLINT, InputParameterSlots>>();
+                slotsBeingBound = &(*moreParameterSlots)[column];
+            }
+            bankBeingBound = reuse == ParameterSlotReuse::InPlace ? slotsBeingBound->bound : 1 - slotsBeingBound->bound;
+            auto& bank = slotsBeingBound->banks[bankBeingBound];
+            bank.indicatorsInUse = 0;
+            bank.stagingInUse = 0;
+            // Only once the slots were found: a lookup that throws leaves the next request to choose them anew.
+            tookSlots = true;
+        }
+        return slotsBeingBound->banks[bankBeingBound];
+    }
 
     /// @brief What the binders planned for one bound output column. Re-binding the column clears the
     /// slot (keeping the vectors' capacity), so binding a column anew for every row neither grows the
@@ -246,18 +303,29 @@ SQLLEN* SqlStatement::GetIndicatorForColumn(SQLUSMALLINT column) noexcept
     return &m_data->indicators[column];
 }
 
+void SqlStatement::AdoptParameterSlots() noexcept
+{
+    m_data->slotsBeingBound->bound = m_data->bankBeingBound;
+}
+
 SQLLEN* SqlStatement::ProvideInputIndicator()
 {
-    auto& slots = m_data->inputIndicators;
-    if (m_inputIndicatorSlotsInUse < slots.size())
+    if (m_parameterBeingBound == 0)
+        return ProvideInputIndicators(1);
+
+    auto& bank = m_data->SlotBankFor(m_parameterBeingBound, m_slotReuseBeingBound, m_parameterTookSlots);
+    auto const index = bank.indicatorsInUse;
+    auto* slot = &bank.firstIndicator;
+    if (index > 0)
     {
-        auto& slot = slots[m_inputIndicatorSlotsInUse++];
-        slot = 0;
-        return &slot;
+        if (index > bank.moreIndicators.size())
+            bank.moreIndicators.emplace_back(std::make_unique<SQLLEN>());
+        slot = bank.moreIndicators[index - 1].get();
     }
-    auto& slot = slots.emplace_back(0);
-    m_inputIndicatorSlotsInUse = slots.size();
-    return &slot;
+    // Counted only once it exists: an allocation that throws takes no slot.
+    bank.indicatorsInUse = index + 1;
+    *slot = 0;
+    return slot;
 }
 
 SQLLEN* SqlStatement::ProvideInputIndicators(size_t rowCount)
@@ -269,18 +337,23 @@ SQLLEN* SqlStatement::ProvideInputIndicators(size_t rowCount)
 std::byte* SqlStatement::ProvideBatchStagingBuffer(std::size_t byteCount)
 {
     // std::vector<std::byte> allocates via operator new, which yields max_align_t-aligned storage.
-    auto& slots = m_data->batchStagingBuffers;
-    if (m_stagingBufferSlotsInUse < slots.size())
+    if (m_parameterBeingBound == 0)
+        return m_data->batchStagingBuffers.emplace_back(byteCount).data();
+
+    auto& bank = m_data->SlotBankFor(m_parameterBeingBound, m_slotReuseBeingBound, m_parameterTookSlots);
+    if (bank.stagingInUse < bank.staging.size())
     {
-        // Growing moves the buffer. The previous execute's binding that pointed at it is replaced in this
-        // binding round, because ReuseParameterSlots() is only called where every parameter is bound again.
-        auto& slot = slots[m_stagingBufferSlotsInUse++];
+        // Growing moves the buffer. Only this parameter's binding can point at it: a bind by hand fills the bank
+        // the binding does not read, and an execute that binds every parameter anew replaces that binding before
+        // any execute reads it again (see ParameterSlotReuse::InPlace).
+        auto& slot = bank.staging[bank.stagingInUse];
         if (slot.size() < byteCount)
             slot.resize(byteCount);
+        ++bank.stagingInUse; // counted only once it holds the bytes: a resize that throws takes no slot
         return slot.data();
     }
-    auto& slot = slots.emplace_back(byteCount);
-    m_stagingBufferSlotsInUse = slots.size();
+    auto& slot = bank.staging.emplace_back(byteCount);
+    bank.stagingInUse = bank.staging.size();
     return slot.data();
 }
 
@@ -353,7 +426,6 @@ void SqlStatement::ClearBatchIndicators()
     m_data->batchIndicators.shrink_to_fit();
     m_data->batchStagingBuffers.clear();
     m_data->batchStagingBuffers.shrink_to_fit();
-    m_stagingBufferSlotsInUse = 0;
 }
 
 namespace
@@ -526,7 +598,6 @@ SqlStatement::SqlStatement():
     m_data { new Data {
                  .ownedConnection = SqlConnection(),
                  .indicators = {},
-                 .inputIndicators = {},
                  .batchIndicators = {},
                  .batchStagingBuffers = {},
                  .fetchIndicatorBuffers = {},
@@ -534,6 +605,10 @@ SqlStatement::SqlStatement():
                  .postExecuteCallbacks = {},
                  .inputParameterKeepAlives = {},
                  .executionCount = 0,
+                 .inlineParameterSlots = {},
+                 .moreParameterSlots = {},
+                 .slotsBeingBound = nullptr,
+                 .bankBeingBound = 0,
                  .outputColumnCallbacks = {},
                  .columnsWithCallbacks = {},
                  .outputColumnBeingBound = 0,
@@ -577,8 +652,6 @@ SqlStatement::SqlStatement(SqlStatement&& other) noexcept:
     m_preparedQuery { std::move(other.m_preparedQuery) },
     m_projectedFieldNames { std::move(other.m_projectedFieldNames) },
     m_projectionHasWildcard { other.m_projectionHasWildcard },
-    m_inputIndicatorSlotsInUse { other.m_inputIndicatorSlotsInUse },
-    m_stagingBufferSlotsInUse { other.m_stagingBufferSlotsInUse },
     m_expectedParameterCount { other.m_expectedParameterCount },
     m_preparedParameterCount { other.m_preparedParameterCount },
     m_reusedPreparedQuery { other.m_reusedPreparedQuery },
@@ -608,8 +681,6 @@ SqlStatement& SqlStatement::operator=(SqlStatement&& other) noexcept
     m_reusedPreparedQuery = other.m_reusedPreparedQuery;
     m_projectedFieldNames = std::move(other.m_projectedFieldNames);
     m_projectionHasWildcard = other.m_projectionHasWildcard;
-    m_inputIndicatorSlotsInUse = other.m_inputIndicatorSlotsInUse;
-    m_stagingBufferSlotsInUse = other.m_stagingBufferSlotsInUse;
     m_preparedStatementCaching = other.m_preparedStatementCaching;
 
     other.m_data.reset();
@@ -765,6 +836,15 @@ bool SqlStatement::HasLiveHandle() const noexcept
 
 void SqlStatement::RequireLiveHandle() const
 {
+    // A moved-from statement, or one constructed without a connection, has no handle and no state of its own:
+    // nothing may be bound, executed or read through it.
+    if (m_connection == nullptr && m_hStmt == SQL_NULL_HSTMT)
+        throw SqlException(SqlErrorInfo {
+            .nativeErrorCode = 0,
+            .sqlState = "HY000",
+            .message = "The statement has no statement handle (it was moved from, or constructed without a connection).",
+        });
+
     if (HasLiveHandle())
         return;
 
@@ -965,9 +1045,9 @@ void SqlStatement::Prepare(std::string_view query) &
     m_data->postExecuteCallbacks.clear();
     DropInputParameterKeepAlives();
     m_data->batchIndicators.clear();
-    // The single-row parameter slots stay allocated for the next binding round, which binds every
-    // parameter of the new query, so re-preparing (as DataMapper's Create() does) reallocates nothing.
-    ReuseParameterSlots();
+    m_data->batchStagingBuffers.clear();
+    // The parameter bindings are reset below. Each parameter's slots stay allocated for its next binding, so
+    // re-preparing (as DataMapper's Create() does) reallocates nothing.
 
     // Reset parameter-array binding attributes that a preceding batch execution may have left on the
     // handle. SqlStatement handles are reused (e.g. by DataMapper) across single and batched executes;
@@ -1197,9 +1277,7 @@ SqlResultCursor SqlStatement::ExecuteWithVariants(std::vector<SqlVariant> const&
         && !(static_cast<size_t>(m_expectedParameterCount) == args.size()))
         throw std::invalid_argument { "Invalid argument count" };
 
-    // Every parameter is bound below; without arguments, those bound by hand keep their slots.
-    if (!args.empty())
-        ReuseParameterSlots();
+    // Every parameter is bound below, each reusing its slots; without arguments, those bound by hand stay bound.
 
 #if !defined(__cpp_lib_ranges_enumerate)
     int i { -1 };
@@ -1210,7 +1288,7 @@ SqlResultCursor SqlStatement::ExecuteWithVariants(std::vector<SqlVariant> const&
     for (auto const& [i, arg]: args | std::views::enumerate)
     {
 #endif
-        RequireSuccess(SqlDataBinder<SqlVariant>::InputParameter(m_hStmt, static_cast<SQLUSMALLINT>(1 + i), arg, *this));
+        RequireSuccess(BindParameterValue(static_cast<SQLUSMALLINT>(1 + i), arg, ParameterSlotReuse::InPlace));
     }
 
     {

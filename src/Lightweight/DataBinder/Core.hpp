@@ -236,7 +236,9 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
     ///
     /// @note The caller is responsible for filling the indicator with the length of the data or
     /// SQL_NULL_DATA.
-    /// @note The indicator must remain valid until the statement is executed.
+    /// @note The indicator stays valid as long as the parameter's binding: it belongs to the parameter being
+    /// bound and is reused once that parameter has been bound again, as the buffer of
+    /// @ref ProvideBatchStagingBuffer() is.
     ///
     /// @return A pointer to the indicator.
     virtual SQLLEN* ProvideInputIndicator() = 0;
@@ -254,9 +256,10 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
     /// Provides a pointer to a contiguous, suitably aligned scratch byte buffer that stays valid for as
     /// long as the parameter bound to it can be executed.
     ///
-    /// The buffer of a single-row bind lives until the next @c Prepare(), or until an execute that binds
-    /// every parameter anew (which reuses it); executing the same binding again reads it unchanged. The
-    /// buffer of a batch bind lives until the batch has executed. It is used by binders that need scratch
+    /// The buffer of a single-row bind belongs to the parameter being bound: executing the same binding again
+    /// reads it unchanged, and it is reused only for that parameter once it has been bound again (in place by
+    /// an execute that binds every parameter anew, otherwise by the bind after next). The buffer of a batch bind
+    /// lives until the batch has executed. It is used by binders that need scratch
     /// storage beside the bound values, for example a row-strided NULL/length indicator array for native
     /// row-wise array binding of @c std::optional columns.
     ///
