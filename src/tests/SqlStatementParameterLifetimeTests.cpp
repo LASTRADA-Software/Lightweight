@@ -4,6 +4,7 @@
 
 #include <Lightweight/DataBinder/SqlDynamicNumeric.hpp>
 #include <Lightweight/DataBinder/SqlGuid.hpp>
+#include <Lightweight/DataBinder/SqlRawColumn.hpp>
 #include <Lightweight/Lightweight.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -16,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -666,4 +668,80 @@ TEST_CASE_METHOD(SqlTestFixture, "A binder that throws leaves no bind in progres
     CHECK(reader.ExecuteDirectScalar<std::int64_t>(R"(SELECT "value" FROM "AfterThrowingBinder" WHERE "id" = 2)")
           == std::nullopt);
     CHECK(ReadValue<std::int64_t>(reader, "AfterThrowingBinder", 3) == 30);
+}
+
+namespace
+{
+
+/// A non-nullable INTEGER raw batch column over @p values, with @p indicators sized alike.
+SqlRawColumn RawIntegerBatchColumn(std::span<std::int32_t const> values, std::span<SQLLEN const> indicators)
+{
+    return SqlRawColumn {
+        .metadata = { .cType = SQL_C_SLONG,
+                      .sqlType = SQL_INTEGER,
+                      .size = 0,
+                      .decimalDigits = 0,
+                      .nullable = SQL_NO_NULLS,
+                      .bufferLength = sizeof(std::int32_t) },
+        .data = std::as_bytes(values),
+        .indicators = indicators,
+    };
+}
+
+/// Binds a copied UTF-8 text, a copied GUID and a CopiedInteger by hand, has @p rejectedBatch refused before it
+/// binds anything, then checks that the copies are still kept and that executing the hand-bound parameters
+/// stores exactly their values.
+template <typename RejectedBatch>
+void CheckRejectedRawBatchKeepsBindings(std::string_view tableName, RejectedBatch const& rejectedBatch)
+{
+    INFO("table " << tableName);
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([&](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable(tableName)
+            .Column("Text", SqlColumnTypeDefinitions::NVarchar { .size = 60 })
+            .Column("Guid", SqlColumnTypeDefinitions::Guid {})
+            .Column("Number", SqlColumnTypeDefinitions::Integer {});
+    });
+    stmt.Prepare(std::format(R"(INSERT INTO "{}" ("Text", "Guid", "Number") VALUES (?, ?, ?))", tableName));
+    auto const text = std::u8string { u8"bound by hand before a rejected batch, \u00e4\u00f6\u00fc" };
+    auto const guid = SqlGuid::UnsafeParse("1E772AED-3E73-4C72-8684-5DFFAA17330E");
+    auto numberCopy = std::weak_ptr<int const> {};
+    auto const number = CopiedInteger { .value = 42, .observer = &numberCopy };
+    stmt.BindInputParameter(1, text);
+    stmt.BindInputParameter(2, guid);
+    stmt.BindInputParameter(3, number);
+
+    // One column for three parameters: the batch is refused before it binds anything.
+    auto const ids = std::array<std::int32_t, 1> { 1 };
+    auto const indicators = std::array<SQLLEN, 1> { sizeof(std::int32_t) };
+    auto const columns = std::array { RawIntegerBatchColumn(ids, indicators) };
+    CHECK_THROWS_AS(rejectedBatch(stmt, std::span<SqlRawColumn const> { columns }), std::invalid_argument);
+
+    // The copies are still kept, whatever the allocator does with released memory.
+    CHECK_FALSE(numberCopy.expired());
+
+    // Memory a release of the copies would have freed is taken and overwritten, as any later allocation could.
+    auto scribbles = std::vector<std::vector<char>> {};
+    for (auto const size: std::views::iota(std::size_t { 1 }, std::size_t { 600 }))
+        scribbles.emplace_back(size, 'x');
+
+    (void) stmt.Execute();
+    auto reader = SqlStatement {};
+    auto cursor = reader.ExecuteDirect(std::format(R"(SELECT "Text", "Guid", "Number" FROM "{}")", tableName));
+    REQUIRE(cursor.FetchRow());
+    CHECK(cursor.GetColumn<std::u8string>(1) == text);
+    CHECK(cursor.GetColumn<SqlGuid>(2) == guid);
+    CHECK(cursor.GetColumn<int>(3) == 42);
+    CHECK_FALSE(cursor.FetchRow());
+}
+
+} // namespace
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A raw column batch refused for its column count leaves the hand-bound parameters intact",
+                 "[SqlStatement]")
+{
+    CheckRejectedRawBatchKeepsBindings("RejectedRawBatch", [](SqlStatement& stmt, std::span<SqlRawColumn const> columns) {
+        (void) stmt.ExecuteBatch(columns, columns.front().indicators.size());
+    });
 }

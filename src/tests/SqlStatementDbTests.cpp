@@ -2488,3 +2488,41 @@ TEST_CASE_METHOD(SqlTestFixture, "Binding through a statement without a handle f
     CHECK_THROWS_AS(statements.front().BindInputParameter(1, number), SqlException);
     CHECK(taken.IsAlive());
 }
+
+TEST_CASE_METHOD(SqlTestFixture, "A raw column batch leaves the statement binding one row again", "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("RawBatchThenSingle")
+            .RequiredColumn("Id", SqlColumnTypeDefinitions::Integer {})
+            .RequiredColumn("Value", SqlColumnTypeDefinitions::Integer {});
+    });
+    stmt.Prepare(R"(INSERT INTO "RawBatchThenSingle" ("Id", "Value") VALUES (?, ?))");
+    {
+        auto const ids = std::array<int32_t, 3> { 1, 2, 3 };
+        auto const values = std::array<int32_t, 3> { 10, 20, 30 };
+        auto const indicators = std::array<SQLLEN, 3> { sizeof(int32_t), sizeof(int32_t), sizeof(int32_t) };
+        auto const columns = std::array { RawIntegerColumn(ids, indicators), RawIntegerColumn(values, indicators) };
+        (void) stmt.ExecuteBatch(columns, ids.size());
+    }
+
+    // Each execute after the batch stores exactly its own row: one parameter set, read from the values given.
+    (void) stmt.Execute(4, 40);
+    auto const id = 5;
+    auto const value = 50;
+    stmt.BindInputParameter(1, id);
+    stmt.BindInputParameter(2, value);
+    (void) stmt.Execute();
+
+    auto reader = SqlStatement {};
+    CHECK(reader.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "RawBatchThenSingle")") == std::optional { 5 });
+    auto cursor = reader.ExecuteDirect(R"(SELECT "Id", "Value" FROM "RawBatchThenSingle" ORDER BY "Id")");
+    for (auto const expectedId: { 1, 2, 3, 4, 5 })
+    {
+        INFO("row " << expectedId);
+        REQUIRE(cursor.FetchRow());
+        CHECK(cursor.GetColumn<int>(1) == expectedId);
+        CHECK(cursor.GetColumn<int>(2) == expectedId * 10);
+    }
+    CHECK_FALSE(cursor.FetchRow());
+}

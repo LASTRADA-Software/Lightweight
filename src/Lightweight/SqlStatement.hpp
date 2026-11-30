@@ -714,6 +714,12 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// Resets the parameter bindings an execute with arguments or a batch made, and releases the copies kept for
     /// them, before a parameter is bound by hand: their values may have been temporaries of that call.
     LIGHTWEIGHT_API void DropRoundBindings();
+    /// Starts a raw-column batch: refuses @p columns unless they match the prepared parameter count, and marks the
+    /// parameters as bound by a round. Called before any guard that releases parameters' copies is installed, so a
+    /// refused batch leaves the parameters bound by hand, and their copies, as they were.
+    /// @param columns The columns the batch binds.
+    /// @throws std::invalid_argument if the column count does not match the prepared statement.
+    LIGHTWEIGHT_API void StartRawBatchRound(std::span<SqlRawColumn const> columns);
     /// Sets up column-wise array binding of @p rowCount rows and binds @p columns as input parameters.
     /// @param columns The columns to bind.
     /// @param rowCount The number of rows (parameter sets).

@@ -1321,6 +1321,13 @@ SqlResultCursor SqlStatement::ExecuteWithVariants(std::vector<SqlVariant> const&
     return SqlResultCursor { *this };
 }
 
+void SqlStatement::StartRawBatchRound(std::span<SqlRawColumn const> columns)
+{
+    if (m_expectedParameterCount != static_cast<SQLSMALLINT>(columns.size()))
+        throw std::invalid_argument { "Invalid number of columns" };
+    m_parameterRoundBound = true;
+}
+
 void SqlStatement::BindRawBatchColumns(std::span<SqlRawColumn const> columns,
                                        std::size_t rowCount,
                                        std::source_location sourceLocation)
@@ -1352,6 +1359,16 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
     ZoneValue(rowCount);
     SqlLogger::GetLogger().OnExecute(m_preparedQuery);
 
+    // Refused before the guard below is installed, so a refused batch releases no copy of a parameter bound by hand.
+    StartRawBatchRound(columns);
+
+    // Restore single-row parameter binding on every exit, as the other batches do: a parameter-set size left
+    // on the handle would run the next single-row execute through that many sets of one-row buffers.
+    auto const restoreParameterBinding = detail::Finally([this] {
+        ResetParameterArrayBinding();
+        ClearBatchIndicators();
+        DropInputParameterKeepAlives();
+    });
     BindRawBatchColumns(columns, rowCount, std::source_location::current());
 
     {
@@ -1359,8 +1376,6 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
         RequireSuccess(SQLExecute(m_hStmt));
     }
     ProcessPostExecuteCallbacks();
-    ClearBatchIndicators();
-    DropInputParameterKeepAlives();
     return SqlResultCursor { *this };
 }
 
