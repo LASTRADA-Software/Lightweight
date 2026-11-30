@@ -968,6 +968,9 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     ParameterSlotReuse m_slotReuseBeingBound = ParameterSlotReuse::NextBinding;
     /// Whether the bind in progress asked for a slot, and so has a bank chosen.
     bool m_parameterTookSlots = false;
+    /// The executes attempted so far, failed ones included: a parameter bound after one of them replaces the copies
+    /// its previous bind handed over (see KeepInputParameterAlive()), whatever that execute's outcome.
+    std::uint64_t m_executeAttempts = 0;
     /// Whether the parameters are bound by an execute with arguments or a batch, whose values need not outlive the
     /// call that bound them: the next BindInputParameter() resets those bindings first (see DropRoundBindings()).
     bool m_parameterRoundBound = false;
@@ -1878,6 +1881,7 @@ SqlResultCursor SqlStatement::Execute(Args const&... args)
      ...);
 
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::Execute);
+    ++m_executeAttempts;
     auto result = SQLExecute(m_hStmt);
 
     // A prepared statement Prepare() reused rather than re-issued can have gone stale server-side.
@@ -2072,6 +2076,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNative(FirstColumnBatch const& firstCo
      ...);
     {
         LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
+        ++m_executeAttempts;
         RequireSuccess(SQLExecute(m_hStmt));
     }
     ProcessPostExecuteCallbacks();
@@ -2121,6 +2126,7 @@ SqlResultCursor SqlStatement::ExecuteBatchSoft(FirstColumnBatch const& firstColu
                 ((++column, RequireSuccess(BindParameterValue(column, columnsInRow, ParameterSlotReuse::InPlace))), ...);
                 {
                     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
+                    ++m_executeAttempts;
                     RequireSuccess(SQLExecute(m_hStmt));
                 }
                 ProcessPostExecuteCallbacks();
@@ -2254,6 +2260,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
     // Capture the result before reading processedCount: SQLExecute updates it via the bound pointer, and
     // function-argument evaluation order is unspecified.
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
+    ++m_executeAttempts;
     auto const executeResult = SQLExecute(m_hStmt);
     RequireSuccessfulBatchExecute(executeResult, processedCount, static_cast<SQLULEN>(rowCount));
     ProcessPostExecuteCallbacks();
@@ -2283,6 +2290,7 @@ SqlResultCursor SqlStatement::ExecuteBatchSoftRowMajor(Rows const& rows, ColumnA
         SqlLogger::GetLogger().OnExecute(m_preparedQuery);
         {
             LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::Execute);
+            ++m_executeAttempts;
             RequireExecuteSucceededOrNoData(SQLExecute(m_hStmt));
         }
         ProcessPostExecuteCallbacks();

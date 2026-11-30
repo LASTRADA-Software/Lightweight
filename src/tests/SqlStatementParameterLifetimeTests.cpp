@@ -745,3 +745,30 @@ TEST_CASE_METHOD(SqlTestFixture,
         (void) stmt.ExecuteBatch(columns, columns.front().indicators.size());
     });
 }
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A parameter bound again after a failed execute releases its previous copy",
+                 "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    CreateTable(stmt, "FailedExecutes", SqlColumnTypeDefinitions::Integer {});
+    stmt.Prepare(R"(INSERT INTO "FailedExecutes" ("id", "value") VALUES (?, ?))");
+
+    // "id" is NOT NULL, so every execute of this binding fails.
+    auto const missingId = std::optional<int> {};
+    stmt.BindInputParameter(1, missingId);
+    auto previousCopy = std::weak_ptr<int const> {};
+    for (auto const round: { 1, 2, 3 })
+    {
+        INFO("round " << round);
+        auto copy = std::weak_ptr<int const> {};
+        auto const value = CopiedInteger { .value = round, .observer = &copy };
+        stmt.BindInputParameter(2, value);
+        // The parameter is bound anew after an execute: its previous copy is no longer bound, whatever the
+        // execute's outcome was.
+        CHECK(previousCopy.expired());
+        CHECK_FALSE(copy.expired());
+        CHECK_THROWS_AS(stmt.Execute(), SqlException);
+        previousCopy = copy;
+    }
+}

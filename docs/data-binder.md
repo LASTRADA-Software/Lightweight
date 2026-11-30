@@ -117,7 +117,7 @@ static SQLRETURN InputParameter(SQLHSTMT hStmt,
 }
 ```
 
-The statement releases the copy when the parameter is bound again after an execution, when a batch it was
+The statement releases the copy when the parameter is bound again after an execution (a failed one too), when a batch it was
 bound for has executed, and when the parameter bindings are dropped (a new query is prepared, or a direct
 query replaces a prepared one). A failed bind hands nothing over, so the previous binding keeps its buffers.
 

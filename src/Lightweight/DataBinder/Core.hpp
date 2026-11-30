@@ -178,10 +178,11 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
     /// An input binder that binds a copy it made (a converted string, a truncated timestamp) hands
     /// the copy over here. The driver reads the bound buffer at every execution until the parameter
     /// is bound again, so the copy must survive repeated executions of the same binding. It is
-    /// released when the parameter is bound again after an execution, or when the statement drops
-    /// its parameter bindings (a new query is prepared, a direct query replaces a prepared one, or the
-    /// statement goes away). Buffers handed over for the same parameter before its next execution are all kept,
-    /// so a binder that delegates to another binder may hand over its own buffer as well.
+    /// released when the parameter is bound again after an execution (one that failed as well), or
+    /// when the statement drops its parameter bindings (a new query is prepared, a direct query
+    /// replaces a prepared one, or the statement goes away). Buffers handed over for the same
+    /// parameter before its next execution are all kept, so a binder that delegates to another
+    /// binder may hand over its own buffer as well.
     ///
     /// The default implementation keeps the buffer only until the next execution, which suits a
     /// callback that never executes the statement more than once per binding.

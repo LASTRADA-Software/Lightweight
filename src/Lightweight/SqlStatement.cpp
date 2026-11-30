@@ -49,13 +49,12 @@ struct SqlStatement::Data
     struct InputParameterKeepAlive
     {
         std::vector<std::shared_ptr<void const>> buffers;
-        std::uint64_t execution = 0; // executionCount at the time the buffers were handed over
+        std::uint64_t execution = 0; // SqlStatement::m_executeAttempts when the buffers were handed over
     };
     // Indexed by parameter (slot 0 unused). A slot lives as long as the parameter binding: the first
     // buffer handed over after an execution replaces the slot's buffers, and dropping the parameter
     // bindings clears every slot, so re-executing a binding never reads a released buffer.
     std::vector<InputParameterKeepAlive> inputParameterKeepAlives;
-    std::uint64_t executionCount = 0; // executions so far, to tell a re-bind from a binder's further buffer
 
     /// @brief The indicator and staging slots that one binding of an input parameter took.
     ///
@@ -504,11 +503,11 @@ void SqlStatement::KeepInputParameterAlive(SQLUSMALLINT column, std::shared_ptr<
     if (keepAlives.size() <= column)
         keepAlives.resize(static_cast<std::size_t>(column) + 1);
     auto& slot = keepAlives[column];
-    if (slot.execution != m_data->executionCount)
+    if (slot.execution != m_executeAttempts)
     {
         // The parameter is bound anew since it was last executed: its previous buffers are no longer bound.
         slot.buffers.clear();
-        slot.execution = m_data->executionCount;
+        slot.execution = m_executeAttempts;
     }
     slot.buffers.push_back(std::move(buffer));
 }
@@ -522,7 +521,6 @@ void SqlStatement::DropInputParameterKeepAlives() noexcept
 
 void SqlStatement::ProcessPostExecuteCallbacks()
 {
-    ++m_data->executionCount;
     // Every execute of a prepared statement passes here (ExecuteDirect() and ExecuteBatchFetch() forget them in
     // DropOutputColumnBindings(), the next result set in ConsumePendingResults()): its result set is described anew.
     m_data->ForgetResultSetColumns();
@@ -612,7 +610,6 @@ SqlStatement::SqlStatement():
                  .outputColumnStaging = {},
                  .postExecuteCallbacks = {},
                  .inputParameterKeepAlives = {},
-                 .executionCount = 0,
                  .inlineParameterSlots = {},
                  .moreParameterSlots = {},
                  .slotsBeingBound = nullptr,
@@ -660,6 +657,7 @@ SqlStatement::SqlStatement(SqlStatement&& other) noexcept:
     m_preparedQuery { std::move(other.m_preparedQuery) },
     m_projectedFieldNames { std::move(other.m_projectedFieldNames) },
     m_projectionHasWildcard { other.m_projectionHasWildcard },
+    m_executeAttempts { other.m_executeAttempts },
     m_parameterRoundBound { other.m_parameterRoundBound },
     m_expectedParameterCount { other.m_expectedParameterCount },
     m_preparedParameterCount { other.m_preparedParameterCount },
@@ -690,6 +688,7 @@ SqlStatement& SqlStatement::operator=(SqlStatement&& other) noexcept
     m_reusedPreparedQuery = other.m_reusedPreparedQuery;
     m_projectedFieldNames = std::move(other.m_projectedFieldNames);
     m_projectionHasWildcard = other.m_projectionHasWildcard;
+    m_executeAttempts = other.m_executeAttempts;
     m_parameterRoundBound = other.m_parameterRoundBound;
     m_preparedStatementCaching = other.m_preparedStatementCaching;
 
@@ -1258,6 +1257,8 @@ SqlResultCursor SqlStatement::ExecuteDirect(std::string_view const& query, std::
     SqlLogger::GetLogger().OnExecuteDirect(query);
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteDirect);
 
+    // An executed binding, whatever the outcome: a parameter bound again from here on replaces its copies.
+    ++m_executeAttempts;
     auto const rc = ExecDirectOnHandle(query);
     // SQL_NO_DATA from SQLExecDirect signals "searched UPDATE/DELETE affected no rows"
     // (per ODBC spec) — and the SQLite ODBC driver also returns it for INSERT … SELECT
@@ -1265,8 +1266,6 @@ SqlResultCursor SqlStatement::ExecuteDirect(std::string_view const& query, std::
     // produced no row changes. Treat it as success.
     if (rc != SQL_NO_DATA)
         RequireSuccess(rc, location);
-    // An executed binding: a parameter bound again from here on replaces the copies its previous bind handed over.
-    ++m_data->executionCount;
     return SqlResultCursor { *this };
 }
 
@@ -1308,6 +1307,7 @@ SqlResultCursor SqlStatement::ExecuteWithVariants(std::vector<SqlVariant> const&
 
     {
         LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::Execute);
+        ++m_executeAttempts;
         auto rc = SQLExecute(m_hStmt);
 
         // A prepared statement Prepare() reused rather than re-issued can have gone stale server-side.
@@ -1373,6 +1373,7 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
 
     {
         LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
+        ++m_executeAttempts;
         RequireSuccess(SQLExecute(m_hStmt));
     }
     ProcessPostExecuteCallbacks();
@@ -1410,6 +1411,7 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
 
     {
         LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
+        ++m_executeAttempts;
         RequireSuccess(SQLExecute(m_hStmt));
     }
 
@@ -1463,11 +1465,11 @@ RowArrayCursor SqlStatement::ExecuteBatchFetch(std::string_view query, std::size
     SqlLogger::GetLogger().OnExecuteDirect(query);
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteDirect);
 
+    // An executed binding, whatever the outcome: a parameter bound again from here on replaces its copies.
+    ++m_executeAttempts;
     auto const rc = ExecDirectOnHandle(query);
     if (rc != SQL_NO_DATA)
         RequireSuccess(rc);
-    // An executed binding: a parameter bound again from here on replaces the copies its previous bind handed over.
-    ++m_data->executionCount;
 
     return RowArrayCursor { *this, arrayDepth };
 }
