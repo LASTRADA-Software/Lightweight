@@ -720,7 +720,8 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// @param columns The columns the batch binds.
     /// @throws std::invalid_argument if the column count does not match the prepared statement.
     LIGHTWEIGHT_API void StartRawBatchRound(std::span<SqlRawColumn const> columns);
-    /// Sets up column-wise array binding of @p rowCount rows and binds @p columns as input parameters.
+    /// Sets up column-wise array binding of @p rowCount rows and binds @p columns as input parameters, once
+    /// @ref StartRawBatchRound() accepted them.
     /// @param columns The columns to bind.
     /// @param rowCount The number of rows (parameter sets).
     /// @param sourceLocation The caller, which every check reports as its location.

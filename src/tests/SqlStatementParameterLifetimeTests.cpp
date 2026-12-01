@@ -772,3 +772,16 @@ TEST_CASE_METHOD(SqlTestFixture,
         previousCopy = copy;
     }
 }
+
+TEST_CASE_METHOD(
+    SqlTestFixture,
+    "A raw column batch with a status array refused for its column count leaves the hand-bound parameters intact",
+    "[SqlStatement]")
+{
+    CheckRejectedRawBatchKeepsBindings(
+        "RejectedRawStatusBatch", [](SqlStatement& stmt, std::span<SqlRawColumn const> columns) {
+            auto status = std::array<SQLUSMALLINT, 1> {};
+            auto processed = SQLULEN {};
+            (void) stmt.ExecuteBatch(columns, columns.front().indicators.size(), status, processed);
+        });
+}

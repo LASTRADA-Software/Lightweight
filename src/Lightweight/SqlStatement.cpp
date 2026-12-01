@@ -1053,12 +1053,6 @@ void SqlStatement::Prepare(std::string_view query) &
         m_data->describedParameterTypes.reset();
 
     m_data->postExecuteCallbacks.clear();
-    DropInputParameterKeepAlives();
-    m_data->batchIndicators.clear();
-    m_data->batchStagingBuffers.clear();
-    // The parameter bindings are reset below. Each parameter's slots stay allocated for its next binding, so
-    // re-preparing (as DataMapper's Create() does) reallocates nothing.
-    m_parameterRoundBound = false;
 
     // Reset parameter-array binding attributes that a preceding batch execution may have left on the
     // handle. SqlStatement handles are reused (e.g. by DataMapper) across single and batched executes;
@@ -1075,6 +1069,13 @@ void SqlStatement::Prepare(std::string_view query) &
     // has failed, so a NULL bound for the new query would take the type the previous query had bound
     // in that slot - e.g. a datetime2 NULL sent into a float column (#616).
     RequireSuccess(SQLFreeStmt(m_hStmt, SQL_RESET_PARAMS));
+    // Only now that no parameter reads them: a throw above leaves the parameters bound, with their copies, their
+    // batch storage and their round still in place. Each parameter's slots stay allocated for its next binding,
+    // so re-preparing (as DataMapper's Create() does) reallocates nothing.
+    DropInputParameterKeepAlives();
+    m_data->batchIndicators.clear();
+    m_data->batchStagingBuffers.clear();
+    m_parameterRoundBound = false;
 
     // Prepares the statement on the W (Unicode) entry point so the ODBC driver stays
     // on the same Unicode-app track that SQLDriverConnectW set up. Mixing A and W
@@ -1332,10 +1333,6 @@ void SqlStatement::BindRawBatchColumns(std::span<SqlRawColumn const> columns,
                                        std::size_t rowCount,
                                        std::source_location sourceLocation)
 {
-    if (m_expectedParameterCount != static_cast<SQLSMALLINT>(columns.size()))
-        throw std::invalid_argument { "Invalid number of columns" };
-    m_parameterRoundBound = true;
-
     static SQLLEN ZeroOffset = 0;
     // clang-format off
     // NOLINTNEXTLINE(performance-no-int-to-ptr)
@@ -1397,6 +1394,9 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
     // A driver that ignores either pointer leaves these values, so the checks below never false-trip on it.
     std::ranges::fill(paramStatus.first(rowCount), static_cast<SQLUSMALLINT>(SQL_PARAM_UNUSED));
     paramsProcessed = rowCount;
+
+    // Refused before the guard below is installed, so a refused batch releases no copy of a parameter bound by hand.
+    StartRawBatchRound(columns);
 
     // Unbind the caller's status and processed storage on EVERY exit, so that a later execution on this
     // handle can never write through them after they went out of scope.
