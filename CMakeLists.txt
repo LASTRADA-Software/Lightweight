@@ -52,6 +52,18 @@ find_package(nlohmann_json CONFIG QUIET)
 option(LIGHTWEIGHT_CXX26_REFLECTION "Enable experimental reflection support from C++26" OFF)
 option(LIGHTWEIGHT_BUILD_MODULES "Build Lightweight as C++20 modules (requires CMake 3.28+)" OFF)
 
+# A modules build needs CMake's import scanning, which cmake/CompileCache.cmake turns off whenever it picked a compiler
+# launcher (a launcher keying on the preprocessed source fails on the scanning flags). So a modules build keeps
+# scanning on and compiles without the launcher: it loses the compiler cache, and only it does.
+if(LIGHTWEIGHT_BUILD_MODULES)
+    set(CMAKE_CXX_SCAN_FOR_MODULES ON)
+    if(CMAKE_CXX_COMPILER_LAUNCHER)
+        message(STATUS "Lightweight: modules build, so compiling without the launcher ${CMAKE_CXX_COMPILER_LAUNCHER}")
+    endif()
+    unset(CMAKE_C_COMPILER_LAUNCHER)
+    unset(CMAKE_CXX_COMPILER_LAUNCHER)
+endif()
+
 # Shared library default: ON for Windows (DLL), OFF for other platforms
 set(LIGHTWEIGHT_BUILD_SHARED_DEFAULT OFF)
 if(WIN32)
