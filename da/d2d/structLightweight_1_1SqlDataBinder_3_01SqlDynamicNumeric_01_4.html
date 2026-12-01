@@ -103,9 +103,6 @@ $(document).ready(function(){initNavTree('da/d2d/structLightweight_1_1SqlDataBin
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
-<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/da7/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4_1_1DeclaredDigits.html">DeclaredDigits</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The precision and scale a result column declares, as <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html" title="A fixed-point decimal whose precision and scale are known only at run time.">SqlDynamicNumeric</a> digit counts.  <a href="../../d9/da7/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4_1_1DeclaredDigits.html#details">More...</a><br /></td></tr>
-<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/d29/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4_1_1Literal.html">Literal</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A decimal column's text, as delivered by a single SQLGetData call.  <a href="../../db/d29/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4_1_1Literal.html#details">More...</a><br /></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -117,10 +114,6 @@ Static Public Member Functions</h2></td></tr>
 <tr class="separator:a310d82871dab9637b5dacede95851854"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:adf9871bcc5f37911fa216b1126f82879" id="r_adf9871bcc5f37911fa216b1126f82879"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE Literal&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#adf9871bcc5f37911fa216b1126f82879">ReadLiteral</a> (SQLHSTMT stmt, SQLUSMALLINT column, SQLLEN *indicator, std::span&lt; char &gt; buffer) noexcept</td></tr>
 <tr class="separator:adf9871bcc5f37911fa216b1126f82879"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:aeec16157e148ecaf969a57b14a6ff639" id="r_aeec16157e148ecaf969a57b14a6ff639"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE DeclaredDigits&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#aeec16157e148ecaf969a57b14a6ff639">ColumnDigits</a> (SQLHSTMT stmt, SQLUSMALLINT column) noexcept</td></tr>
-<tr class="separator:aeec16157e148ecaf969a57b14a6ff639"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ab4a870fee4f5373c36aa4176a5ba92e3" id="r_ab4a870fee4f5373c36aa4176a5ba92e3"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE std::optional&lt; <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#ab4a870fee4f5373c36aa4176a5ba92e3">FromLiteral</a> (std::string_view literal, DeclaredDigits declared) noexcept</td></tr>
-<tr class="separator:ab4a870fee4f5373c36aa4176a5ba92e3"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a530bd701c6e7cee3015fb8c2141030dd" id="r_a530bd701c6e7cee3015fb8c2141030dd"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE std::optional&lt; <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#a530bd701c6e7cee3015fb8c2141030dd">FromColumnLiteral</a> (SQLHSTMT stmt, SQLUSMALLINT column, std::string_view literal) noexcept</td></tr>
 <tr class="separator:a530bd701c6e7cee3015fb8c2141030dd"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a354ed4f709c5f9c773b6ef4320ec5d33" id="r_a354ed4f709c5f9c773b6ef4320ec5d33"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE SQLRETURN&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#a354ed4f709c5f9c773b6ef4320ec5d33">TryGetColumn</a> (SQLHSTMT stmt, SQLUSMALLINT column, <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> *result, SQLLEN *indicator, <a class="el" href="../../d9/dbb/classLightweight_1_1SqlDataBinderCallback.html">SqlDataBinderCallback</a> const &amp;) noexcept</td></tr>
@@ -256,105 +249,6 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="aeec16157e148ecaf969a57b14a6ff639" name="aeec16157e148ecaf969a57b14a6ff639"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aeec16157e148ecaf969a57b14a6ff639">&#9670;&#160;</a></span>ColumnDigits()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">static LIGHTWEIGHT_FORCE_INLINE DeclaredDigits Lightweight::SqlDataBinder&lt; <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> &gt;::ColumnDigits </td>
-          <td>(</td>
-          <td class="paramtype">SQLHSTMT&#160;</td>
-          <td class="paramname"><em>stmt</em>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">SQLUSMALLINT&#160;</td>
-          <td class="paramname"><em>column</em>&#160;</td>
-        </tr>
-        <tr>
-          <td></td>
-          <td>)</td>
-          <td></td><td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span><span class="mlabel">noexcept</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-<p>Asks the driver for the precision and scale result column <code>column</code> declares (two <code>SQLColAttribute</code> calls). </p><dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">stmt</td><td>The statement handle. </td></tr>
-    <tr><td class="paramname">column</td><td>The 1-based column index. </td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="section return"><dt>Returns</dt><dd>The declared digits; 0 for what the driver does not report. </dd></dl>
-
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00447">447</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
-
-</div>
-</div>
-<a id="ab4a870fee4f5373c36aa4176a5ba92e3" name="ab4a870fee4f5373c36aa4176a5ba92e3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab4a870fee4f5373c36aa4176a5ba92e3">&#9670;&#160;</a></span>FromLiteral()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">static LIGHTWEIGHT_FORCE_INLINE std::optional&lt; <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> &gt; Lightweight::SqlDataBinder&lt; <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> &gt;::FromLiteral </td>
-          <td>(</td>
-          <td class="paramtype">std::string_view&#160;</td>
-          <td class="paramname"><em>literal</em>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">DeclaredDigits&#160;</td>
-          <td class="paramname"><em>declared</em>&#160;</td>
-        </tr>
-        <tr>
-          <td></td>
-          <td>)</td>
-          <td></td><td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span><span class="mlabel">noexcept</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-<p>Converts a decimal literal into an exact value, using a column's declared precision and scale. </p><dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">literal</td><td>The trimmed decimal literal. </td></tr>
-    <tr><td class="paramname">declared</td><td>The column's declared digits (see <a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#aeec16157e148ecaf969a57b14a6ff639">ColumnDigits()</a>). </td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="retval"><dt>Return values</dt><dd>
-  <table class="retval">
-    <tr><td class="paramname">std::nullopt</td><td>The value needs more digits than the unscaled 64-bit carrier holds; see <code>SqlMaxDynamicNumericPrecision</code>. </td></tr>
-  </table>
-  </dd>
-</dl>
-
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00467">467</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00318">Lightweight::SqlDynamicNumeric::FromString()</a>.</p>
-
-</div>
-</div>
 <a id="a530bd701c6e7cee3015fb8c2141030dd" name="a530bd701c6e7cee3015fb8c2141030dd"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a530bd701c6e7cee3015fb8c2141030dd">&#9670;&#160;</a></span>FromColumnLiteral()</h2>
 
@@ -394,7 +288,7 @@ Static Public Attributes</h2></td></tr>
   </tr>
 </table>
 </div><div class="memdoc">
-<p>Converts a decimal literal into an exact value, using the column's declared precision and scale, which it asks the driver for (see <a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#aeec16157e148ecaf969a57b14a6ff639">ColumnDigits()</a>).</p>
+<p>Converts a decimal literal into an exact value, using the column's declared precision and scale.</p>
 <dl class="retval"><dt>Return values</dt><dd>
   <table class="retval">
     <tr><td class="paramname">std::nullopt</td><td>The value needs more digits than the unscaled 64-bit carrier holds; see <code>SqlMaxDynamicNumericPrecision</code>. </td></tr>
@@ -402,7 +296,9 @@ Static Public Attributes</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00482">482</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00440">440</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00318">Lightweight::SqlDynamicNumeric::FromString()</a>.</p>
 
 </div>
 </div>
@@ -465,7 +361,7 @@ Static Public Attributes</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00496">496</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00471">471</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -528,9 +424,9 @@ Static Public Attributes</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00525">525</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00500">500</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00036">Lightweight::SqlErrorInfo::nativeErrorCode</a>.</p>
+<p class="reference">References <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00034">Lightweight::SqlErrorInfo::nativeErrorCode</a>.</p>
 
 </div>
 </div>
@@ -560,7 +456,7 @@ Static Public Attributes</h2></td></tr>
 
 <p>Renders the value for SQL trace logs. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00545">545</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00520">520</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00295">Lightweight::SqlDynamicNumeric::ToString()</a>.</p>
 

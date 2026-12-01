@@ -380,7 +380,7 @@ template&lt;typename T &gt; </div>
 </table>
 </div><div class="memdoc">
 <p>Adds an AND join condition testing the joined column against <code>value</code> for equality.</p>
-<p>The value is bound when the query was given a bindings vector, and written into the statement text otherwise &ndash; the same rule the WHERE clause follows. A query whose ON clause binds must be run through <code><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a3c5b640b862f0b9d30fc55e76f8f362f">SqlStatement::ExecuteWithVariants</a></code>, and the vector and anything a stored string_view points at have to outlive the execution. </p>
+<p>The value is bound when the query was given a bindings vector, and written into the statement text otherwise &ndash; the same rule the WHERE clause follows. A query whose ON clause binds must be run through <code><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a3c5b640b862f0b9d30fc55e76f8f362f" title="Binds the given arguments to the prepared statement and executes it.">SqlStatement::ExecuteWithVariants</a></code>, and the vector and anything a stored string_view points at have to outlive the execution. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l00261">261</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
