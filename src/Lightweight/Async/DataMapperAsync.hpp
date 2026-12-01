@@ -10,6 +10,9 @@
 
 #pragma once
 
+// Self-contained: the class whose members this defines. Included first on its own, this brings in DataMapper.hpp,
+// whose own include of this file at its end is then skipped (#pragma once), so the definitions still follow the class.
+#include "../DataMapper/DataMapper.hpp"
 #include "Backend.hpp"
 
 #include <optional>
