@@ -114,7 +114,8 @@ $(document).ready(function(){initNavTree('d0/d93/Update_8hpp_source.html','../..
 <div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="comment">/// @brief Query builder for building UPDATE ... queries.</span></div>
 <div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment">///</span></div>
 <div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment">/// @ingroup QueryBuilder</span></div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment"></span><span class="keyword">class </span>[[nodiscard]] SqlUpdateQueryBuilder final: <span class="keyword">public</span> SqlWhereClauseBuilder&lt;SqlUpdateQueryBuilder&gt;</div>
+<div class="foldopen" id="foldopen00017" data-start="{" data-end="};">
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno"><a class="line" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html">   17</a></span><span class="comment"></span><span class="keyword">class </span>[[nodiscard]] <a class="code hl_class" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html">SqlUpdateQueryBuilder</a> final: <span class="keyword">public</span> <a class="code hl_class" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html">SqlWhereClauseBuilder</a>&lt;SqlUpdateQueryBuilder&gt;</div>
 <div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span>{</div>
 <div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span>  <span class="keyword">public</span>:<span class="comment"></span></div>
 <div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment">    /// Constructs a new SqlUpdateQueryBuilder object.</span></div>
@@ -123,114 +124,137 @@ $(document).ready(function(){initNavTree('d0/d93/Update_8hpp_source.html','../..
 <div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment">    /// @param table The name of the table to update.</span></div>
 <div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment">    /// @param tableAlias The alias of the table to update.</span></div>
 <div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment">    /// @param inputBindings The input bindings to use for the query.</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"></span>    SqlUpdateQueryBuilder(SqlQueryFormatter <span class="keyword">const</span>&amp; formatter,</div>
+<div class="foldopen" id="foldopen00026" data-start="{" data-end="}">
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno"><a class="line" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#acf3a87a1087d21d58f00325c0325ab02">   26</a></span><span class="comment"></span>    <a class="code hl_function" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#acf3a87a1087d21d58f00325c0325ab02">SqlUpdateQueryBuilder</a>(<a class="code hl_class" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html">SqlQueryFormatter</a> <span class="keyword">const</span>&amp; formatter,</div>
 <div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span>                          std::string table,</div>
 <div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span>                          std::string tableAlias,</div>
 <div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span>                          std::vector&lt;SqlVariant&gt;* inputBindings) <span class="keyword">noexcept</span>:</div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>        SqlWhereClauseBuilder&lt;SqlUpdateQueryBuilder&gt; {},</div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>        <a class="code hl_class" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html">SqlWhereClauseBuilder&lt;SqlUpdateQueryBuilder&gt;</a> {},</div>
 <div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>        m_formatter { formatter }</div>
 <div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>    {</div>
 <div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>        m_searchCondition.tableName = std::move(table);</div>
 <div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>        m_searchCondition.tableAlias = std::move(tableAlias);</div>
 <div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>        m_searchCondition.inputBindings = inputBindings;</div>
 <div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>    }</div>
+</div>
 <div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="comment"></span> </div>
 <div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span><span class="comment">    /// Returns the search condition for the query.</span></div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="comment"></span>    SqlSearchCondition&amp; SearchCondition() noexcept</div>
+<div class="foldopen" id="foldopen00039" data-start="{" data-end="}">
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno"><a class="line" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#a3070c5938927c2bb55101c31447305c5">   39</a></span><span class="comment"></span>    SqlSearchCondition&amp; <a class="code hl_function" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#a3070c5938927c2bb55101c31447305c5">SearchCondition</a>() noexcept</div>
 <div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>    {</div>
 <div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>        <span class="keywordflow">return</span> m_searchCondition;</div>
 <div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>    }</div>
+</div>
 <div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span><span class="comment"></span> </div>
 <div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span><span class="comment">    /// Returns the SQL query formatter.</span></div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span><span class="comment"></span>    [[nodiscard]] SqlQueryFormatter <span class="keyword">const</span>&amp; Formatter() const noexcept</div>
+<div class="foldopen" id="foldopen00045" data-start="{" data-end="}">
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno"><a class="line" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#acffb1b66e4495b92c7dbb4aa8ccf9d78">   45</a></span><span class="comment"></span>    [[nodiscard]] <a class="code hl_class" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html">SqlQueryFormatter</a> <span class="keyword">const</span>&amp; <a class="code hl_function" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#acffb1b66e4495b92c7dbb4aa8ccf9d78">Formatter</a>() const noexcept</div>
 <div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span>    {</div>
 <div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span>        <span class="keywordflow">return</span> m_formatter;</div>
 <div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span>    }</div>
+</div>
 <div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span><span class="comment"></span> </div>
 <div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span><span class="comment">    /// Adds a single column to the SET clause.</span></div>
 <div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span><span class="comment"></span>    <span class="keyword">template</span> &lt;<span class="keyword">typename</span> ColumnValue&gt;</div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>    SqlUpdateQueryBuilder&amp; Set(std::string_view columnName, ColumnValue <span class="keyword">const</span>&amp; value);</div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>    <a class="code hl_class" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html">SqlUpdateQueryBuilder</a>&amp; Set(std::string_view columnName, ColumnValue <span class="keyword">const</span>&amp; value);</div>
 <div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span><span class="comment"></span> </div>
 <div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span><span class="comment">    /// Adds a single column to the SET clause with the value being a string literal.</span></div>
 <div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="comment"></span>    <span class="keyword">template</span> &lt;std::<span class="keywordtype">size_t</span> N&gt;</div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>    SqlUpdateQueryBuilder&amp; Set(std::string_view columnName, <span class="keywordtype">char</span> <span class="keyword">const</span> (&amp;value)[N]);</div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span>    <a class="code hl_class" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html">SqlUpdateQueryBuilder</a>&amp; Set(std::string_view columnName, <span class="keywordtype">char</span> <span class="keyword">const</span> (&amp;value)[N]);</div>
 <div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="comment"></span> </div>
 <div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="comment">    /// Finalizes building the query as UPDATE ... query.</span></div>
 <div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span><span class="comment"></span>    [[nodiscard]] std::string <a class="code hl_function" href="../../d6/daa/group__QueryBuilder.html#ga4c68045b2a9228548ad924f9699f036f">ToSql</a>() <span class="keyword">const</span>;</div>
 <div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span> </div>
 <div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span>  <span class="keyword">private</span>:</div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>    SqlQueryFormatter <span class="keyword">const</span>&amp; m_formatter;</div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span>    <a class="code hl_class" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html">SqlQueryFormatter</a> <span class="keyword">const</span>&amp; m_formatter;</div>
 <div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>    std::string m_values;</div>
 <div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>    SqlSearchCondition m_searchCondition;</div>
 <div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>};</div>
+</div>
 <div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span> </div>
 <div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="keyword">template</span> &lt;<span class="keyword">typename</span> ColumnValue&gt;</div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span>SqlUpdateQueryBuilder&amp; SqlUpdateQueryBuilder::Set(std::string_view columnName, ColumnValue <span class="keyword">const</span>&amp; value)</div>
+<div class="foldopen" id="foldopen00068" data-start="{" data-end="}">
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno"><a class="line" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#ad0e6cb19dc80ab39cc3151a4c409a99d">   68</a></span><a class="code hl_class" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html">SqlUpdateQueryBuilder</a>&amp; <a class="code hl_function" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#ad0e6cb19dc80ab39cc3151a4c409a99d">SqlUpdateQueryBuilder::Set</a>(std::string_view columnName, ColumnValue <span class="keyword">const</span>&amp; value)</div>
 <div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span>{</div>
 <div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>    <span class="keyword">using namespace </span>std::string_view_literals;</div>
 <div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span> </div>
 <div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span>    <span class="keywordflow">if</span> (!m_values.empty())</div>
 <div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>        m_values += <span class="stringliteral">&quot;, &quot;</span>sv;</div>
 <div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span> </div>
-<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>    m_values += <span class="charliteral">&#39;&quot;&#39;</span>;</div>
-<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>    m_values += columnName;</div>
-<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span>    m_values += R<span class="stringliteral">&quot;(&quot; = )&quot;sv;</span></div>
-<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span><span class="stringliteral"></span> </div>
-<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span><span class="stringliteral">    </span><span class="keywordflow">if</span> <span class="keyword">constexpr</span> (std::is_same_v&lt;ColumnValue, SqlNullType&gt;)</div>
-<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>        m_values += <span class="stringliteral">&quot;NULL&quot;</span>sv;</div>
-<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (std::is_same_v&lt;ColumnValue, SqlWildcardType&gt;)</div>
-<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>        m_values += <span class="charliteral">&#39;?&#39;</span>;</div>
-<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (std::is_same_v&lt;ColumnValue, SqlVariant&gt;)</div>
-<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span>    {</div>
-<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span>        <span class="comment">// A NULL variant becomes the SQL literal NULL rather than a bound parameter -- see the same</span></div>
-<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>        <span class="comment">// branch in SqlInsertQueryBuilder::Set (Insert.hpp) for why a bound NULL cannot be typed</span></div>
-<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>        <span class="comment">// reliably on MS SQL Server (SQLDescribeParam is rejected with 07009 once a parameter has been</span></div>
-<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span>        <span class="comment">// bound). A literal needs no type resolution.</span></div>
-<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>        <span class="keywordflow">if</span> (value.IsNull())</div>
-<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>            m_values += <span class="stringliteral">&quot;NULL&quot;</span>sv;</div>
-<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>        <span class="keywordflow">else</span> <span class="keywordflow">if</span> (m_searchCondition.inputBindings)</div>
-<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>        {</div>
-<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>            m_values += <span class="charliteral">&#39;?&#39;</span>;</div>
-<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>            m_searchCondition.inputBindings-&gt;emplace_back(value);</div>
-<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span>        }</div>
-<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span>        <span class="keywordflow">else</span></div>
-<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span>            m_values += m_formatter.StringLiteral(std::format(<span class="stringliteral">&quot;{}&quot;</span>, value));</div>
-<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span>    }</div>
-<div class="line"><a id="l00099" name="l00099"></a><span class="lineno">   99</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> (m_searchCondition.inputBindings)</div>
-<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>    {</div>
-<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span>        m_values += <span class="charliteral">&#39;?&#39;</span>;</div>
-<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>        m_searchCondition.inputBindings-&gt;emplace_back(value);</div>
-<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span>    }</div>
-<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (std::is_same_v&lt;ColumnValue, char&gt;)</div>
-<div class="line"><a id="l00105" name="l00105"></a><span class="lineno">  105</span>        m_values += m_formatter.StringLiteral(value);</div>
-<div class="line"><a id="l00106" name="l00106"></a><span class="lineno">  106</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (std::is_arithmetic_v&lt;ColumnValue&gt;)</div>
-<div class="line"><a id="l00107" name="l00107"></a><span class="lineno">  107</span>        m_values += std::format(<span class="stringliteral">&quot;{}&quot;</span>, value);</div>
-<div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (!WhereConditionLiteralType&lt;ColumnValue&gt;::needsQuotes)</div>
-<div class="line"><a id="l00109" name="l00109"></a><span class="lineno">  109</span>        m_values += std::format(<span class="stringliteral">&quot;{}&quot;</span>, value);</div>
-<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span>    <span class="keywordflow">else</span></div>
-<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>    {</div>
-<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span>        <span class="comment">// Route through the formatter rather than quoting by hand: it escapes embedded quotes and</span></div>
-<div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span>        <span class="comment">// applies the dialect&#39;s literal rules (e.g. SQL Server&#39;s N&#39;…&#39; + NCHAR() encoding).</span></div>
-<div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span>        <span class="comment">// SqlInsertQueryBuilder::Set does the same — see Insert.hpp.</span></div>
-<div class="line"><a id="l00115" name="l00115"></a><span class="lineno">  115</span>        m_values += m_formatter.StringLiteral(std::format(<span class="stringliteral">&quot;{}&quot;</span>, value));</div>
-<div class="line"><a id="l00116" name="l00116"></a><span class="lineno">  116</span>    }</div>
-<div class="line"><a id="l00117" name="l00117"></a><span class="lineno">  117</span> </div>
-<div class="line"><a id="l00118" name="l00118"></a><span class="lineno">  118</span>    <span class="keywordflow">return</span> *<span class="keyword">this</span>;</div>
-<div class="line"><a id="l00119" name="l00119"></a><span class="lineno">  119</span>}</div>
-<div class="line"><a id="l00120" name="l00120"></a><span class="lineno">  120</span> </div>
-<div class="line"><a id="l00121" name="l00121"></a><span class="lineno">  121</span><span class="keyword">template</span> &lt;std::<span class="keywordtype">size_t</span> N&gt;</div>
-<div class="line"><a id="l00122" name="l00122"></a><span class="lineno">  122</span>SqlUpdateQueryBuilder&amp; SqlUpdateQueryBuilder::Set(std::string_view columnName, <span class="keywordtype">char</span> <span class="keyword">const</span> (&amp;value)[N])</div>
-<div class="line"><a id="l00123" name="l00123"></a><span class="lineno">  123</span>{</div>
-<div class="line"><a id="l00124" name="l00124"></a><span class="lineno">  124</span>    <span class="keywordflow">return</span> Set(columnName, std::string_view { value, N - 1 });</div>
-<div class="line"><a id="l00125" name="l00125"></a><span class="lineno">  125</span>}</div>
-<div class="line"><a id="l00126" name="l00126"></a><span class="lineno">  126</span> </div>
-<div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span><span class="keyword">inline</span> LIGHTWEIGHT_FORCE_INLINE std::string SqlUpdateQueryBuilder::ToSql()<span class="keyword"> const</span></div>
-<div class="line"><a id="l00128" name="l00128"></a><span class="lineno">  128</span><span class="keyword"></span>{</div>
-<div class="line"><a id="l00129" name="l00129"></a><span class="lineno">  129</span>    <span class="keywordflow">return</span> m_formatter.Update(</div>
-<div class="line"><a id="l00130" name="l00130"></a><span class="lineno">  130</span>        m_searchCondition.tableName, m_searchCondition.tableAlias, m_values, m_searchCondition.condition);</div>
-<div class="line"><a id="l00131" name="l00131"></a><span class="lineno">  131</span>}</div>
-<div class="line"><a id="l00132" name="l00132"></a><span class="lineno">  132</span> </div>
-<div class="line"><a id="l00133" name="l00133"></a><span class="lineno">  133</span>} <span class="comment">// namespace Lightweight</span></div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span>    m_values += <a class="code hl_function" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a6dd5d1a4e6a675a2ebe3372e84588b16">SqlQueryFormatter::QuoteIdentifier</a>(columnName);</div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span>    m_values += <span class="stringliteral">&quot; = &quot;</span>sv;</div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span> </div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span>    <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (std::is_same_v&lt;ColumnValue, SqlNullType&gt;)</div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span>        m_values += <span class="stringliteral">&quot;NULL&quot;</span>sv;</div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (std::is_same_v&lt;ColumnValue, SqlWildcardType&gt;)</div>
+<div class="line"><a id="l00081" name="l00081"></a><span class="lineno">   81</span>        m_values += <span class="charliteral">&#39;?&#39;</span>;</div>
+<div class="line"><a id="l00082" name="l00082"></a><span class="lineno">   82</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (std::is_same_v&lt;ColumnValue, SqlVariant&gt;)</div>
+<div class="line"><a id="l00083" name="l00083"></a><span class="lineno">   83</span>    {</div>
+<div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span>        <span class="comment">// A NULL variant becomes the SQL literal NULL rather than a bound parameter -- see the same</span></div>
+<div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span>        <span class="comment">// branch in SqlInsertQueryBuilder::Set (Insert.hpp) for why a bound NULL cannot be typed</span></div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>        <span class="comment">// reliably on MS SQL Server (SQLDescribeParam is rejected with 07009 once a parameter has been</span></div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>        <span class="comment">// bound). A literal needs no type resolution.</span></div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span>        <span class="keywordflow">if</span> (value.IsNull())</div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>            m_values += <span class="stringliteral">&quot;NULL&quot;</span>sv;</div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>        <span class="keywordflow">else</span> <span class="keywordflow">if</span> (m_searchCondition.inputBindings)</div>
+<div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>        {</div>
+<div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>            m_values += <span class="charliteral">&#39;?&#39;</span>;</div>
+<div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>            m_searchCondition.inputBindings-&gt;emplace_back(value);</div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>        }</div>
+<div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span>        <span class="keywordflow">else</span></div>
+<div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span>            m_values += m_formatter.<a class="code hl_function" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a150a177da7cc5510ebd3f5461b555b4e">StringLiteral</a>(std::format(<span class="stringliteral">&quot;{}&quot;</span>, value));</div>
+<div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span>    }</div>
+<div class="line"><a id="l00098" name="l00098"></a><span class="lineno">   98</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> (m_searchCondition.inputBindings)</div>
+<div class="line"><a id="l00099" name="l00099"></a><span class="lineno">   99</span>    {</div>
+<div class="line"><a id="l00100" name="l00100"></a><span class="lineno">  100</span>        m_values += <span class="charliteral">&#39;?&#39;</span>;</div>
+<div class="line"><a id="l00101" name="l00101"></a><span class="lineno">  101</span>        m_searchCondition.inputBindings-&gt;emplace_back(value);</div>
+<div class="line"><a id="l00102" name="l00102"></a><span class="lineno">  102</span>    }</div>
+<div class="line"><a id="l00103" name="l00103"></a><span class="lineno">  103</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (std::is_same_v&lt;ColumnValue, char&gt;)</div>
+<div class="line"><a id="l00104" name="l00104"></a><span class="lineno">  104</span>        m_values += m_formatter.<a class="code hl_function" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a150a177da7cc5510ebd3f5461b555b4e">StringLiteral</a>(value);</div>
+<div class="line"><a id="l00105" name="l00105"></a><span class="lineno">  105</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (std::is_arithmetic_v&lt;ColumnValue&gt;)</div>
+<div class="line"><a id="l00106" name="l00106"></a><span class="lineno">  106</span>        m_values += std::format(<span class="stringliteral">&quot;{}&quot;</span>, value);</div>
+<div class="line"><a id="l00107" name="l00107"></a><span class="lineno">  107</span>    <span class="keywordflow">else</span> <span class="keywordflow">if</span> <span class="keyword">constexpr</span> (!WhereConditionLiteralType&lt;ColumnValue&gt;::needsQuotes)</div>
+<div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span>        m_values += std::format(<span class="stringliteral">&quot;{}&quot;</span>, value);</div>
+<div class="line"><a id="l00109" name="l00109"></a><span class="lineno">  109</span>    <span class="keywordflow">else</span></div>
+<div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span>    {</div>
+<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>        <span class="comment">// Route through the formatter rather than quoting by hand: it escapes embedded quotes and</span></div>
+<div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span>        <span class="comment">// applies the dialect&#39;s literal rules (e.g. SQL Server&#39;s N&#39;…&#39; + NCHAR() encoding).</span></div>
+<div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span>        <span class="comment">// SqlInsertQueryBuilder::Set does the same — see Insert.hpp.</span></div>
+<div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span>        m_values += m_formatter.<a class="code hl_function" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a150a177da7cc5510ebd3f5461b555b4e">StringLiteral</a>(std::format(<span class="stringliteral">&quot;{}&quot;</span>, value));</div>
+<div class="line"><a id="l00115" name="l00115"></a><span class="lineno">  115</span>    }</div>
+<div class="line"><a id="l00116" name="l00116"></a><span class="lineno">  116</span> </div>
+<div class="line"><a id="l00117" name="l00117"></a><span class="lineno">  117</span>    <span class="keywordflow">return</span> *<span class="keyword">this</span>;</div>
+<div class="line"><a id="l00118" name="l00118"></a><span class="lineno">  118</span>}</div>
+</div>
+<div class="line"><a id="l00119" name="l00119"></a><span class="lineno">  119</span> </div>
+<div class="line"><a id="l00120" name="l00120"></a><span class="lineno">  120</span><span class="keyword">template</span> &lt;std::<span class="keywordtype">size_t</span> N&gt;</div>
+<div class="foldopen" id="foldopen00121" data-start="{" data-end="}">
+<div class="line"><a id="l00121" name="l00121"></a><span class="lineno"><a class="line" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#ad3a4ffaf0ee64fb58dfd8def240e4506">  121</a></span><a class="code hl_class" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html">SqlUpdateQueryBuilder</a>&amp; <a class="code hl_function" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#ad0e6cb19dc80ab39cc3151a4c409a99d">SqlUpdateQueryBuilder::Set</a>(std::string_view columnName, <span class="keywordtype">char</span> <span class="keyword">const</span> (&amp;value)[N])</div>
+<div class="line"><a id="l00122" name="l00122"></a><span class="lineno">  122</span>{</div>
+<div class="line"><a id="l00123" name="l00123"></a><span class="lineno">  123</span>    <span class="keywordflow">return</span> <a class="code hl_function" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#ad0e6cb19dc80ab39cc3151a4c409a99d">Set</a>(columnName, std::string_view { value, N - 1 });</div>
+<div class="line"><a id="l00124" name="l00124"></a><span class="lineno">  124</span>}</div>
+</div>
+<div class="line"><a id="l00125" name="l00125"></a><span class="lineno">  125</span> </div>
+<div class="foldopen" id="foldopen00126" data-start="{" data-end="}">
+<div class="line"><a id="l00126" name="l00126"></a><span class="lineno"><a class="line" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#a89de9b60e72adef20ea43059ab009ec8">  126</a></span><span class="keyword">inline</span> LIGHTWEIGHT_FORCE_INLINE std::string <a class="code hl_function" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#a89de9b60e72adef20ea43059ab009ec8">SqlUpdateQueryBuilder::ToSql</a>()<span class="keyword"> const</span></div>
+<div class="line"><a id="l00127" name="l00127"></a><span class="lineno">  127</span><span class="keyword"></span>{</div>
+<div class="line"><a id="l00128" name="l00128"></a><span class="lineno">  128</span>    <span class="keywordflow">return</span> m_formatter.<a class="code hl_function" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a725b026c92dcdf60b1a0ed60dc5b9a81">Update</a>(</div>
+<div class="line"><a id="l00129" name="l00129"></a><span class="lineno">  129</span>        m_searchCondition.tableName, m_searchCondition.tableAlias, m_values, m_searchCondition.condition);</div>
+<div class="line"><a id="l00130" name="l00130"></a><span class="lineno">  130</span>}</div>
+</div>
+<div class="line"><a id="l00131" name="l00131"></a><span class="lineno">  131</span> </div>
+<div class="line"><a id="l00132" name="l00132"></a><span class="lineno">  132</span>} <span class="comment">// namespace Lightweight</span></div>
+<div class="ttc" id="aclassLightweight_1_1SqlQueryFormatter_html"><div class="ttname"><a href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html">Lightweight::SqlQueryFormatter</a></div><div class="ttdoc">API to format SQL queries for different SQL dialects.</div><div class="ttdef"><b>Definition</b> <a href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00092">SqlQueryFormatter.hpp:93</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlQueryFormatter_html_a150a177da7cc5510ebd3f5461b555b4e"><div class="ttname"><a href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a150a177da7cc5510ebd3f5461b555b4e">Lightweight::SqlQueryFormatter::StringLiteral</a></div><div class="ttdeci">virtual std::string StringLiteral(std::string_view value) const noexcept=0</div><div class="ttdoc">Converts a string value to a string literal.</div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlQueryFormatter_html_a6dd5d1a4e6a675a2ebe3372e84588b16"><div class="ttname"><a href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a6dd5d1a4e6a675a2ebe3372e84588b16">Lightweight::SqlQueryFormatter::QuoteIdentifier</a></div><div class="ttdeci">static std::string QuoteIdentifier(std::string_view name)</div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlQueryFormatter_html_a725b026c92dcdf60b1a0ed60dc5b9a81"><div class="ttname"><a href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a725b026c92dcdf60b1a0ed60dc5b9a81">Lightweight::SqlQueryFormatter::Update</a></div><div class="ttdeci">virtual std::string Update(std::string_view table, std::string_view tableAlias, std::string_view setFields, std::string_view whereCondition) const =0</div><div class="ttdoc">Constructs an SQL UPDATE query.</div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlUpdateQueryBuilder_html"><div class="ttname"><a href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html">Lightweight::SqlUpdateQueryBuilder</a></div><div class="ttdoc">Query builder for building UPDATE ... queries.</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d93/Update_8hpp_source.html#l00017">Update.hpp:18</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlUpdateQueryBuilder_html_a3070c5938927c2bb55101c31447305c5"><div class="ttname"><a href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#a3070c5938927c2bb55101c31447305c5">Lightweight::SqlUpdateQueryBuilder::SearchCondition</a></div><div class="ttdeci">SqlSearchCondition &amp; SearchCondition() noexcept</div><div class="ttdoc">Returns the search condition for the query.</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d93/Update_8hpp_source.html#l00039">Update.hpp:39</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlUpdateQueryBuilder_html_a89de9b60e72adef20ea43059ab009ec8"><div class="ttname"><a href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#a89de9b60e72adef20ea43059ab009ec8">Lightweight::SqlUpdateQueryBuilder::ToSql</a></div><div class="ttdeci">std::string ToSql() const</div><div class="ttdoc">Finalizes building the query as UPDATE ... query.</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d93/Update_8hpp_source.html#l00126">Update.hpp:126</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlUpdateQueryBuilder_html_acf3a87a1087d21d58f00325c0325ab02"><div class="ttname"><a href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#acf3a87a1087d21d58f00325c0325ab02">Lightweight::SqlUpdateQueryBuilder::SqlUpdateQueryBuilder</a></div><div class="ttdeci">SqlUpdateQueryBuilder(SqlQueryFormatter const &amp;formatter, std::string table, std::string tableAlias, std::vector&lt; SqlVariant &gt; *inputBindings) noexcept</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d93/Update_8hpp_source.html#l00026">Update.hpp:26</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlUpdateQueryBuilder_html_acffb1b66e4495b92c7dbb4aa8ccf9d78"><div class="ttname"><a href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#acffb1b66e4495b92c7dbb4aa8ccf9d78">Lightweight::SqlUpdateQueryBuilder::Formatter</a></div><div class="ttdeci">SqlQueryFormatter const &amp; Formatter() const noexcept</div><div class="ttdoc">Returns the SQL query formatter.</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d93/Update_8hpp_source.html#l00045">Update.hpp:45</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlUpdateQueryBuilder_html_ad0e6cb19dc80ab39cc3151a4c409a99d"><div class="ttname"><a href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#ad0e6cb19dc80ab39cc3151a4c409a99d">Lightweight::SqlUpdateQueryBuilder::Set</a></div><div class="ttdeci">SqlUpdateQueryBuilder &amp; Set(std::string_view columnName, ColumnValue const &amp;value)</div><div class="ttdoc">Adds a single column to the SET clause.</div><div class="ttdef"><b>Definition</b> <a href="../../d0/d93/Update_8hpp_source.html#l00068">Update.hpp:68</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlWhereClauseBuilder_html"><div class="ttname"><a href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html">Lightweight::SqlWhereClauseBuilder</a></div><div class="ttdef"><b>Definition</b> <a href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l00427">Core.hpp:428</a></div></div>
 <div class="ttc" id="agroup__QueryBuilder_html_ga4c68045b2a9228548ad924f9699f036f"><div class="ttname"><a href="../../d6/daa/group__QueryBuilder.html#ga4c68045b2a9228548ad924f9699f036f">Lightweight::ToSql</a></div><div class="ttdeci">LIGHTWEIGHT_API std::vector&lt; std::string &gt; ToSql(SqlQueryFormatter const &amp;formatter, SqlMigrationPlanElement const &amp;element)</div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
