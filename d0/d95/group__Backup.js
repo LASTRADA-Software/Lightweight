@@ -19,8 +19,6 @@ var group__Backup =
       [ "maxRowsPerCommit", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#aeb580bb715d992f63c551846b3965ff5", null ],
       [ "cacheSizeKB", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#adf28af73f0aa2dd90a6691179f11e6d5", null ],
       [ "memoryLimitBytes", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a066abf8c9d7c35374587d6fe850d8d2d", null ],
-      [ "maxEntryBytes", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a0fd4b238ab3f6cfd63abdbf9c9394fff", null ],
-      [ "refusedColumnDefault", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a3a99cbd1e802aa34f07233a4fc4c9214", null ],
       [ "schemaOnly", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#af43bd7f7afe738d0d1b0cd4b0e6601ba", null ]
     ] ],
     [ "Lightweight::SqlBackup::Progress", "d5/db5/structLightweight_1_1SqlBackup_1_1Progress.html", [
@@ -76,9 +74,5 @@ var group__Backup =
       [ "Matches", "d9/dfd/classLightweight_1_1SqlBackup_1_1TableFilter.html#ae2ac5e8f6feb4b31de19ad64fce540f5", null ],
       [ "MatchesAll", "d9/dfd/classLightweight_1_1SqlBackup_1_1TableFilter.html#ac16512ae4852ecbf22ab84abeda29e7e", null ],
       [ "PatternCount", "d9/dfd/classLightweight_1_1SqlBackup_1_1TableFilter.html#adcfe1f8e73b8c0d8dc52f90db2302f97", null ]
-    ] ],
-    [ "Lightweight::SqlBackup::RefusedColumnDefault", "d0/d95/group__Backup.html#ga0ed2bbc63827e3c0acd7c2dff53c88f9", [
-      [ "Lightweight::SqlBackup::RefusedColumnDefault::FailTable", "d0/d95/group__Backup.html#gga0ed2bbc63827e3c0acd7c2dff53c88f9ace1c88f78b3c4522d81409dd7f7f4261", null ],
-      [ "Lightweight::SqlBackup::RefusedColumnDefault::DropDefault", "d0/d95/group__Backup.html#gga0ed2bbc63827e3c0acd7c2dff53c88f9a99acebff04a71d8bcf757fde1994b19a", null ]
     ] ]
 ];

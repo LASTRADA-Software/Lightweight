@@ -644,11 +644,7 @@ Command-Line Options Reference</h1>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--memory-limit &lt;SIZE&gt;</code>   </td><td class="markdownTableBodyNone">Memory limit for restore (accepts the size suffixes below)   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><code>--max-entry-size &lt;SIZE&gt;</code>   </td><td class="markdownTableBodyNone">Largest archive entry <code>restore</code>, its <code>--dry-run</code> and <code>backup-diff</code> read (default <code>1G</code>; accepts the size suffixes below; see <a href="../../sql-backup-format.md#36-limits-on-restore">the backup format</a>). Raise it for an archive whose chunks hold values of several hundred MiB   </td><td class="markdownTableBodyNone"></td></tr>
-<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--batch-size &lt;N&gt;</code>   </td><td class="markdownTableBodyNone">Rows per batch for restore   </td><td class="markdownTableBodyNone"></td></tr>
-<tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><code>--drop-refused-defaults</code>   </td><td class="markdownTableBodyNone">For restore: a column default the target database refuses (see <a href="../../sql-backup-format.md#231-column-defaults-on-restore">the backup format</a>) is dropped, with a warning, and its table restored without it. Without it, that table is not restored. <code>--dry-run</code> lists the defaults a restore into the archive's own database refuses   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--ignore-table &lt;NAME&gt;</code>   </td><td class="markdownTableBodyNone">For <code>backup-diff</code>: report differences in this table but do not fail. Repeatable. In a multi-schema archive a table is <code>&lt;schema&gt;/&lt;table&gt;</code> or <code>&lt;schema&gt;.&lt;table&gt;</code> (dots in names written as <code>_</code>); a bare table name also matches when only one schema holds it, and is refused as ambiguous otherwise. A name that matches no table is reported as a warning   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowEven">
