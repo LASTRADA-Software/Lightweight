@@ -4,13 +4,16 @@
 //
 // Unlike `benchmark.cpp`, which measures *compile* time, this one measures wall-clock time and the
 // number of statements issued, comparing the on-demand relation loaders against `With<>()` eager
-// loading over the same data. It needs a live database: pass an ODBC connection string as the third
-// argument to run it against something other than the default local SQLite file.
+// loading over the same data. It needs a live database: pass an ODBC connection string, or `sqlite3:<path>` for a
+// file opened by the native SQLite3 driver (connect_arg.hpp), as the third argument to run it against something other
+// than the default local SQLite file (`sqlite3:<temporary directory>/lw-bench.sqlite` without ODBC in the library).
 //
-//     LightweightRelationBenchmark [owners] [childrenPerOwner] [connectionString]
+//     LightweightRelationBenchmark [owners] [childrenPerOwner] [connectionString | sqlite3:<path>]
 //
 // The statement counts come from a SqlLogger subclass rather than from an estimate, so a change that
 // silently reintroduces an N+1 shows up as a count, not just as a slower number.
+
+#include "connect_arg.hpp"
 
 #include <Lightweight/Lightweight.hpp>
 
@@ -116,9 +119,11 @@ int Run(int argc, char** argv)
 {
     size_t const owners = argc > 1 ? std::stoul(argv[1]) : 500;
     size_t const childrenPerOwner = argc > 2 ? std::stoul(argv[2]) : 10;
-    std::string const connectionString = argc > 3 ? argv[3] : std::string { "DRIVER=SQLite3;Database=/tmp/lw-bench.sqlite" };
+    std::string const connectionString =
+        argc > 3 ? argv[3]
+                 : BenchConnect::DefaultConnectArgument("DRIVER=SQLite3;Database=/tmp/lw-bench.sqlite", "lw-bench.sqlite");
 
-    SqlConnection::SetDefaultConnectionString(SqlConnectionString { connectionString });
+    BenchConnect::SetDefaultConnection(connectionString);
     SqlLogger::SetLogger(g_logger);
 
     auto dm = DataMapper {};
@@ -311,10 +316,11 @@ int Run(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
-    // The counting logger is a static of this file, destroyed before the library's statics are. The connection pool,
-    // one of them, closes its idle connections (the relation loads borrowed them) at exit and reports that to the
-    // logger, which then no longer exists: the process aborted after printing every result. So the library gets its
-    // own logger back before main returns.
+    // The counting logger is a static of this file. Where the library is a Windows DLL, the executable's statics are
+    // destroyed before the library's are (the DLL is unloaded after the executable's exit handlers ran). The
+    // connection pool, one of the library's statics, closes its idle connections (the relation loads borrowed them) at
+    // exit and reports that to the logger, which then no longer exists: the process aborted after printing every
+    // result. So the library gets its own logger back before main returns.
     auto& libraryLogger = SqlLogger::GetLogger();
     auto result = EXIT_FAILURE;
     try

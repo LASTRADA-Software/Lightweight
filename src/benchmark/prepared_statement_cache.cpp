@@ -8,6 +8,10 @@
 //
 //     LightweightPreparedStatementCacheBenchmark [iterations] [connectionString] [repetitions] [sections] [seedRows]
 //
+// `connectionString` is an ODBC connection string, or `sqlite3:<path>` for a file opened by the native SQLite3 driver
+// (connect_arg.hpp); without ODBC in the library the default is `sqlite3:<temporary
+// directory>/lw-prepared-cache-bench.sqlite`.
+//
 // `sections` is `single` (one connection), `pool` (the pooled workloads) or `all` (the default). The
 // split matters when measuring against a high-latency link, where the pooled shapes spend minutes
 // opening connections.
@@ -15,6 +19,8 @@
 // The reported prepare counts come from a SqlLogger subclass and from the cache's own hit/miss
 // counters, so a scenario that accidentally stops exercising the cache shows up as a count rather
 // than as a suspiciously small delta.
+
+#include "connect_arg.hpp"
 
 #include <Lightweight/Lightweight.hpp>
 
@@ -404,7 +410,9 @@ int main(int argc, char** argv)
 {
     size_t const iterations = argc > 1 ? std::stoul(argv[1]) : 1000;
     std::string const connectionString =
-        argc > 2 ? argv[2] : std::string { "DRIVER=SQLite3;Database=/tmp/lw-prepared-cache-bench.sqlite" };
+        argc > 2 ? argv[2]
+                 : BenchConnect::DefaultConnectArgument("DRIVER=SQLite3;Database=/tmp/lw-prepared-cache-bench.sqlite",
+                                                        "lw-prepared-cache-bench.sqlite");
     if (argc > 3)
         g_repetitions = std::stoul(argv[3]);
     auto const sections = std::string_view { argc > 4 ? argv[4] : "all" };
@@ -412,7 +420,7 @@ int main(int argc, char** argv)
     bool const runPool = sections == "all" || sections == "pool";
     size_t const seedRows = argc > 5 ? std::stoul(argv[5]) : 200;
 
-    SqlConnection::SetDefaultConnectionString(SqlConnectionString { connectionString });
+    BenchConnect::SetDefaultConnection(connectionString);
     SqlLogger::SetLogger(g_logger);
 
     auto dm = DataMapper {};
