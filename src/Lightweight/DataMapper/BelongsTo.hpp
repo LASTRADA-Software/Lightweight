@@ -15,6 +15,7 @@ class SqlStatement;
 }
 
 #include <compare>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -394,7 +395,7 @@ class BelongsTo
 
     /// Binds the foreign key value to the given output column index on the statement.
     template <typename Stmt>
-    LIGHTWEIGHT_FORCE_INLINE void BindOutputColumn(SQLSMALLINT outputIndex, Stmt& stmt)
+    LIGHTWEIGHT_FORCE_INLINE void BindOutputColumn(std::int16_t outputIndex, Stmt& stmt)
     {
         stmt.BindOutputColumn(outputIndex, &_referencedFieldValue);
     }
@@ -537,22 +538,22 @@ struct SqlDataBinder<BelongsTo<ReferencedField, ColumnNameOverrideString, Nullab
     /// The year of the referenced key if it cannot be written (see detail::IsWritableYear()).
     /// @param value The reference to write.
     /// @return Its year if the value is refused, otherwise @c std::nullopt.
-    [[nodiscard]] static constexpr std::optional<SQLSMALLINT> UnwritableYear(SelfType const& value) noexcept
+    [[nodiscard]] static constexpr std::optional<std::int16_t> UnwritableYear(SelfType const& value) noexcept
         requires SqlBinderChecksYear<InnerType>
     {
         return SqlDataBinder<InnerType>::UnwritableYear(value.Value());
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN InputParameter(SQLHSTMT stmt,
-                                                             SQLUSMALLINT column,
-                                                             SelfType const& value,
-                                                             SqlDataBinderCallback& cb)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult
+    InputParameter(auto& stmt, SqlColumnIndex column, SelfType const& value, SqlDataBinderCallback& cb)
+        requires requires { SqlDataBinder<InnerType>::InputParameter(stmt, column, value.Value(), cb); }
     {
         return SqlDataBinder<InnerType>::InputParameter(stmt, column, value.Value(), cb);
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN
-    OutputColumn(SQLHSTMT stmt, SQLUSMALLINT column, SelfType* result, SQLLEN* indicator, SqlDataBinderCallback& cb)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult
+    OutputColumn(auto& stmt, SqlColumnIndex column, SelfType* result, SqlIndicator* indicator, SqlDataBinderCallback& cb)
+        requires requires { SqlDataBinder<InnerType>::OutputColumn(stmt, column, &result->MutableValue(), indicator, cb); }
     {
         auto const sqlReturn = SqlDataBinder<InnerType>::OutputColumn(stmt, column, &result->MutableValue(), indicator, cb);
         cb.PlanPostProcessOutputColumn([result]() { result->SetModified(true); });
@@ -561,11 +562,12 @@ struct SqlDataBinder<BelongsTo<ReferencedField, ColumnNameOverrideString, Nullab
 
     /// @throws Whatever `SqlDataBinder<InnerType>::GetColumn` throws — this forwards to an arbitrary
     ///         binder and cannot promise more than the one it wraps.
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN
-    GetColumn(SQLHSTMT stmt, SQLUSMALLINT column, SelfType* result, SQLLEN* indicator, SqlDataBinderCallback const& cb)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult
+    GetColumn(auto& stmt, SqlColumnIndex column, SelfType* result, SqlIndicator* indicator, SqlDataBinderCallback const& cb)
+        requires requires { SqlDataBinder<InnerType>::GetColumn(stmt, column, &result->MutableValue(), indicator, cb); }
     {
         auto const sqlReturn = SqlDataBinder<InnerType>::GetColumn(stmt, column, &result->MutableValue(), indicator, cb);
-        if (SQL_SUCCEEDED(sqlReturn))
+        if (Succeeded(sqlReturn))
             result->SetModified(true);
         return sqlReturn;
     }

@@ -4,6 +4,7 @@
 #include "../SqlAdvisoryLock.hpp"
 #include "../SqlQueryFormatter.hpp"
 #include "../SqlRetryClassifier.hpp"
+#include "../SqliteDeclaredTypes.hpp"
 
 #include <reflection-cpp/reflection.hpp>
 
@@ -18,6 +19,108 @@
 
 namespace Lightweight
 {
+
+/// The SQL catalog of SQLite (@ref SqlCatalogQueries), over @c sqlite_schema and the table-valued pragmas.
+namespace SqliteCatalog
+{
+
+    /// The schema read when none is named: @c main, so that a temporary table shadows no table of it.
+    inline constexpr auto DefaultSchema = std::string_view { "main" };
+
+    /// The tables of the schema's @c sqlite_schema (its own internal tables included, as the SQLite ODBC driver lists
+    /// them; views not), in the order they were created.
+    inline constexpr auto Tables = std::string_view {
+        R"(SELECT NULL, NULL, "name", 'TABLE', NULL FROM {0}."sqlite_schema" WHERE "type" = 'table' ORDER BY "rowid")"
+    };
+
+    /// As @ref Tables, narrowed to the names matching a LIKE pattern (case-insensitive, as SQLite's LIKE is).
+    inline constexpr auto TablesLike =
+        std::string_view { R"(SELECT NULL, NULL, "name", 'TABLE', NULL FROM {0}."sqlite_schema" WHERE "type" = 'table')"
+                           R"( AND "name" LIKE ? ESCAPE '\' ORDER BY "rowid")" };
+
+    /// The schema of a name (case-insensitively) when the connection has one: @c main, @c temp or an attached
+    /// database's.
+    inline constexpr auto SchemaNamed =
+        std::string_view { R"(SELECT "name" FROM pragma_database_list WHERE "name" = ?1 COLLATE NOCASE)"
+                           R"( UNION ALL SELECT 'temp' WHERE ?1 = 'temp' COLLATE NOCASE)"
+                           R"( AND NOT EXISTS (SELECT 1 FROM pragma_database_list WHERE "name" = 'temp'))" };
+
+    /// The escape character of @ref TablesLike's pattern.
+    inline constexpr auto SearchPatternEscape = std::string_view { "\\" };
+
+    /// The columns of a table, without generated columns (hidden <> 0).
+    inline constexpr auto Columns = std::string_view {
+        R"(SELECT "name", "type", "notnull", "dflt_value", "pk" FROM pragma_table_xinfo(?1, ?2) WHERE "hidden" = 0)"
+        R"( ORDER BY "cid")"
+    };
+
+    /// The columns of every index of a table, in SQLStatistics' layout; an expression's COLUMN_NAME is NULL. A table
+    /// whose primary key is its rowid (an INTEGER PRIMARY KEY) has no index for it: its key is listed as the unique
+    /// index @c sqlite_autoindex_0, the name the SQLite ODBC driver gives it (no user index can have it).
+    inline constexpr auto Statistics = std::string_view {
+        R"(SELECT NULL, NULL, ?1, NOT "il"."unique", NULL, "il"."name", 3, "ii"."seqno" + 1, "ii"."name",)"
+        R"( NULL, NULL, NULL, NULL FROM pragma_index_list(?1, ?2) AS "il", pragma_index_info("il"."name", ?2) AS "ii")"
+        R"( UNION ALL SELECT NULL, NULL, ?1, 0, NULL, 'sqlite_autoindex_0', 3, 1, "ti"."name", NULL, NULL, NULL, NULL)"
+        R"( FROM pragma_table_info(?1, ?2) AS "ti" WHERE "ti"."pk" = 1)"
+        R"( AND (SELECT count(*) FROM pragma_table_info(?1, ?2) WHERE "pk" > 0) = 1)"
+        R"( AND NOT EXISTS (SELECT 1 FROM pragma_index_list(?1, ?2) WHERE "origin" = 'pk'))"
+        R"( ORDER BY 6, 8)"
+    };
+
+    /// As @ref Statistics, unique indexes only.
+    inline constexpr auto UniqueStatistics = std::string_view {
+        R"(SELECT NULL, NULL, ?1, NOT "il"."unique", NULL, "il"."name", 3, "ii"."seqno" + 1, "ii"."name",)"
+        R"( NULL, NULL, NULL, NULL FROM pragma_index_list(?1, ?2) AS "il", pragma_index_info("il"."name", ?2) AS "ii")"
+        R"( WHERE "il"."unique")"
+        R"( UNION ALL SELECT NULL, NULL, ?1, 0, NULL, 'sqlite_autoindex_0', 3, 1, "ti"."name", NULL, NULL, NULL, NULL)"
+        R"( FROM pragma_table_info(?1, ?2) AS "ti" WHERE "ti"."pk" = 1)"
+        R"( AND (SELECT count(*) FROM pragma_table_info(?1, ?2) WHERE "pk" > 0) = 1)"
+        R"( AND NOT EXISTS (SELECT 1 FROM pragma_index_list(?1, ?2) WHERE "origin" = 'pk'))"
+        R"( ORDER BY 6, 8)"
+    };
+
+    /// The foreign keys of every table that reference one table, in SQLForeignKeys' layout. A constraint without a
+    /// column list references the primary key of its table; its UPDATE_RULE and DELETE_RULE are ODBC's codes of the
+    /// actions (CASCADE 0, RESTRICT 1, SET NULL 2, NO ACTION 3, SET DEFAULT 4), DEFERRABILITY "not deferrable" (7).
+    inline constexpr auto ForeignKeysTo = std::string_view {
+        R"(SELECT NULL, NULL, "fk"."table",)"
+        R"( COALESCE("fk"."to", (SELECT "name" FROM pragma_table_info("fk"."table", ?2) WHERE "pk" = "fk"."seq" + 1)),)"
+        R"( NULL, NULL, "m"."name", "fk"."from", "fk"."seq" + 1,)"
+        R"( CASE "fk"."on_update" WHEN 'CASCADE' THEN 0 WHEN 'RESTRICT' THEN 1 WHEN 'SET NULL' THEN 2)"
+        R"( WHEN 'SET DEFAULT' THEN 4 ELSE 3 END,)"
+        R"( CASE "fk"."on_delete" WHEN 'CASCADE' THEN 0 WHEN 'RESTRICT' THEN 1 WHEN 'SET NULL' THEN 2)"
+        R"( WHEN 'SET DEFAULT' THEN 4 ELSE 3 END,)"
+        R"( "fk"."id", NULL, 7)"
+        R"( FROM {0}."sqlite_schema" AS "m", pragma_foreign_key_list("m"."name", ?2) AS "fk")"
+        R"( WHERE "m"."type" = 'table' AND "fk"."table" = ?1 COLLATE NOCASE)"
+        R"( ORDER BY "m"."rowid", "fk"."id", "fk"."seq")"
+    };
+
+    /// The columns of a table with their position in its primary key, as @c PRAGMA table_info lists them.
+    inline constexpr auto PrimaryKeyColumns =
+        std::string_view { R"(SELECT "cid", "name", "type", "notnull", "dflt_value", "pk" FROM pragma_table_info(?1, ?2))" };
+
+    /// The foreign keys of a table, as @c PRAGMA foreign_key_list lists them.
+    inline constexpr auto OutgoingForeignKeys =
+        std::string_view { R"(SELECT "id", "seq", "table", "from", "to", "on_update", "on_delete", "match")"
+                           R"( FROM pragma_foreign_key_list(?1, ?2))" };
+
+    /// The whole SQL catalog.
+    inline constexpr auto Queries = SqlCatalogQueries {
+        .defaultSchema = DefaultSchema,
+        .schemaNamed = SchemaNamed,
+        .tables = Tables,
+        .tablesLike = TablesLike,
+        .searchPatternEscape = SearchPatternEscape,
+        .columns = Columns,
+        .statistics = Statistics,
+        .uniqueStatistics = UniqueStatistics,
+        .foreignKeysTo = ForeignKeysTo,
+        .primaryKeyColumns = PrimaryKeyColumns,
+        .outgoingForeignKeys = OutgoingForeignKeys,
+    };
+
+} // namespace SqliteCatalog
 
 class SQLiteQueryFormatter: public SqlQueryFormatter
 {
@@ -834,6 +937,7 @@ ALTER TABLE {2} DROP COLUMN {3};)",
         return statements;
     }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// The SQLite ODBC driver's @c Timeout: the busy timeout in milliseconds, at least 1 (see the base).
     [[nodiscard]] SqlConnectionStringMap DriverConnectionAttributes(SqliteConnectionSettings const& settings) const override
     {
@@ -841,6 +945,7 @@ ALTER TABLE {2} DROP COLUMN {3};)",
             std::clamp<std::chrono::milliseconds::rep>(settings.busyTimeout.count(), 1, std::numeric_limits<int>::max());
         return { { "TIMEOUT", std::to_string(busyTimeoutMs) } };
     }
+#endif
 
     /// Maps a journal mode onto its @c PRAGMA @c journal_mode keyword.
     /// @param mode The journal mode.
@@ -873,6 +978,31 @@ ALTER TABLE {2} DROP COLUMN {3};)",
     [[nodiscard]] SqlRetryClassifier const& RetryOps() const noexcept override
     {
         return SqliteRetryOps();
+    }
+
+    /// SQLite has no catalog functions of its own: the catalog is read with the SQL of @ref SqliteCatalog::Queries.
+    /// Inline for the same reason `AdvisoryLockOps()` is.
+    [[nodiscard]] SqlCatalogQueries const* CatalogQueries() const noexcept override
+    {
+        return &SqliteCatalog::Queries;
+    }
+
+    /// The catalog column type of a SQLite declared type: @c SqliteCatalogDeclaredType mapped by
+    /// @c ColumnTypeDefinitionOf, the declared type as written for its name. Inline for the same reason
+    /// `AdvisoryLockOps()` is.
+    [[nodiscard]] std::optional<SqlCatalogColumnType> CatalogColumnType(std::string_view declaredType) const override
+    {
+        auto const declared = SqliteCatalogDeclaredType(declaredType);
+        // SqliteCatalogDeclaredType never answers Unknown, so the definition is always there.
+        return ColumnTypeDefinitionOf(declared.type, declared.size, declared.decimalDigits)
+            .transform([&](SqlColumnTypeDefinition const& type) {
+                return SqlCatalogColumnType {
+                    .type = type,
+                    .size = declared.size,
+                    .decimalDigits = declared.decimalDigits,
+                    .typeName = std::string { declaredType },
+                };
+            });
     }
 };
 

@@ -15,9 +15,14 @@ namespace Lightweight::Async
 /// Per-connection asynchronous execution backend.
 ///
 /// A backend owns (or references) the execution context used to run a connection's blocking
-/// ODBC work and to resume the awaiting coroutine. Currently the only implementation is
-/// @ref ThreadOffloadBackend (portable; offloads to a worker thread). A native event backend
-/// (Windows + SQL Server) is planned behind this same interface.
+/// database work and to resume the awaiting coroutine. Currently the only implementation is
+/// @ref ThreadOffloadBackend (portable; offloads to a worker thread; serves every driver). A native
+/// event backend (Windows + SQL Server through ODBC) is planned behind this same interface.
+///
+/// Every driver relies on one rule, which the backend keeps: the connection, its statements and
+/// their destruction are used by one thread at a time. Lightweight's own per-connection state
+/// (@c SqlConnection's data, the prepared-statement cache, @c DataMapper's statement) and the native
+/// SQLite3 driver's state carry no lock for concurrent use.
 ///
 /// The backend is selected once per connection (see @c SqlConnection::EnableAsync) and used by
 /// all of that connection's async methods.
@@ -32,7 +37,7 @@ class IAsyncBackend
     virtual ~IAsyncBackend() = default;
 
     /// The serializing executor for this connection; blocking work is offloaded here so the
-    /// connection's ODBC handle is only ever touched by one thread at a time.
+    /// connection, its statements and their destruction are used by one thread at a time.
     [[nodiscard]] virtual StrandExecutor& Strand() noexcept = 0;
 
     /// The scheduler used to resume coroutines after a blocking step completes (typically the
@@ -43,7 +48,7 @@ class IAsyncBackend
 /// Runs a whole synchronous operation on @p backend's strand, resuming on its scheduler.
 ///
 /// This is the coarse-grained workhorse used by the high-level async methods: the entire
-/// synchronous body (parameter binding, the ODBC call, and post-processing) runs as one
+/// synchronous body (parameter binding, the driver call, and post-processing) runs as one
 /// closure on the connection's strand — never split across threads — and the coroutine
 /// resumes on the app thread with the result.
 ///

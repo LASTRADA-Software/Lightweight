@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <initializer_list>
@@ -537,17 +538,32 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlStatistics captures ExecuteBatch", "[SqlSta
     auto dm = DataMapper {};
     dm.CreateTable<StatsBatchRecord>();
 
-    auto const before = stats.Snapshot()[SqlStatisticsOperation::ExecuteBatch].Total();
+    // Through a statement, on every driver: a parameter-array batch counts once, the row-by-row batch of a driver
+    // without parameter arrays (the native SQLite3 driver) once per row.
+    {
+        auto stmt = SqlStatement { dm.Connection() };
+        stmt.Prepare(R"(INSERT INTO "StatsBatchRecord" ("id", "value", "count") VALUES (?, ?, ?))");
+        auto const beforeStatement = stats.Snapshot()[SqlStatisticsOperation::ExecuteBatch].Total();
+        (void) stmt.ExecuteBatch(std::array { 101, 102 }, std::array { 1.5, 2.5 }, std::array { 10, 20 });
+        auto const expected = Driver::SupportsParameterArrays(stmt.DriverId()) ? 1U : 2U; // once, or once per row
+        CHECK(stats.Snapshot()[SqlStatisticsOperation::ExecuteBatch].Total() - beforeStatement == expected);
+    }
 
-    // StatsBatchRecord is all fixed-width, so CreateAll takes the native array-bound batch path
-    // rather than falling back to one Execute per row.
+    auto const beforeBatch = stats.Snapshot()[SqlStatisticsOperation::ExecuteBatch].Total();
+    auto const beforeExecute = stats.Snapshot()[SqlStatisticsOperation::Execute].Total();
+
+    // StatsBatchRecord is all fixed-width, so on a driver with parameter arrays CreateAll takes the native
+    // array-bound batch path: one ExecuteBatch, no Execute. Without them (the native SQLite3 driver) it takes the soft
+    // row-major path: one Execute per row, no ExecuteBatch.
     auto records = std::vector<StatsBatchRecord> {};
     for (auto const i: std::views::iota(1, 6))
         records.push_back({ .id = i, .value = i * 1.5, .count = i * 10 });
     dm.CreateAll(records);
 
-    auto const after = stats.Snapshot()[SqlStatisticsOperation::ExecuteBatch].Total();
-    CHECK(after > before);
+    auto const arrays = dm.Connection().SupportsNativeRowBatch();
+    auto const snapshot = stats.Snapshot();
+    CHECK(snapshot[SqlStatisticsOperation::ExecuteBatch].Total() - beforeBatch == (arrays ? 1U : 0U));
+    CHECK(snapshot[SqlStatisticsOperation::Execute].Total() - beforeExecute == (arrays ? 0U : 5U));
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlStatistics captures pool acquire/release cycles", "[SqlStatistics]")

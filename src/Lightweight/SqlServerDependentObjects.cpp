@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-#include "SqlOdbcWide.hpp"
+#include "SqlColumnText.hpp"
 #include "SqlServerDependentObjects.hpp"
 #include "SqlStatement.hpp"
 
@@ -85,13 +85,13 @@ namespace
     }
 
     /// Reads column `index` as UTF-8 text (empty when NULL).
-    std::string Text(SqlResultCursor& cursor, SQLUSMALLINT index)
+    std::string Text(SqlResultCursor& cursor, SqlColumnIndex index)
     {
         return detail::GetTextColumn(cursor, index);
     }
 
     /// Reads column `index` as a 0/1 flag.
-    bool Flag(SqlResultCursor& cursor, SQLUSMALLINT index)
+    bool Flag(SqlResultCursor& cursor, SqlColumnIndex index)
     {
         return cursor.GetNullableColumn<int>(index).value_or(0) != 0;
     }

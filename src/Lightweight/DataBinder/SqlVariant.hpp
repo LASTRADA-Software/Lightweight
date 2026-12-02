@@ -19,6 +19,10 @@
 #include "StdString.hpp"
 #include "StdStringView.hpp"
 
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    #include "../Driver/Sqlite3/Statement.hpp"
+#endif
+
 #include <format>
 #include <print>
 #include <variant>
@@ -457,18 +461,20 @@ using SqlVariantRow = std::vector<SqlVariant>;
 template <>
 struct LIGHTWEIGHT_API SqlDataBinder<SqlVariant>
 {
-    static SQLRETURN InputParameter(SQLHSTMT stmt,
-                                    SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                    SqlColumnIndex column,
                                     SqlVariant const& variantValue,
                                     SqlDataBinderCallback& cb) noexcept;
+#endif
 
     /// The year of the variant's date or timestamp if it cannot be written (see detail::IsWritableYear()).
     /// @param variantValue The value to write.
     /// @return Its year if the value is refused, otherwise @c std::nullopt (also for any other alternative).
-    [[nodiscard]] static constexpr std::optional<SQLSMALLINT> UnwritableYear(SqlVariant const& variantValue) noexcept
+    [[nodiscard]] static constexpr std::optional<std::int16_t> UnwritableYear(SqlVariant const& variantValue) noexcept
     {
         return std::visit(
-            []<typename T>(T const& value) -> std::optional<SQLSMALLINT> {
+            []<typename T>(T const& value) -> std::optional<std::int16_t> {
                 if constexpr (SqlBinderChecksYear<T>)
                     return SqlDataBinder<T>::UnwritableYear(value);
                 else
@@ -477,13 +483,14 @@ struct LIGHTWEIGHT_API SqlDataBinder<SqlVariant>
             variantValue.value);
     }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// Reads the column into the alternative its SQL type maps to.
-    /// @param stmt The statement handle.
+    /// @param stmt The statement.
     /// @param column The 1-based column index.
     /// @param result Receives the value, or @c SqlNullValue for NULL.
     /// @param indicator The column's length/indicator.
     /// @param cb The binder callback.
-    /// @return The driver's result, or @c SQL_ERROR for a type it cannot represent.
+    /// @return The driver's result, or @c Error for a type it cannot represent.
     /// @throws SqlException What the alternative's binder throws: a column the driver reports as @c SQL_GUID
     ///         is read through @c SqlDataBinder<SqlGuid>::GetColumn, which fails with 22018 for text that is not
     ///         a GUID. The SQLite driver reports a GUID column as text (@c SQL_VARCHAR) instead: it reads as a
@@ -496,8 +503,59 @@ struct LIGHTWEIGHT_API SqlDataBinder<SqlVariant>
     ///       through it) and @c ExecuteDirectScalar<SqlVariant>() keep their
     ///       result set on the per-row path and read it as text; so does a connection with
     ///       @c SetDefaultPrefetchDepth(1). This is a known limit, see docs/data-binder.md.
-    static SQLRETURN GetColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, SqlVariant* result, SQLLEN* indicator, SqlDataBinderCallback const& cb);
+    static SqlResult GetColumn(Driver::Odbc::Statement& stmt,
+                               SqlColumnIndex column,
+                               SqlVariant* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& cb);
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds the held alternative through its own binder. Text and bytes are bound by reference to the variant's
+    /// own storage: @p variantValue must stay alive and unchanged as long as the binding is executed.
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param variantValue The value.
+    /// @param cb Handed on to the alternative's binder.
+    /// @return What the alternative's binder returns.
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    SqlVariant const& variantValue,
+                                    SqlDataBinderCallback& cb) noexcept;
+
+    /// Registers the reader of @p column on the variant itself, filling @p result on every fetch (see
+    /// @ref GetColumn). No post-process callback is involved, so a bound-once variant is correct on every row.
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the value; it must outlive the fetches.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @param cb Unused.
+    /// @return The result of the registration; @c Error with @c HY009 when @p result is null.
+    static SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  SqlVariant* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& cb) noexcept;
+
+    /// Reads column @p column of the current row into the alternative the ODBC overload picks for the column's
+    /// type (@c Driver::Sqlite3::ColumnType: the declared type, else the storage class of the value), through
+    /// that alternative's binder. A value whose storage class contradicts the declared type (text or a real in an
+    /// INTEGER column, a blob in a VARCHAR one) reads by its storage class instead, and an integer too wide for a
+    /// TINYINT, SMALLINT or INTEGER column as @c long @c long, so no value is silently changed. A NULL value reads
+    /// as @c SqlNullValue whatever the type, text that parses as a GUID as @c SqlGuid, and text in a date, time or
+    /// timestamp column that is not one as the @c std::string it is. A failed read leaves @p result unchanged.
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the value.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @param cb Handed on to the alternative's binder.
+    /// @return What the alternative's binder returns; @c Error when the column's type cannot be determined.
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               SqlVariant* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& cb);
+#endif
 
     static LIGHTWEIGHT_FORCE_INLINE std::string Inspect(SqlVariant const& value) noexcept
     {

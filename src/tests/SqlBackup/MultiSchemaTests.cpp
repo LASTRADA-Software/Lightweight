@@ -553,6 +553,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: a single schema still writes the version 1.0 archive layout",
                  "[SqlBackup][MultiSchema]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "l7_single_schema.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -627,6 +628,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: a backup refuses tables whose archive folders collide",
                  "[SqlBackup][MultiSchema]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "l7_colliding_folders.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
     auto stmt = SqlStatement {};
@@ -666,6 +668,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: an archive in the version 1.0 layout still restores",
                  "[SqlBackup][MultiSchema]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "l7_legacy_layout.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -821,6 +824,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: a multi-schema archive restores where table names are unique across its schemas",
                  "[SqlBackup][MultiSchema]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "l7_crafted_unique.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
     auto const cleanup = [] {
@@ -862,6 +866,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: a multi-schema archive with a table name in two schemas needs a database with schemas",
                  "[SqlBackup][MultiSchema]")
 {
+    REQUIRES_ODBC_DRIVER();
     // SQLite compares table names case-insensitively, so "Item" and "item" are the same table there.
     auto const betaName = GENERATE(as<std::string> {}, "item", "Item");
     std::filesystem::path const backupFile = "l7_crafted_duplicate.zip";

@@ -30,8 +30,8 @@ class OperationCancelledError: public std::runtime_error
 /// Cancellation is honored cooperatively and only @e before dispatch: the offload runtime checks
 /// @c stop_requested() before posting a step to the worker and, if set, completes it with
 /// @ref Lightweight::Async::OperationCancelledError without ever occupying a worker. Once a step has
-/// begun running, the in-flight blocking ODBC call is @b not interrupted (there is no @c SQLCancel
-/// integration yet), so a request that arrives after dispatch only takes effect on the next
-/// not-yet-dispatched step.
+/// begun running, the in-flight blocking database call is @b not interrupted (no driver's cancel
+/// call, such as ODBC's @c SQLCancel, is integrated yet), so a request that arrives after dispatch
+/// only takes effect on the next not-yet-dispatched step.
 
 } // namespace Lightweight::Async

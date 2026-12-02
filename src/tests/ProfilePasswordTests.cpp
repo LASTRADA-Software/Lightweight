@@ -5,6 +5,7 @@
 // been proven to work.
 
 #include "UniqueTempPath.hpp"
+#include "Utils.hpp"
 
 #include <Lightweight/SqlConnectInfo.hpp>
 #include <Lightweight/SqlConnection.hpp>
@@ -209,6 +210,7 @@ TEST_CASE("ProfilePassword — upgrading an already encrypted or empty password 
 
 TEST_CASE("ProfilePassword — a profile that connects with its plaintext password is upgraded", "[ProfilePassword][db]")
 {
+    REQUIRES_ODBC_DRIVER();
     // Build a profile around the test environment's own connection string, with
     // any inline password moved into the profile's plaintext `password` field.
     auto attributes = Lightweight::ParseConnectionString(Lightweight::SqlConnection::DefaultConnectionString());

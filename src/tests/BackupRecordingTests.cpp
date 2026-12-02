@@ -154,6 +154,7 @@ TEST_CASE_METHOD(BackupRecordingFixture,
                  "RecordBackup verifies the archive and records the state captured at its start",
                  "[BackupRecording]")
 {
+    REQUIRES_ODBC_DRIVER();
     CreateSubjectTable();
     auto const directory = ScopedDirectory { UniqueTempPath("backup-recording") };
     auto const file = directory.Path() / std::filesystem::path { u8"Sicherung-Müller.zip" };
@@ -191,6 +192,7 @@ TEST_CASE_METHOD(BackupRecordingFixture,
                  "RecordBackup keeps the state from the start, so a migration applied meanwhile makes it stale",
                  "[BackupRecording]")
 {
+    REQUIRES_ODBC_DRIVER();
     CreateSubjectTable();
     auto const file = UniqueTempPath("backup-recording-stale", ".zip");
     auto const cleanup = ScopedFileRemoved { file };
@@ -217,6 +219,7 @@ TEST_CASE_METHOD(BackupRecordingFixture,
                  "RecordBackup writes nothing for an archive that fails verification",
                  "[BackupRecording]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const file = UniqueTempPath("backup-recording-garbage", ".zip");
     auto const cleanup = ScopedFileRemoved { file };
     {
@@ -237,6 +240,7 @@ TEST_CASE_METHOD(BackupRecordingFixture,
 
 TEST_CASE_METHOD(BackupRecordingFixture, "RecordRestore records the state the restore left", "[BackupRecording]")
 {
+    REQUIRES_ODBC_DRIVER();
     CreateSubjectTable();
     auto const file = UniqueTempPath("backup-recording-restore", ".zip");
     auto const cleanup = ScopedFileRemoved { file };
@@ -265,6 +269,7 @@ TEST_CASE_METHOD(BackupRecordingFixture, "RecordRestore records the state the re
 
 TEST_CASE_METHOD(BackupRecordingFixture, "RecordWaiver writes a waived row that satisfies nothing", "[BackupRecording]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto mapper = Tools::ConnectRecordDataMapper(SqlConnection::DefaultConnectionString(), {});
     auto const waiver = Tools::RecordWaiver(mapper, "dbtool 0.0.0");
 
@@ -293,6 +298,7 @@ TEST_CASE_METHOD(BackupRecordingFixture,
                  "A backup taken under the migration lock restores without the lock",
                  "[BackupRecording]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace std::chrono_literals;
     CreateSubjectTable();
     auto const file = UniqueTempPath("backup-recording-locked", ".zip");
@@ -322,6 +328,7 @@ TEST_CASE_METHOD(BackupRecordingFixture,
                  "A restore keeps the live records and appends its own with a fresh id",
                  "[BackupRecording]")
 {
+    REQUIRES_ODBC_DRIVER();
     CreateSubjectTable();
     auto const file = UniqueTempPath("backup-recording-roundtrip", ".zip");
     auto const cleanup = ScopedFileRemoved { file };
@@ -369,6 +376,7 @@ TEST_CASE_METHOD(BackupRecordingFixture,
 
 TEST_CASE_METHOD(BackupRecordingFixture, "A filtered backup, restored, does not satisfy a requirement", "[BackupRecording]")
 {
+    REQUIRES_ODBC_DRIVER();
     CreateSubjectTable();
     auto& manager = MigrationManager::GetInstance();
     auto const migration = Migration<20990301000001> { "needs a backup", NoChange };
@@ -402,6 +410,7 @@ TEST_CASE_METHOD(BackupRecordingFixture,
                  "An archive whose metadata lacks the completeness flag still records",
                  "[BackupRecording]")
 {
+    REQUIRES_ODBC_DRIVER();
     CreateSubjectTable();
     auto const current = UniqueTempPath("backup-recording-current", ".zip");
     auto const older = UniqueTempPath("backup-recording-older", ".zip");

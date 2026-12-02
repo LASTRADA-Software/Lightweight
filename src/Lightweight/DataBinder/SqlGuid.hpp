@@ -5,6 +5,10 @@
 #include "../SqlColumnTypeDefinitions.hpp"
 #include "Core.hpp"
 
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    #include "../Driver/Sqlite3/Statement.hpp"
+#endif
+
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -207,25 +211,73 @@ struct LIGHTWEIGHT_API SqlDataBinder<SqlGuid>
 {
     static constexpr auto ColumnType = SqlColumnTypeDefinitions::Guid {};
 
-    static SQLRETURN InputParameter(SQLHSTMT stmt,
-                                    SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                    SqlColumnIndex column,
                                     SqlGuid const& value,
                                     SqlDataBinderCallback& cb) noexcept;
 
-    static SQLRETURN OutputColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, SqlGuid* result, SQLLEN* indicator, SqlDataBinderCallback& cb) noexcept;
+    static SqlResult OutputColumn(Driver::Odbc::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  SqlGuid* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& cb) noexcept;
 
     /// Reads a GUID column. On SQLite, which stores a GUID as text, text other than a GUID (see TryParse())
     /// fails the read; a bound output column fails the fetch the same way.
     /// @param stmt The statement handle.
     /// @param column The 1-based column index.
     /// @param result Receives the GUID; left unchanged for NULL.
-    /// @param indicator Receives the length/indicator (@c SQL_NULL_DATA for NULL).
+    /// @param indicator Receives the length/indicator (@c SqlNullData for NULL).
     /// @param cb The binder callback (selects the text representation on SQLite).
     /// @return The driver's result of the read.
     /// @throws SqlException With SQLSTATE 22018 when the column holds text that is not a GUID.
-    static SQLRETURN GetColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, SqlGuid* result, SQLLEN* indicator, SqlDataBinderCallback const& cb);
+    static SqlResult GetColumn(Driver::Odbc::Statement& stmt,
+                               SqlColumnIndex column,
+                               SqlGuid* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& cb);
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds the GUID as its canonical text (`to_string`) on the SQLite3 driver, the form the ODBC SQLite path stores.
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param value The GUID to bind.
+    /// @param cb Provides the parameter's staging slot the text lives in, as long as the binding.
+    /// @return The result of the bind.
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    SqlGuid const& value,
+                                    SqlDataBinderCallback& cb) noexcept;
+
+    /// Registers the reader of @p column, filling @p result on every fetch.
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the GUID; it must outlive the fetches.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @param cb Unused: the value is read on every fetch, no post-processing is needed.
+    /// @return The result of the registration.
+    static SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  SqlGuid* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& cb) noexcept;
+
+    /// Reads column @p column of the current row as GUID text; text that is not a GUID (see TryParse()) fails
+    /// with @c 22018, as it does on the ODBC SQLite path.
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the GUID; left unchanged for NULL.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @param cb The binder callback.
+    /// @return @c Success, or @c Error (@c 22018 for text that is not a GUID).
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               SqlGuid* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& cb) noexcept;
+#endif
 
     static LIGHTWEIGHT_FORCE_INLINE std::string Inspect(SqlGuid const& value) noexcept
     {

@@ -59,6 +59,7 @@ std::u16string const WideValue = u"Grüße — café 😀"; // U+1F600 is a surr
 // is smaller than the stored value.
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: round-trip preserves ASCII / code-page / Unicode text", "[SqlBackup][Encoding]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const backupFileCleaner = ScopedFileRemoved { EncodingBackupFile };

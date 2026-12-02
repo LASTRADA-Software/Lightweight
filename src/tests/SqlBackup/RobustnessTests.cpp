@@ -74,6 +74,7 @@ struct ScopedFileRemoved
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Foreign Key Restoration", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     ScopedFileRemoved const backupFileCleaner { BackupFile };
@@ -167,6 +168,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Foreign Key Restoration", "[SqlBack
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Robustness Types and Nulls", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     ScopedFileRemoved const backupFileCleaner { BackupFile };
@@ -281,6 +283,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Robustness Types and Nulls", "[SqlB
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Constraints and Defaults", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     ScopedFileRemoved const backupFileCleaner { BackupFile };

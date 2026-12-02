@@ -2,17 +2,21 @@
 // NOLINTBEGIN(bugprone-unchecked-optional-access) - Catch2 REQUIRE macro checks optionals
 
 #include "../../Lightweight/SqlBackup/Backup.hpp"
+#include "../UniqueTempPath.hpp"
 #include "../Utils.hpp"
 
 #include <Lightweight/DataBinder/SqlDate.hpp>
 #include <Lightweight/DataBinder/SqlDateTime.hpp>
 #include <Lightweight/DataBinder/SqlTime.hpp>
 #include <Lightweight/SqlBackup.hpp>
+#include <Lightweight/SqlBackup/Common.hpp>
 #include <Lightweight/SqlConnectInfo.hpp>
 #include <Lightweight/SqlConnection.hpp>
+#include <Lightweight/SqlErrorDetection.hpp>
 #include <Lightweight/SqlStatement.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_predicate.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #if defined(__clang__)
@@ -98,6 +102,7 @@ void VerifyDatabase()
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Backup and Restore", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     ScopedFileRemoved const backupFileCleaner { BackupFile };
 
     SECTION("Backup")
@@ -137,6 +142,67 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Backup and Restore", "[SqlBackup]")
         REQUIRE_NOTHROW(SqlBackup::Restore(BackupFile, GetConnectionString(), 1, restorePm));
 
         VerifyDatabase();
+    }
+}
+
+TEST_CASE("SqlBackup: a native SQLite connect info is refused with IM001", "[SqlBackup]")
+{
+    auto const archive = UniqueTempPath("native-refused", ".zip");
+    auto const archiveCleaner = ScopedFileRemoved { archive };
+    auto progress = LambdaProgressManager { [](auto const&) {} };
+    auto const refused = Catch::Matchers::Predicate<SqlException>([](SqlException const& e) {
+        return e.info().sqlState == "IM001" && e.info().nativeErrorCode == 0
+               && e.info().message == "SqlBackup is not supported by the SQLite3 driver"
+               && IsNotSupportedByDriverError(e.info());
+    });
+    auto const native = SqlConnectInfo { SqliteConnectInfo { .database = ":memory:" } };
+    CHECK_THROWS_MATCHES(SqlBackup::Backup(archive, native, 1, progress), SqlException, refused);
+    CHECK_THROWS_MATCHES(SqlBackup::BackupSchemas(archive, native, 1, progress, {}), SqlException, refused);
+    CHECK_THROWS_MATCHES(SqlBackup::Restore(archive, native, 1, progress), SqlException, refused);
+    CHECK_THROWS_MATCHES(
+        SqlBackup::Restore(archive, native, 1, progress, {}, "*", {}, SqlBackup::RestoreSettings {}), SqlException, refused);
+    CHECK_FALSE(std::filesystem::exists(archive));
+}
+
+// A data source is accepted and flattened, not refused: an unknown DSN fails exactly as the flattened connection
+// string does (as connecting fails), never with the IM001 of the native refusal.
+TEST_CASE("SqlBackup: an ODBC data source is accepted and flattened to its connection string", "[SqlBackup]")
+{
+    auto const archive = UniqueTempPath("dsn-accepted", ".zip");
+    auto const archiveCleaner = ScopedFileRemoved { archive };
+    auto progress = LambdaProgressManager { [](auto const&) {} };
+    auto const dataSource =
+        SqlConnectionDataSource { .datasource = "lightweight-no-such-dsn", .username = {}, .password = {} };
+    auto const viaDataSource = OutcomeOf([&] { SqlBackup::Backup(archive, SqlConnectInfo { dataSource }, 1, progress); },
+                                         OutcomeDetail::WithMessage);
+    auto const viaString = OutcomeOf([&] { SqlBackup::Backup(archive, dataSource.ToConnectionString(), 1, progress); },
+                                     OutcomeDetail::WithMessage);
+    CHECK(viaDataSource == viaString);
+    CHECK_FALSE(viaDataSource.starts_with("throws IM001"));
+    CHECK(viaDataSource != "ok");
+}
+
+// The flattening itself, pinned directly: the driver manager reports the same generic failure for a right and a wrong
+// connection string, so the outcome of Backup alone cannot tell them apart.
+TEST_CASE("SqlBackup: OdbcConnectionStringOf flattens a connect info", "[SqlBackup]")
+{
+    auto const dataSource =
+        SqlConnectionDataSource { .datasource = "lightweight-no-such-dsn", .username = {}, .password = {} };
+    auto const flattened = SqlBackup::detail::OdbcConnectionStringOf(SqlConnectInfo { dataSource });
+    CHECK(flattened == dataSource.ToConnectionString());
+    CHECK(flattened.value.contains("DSN=lightweight-no-such-dsn"));
+
+    auto const connectionString = SqlConnectionString { .value = "DRIVER=Some;Database=x" };
+    CHECK(SqlBackup::detail::OdbcConnectionStringOf(SqlConnectInfo { connectionString }) == connectionString);
+
+    try
+    {
+        (void) SqlBackup::detail::OdbcConnectionStringOf(SqlConnectInfo { SqliteConnectInfo { .database = ":memory:" } });
+        FAIL("a native connect info must be refused");
+    }
+    catch (SqlException const& e)
+    {
+        CHECK(e.info().sqlState == "IM001");
     }
 }
 
@@ -196,6 +262,7 @@ TEST_CASE("DeleteStaleSubChunks removes stale window entries and checksums", "[S
 
 TEST_CASE("SqlBackup: multi-window PK-range table backs up in parallel and restores", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     ScopedFileRemoved const backupFileCleaner { BackupFile };
 
     // 25 rows with rowsPerChunk=10 -> CappedWindowWidth gives 3 windows -> 3 parallel chunks.
@@ -364,6 +431,7 @@ void VerifyComplexDatabase()
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Complex Types", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const backupFileCleaner = ScopedFileRemoved { BackupFile };
     ScopedFileRemoved { BackupFile }.RemoveIfExists();
 
@@ -428,6 +496,7 @@ TEST_CASE("SqlBackup: Schema Parsing with Unknown Type", "[SqlBackup]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Corner Cases", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     ScopedFileRemoved const backupFileCleaner { BackupFile };
@@ -498,6 +567,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Corner Cases", "[SqlBackup]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Concurrent Restore", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     ScopedFileRemoved const backupFileCleaner { BackupFile };
@@ -565,6 +635,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Concurrent Restore", "[SqlBackup]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: MsgPack Backup and Restore", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const backupFileCleaner = ScopedFileRemoved { BackupFile };
 
     SetupComplexDatabase();
@@ -599,6 +670,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: MsgPack Backup and Restore", "[SqlB
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Table With Spaces", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const backupFileCleaner = ScopedFileRemoved { BackupFile };
@@ -658,6 +730,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Table With Spaces", "[SqlBackup]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: DateTime Columns", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // This test validates backup/restore of DateTime columns.
     // DateTime columns require special handling to avoid ODBC driver issues:
     // - Backup: Read using native SQL_TYPE_TIMESTAMP to avoid MS SQL Server ODBC driver
@@ -769,6 +842,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: DateTime Columns", "[SqlBackup]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Date Columns", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // This test validates backup/restore of Date columns.
     // Date columns require special handling to bind using SQL_TYPE_DATE.
 
@@ -866,6 +940,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Date Columns", "[SqlBackup]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Time Columns", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // This test validates backup/restore of Time columns.
     // Time columns require special handling to bind using SQL_TYPE_TIME.
     // Note: SQLite doesn't have native TIME type support, so we skip detailed verification for SQLite.
@@ -1079,6 +1154,7 @@ std::vector<TimeSample> TimeSamplesFor(SqlServerType serverType)
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: a TIME value keeps its fraction of a second", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // TIME values with fractions of a second go through backup and restore and must come back as they
     // were: every digit the column type holds, and on SQLite, whose TIME column holds text, that text.
     using namespace SqlColumnTypeDefinitions;
@@ -1122,6 +1198,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: a TIME value keeps its fraction of 
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Decimal Precision", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // This test validates that high-precision Decimal values are preserved during backup/restore.
     // Decimal columns are now read as strings (not doubles) during backup to preserve full precision.
     // Double has ~15-17 significant digits, but DECIMAL(38,10) can have 38 digits.
@@ -1338,6 +1415,7 @@ TEST_CASE("SqlBackup: Compression Method Support", "[SqlBackup]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Backup with Custom Compression", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     ScopedFileRemoved const backupFileCleaner { BackupFile };
@@ -1389,6 +1467,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Backup with Custom Compression", "[
 
 TEST_CASE("SqlBackup: Backup with Table Filter", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     ScopedFileRemoved const backupFileCleaner { BackupFile };
@@ -1488,6 +1567,7 @@ TEST_CASE("SqlBackup: Backup with Table Filter", "[SqlBackup]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: RetrySettings configuration", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // Test that RetrySettings can be configured and used
     SqlBackup::RetrySettings settings {
         .maxRetries = 5,
@@ -1735,6 +1815,7 @@ TEST_CASE("SqlBackup: ParseSchema with binary column markers", "[SqlBackup]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Restore rejects unsupported format version", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // First create a valid backup
     ScopedFileRemoved const backupFileCleaner { BackupFile };
 
@@ -1803,6 +1884,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Restore rejects unsupported format 
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Schema-only Backup and Restore", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     ScopedFileRemoved const backupFileCleaner { BackupFile };
 
     SetupDatabase(); // creates test_table and inserts 3 rows
@@ -1879,6 +1961,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Schema-only Backup and Restore", "[
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Schema-only restore from full backup", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     ScopedFileRemoved const backupFileCleaner { BackupFile };
 
     SetupDatabase(); // creates test_table and inserts 3 rows
@@ -1920,6 +2003,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Schema-only restore from full backu
 
 TEST_CASE("SqlBackup: PK-range windows fall back to single-row path for non-arrayable columns", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
     ScopedFileRemoved const backupFileCleaner { BackupFile };
 

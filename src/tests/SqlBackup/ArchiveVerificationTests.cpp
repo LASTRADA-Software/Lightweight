@@ -181,6 +181,7 @@ TEST_CASE("VerifyArchive reports a file that is not an archive", "[SqlBackup][Ve
 
 TEST_CASE_METHOD(SqlTestFixture, "VerifyArchive accepts what Backup writes", "[SqlBackup][VerifyArchive]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const path = UniqueTempPath("verify-archive-backup", ".zip");

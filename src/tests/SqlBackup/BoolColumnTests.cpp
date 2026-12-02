@@ -42,7 +42,8 @@ SQLLEN FetchFirstColumnConciseType(SqlConnectionString const& connectionString, 
     SqlStatement stmt { conn };
     auto cursor = stmt.ExecuteDirect(query);
     auto value = SQLLEN {};
-    REQUIRE(SQL_SUCCEEDED(SQLColAttributeW(stmt.NativeHandle(), 1, SQL_DESC_CONCISE_TYPE, nullptr, 0, nullptr, &value)));
+    REQUIRE(SQL_SUCCEEDED(
+        SQLColAttributeW(Driver::Odbc::NativeHandle(stmt), 1, SQL_DESC_CONCISE_TYPE, nullptr, 0, nullptr, &value)));
     return value;
 }
 
@@ -56,6 +57,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: Bool column round-trips when the driver reports it as text",
                  "[SqlBackup][Bool]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const backupFileCleaner = ScopedFileRemoved { BoolBackupFile };

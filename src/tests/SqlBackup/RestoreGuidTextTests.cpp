@@ -35,6 +35,7 @@ void RoundTrip(std::filesystem::path const& archive, std::string const& tableNam
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: GUID column restores as the text SqlDataBinder writes", "[SqlBackup][SqlGuid]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     std::filesystem::path const archive = "restore_guid_text_backup.zip";
@@ -69,6 +70,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: SQLite GUID text survives a SQLite round trip unchanged",
                  "[SqlBackup][SqlGuid]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto stmt = SqlStatement {};

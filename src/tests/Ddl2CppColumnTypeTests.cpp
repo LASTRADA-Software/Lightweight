@@ -71,9 +71,9 @@ struct DialectException
 struct ColumnSample
 {
     /// Binds the sample as 1-based input parameter @p parameterIndex of a prepared INSERT.
-    std::function<void(SqlStatement&, SQLSMALLINT)> bind;
+    std::function<void(SqlStatement&, std::int16_t)> bind;
     /// Checks that 1-based result column @p columnIndex of the current row holds the sample.
-    std::function<void(SqlResultCursor&, SQLUSMALLINT)> verify;
+    std::function<void(SqlResultCursor&, SqlColumnIndex)> verify;
 };
 
 /// @param value Sample to write and expect back unchanged.
@@ -87,9 +87,9 @@ template <typename T>
 [[nodiscard]] ColumnSample SampleOf(T const& value)
 {
     return ColumnSample {
-        .bind = [value](SqlStatement& stmt, SQLSMALLINT parameterIndex) { stmt.BindInputParameter(parameterIndex, value); },
+        .bind = [value](SqlStatement& stmt, std::int16_t parameterIndex) { stmt.BindInputParameter(parameterIndex, value); },
         .verify = [value](SqlResultCursor& cursor,
-                          SQLUSMALLINT columnIndex) { CHECK(cursor.GetColumn<T>(columnIndex) == value); },
+                          SqlColumnIndex columnIndex) { CHECK(cursor.GetColumn<T>(columnIndex) == value); },
     };
 }
 
@@ -108,9 +108,9 @@ template <std::floating_point T>
 [[nodiscard]] ColumnSample SampleNear(T value, T tolerance)
 {
     return ColumnSample {
-        .bind = [value](SqlStatement& stmt, SQLSMALLINT parameterIndex) { stmt.BindInputParameter(parameterIndex, value); },
+        .bind = [value](SqlStatement& stmt, std::int16_t parameterIndex) { stmt.BindInputParameter(parameterIndex, value); },
         .verify =
-            [value, tolerance](SqlResultCursor& cursor, SQLUSMALLINT columnIndex) {
+            [value, tolerance](SqlResultCursor& cursor, SqlColumnIndex columnIndex) {
                 CHECK_THAT(cursor.GetColumn<T>(columnIndex), Catch::Matchers::WithinRel(value, tolerance));
             },
     };
@@ -171,25 +171,6 @@ constexpr std::string_view PostgresReportsTextAsUnicode =
 // and the UTF-16 distinction are lost on the way back out of the catalog.
 constexpr std::string_view SqliteHasOneTextType =
     "SQLite has a single dynamically typed TEXT storage class: no CHAR padding, no Unicode variant";
-
-// Which C++ string type that single storage class turns into is decided by the ODBC driver build
-// rather than by SQLite itself. The unixODBC drivers used on the Linux and macOS legs report text
-// as the narrow ODBC types (SQL_CHAR / SQL_VARCHAR); the Windows build is the Unicode one and
-// reports the wide counterparts (SQL_WCHAR / SQL_WVARCHAR), exactly as the PostgreSQL Unicode
-// driver does above. The stored bytes are identical either way - only the reported type differs.
-#if defined(_WIN32)
-constexpr bool SqliteDriverReportsTextAsUnicode = true;
-#else
-constexpr bool SqliteDriverReportsTextAsUnicode = false;
-#endif
-
-/// @param narrow C++ type generated where the driver reports a character column as narrow text.
-/// @param wide C++ type generated where the driver reports it as wide text.
-/// @return Whichever of the two the SQLite ODBC driver on this platform produces.
-[[nodiscard]] constexpr std::string_view SqliteText(std::string_view narrow, std::string_view wide)
-{
-    return SqliteDriverReportsTextAsUnicode ? wide : narrow;
-}
 
 constexpr std::string_view SqliteTextFollowsDriverBuild =
     "SQLite's single TEXT storage class is reported as narrow or wide text depending on the ODBC "
@@ -472,7 +453,7 @@ TEST_CASE_METHOD(SqlTestFixture, "ddl2cpp: declared column types round-trip thei
         insert.Set(testCase.columnName, SqlWildcard);
     stmt.Prepare(insert);
 
-    auto parameterIndex = SQLSMALLINT { 1 };
+    auto parameterIndex = std::int16_t { 1 };
     for (auto const& testCase: testCases)
         testCase.sample.bind(stmt, parameterIndex++);
     (void) stmt.Execute();
@@ -488,7 +469,7 @@ TEST_CASE_METHOD(SqlTestFixture, "ddl2cpp: declared column types round-trip thei
     // Retrieved in declared order, and that is load-bearing rather than tidy: `GetColumn` maps
     // onto SQLGetData, and the SQL Server driver rejects out-of-order retrieval with
     // 07009 Invalid Descriptor Index.
-    auto columnIndex = SQLUSMALLINT { 1 };
+    auto columnIndex = SqlColumnIndex { 1 };
     for (auto const& testCase: testCases)
     {
         INFO(FailureContext(testCase, serverType));

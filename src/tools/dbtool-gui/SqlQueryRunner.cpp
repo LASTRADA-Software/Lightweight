@@ -64,7 +64,7 @@ namespace
     {
         QStringList names;
         names.reserve(numColumns);
-        SQLHSTMT const hStmt = stmt.NativeHandle();
+        SQLHSTMT const hStmt = Lightweight::Driver::Odbc::NativeHandle(stmt);
         for (SQLSMALLINT i = 1; i <= numColumns; ++i)
         {
             SQLCHAR buffer[256] = {};
@@ -167,7 +167,7 @@ void SqlQueryRunner::execute(QString const& sql)
 
             // Publish the native handle so `cancel()` (GUI thread) can call
             // `SQLCancel` against it. Cleared in every exit path below.
-            runner->_activeStmt.store(stmt.NativeHandle(), std::memory_order_release);
+            runner->_activeStmt.store(Lightweight::Driver::Odbc::NativeHandle(stmt), std::memory_order_release);
 
             auto cursor = stmt.ExecuteDirect(queryStd);
             auto const numColumns = static_cast<SQLSMALLINT>(cursor.NumColumnsAffected());

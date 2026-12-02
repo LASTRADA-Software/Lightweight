@@ -491,6 +491,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: tables and indexes whose names hold quotes and separators round-trip",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "odd_names_backup.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
     auto const names = OddNames {};
@@ -610,6 +611,7 @@ bool CanaryExists()
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: restore quotes an index name from the archive as one name", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // An index name that closes its quote and appends a statement.
     auto const craftedName = std::string { R"(BkMetaIdx" ON "BkMeta" ("val"); DROP TABLE "BkCanary"; --)" };
     auto const errors = RestoreRewrittenArchive([&](nlohmann::json& table) {
@@ -632,6 +634,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restore quotes the table and column and foreign-key names of the archive as one name each",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // Names that close their quote and append a statement, given in the archive rather than by a catalog.
     auto const crafted = [](std::string_view name) {
         return std::format(R"({}"; DROP TABLE "BkCanary"; --)", name);
@@ -668,6 +671,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restore refuses a column default from the archive that is more than a value",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // A value followed by a column constraint of its own, which would run for every row restored.
     auto const rewrite = [](nlohmann::json& table) {
         for (auto& column: table["columns"])
@@ -689,6 +693,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restore refuses a column default because a comment or a line break is not part of a value",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const rewrite = [](nlohmann::json& table) {
         for (auto& column: table["columns"])
             if (column["name"].get<std::string>() == "val")
@@ -708,6 +713,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restore refuses a column default because a brace or a parameter marker is not part of a value",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const rewrite = [](nlohmann::json& table) {
         for (auto& column: table["columns"])
             if (column["name"].get<std::string>() == "val")
@@ -727,6 +733,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restore can drop a refused column default and restore the table without it",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const rewrite = [](nlohmann::json& table) {
         for (auto& column: table["columns"])
             if (column["name"].get<std::string>() == "val")
@@ -826,6 +833,7 @@ std::vector<std::string> DefaultsOfDefaultsTable(SqlStatement& stmt)
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: column defaults the catalog reports survive backup and restore", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "native_defaults_backup.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
     auto stmt = SqlStatement {};
@@ -912,6 +920,7 @@ std::vector<std::string> IndexNamesOf(SqlStatement& stmt, std::string_view table
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: a UNIQUE column constraint survives backup and restore", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "unique_constraint_backup.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
     auto stmt = SqlStatement {};
@@ -932,6 +941,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: a multi-column UNIQUE constraint of a SQLite table survives backup and restore",
                  "[SqlBackup][SQLite]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto stmt = SqlStatement {};
     if (stmt.Connection().ServerType() != SqlServerType::SQLITE)
         SKIP("SQLite-only: it names the index of a UNIQUE constraint sqlite_autoindex_*, which no statement may create");
@@ -957,6 +967,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: the index of a UNIQUE column named as another database names it is not created twice",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "unique_foreign_name.zip";
     std::filesystem::path const rewritten = "unique_foreign_name_rewritten.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "../ForeignThreadLocale.hpp"
+#include "../Utils.hpp"
 #include "TestHelpers.hpp"
 
 #include <Lightweight/SqlBackup/BatchManager.hpp>
@@ -64,6 +65,8 @@ TEST_CASE("BatchManager: Integration with SQLite", "[SqlBackup][Integration]")
 TEST_CASE("BatchManager: narrow text keeps its meaning under OEMCP and a foreign thread locale",
           "[SqlBackup][Integration][Unicode]")
 {
+    // The SQLite ODBC driver's OEMCP option; the native driver exchanges narrow text as the UTF-8 it is.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
     auto conn = SqlConnection { SqlConnectionString { SqlConnection::DefaultConnectionString().value + ";OEMCP=1" } };
     if (!conn.IsAlive() || conn.ServerType() != SqlServerType::SQLITE)
         return;

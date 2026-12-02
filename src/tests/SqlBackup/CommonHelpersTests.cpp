@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "../Utils.hpp"
 #include "TestHelpers.hpp"
 
 #include <Lightweight/SqlBackup/Common.hpp>
@@ -318,6 +319,7 @@ TEST_CASE("SqlBackup::detail::ConnectWithRetry gives up on an unreachable driver
 
 TEST_CASE("SqlBackup::detail::ConnectWithRetry succeeds without warnings on a good connection string", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     // SqlTestFixture is not used here: this needs the *connection string*, not a connected
     // fixture, and the default one is whatever the current --test-env resolves to.
     Lightweight::SqlConnection conn { std::nullopt };

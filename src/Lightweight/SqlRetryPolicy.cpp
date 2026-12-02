@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <ranges>
 #include <span>
 #include <string_view>
@@ -92,7 +93,7 @@ namespace
       public:
         [[nodiscard]] SqlErrorTransience Classify(SqlErrorInfo const& error) const noexcept override
         {
-            static constexpr std::array<SQLINTEGER, 12> TransientNativeCodes = {
+            static constexpr std::array<std::int32_t, 12> TransientNativeCodes = {
                 -2,    // query timeout expired
                 64,    // session terminated: a transport-level error during login
                 233,   // no process on the other end of the pipe

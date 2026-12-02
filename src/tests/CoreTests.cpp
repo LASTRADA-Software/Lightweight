@@ -104,6 +104,7 @@ TEST_CASE_METHOD(SqlTestFixture, "detail::FullyQualifiedNamesOf", "[Utils]")
         == R"sql("QuotedFieldNameTestRecord"."firstName", "QuotedFieldNameTestRecord"."lastName", "QuotedFieldNameTestRecord"."salary")sql");
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "SqlConnectionDataSource.FromConnectionString", "[SqlConnection]")
 {
     auto const connectionString = Lightweight::SqlConnectionString { "Dsn=Test;UID=TestUser;Pwd=TestPassword;Timeout=10" };
@@ -113,6 +114,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnectionDataSource.FromConnectionString",
     CHECK(dataSource.password == "TestPassword");
     CHECK(dataSource.timeout.count() == std::chrono::seconds { 10 }.count());
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlStatement: ctor std::nullopt")
 {
@@ -342,6 +344,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlStatement.ExecuteBatch", "[SqlStatement]")
 TEST_CASE_METHOD(SqlTestFixture, "SqlStatement.ExecuteBatchNative", "[SqlStatement]")
 {
     auto stmt = Lightweight::SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, Lightweight::SqlDriverId::Sqlite3); // native ODBC parameter arrays
 
     stmt.MigrateDirect([](Lightweight::SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("Test")
@@ -389,14 +392,14 @@ struct PlainBatchRow
     int32_t count {};
 };
 
-// Fixed-width row with a nullable column. sizeof is a multiple of alignof(SQLLEN), so the optional
+// Fixed-width row with a nullable column. sizeof is a multiple of alignof(SqlIndicator), so the optional
 // native row-wise path (with its row-strided indicator) applies.
 struct NullableBatchRow
 {
     int64_t id {};
     std::optional<int32_t> maybe {};
 };
-static_assert(sizeof(NullableBatchRow) % alignof(SQLLEN) == 0);
+static_assert(sizeof(NullableBatchRow) % alignof(Lightweight::SqlIndicator) == 0);
 
 // Row that contains a std::string column: always routed through the soft batch path.
 struct StringBatchRow
@@ -620,10 +623,11 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: manual connect", "[SqlConnectio
     auto conn = Lightweight::SqlConnection { std::nullopt };
     REQUIRE(!conn.IsAlive());
 
-    CHECK(conn.Connect(Lightweight::SqlConnection::DefaultConnectionString()));
+    CHECK(conn.Connect(Lightweight::SqlConnection::DefaultConnectInfo()));
     CHECK(conn.IsAlive());
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: manual connect (invalid)", "[SqlConnection]")
 {
     auto conn = Lightweight::SqlConnection { std::nullopt };
@@ -656,6 +660,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: ctor throws SqlException on bad
     auto const _ = ScopedSqlNullLogger {};
     CHECK_THROWS_AS((Lightweight::SqlConnection { std::optional { bad } }), Lightweight::SqlException);
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: reconnect after Close", "[SqlConnection]")
 {
@@ -666,7 +671,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: reconnect after Close", "[SqlCo
     REQUIRE(!conn.IsAlive());
 
     // Initial connect
-    CHECK(conn.Connect(Lightweight::SqlConnection::DefaultConnectionString()));
+    CHECK(conn.Connect(Lightweight::SqlConnection::DefaultConnectInfo()));
     REQUIRE(conn.IsAlive());
 
     // Verify the connection works
@@ -678,7 +683,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: reconnect after Close", "[SqlCo
     REQUIRE(!conn.IsAlive());
 
     // Reconnect - this should reallocate handles and connect successfully
-    CHECK(conn.Connect(Lightweight::SqlConnection::DefaultConnectionString()));
+    CHECK(conn.Connect(Lightweight::SqlConnection::DefaultConnectInfo()));
     REQUIRE(conn.IsAlive());
 
     // Verify the reconnected connection works
@@ -690,7 +695,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: reconnect after Close", "[SqlCo
     {
         conn.Close();
         REQUIRE(!conn.IsAlive());
-        CHECK(conn.Connect(Lightweight::SqlConnection::DefaultConnectionString()));
+        CHECK(conn.Connect(Lightweight::SqlConnection::DefaultConnectInfo()));
         REQUIRE(conn.IsAlive());
         stmt = Lightweight::SqlStatement { conn };
         CHECK(stmt.ExecuteDirectScalar<int>("SELECT 42").value_or(-1) == 42);
@@ -933,6 +938,7 @@ TEST_CASE_METHOD(SqlTestFixture, "StringFormatting", "[Strings]")
     REQUIRE(std::format("{}", Lightweight::SqlWideString<30> { L"Hello" }) == "Hello");
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 // `ParseConnectionString` had latent UB on connection strings ending in `;` —
 // the trailing empty fragment from `views::split` made `&*pair_view.begin()`
 // dereference end(). On clang-cl debug builds that wedged dbtool inside
@@ -978,6 +984,7 @@ TEST_CASE("ParseConnectionString tolerates empty fragments", "[ConnectionString]
         CHECK(m.empty());
     }
 }
+#endif
 
 // The starter type returned by Select() overrides All/First/Range as deducing-this
 // member templates whose bodies are ill-formed via static_assert, asking the user

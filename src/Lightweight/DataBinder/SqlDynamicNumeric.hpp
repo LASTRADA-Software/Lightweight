@@ -7,15 +7,22 @@
 #include "../SqlError.hpp"
 #include "Core.hpp"
 
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    #include "../Driver/Sqlite3/Statement.hpp"
+#endif
+
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cstddef>
 #include <cstdint>
 #include <format>
-#include <memory>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace Lightweight
 {
@@ -182,6 +189,35 @@ namespace detail
         return static_cast<std::uint8_t>(std::min<std::size_t>(digits, SqlMaxDynamicNumericPrecision));
     }
 
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Extracts the precision and scale from a declared column type such as `DECIMAL(10,2)`,
+    /// `NUMERIC(10, 2)` or `DECIMAL(10)`.
+    ///
+    /// @param declaredType The declared type as written in the schema.
+    /// @return `{ precision, scale }`, each clamped to @ref SqlMaxDynamicNumericPrecision; `{ 0, 0 }` when the
+    ///         type states no (parsable) digits.
+    [[nodiscard]] inline std::pair<std::uint8_t, std::uint8_t> DeclaredPrecisionAndScale(
+        std::string_view declaredType) noexcept
+    {
+        auto const open = declaredType.find('(');
+        auto const close = declaredType.find(')');
+        if (open == std::string_view::npos || close == std::string_view::npos || close < open)
+            return { 0, 0 };
+        auto const arguments = declaredType.substr(open + 1, close - open - 1);
+        auto const comma = arguments.find(',');
+        auto const toDigitCount = [](std::string_view text) noexcept -> std::uint8_t {
+            text = TrimAsciiWhitespace(text);
+            auto count = 0U;
+            auto const [end, error] = std::from_chars(text.data(), text.data() + text.size(), count);
+            if (error != std::errc {} || end != text.data() + text.size())
+                return 0;
+            return static_cast<std::uint8_t>(std::min<unsigned>(count, SqlMaxDynamicNumericPrecision));
+        };
+        return { toDigitCount(arguments.substr(0, comma)),
+                 comma == std::string_view::npos ? std::uint8_t { 0 } : toDigitCount(arguments.substr(comma + 1)) };
+    }
+#endif
+
     /// Parses a plain decimal literal into its unscaled integer representation at @p targetScale.
     ///
     /// Accepts an optional sign, an optional integral part and an optional fractional part
@@ -291,22 +327,57 @@ struct SqlDynamicNumeric
         return static_cast<double>(unscaledValue) / detail::DoublePowersOfTen[scale];
     }
 
-    /// Renders the exact decimal representation, including the trailing zeros implied by @ref scale.
-    [[nodiscard]] std::string ToString() const
+    /// The longest literal @ref FormatTo() writes: a sign, a decimal point, and @ref scale + 1 digits
+    /// for the largest scale (or the 20 digits of the largest magnitude, which is fewer).
+    static constexpr std::size_t MaxLiteralLength = 1 + 1 + (std::numeric_limits<std::uint8_t>::max)() + 1;
+
+    /// Writes the exact decimal representation, including the trailing zeros implied by @ref scale,
+    /// without allocating.
+    /// @param out Receives the literal; it is not NUL-terminated.
+    /// @return The number of characters written.
+    [[nodiscard]] std::size_t FormatTo(std::span<char, MaxLiteralLength> out) const noexcept
     {
         auto const negative = unscaledValue < 0;
         // Negate in the unsigned domain so INT64_MIN does not overflow.
         auto const magnitude =
             negative ? 0ULL - static_cast<std::uint64_t>(unscaledValue) : static_cast<std::uint64_t>(unscaledValue);
 
-        auto digits = std::to_string(magnitude);
-        if (scale > 0)
+        auto digitBuffer = std::array<char, std::numeric_limits<std::uint64_t>::digits10 + 1> {};
+        char* const digitsEnd = std::to_chars(digitBuffer.data(), digitBuffer.data() + digitBuffer.size(), magnitude).ptr;
+        auto const digits = std::string_view { digitBuffer.data(), digitsEnd };
+
+        auto length = std::size_t { 0 };
+        auto const append = [&](std::string_view text) {
+            std::ranges::copy(text, out.begin() + static_cast<std::ptrdiff_t>(length));
+            length += text.size();
+        };
+        if (negative)
+            append("-");
+        if (scale == 0)
+            append(digits);
+        else if (digits.size() <= scale)
         {
-            if (digits.size() <= scale)
-                digits.insert(0, std::string(scale - digits.size() + 1, '0'));
-            digits.insert(digits.size() - scale, ".");
+            // Every digit is fractional: "0." and the zeros between the point and the first digit.
+            append("0.");
+            std::ranges::fill_n(
+                out.begin() + static_cast<std::ptrdiff_t>(length), static_cast<std::ptrdiff_t>(scale - digits.size()), '0');
+            length += scale - digits.size();
+            append(digits);
         }
-        return negative ? "-" + digits : digits;
+        else
+        {
+            append(digits.substr(0, digits.size() - scale));
+            append(".");
+            append(digits.substr(digits.size() - scale));
+        }
+        return length;
+    }
+
+    /// Renders the exact decimal representation, including the trailing zeros implied by @ref scale.
+    [[nodiscard]] std::string ToString() const
+    {
+        auto buffer = std::array<char, MaxLiteralLength> {};
+        return std::string { buffer.data(), FormatTo(buffer) };
     }
 
     /// Parses an exact decimal literal, scaling it to @p scale.
@@ -340,34 +411,37 @@ struct SqlDataBinder<SqlDynamicNumeric>
     /// Widest decimal ODBC admits, so no supported backend can overflow the bind buffer.
     static constexpr auto ColumnType = SqlColumnTypeDefinitions::Decimal { .precision = 38, .scale = 0 };
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// Binds the value as an input parameter, rendered as an exact decimal literal.
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN InputParameter(SQLHSTMT stmt,
-                                                             SQLUSMALLINT column,
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                                             SqlColumnIndex column,
                                                              SqlDynamicNumeric const& value,
                                                              SqlDataBinderCallback& cb) noexcept
     {
-        // Stage the literal on the statement rather than in the value: carrying it inside the type
-        // would put ~130 bytes of ODBC scratch into every SqlVariant, and so into every row of every
-        // prefetch block. The statement keeps it for as long as the parameter is bound to it.
-        auto const literal = std::make_shared<std::string>(value.ToString());
+        // Stage the literal on the statement rather than in the value: the buffer has to last as long as
+        // the binding, and carrying it inside the type would put ~130 bytes of ODBC scratch into every
+        // SqlVariant — and so into every row of every prefetch block. Rendered straight into a staging slot of
+        // the parameter, which its binding after next reuses (an execute with arguments reuses it in place):
+        // no allocation per bind.
+        auto* const buffer = reinterpret_cast<char*>(cb.ProvideBatchStagingBuffer(SqlDynamicNumeric::MaxLiteralLength + 1));
+        auto const literalLength = value.FormatTo(
+            std::span<char, SqlDynamicNumeric::MaxLiteralLength> { buffer, SqlDynamicNumeric::MaxLiteralLength });
+        buffer[literalLength] = '\0';
 
         auto* const indicator = cb.ProvideInputIndicator();
-        *indicator = static_cast<SQLLEN>(literal->size());
+        *indicator = static_cast<SQLLEN>(literalLength);
 
         auto const columnSize = static_cast<SQLULEN>(value.precision != 0 ? value.precision : SqlMaxDynamicNumericPrecision);
-        return detail::KeepAliveIfBound(cb,
-                                        column,
-                                        literal,
-                                        SQLBindParameter(stmt,
-                                                         column,
-                                                         SQL_PARAM_INPUT,
-                                                         SQL_C_CHAR,
-                                                         SQL_NUMERIC,
-                                                         columnSize,
-                                                         static_cast<SQLSMALLINT>(value.scale),
-                                                         (SQLPOINTER) literal->c_str(),
-                                                         static_cast<SQLLEN>(literal->size() + 1),
-                                                         indicator));
+        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                       column,
+                                                       SQL_PARAM_INPUT,
+                                                       SQL_C_CHAR,
+                                                       SQL_NUMERIC,
+                                                       columnSize,
+                                                       static_cast<SQLSMALLINT>(value.scale),
+                                                       (SQLPOINTER) buffer,
+                                                       static_cast<SQLLEN>(literalLength + 1),
+                                                       indicator));
     }
 
     /// A decimal column's text, as delivered by a single SQLGetData call.
@@ -397,9 +471,9 @@ struct SqlDataBinder<SqlDynamicNumeric>
     /// @param buffer Storage for the text; @c Literal::text points into it, so it must outlive the
     ///               returned value. 128 bytes is always enough: ODBC caps DECIMAL precision at 38,
     ///               leaving room for the sign, decimal point, terminator and driver padding.
-    [[nodiscard]] static LIGHTWEIGHT_FORCE_INLINE Literal ReadLiteral(SQLHSTMT stmt,
-                                                                      SQLUSMALLINT column,
-                                                                      SQLLEN* indicator,
+    [[nodiscard]] static LIGHTWEIGHT_FORCE_INLINE Literal ReadLiteral(Driver::Odbc::Statement& stmt,
+                                                                      SqlColumnIndex column,
+                                                                      SqlIndicator* indicator,
                                                                       std::span<char> buffer) noexcept
     {
         // SQLGetData needs somewhere to report the length even when the caller does not want it, and
@@ -409,7 +483,7 @@ struct SqlDataBinder<SqlDynamicNumeric>
         auto* const lengthIndicator = indicator ? indicator : &discardedIndicator;
 
         auto const returnCode =
-            SQLGetData(stmt, column, SQL_C_CHAR, buffer.data(), static_cast<SQLLEN>(buffer.size()), lengthIndicator);
+            SQLGetData(stmt.handle, column, SQL_C_CHAR, buffer.data(), static_cast<SQLLEN>(buffer.size()), lengthIndicator);
         if (!SQL_SUCCEEDED(returnCode))
             return { .returnCode = returnCode, .text = {}, .isNull = false };
         if (*lengthIndicator == SQL_NULL_DATA)
@@ -432,6 +506,7 @@ struct SqlDataBinder<SqlDynamicNumeric>
         auto const raw = std::string_view(buffer.data(), static_cast<std::size_t>(terminator - buffer.begin()));
         return { .returnCode = returnCode, .text = detail::TrimAsciiWhitespace(raw), .isNull = false };
     }
+#endif
 
     /// The precision and scale a result column declares, as SqlDynamicNumeric digit counts.
     struct DeclaredDigits
@@ -440,16 +515,26 @@ struct SqlDataBinder<SqlDynamicNumeric>
         std::uint8_t scale;     //!< The declared scale, clamped to SqlMaxDynamicNumericPrecision.
     };
 
+    /// The declared digits of a result column on a driver whose statement has no @c ColumnDigits overload: none,
+    /// so a caller asks whether one exists (a requires-expression) for every enabled driver alike.
+    /// @tparam Statement The driver's statement handle struct.
+    /// @return Never: deleted, so the requires-expression is false for @p Statement.
+    template <typename Statement>
+    static DeclaredDigits ColumnDigits(Statement const&, SqlColumnIndex) noexcept = delete;
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// Asks the driver for the precision and scale result column @p column declares (two @c SQLColAttribute calls).
-    /// @param stmt The statement handle.
+    /// @param stmt The statement.
     /// @param column The 1-based column index.
     /// @return The declared digits; 0 for what the driver does not report.
-    [[nodiscard]] static LIGHTWEIGHT_FORCE_INLINE DeclaredDigits ColumnDigits(SQLHSTMT stmt, SQLUSMALLINT column) noexcept
+    [[nodiscard]] static LIGHTWEIGHT_FORCE_INLINE DeclaredDigits ColumnDigits(Driver::Odbc::Statement const& stmt,
+                                                                              SqlColumnIndex column) noexcept
     {
         SQLLEN declaredPrecision = 0;
         SQLLEN declaredScale = 0;
-        (void) SQLColAttributeW(stmt, column, SQL_DESC_PRECISION, nullptr, SQLSMALLINT { 0 }, nullptr, &declaredPrecision);
-        (void) SQLColAttributeW(stmt, column, SQL_DESC_SCALE, nullptr, SQLSMALLINT { 0 }, nullptr, &declaredScale);
+        (void) SQLColAttributeW(
+            stmt.handle, column, SQL_DESC_PRECISION, nullptr, SQLSMALLINT { 0 }, nullptr, &declaredPrecision);
+        (void) SQLColAttributeW(stmt.handle, column, SQL_DESC_SCALE, nullptr, SQLSMALLINT { 0 }, nullptr, &declaredScale);
 
         // Clamp before narrowing: a driver may report a scale or precision wider than this type
         // admits, and a bare cast to uint8_t would wrap it into a small, plausible-looking value.
@@ -458,6 +543,7 @@ struct SqlDataBinder<SqlDynamicNumeric>
         };
         return { .precision = toDigitCount(declaredPrecision), .scale = toDigitCount(declaredScale) };
     }
+#endif
 
     /// Converts a decimal literal into an exact value, using a column's declared precision and scale.
     /// @param literal The trimmed decimal literal.
@@ -474,13 +560,14 @@ struct SqlDataBinder<SqlDynamicNumeric>
         return SqlDynamicNumeric::FromString(literal, declared.precision, scale);
     }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// Converts a decimal literal into an exact value, using the column's declared precision and scale, which it
     /// asks the driver for (see ColumnDigits()).
     ///
     /// @retval std::nullopt The value needs more digits than the unscaled 64-bit carrier holds; see
     ///                      @c SqlMaxDynamicNumericPrecision.
     [[nodiscard]] static LIGHTWEIGHT_FORCE_INLINE std::optional<SqlDynamicNumeric> FromColumnLiteral(
-        SQLHSTMT stmt, SQLUSMALLINT column, std::string_view literal) noexcept
+        Driver::Odbc::Statement const& stmt, SqlColumnIndex column, std::string_view literal) noexcept
     {
         return FromLiteral(literal, ColumnDigits(stmt, column));
     }
@@ -493,10 +580,10 @@ struct SqlDataBinder<SqlDynamicNumeric>
     ///                   simply does not fit — so read the return code rather than the statement's
     ///                   last error. @ref GetColumn turns it into a described exception;
     ///                   @ref SqlVariant reuses @ref ReadLiteral and falls back to `double` instead.
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN TryGetColumn(SQLHSTMT stmt,
-                                                           SQLUSMALLINT column,
+    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN TryGetColumn(Driver::Odbc::Statement& stmt,
+                                                           SqlColumnIndex column,
                                                            SqlDynamicNumeric* result,
-                                                           SQLLEN* indicator,
+                                                           SqlIndicator* indicator,
                                                            SqlDataBinderCallback const& /*cb*/) noexcept
     {
         std::array<char, 128> buffer {};
@@ -522,12 +609,15 @@ struct SqlDataBinder<SqlDynamicNumeric>
     /// @throws SqlException When the value cannot be represented exactly. The driver posts no
     ///         diagnostic in that case — it did not fail — so this synthesizes one rather than
     ///         letting the caller surface an empty, or worse a stale, error from the handle.
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN GetColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, SqlDynamicNumeric* result, SQLLEN* indicator, SqlDataBinderCallback const& cb)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult GetColumn(Driver::Odbc::Statement& stmt,
+                                                        SqlColumnIndex column,
+                                                        SqlDynamicNumeric* result,
+                                                        SqlIndicator* indicator,
+                                                        SqlDataBinderCallback const& cb)
     {
         auto const returnCode = TryGetColumn(stmt, column, result, indicator, cb);
         if (returnCode != SQL_ERROR)
-            return returnCode;
+            return Driver::Odbc::ToResult(returnCode);
 
         throw SqlException(SqlErrorInfo {
             .nativeErrorCode = 0,
@@ -540,6 +630,120 @@ struct SqlDataBinder<SqlDynamicNumeric>
                                    SqlMaxDynamicNumericPrecision),
         });
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds the value's exact decimal literal as text on the SQLite3 driver (what the ODBC SQLite driver is
+    /// handed too; SQLite's NUMERIC affinity then decides how the cell is stored).
+    ///
+    /// A statement without result columns binds text by reference as long as the binding, so the literal is
+    /// rendered straight into a staging slot of the parameter, which the parameter's binding after next reuses (an
+    /// execute with arguments reuses it in place): no allocation per bind.
+    ///
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param value The value to bind.
+    /// @param cb Provides the staging storage.
+    /// @return The result of the bind.
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    SqlDynamicNumeric const& value,
+                                    SqlDataBinderCallback& cb) noexcept
+    {
+        auto* const buffer = reinterpret_cast<char*>(cb.ProvideBatchStagingBuffer(SqlDynamicNumeric::MaxLiteralLength));
+        auto const length = value.FormatTo(
+            std::span<char, SqlDynamicNumeric::MaxLiteralLength> { buffer, SqlDynamicNumeric::MaxLiteralLength });
+        return Driver::Sqlite3::BindText(stmt, column, std::string_view { buffer, length });
+    }
+
+    /// Registers the reader of @p column, filling @p result on every fetch.
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the value; it must outlive the fetches.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the registration.
+    static SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  SqlDynamicNumeric* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::RegisterOutputColumn(stmt, column, result, indicator);
+    }
+
+    /// Reads column @p column of the current row as an exact decimal.
+    ///
+    /// A cell SQLite stored as text is parsed as it is; a cell it stored as an INTEGER or a REAL (a DECIMAL
+    /// column has NUMERIC affinity) is rendered as decimal text with 15 significant digits first (what the ODBC SQLite
+    /// driver does, so float noise such as the 17th digit of 0.1 + 0.2 never reaches the value; a REAL needing an exponent,
+    /// 1e20 or 1e-5, is refused with @c 22003 on both paths, never mis-scaled). Precision and scale are taken from the
+    /// column's declared type (@c DECIMAL(p,s)) as the ODBC path does, the scale widened to the fractional digits of the
+    /// literal.
+    ///
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the value; reset to zero on NULL.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return @c Success, or @c Error (@c 22003 when the value does not fit @c SqlDynamicNumeric exactly).
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               SqlDynamicNumeric* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& /*cb*/) noexcept
+    {
+        constexpr auto Unrepresentable = std::string_view { "the stored value is not a decimal that SqlDynamicNumeric "
+                                                            "can represent exactly" };
+        // The significant digits of a REAL the ODBC SQLite driver renders (printf "%.15g").
+        constexpr auto RealSignificantDigits = 15;
+        // Wide enough for any 15-digit rendering of a double, whatever its form.
+        auto rendered = std::array<char, 400> {};
+        auto literal = std::string_view {};
+        auto read = SqlResult::Success;
+        switch (Driver::Sqlite3::ColumnStorageClass(stmt, column))
+        {
+            case Driver::Sqlite3::StorageClass::Integer: {
+                auto integer = std::int64_t {};
+                read = Driver::Sqlite3::ReadInt64(stmt, column, integer, indicator);
+                if (Succeeded(read))
+                    literal = { rendered.data(),
+                                std::to_chars(rendered.data(), rendered.data() + rendered.size(), integer).ptr };
+                break;
+            }
+            case Driver::Sqlite3::StorageClass::Float: {
+                auto real = 0.0;
+                read = Driver::Sqlite3::ReadDouble(stmt, column, real, indicator);
+                if (Succeeded(read))
+                    literal = { rendered.data(),
+                                std::to_chars(rendered.data(),
+                                              rendered.data() + rendered.size(),
+                                              real,
+                                              std::chars_format::general,
+                                              RealSignificantDigits)
+                                    .ptr };
+                break;
+            }
+            default:
+                read = Driver::Sqlite3::ReadText(stmt, column, literal, indicator);
+                break;
+        }
+        if (!Succeeded(read))
+            return read;
+        if (indicator && *indicator == SqlNullData)
+        {
+            *result = SqlDynamicNumeric {};
+            return read;
+        }
+
+        literal = detail::TrimAsciiWhitespace(literal);
+        auto const declaredDigits = detail::DeclaredPrecisionAndScale(Driver::Sqlite3::ColumnDeclaredType(stmt, column));
+        auto const scale = std::max(declaredDigits.second, detail::FractionDigitsOf(literal));
+        auto const parsed = SqlDynamicNumeric::FromString(literal, declaredDigits.first, scale);
+        if (!parsed)
+            return Driver::Sqlite3::Fail(stmt, "22003", Unrepresentable);
+        *result = *parsed;
+        return read;
+    }
+#endif
 
     /// Renders the value for SQL trace logs.
     static LIGHTWEIGHT_FORCE_INLINE std::string Inspect(SqlDynamicNumeric const& value)

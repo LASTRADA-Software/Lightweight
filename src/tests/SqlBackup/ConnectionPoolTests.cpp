@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "../../Lightweight/SqlBackup/ConnectionPool.hpp"
+#include "../Utils.hpp"
 
 #include <Lightweight/SqlBackup.hpp>
 #include <Lightweight/SqlConnectInfo.hpp>
@@ -13,6 +14,7 @@ using namespace Lightweight;
 
 TEST_CASE("ConnectionPool hands out distinct live connections and recycles", "[connectionpool]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const& connStr = SqlConnection::DefaultConnectionString();
     RetrySettings const retry;
     NullProgressManager progress;

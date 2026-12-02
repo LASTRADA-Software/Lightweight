@@ -387,9 +387,9 @@ constexpr auto UnboundedEmptyConfig = PoolConfig {
 
 TEST_CASE("SqlConnection: every default-connection-string change advances the generation", "[Pool][SqlConnection]")
 {
-    auto const before = SqlConnection::DefaultConnectionStringGeneration();
-    SqlConnection::SetDefaultConnectionString(SqlConnection::DefaultConnectionString());
-    CHECK(SqlConnection::DefaultConnectionStringGeneration() != before);
+    auto const before = SqlConnection::DefaultConnectInfoGeneration();
+    SqlConnection::SetDefaultConnectInfo(SqlConnection::DefaultConnectInfo());
+    CHECK(SqlConnection::DefaultConnectInfoGeneration() != before);
 }
 
 TEST_CASE_METHOD(SqlTestFixture,
@@ -399,7 +399,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto pool = Pool<OverflowOfOneConfig> {};
     auto const firstId = pool.Acquire()->Connection().ConnectionId(); // returned straight away
 
-    SqlConnection::SetDefaultConnectionString(SqlConnection::DefaultConnectionString());
+    SqlConnection::SetDefaultConnectInfo(SqlConnection::DefaultConnectInfo());
     auto const second = pool.Acquire();
     CHECK(second->Connection().ConnectionId() != firstId);
 }
@@ -411,7 +411,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto pool = Pool<UnboundedEmptyConfig> {};
     {
         auto const held = pool.Acquire();
-        SqlConnection::SetDefaultConnectionString(SqlConnection::DefaultConnectionString());
+        SqlConnection::SetDefaultConnectInfo(SqlConnection::DefaultConnectInfo());
     }
     CHECK(pool.IdleCount() == 0);
 }
@@ -427,7 +427,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Pool: a BoundedWait waiter is not handed a con
     while (pool.WaiterCount() == 0)
         std::this_thread::yield();
 
-    SqlConnection::SetDefaultConnectionString(SqlConnection::DefaultConnectionString());
+    SqlConnection::SetDefaultConnectInfo(SqlConnection::DefaultConnectInfo());
     held.reset(); // stale on return: retired, and its slot is handed to the waiter bare
     waiter.join();
 
@@ -461,12 +461,11 @@ TEST_CASE_METHOD(SqlTestFixture,
 
     // The returned connection is stale, so the waiter is handed the bare slot and has to connect -
     // to a default nothing can connect to.
-    auto const previous = SqlConnectionString { .value = SqlConnection::DefaultConnectionString().value };
-    auto const restore = detail::Finally([&] { SqlConnection::SetDefaultConnectionString(previous); });
-    SqlConnection::SetDefaultConnectionString(SqlConnectionString { "DRIVER={Lightweight No Such Driver}" });
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+    SqlConnection::SetDefaultConnectInfo(UnconnectableConnectInfo());
     held.reset();
     waiter.join();
-    SqlConnection::SetDefaultConnectionString(previous);
+    restoreDefault.Restore();
 
     CHECK(waiterFailed);
     // The failed connect released the slot rather than leaking the pool's only one.
@@ -480,46 +479,43 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto pool = Pool<SingleSlotWaitConfig> {};
     {
         auto const held = pool.Acquire();
-        SqlConnection::SetDefaultConnectionString(SqlConnection::DefaultConnectionString());
+        SqlConnection::SetDefaultConnectInfo(SqlConnection::DefaultConnectInfo());
     }
     CHECK(pool.IdleCount() == 0);
     CHECK(pool.Acquire(0ms).has_value());
 }
 
-TEST_CASE_METHOD(SqlTestFixture, "Pool: follows the default connection string to a different database", "[Pool]")
+TEST_CASE_METHOD(SqlTestFixture, "Pool: follows the default connect info to a different database", "[Pool]")
 {
-    auto dm = DataMapper {};
-    if (dm.Connection().ServerType() != SqlServerType::SQLITE)
-        SKIP("needs a second, independent database; trivially a second SQLite file");
-
-    auto const otherFile = std::string { "pool-generation-other.db" };
-    std::filesystem::remove(otherFile);
-    // A copy, not the reference: that is this thread's snapshot, which the setter below rewrites.
-    auto const previous = SqlConnectionString { .value = SqlConnection::DefaultConnectionString().value };
-    auto otherParameters = ParseConnectionString(previous);
-    otherParameters["DATABASE"] = otherFile;
-    auto const otherString = BuildConnectionString(otherParameters);
+    auto const otherFile = ScopedDatabaseFile { "pool-generation-other.db" }; // before the pool: removed after it
+    auto const other = DefaultConnectInfoOnDatabase(otherFile.Path());
+    if (!other.has_value())
     {
-        auto other = SqlConnection { otherString };
-        auto stmt = SqlStatement { other };
+        SKIP("needs a second, independent database; trivially a second SQLite file");
+        return;
+    }
+
+    {
+        auto otherConnection = SqlConnection { other };
+        auto stmt = SqlStatement { otherConnection };
         (void) stmt.ExecuteDirect(R"(CREATE TABLE "OnlyInOther" ("Id" INTEGER))");
     }
 
     auto pool = Pool<OverflowOfOneConfig> {}; // its idle connection points at the test database
-    SqlConnection::SetDefaultConnectionString(otherString);
-    auto const restore = detail::Finally([&] { SqlConnection::SetDefaultConnectionString(previous); });
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+    SqlConnection::SetDefaultConnectInfo(*other);
 
     auto const pooled = pool.Acquire();
     auto stmt = SqlStatement { pooled->Connection() };
     CHECK(stmt.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "OnlyInOther")").value_or(-1) == 0);
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("SqlConnection: the default connection string can be replaced while other threads read it",
           "[Pool][SqlConnection]")
 {
-    // A copy, not the reference: that is this thread's snapshot, which the setter below rewrites.
-    auto const previous = SqlConnectionString { .value = SqlConnection::DefaultConnectionString().value };
-    auto const restore = detail::Finally([&] { SqlConnection::SetDefaultConnectionString(previous); });
+    // The connect info, not its connection string: a native default has no ODBC string to restore it from.
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
     auto const first = SqlConnectionString { "DRIVER=A;Database=first" };
     auto const second = SqlConnectionString { "DRIVER=B;Database=second-with-a-longer-value-to-force-reallocation" };
     SqlConnection::SetDefaultConnectionString(first);
@@ -544,6 +540,36 @@ TEST_CASE("SqlConnection: the default connection string can be replaced while ot
 
     CHECK(torn == 0);
 }
+#endif
+
+// The same with native connect infos, so a build without ODBC has a concurrency test of the default's snapshot too.
+TEST_CASE("SqlConnection: the default connect info can be replaced while other threads read it", "[Pool][SqlConnection]")
+{
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+    auto const first = SqliteConnectInfo { .database = "first.db" };
+    auto const second = SqliteConnectInfo { .database = "second-with-a-longer-value-to-force-reallocation.db" };
+    SqlConnection::SetDefaultConnectInfo(first);
+
+    auto stop = std::atomic<bool> { false };
+    auto torn = std::atomic<int> { 0 };
+    auto readers = std::vector<std::thread> {};
+    for ([[maybe_unused]] auto const _: std::views::iota(0, 4))
+        readers.emplace_back([&] {
+            while (!stop.load())
+            {
+                auto const* const value = std::get_if<SqliteConnectInfo>(&SqlConnection::DefaultConnectInfo());
+                if (value == nullptr || (*value != first && *value != second))
+                    ++torn;
+            }
+        });
+    for (auto const i: std::views::iota(0, 2'000))
+        SqlConnection::SetDefaultConnectInfo(i % 2 == 0 ? second : first);
+    stop = true;
+    for (auto& reader: readers)
+        reader.join();
+
+    CHECK(torn == 0);
+}
 
 // ================================================================================================
 // Transaction state on return (#583)
@@ -554,14 +580,6 @@ TEST_CASE("SqlConnection: the default connection string can be replaced while ot
 
 namespace
 {
-
-/// @return Whether @p connection runs in autocommit mode, i.e. no transaction is held open on it.
-bool IsAutoCommit(SqlConnection& connection)
-{
-    SQLULEN autoCommit {};
-    REQUIRE(SQL_SUCCEEDED(SQLGetConnectAttr(connection.NativeHandle(), SQL_ATTR_AUTOCOMMIT, &autoCommit, 0, nullptr)));
-    return autoCommit == SQL_AUTOCOMMIT_ON;
-}
 
 /// Leaves a transaction open on a pooled connection, returns it, and checks what the next caller of
 /// the same connection gets.
@@ -584,12 +602,12 @@ void CheckReturnRollsBackAnOpenTransaction()
         // shape of a caller whose cleanup path was skipped.
         auto transaction = SqlTransaction { held->Connection(), SqlTransactionMode::NONE };
         (void) stmt.ExecuteDirect(R"(INSERT INTO "PoolTx" ("id") VALUES (1))");
-        REQUIRE_FALSE(IsAutoCommit(held->Connection()));
+        REQUIRE(held->Connection().TransactionActive());
     }
 
     auto const next = pool.Acquire();
     REQUIRE(next->Connection().ConnectionId() == firstId); // the same connection, not a fresh one
-    CHECK(IsAutoCommit(next->Connection()));
+    CHECK_FALSE(next->Connection().TransactionActive());
 
     // The abandoned work was rolled back, not committed on the next caller's behalf.
     auto stmt = SqlStatement { next->Connection() };
@@ -614,4 +632,119 @@ TEST_CASE_METHOD(SqlTestFixture, "Pool: a returned connection's open transaction
     {
         CheckReturnRollsBackAnOpenTransaction<SingleSlotWaitConfig>();
     }
+}
+
+// Native only: the native driver sees a raw BEGIN (ODBC does not, see Pool.hpp).
+TEST_CASE_METHOD(SqlTestFixture,
+                 "Pool: a native connection returned inside a raw BEGIN is rolled back",
+                 "[Pool],[PoolTransaction]")
+{
+    if (SqlConnection {}.DriverId() != SqlDriverId::Sqlite3)
+        SKIP("a raw BEGIN is visible to the native driver only");
+    auto pool = Pool<SingleSlotWaitConfig> {};
+    auto firstId = std::uint64_t {};
+    {
+        auto held = pool.Acquire();
+        firstId = held->Connection().ConnectionId();
+        auto stmt = SqlStatement { held->Connection() };
+        (void) stmt.ExecuteDirect(R"(DROP TABLE IF EXISTS "PoolRawTx")");
+        (void) stmt.ExecuteDirect(R"(CREATE TABLE "PoolRawTx"("id" INTEGER))");
+        (void) stmt.ExecuteDirect("BEGIN");
+        (void) stmt.ExecuteDirect(R"(INSERT INTO "PoolRawTx" VALUES (1))");
+        REQUIRE(held->Connection().TransactionActive());
+    }
+    auto next = pool.Acquire(10s); // timed: a slot leaked on return fails here instead of waiting for ever
+    REQUIRE(next.has_value());
+    auto& connection = next.value()->Connection();
+    REQUIRE(connection.ConnectionId() == firstId); // rolled back, not retired for a fresh connection
+    CHECK_FALSE(connection.TransactionActive());
+    auto stmt = SqlStatement { connection };
+    CHECK(stmt.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "PoolRawTx")").value_or(-1) == 0);
+}
+
+// The ODBC counterpart of the native test above: ODBC does not see a raw BEGIN (see Pool.hpp), so the pool does not end
+// it, and the next caller of that connection finds the transaction still open - its writes visible, its rollback and
+// commit still owed. Measured on Windows; elsewhere a different outcome is reported, not failed.
+TEST_CASE_METHOD(SqlTestFixture, "ODBC SQLite: a raw BEGIN stays open when a mapper returns to the pool", "[Pool]")
+{
+    auto const connection = SqlConnection {};
+    if (connection.DriverId() != SqlDriverId::Odbc || connection.ServerType() != SqlServerType::SQLITE)
+        SKIP("a raw BEGIN is invisible to the ODBC driver only, and this is the SQLite pin");
+    auto pool = Pool<SingleSlotWaitConfig> {};
+    // The pool never ends the raw transaction: end it, and drop the table, on every way out of this test, so no test after
+    // this one meets them. Nothing here may throw: a build of the SQLite ODBC driver that ended the transaction already
+    // must leave the WARN of the pin below, not an exception.
+    auto const cleanUp = ::Lightweight::detail::Finally([&pool] {
+        (void) OutcomeOf([&pool] {
+            auto lease = pool.Acquire(10s);
+            if (!lease.has_value())
+                return;
+            auto stmt = SqlStatement { lease.value()->Connection() };
+            (void) OutcomeOf([&stmt] { (void) stmt.ExecuteDirect("ROLLBACK"); });
+            (void) OutcomeOf([&stmt] { (void) stmt.ExecuteDirect(R"(DROP TABLE IF EXISTS "PoolRawTxOdbc")"); });
+        });
+    });
+    auto firstId = std::uint64_t {};
+    {
+        auto held = pool.Acquire();
+        firstId = held->Connection().ConnectionId();
+        auto stmt = SqlStatement { held->Connection() };
+        (void) stmt.ExecuteDirect(R"(DROP TABLE IF EXISTS "PoolRawTxOdbc")");
+        (void) stmt.ExecuteDirect(R"(CREATE TABLE "PoolRawTxOdbc"("id" INTEGER))");
+        (void) stmt.ExecuteDirect("BEGIN");
+        (void) stmt.ExecuteDirect(R"(INSERT INTO "PoolRawTxOdbc" VALUES (1))");
+        CHECK_FALSE(held->Connection().TransactionActive()); // ODBC does not know of it
+    }
+    auto next = pool.Acquire(10s); // timed: a slot leaked on return fails here instead of waiting for ever
+    REQUIRE(next.has_value());
+    auto& pooled = next.value()->Connection();
+    auto stmt = SqlStatement { pooled };
+    auto const rows = stmt.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "PoolRawTxOdbc")").value_or(-1);
+    CheckWindowsMeasuredOdbcOutcome("the connection after a raw BEGIN was returned",
+                                    std::format("same connection {}, transaction active {}, rows {}",
+                                                pooled.ConnectionId() == firstId,
+                                                pooled.TransactionActive(),
+                                                rows),
+                                    "same connection true, transaction active false, rows 1");
+} // next goes back to the pool before cleanUp runs
+
+TEST_CASE_METHOD(SqlTestFixture, "Pool: validate-on-borrow keeps a live connection", "[Pool]")
+{
+    auto pool = Pool<PoolConfig { .initialSize = 1,
+                                  .maxSize = 1,
+                                  .growthStrategy = GrowthStrategy::BoundedWait,
+                                  .validateOnBorrow = ValidateOnBorrow::Yes }> {};
+    auto firstId = std::uint64_t {};
+    {
+        auto const held = pool.Acquire();
+        firstId = held->Connection().ConnectionId();
+        CHECK(held->Connection().IsAlive());
+    }
+    auto const next = pool.Acquire(10s); // timed: a slot the validation leaked fails here, not waits for ever
+    REQUIRE(next.has_value());
+    CHECK(next.value()->Connection().ConnectionId() == firstId); // reused, not discarded as dead
+}
+
+// A connection closed while borrowed is not alive when the pool checks it on borrow: the pool discards it and builds a
+// fresh one. On a single-slot BoundedWait pool that also proves the discard gives the slot back, or the next Acquire
+// would wait for ever. The same sequence holds through ODBC and natively (measured on both).
+TEST_CASE_METHOD(SqlTestFixture, "Pool: a connection closed while borrowed is discarded on the next borrow", "[Pool]")
+{
+    auto pool = Pool<PoolConfig { .initialSize = 0,
+                                  .maxSize = 1,
+                                  .growthStrategy = GrowthStrategy::BoundedWait,
+                                  .validateOnBorrow = ValidateOnBorrow::Yes }> {};
+    auto closedId = std::uint64_t {};
+    {
+        auto held = pool.Acquire();
+        closedId = held->Connection().ConnectionId();
+        held->Connection().Close();
+        REQUIRE_FALSE(held->Connection().IsAlive());
+    }
+    auto next = pool.Acquire(10s);
+    REQUIRE(next.has_value());
+    auto& connection = next.value()->Connection();
+    CHECK(connection.IsAlive());
+    CHECK(connection.ConnectionId() != closedId);
+    CHECK(SqlStatement { connection }.ExecuteDirectScalar<int>("SELECT 1").value_or(-1) == 1);
 }

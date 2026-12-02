@@ -5,10 +5,15 @@
 // See SqlOdbcPrelude.hpp's header comment for why this replaces a direct <Windows.h> include.
 #include "Api.hpp"
 #include "Async/Fwd.hpp"
+#include "Driver/Dispatch.hpp"
+#include "Driver/DriverSet.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "Driver/Odbc/SqlOdbcPrelude.hpp"
+#endif
+#include "SqlBindingTypes.hpp"
 #include "SqlConnectInfo.hpp"
 #include "SqlError.hpp"
 #include "SqlLogger.hpp"
-#include "SqlOdbcPrelude.hpp"
 #include "SqlRetryPolicy.hpp"
 #include "SqlServerType.hpp"
 
@@ -24,11 +29,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-
-#include <sql.h>
-#include <sqlext.h>
-#include <sqlspi.h>
-#include <sqltypes.h>
+#include <variant>
 
 /// @defgroup CoreApi Core API
 /// @brief The low-level SQL API: connections, statements, result cursors and transactions.
@@ -44,6 +45,7 @@ class SqlQueryBuilder;
 class SqlMigrationQueryBuilder;
 class SqlQueryFormatter;
 class SqlPreparedStatementCache;
+class SqlTransaction;
 
 /// @ingroup CoreApi
 /// @brief How a connection treats a string or binary value written into a column too small to hold it.
@@ -59,88 +61,13 @@ enum class SqlStringTruncationMode : uint8_t
     /// @warning On SQL Server this is @c ANSI_WARNINGS @c OFF, which also turns an arithmetic overflow
     ///          into a NULL rather than an error and suppresses the NULL-in-aggregate warning, and
     ///          makes INSERT/UPDATE fail on tables carrying an indexed view, a filtered index, or an
-    ///          index over a computed column. Prefer @ref Error unless bug-for-bug compatibility with
+    ///          index over a computed column. Prefer @c Error unless bug-for-bug compatibility with
     ///          such a legacy layer is required.
     Truncate,
 
     /// The server rejects the write with an error (@c SET @c ANSI_WARNINGS @c ON on SQL Server, which
     /// is also the server default). No data is silently lost.
     Error,
-};
-
-/// @ingroup CoreApi
-/// @brief The SQLite journal mode a connection requests when it is established.
-///
-/// Each enumerator other than @ref Unchanged maps onto the matching @c PRAGMA @c journal_mode value.
-/// See https://sqlite.org/pragma.html#pragma_journal_mode for the semantics of each mode.
-///
-/// @note SQLite may decline a requested mode without reporting an error, e.g. an in-memory database
-///       can only use @c MEMORY or @c OFF, so asking it for @ref Wal leaves it in @c MEMORY.
-enum class SqliteJournalMode : uint8_t
-{
-    /// Leave the journal mode alone: whatever the database file (or the driver) already uses stays in
-    /// effect. This is the default, so a connection that does not opt in behaves exactly as before.
-    Unchanged,
-
-    /// @c PRAGMA @c journal_mode=DELETE — the rollback journal, deleted at the end of each transaction
-    /// (SQLite's own default).
-    Delete,
-
-    /// @c PRAGMA @c journal_mode=TRUNCATE — the rollback journal, truncated rather than deleted.
-    Truncate,
-
-    /// @c PRAGMA @c journal_mode=PERSIST — the rollback journal, kept and its header zeroed.
-    Persist,
-
-    /// @c PRAGMA @c journal_mode=MEMORY — the rollback journal, kept in memory.
-    Memory,
-
-    /// @c PRAGMA @c journal_mode=WAL — write-ahead logging, in which readers and writers do not block
-    /// each other. The mode is persistent: it is recorded in the database file and stays in effect for
-    /// every later connection to it. Requires a file database.
-    Wal,
-
-    /// @c PRAGMA @c journal_mode=OFF — no rollback journal; a crash or ROLLBACK can corrupt the
-    /// database.
-    Off,
-};
-
-/// @brief Default SQLite busy timeout: how long a statement waits on a database file locked by another
-/// connection before failing with "database is locked".
-inline constexpr std::chrono::milliseconds SqliteBusyTimeoutDefault { 60'000 };
-
-/// @ingroup CoreApi
-/// @brief What SqlConnection::SetSqliteSettings() made effective on an open connection.
-enum class SqliteSettingsEffect : std::uint8_t
-{
-    Applied,                  //!< Everything took effect (or was only stored: unconnected, or not SQLite).
-    BusyTimeoutAtNextConnect, //!< The busy timeout governs the driver's own waits only from the next Connect().
-};
-
-/// @brief Connection-level settings applied when a connection to a SQLite database is established.
-///
-/// Inert on every other backend: no statement is issued for them there. The defaults reproduce the
-/// behaviour Lightweight has always had, a 60 second busy timeout and an untouched journal mode.
-///
-/// @see SqlConnection::SetDefaultSqliteSettings, SqlConnection::SetSqliteSettings
-struct SqliteConnectionSettings
-{
-    /// @brief How long a statement waits on a locked database file before failing, applied as the SQLite
-    /// ODBC driver's @c Timeout connection attribute when connecting (unless the connection string names
-    /// one) and via @c PRAGMA @c busy_timeout.
-    ///
-    /// Zero, or a negative value, asks for no wait: the driver gets its shortest, one millisecond, because
-    /// it reads a @c Timeout below 1 as 1000000 ms. The driver reads its @c Timeout only when connecting, so
-    /// a change through SqlConnection::SetSqliteSettings() governs its waits from the next Connect() on. A
-    /// connect through a DSN with SqlConnectionDataSource passes no attribute: the DSN's own @c Timeout
-    /// (100000 ms when it sets none) applies; the driver offers no attribute to change it after connecting.
-    std::chrono::milliseconds busyTimeout = SqliteBusyTimeoutDefault;
-
-    /// The journal mode to switch the database to, see @ref SqliteJournalMode.
-    SqliteJournalMode journalMode = SqliteJournalMode::Unchanged;
-
-    /// Equality comparison operator.
-    bool operator==(SqliteConnectionSettings const&) const noexcept = default;
 };
 
 /// @ingroup CoreApi
@@ -163,19 +90,32 @@ class SqlConnection final
     /// @brief Constructs a new SQL connection to the default connection.
     ///
     /// The default connection is set via SetDefaultConnectInfo.
-    /// In case the default connection is not set, the connection will fail.
-    /// And in case the connection fails, the last error will be set.
+    /// In case the default connection is not set, or connecting fails, the constructor throws (see below), so
+    /// no unconnected object is left behind.
+    ///
+    /// In a build without the ODBC driver (see @c Driver::RefusesUnsetDefaultConnectInfo), a default that was
+    /// never set is refused before anything is opened: the constructor throws @c SqlException with SQLSTATE
+    /// @c 08001 "no default connect info is set (SqlConnection::SetDefaultConnectInfo)", rather than opening the
+    /// private temporary database an empty @ref SqliteConnectInfo names. With ODBC, the unset default is an
+    /// empty connection string, which the driver manager refuses.
+    ///
+    /// @throws SqlException carrying the diagnostic of @ref LastError if the connection fails.
     LIGHTWEIGHT_API SqlConnection();
 
     /// @brief Constructs a new SQL connection to the given connect informaton.
     ///
+    /// Takes every alternative of @ref SqlConnectInfo, so a @ref SqlConnectionString, an
+    /// `std::optional<SqlConnectionString>`, a @ref SqlConnectionDataSource and a @ref SqliteConnectInfo all
+    /// convert to it.
+    ///
     /// @param connectInfo The connection information to use. If `std::nullopt`,
     ///                    no connection is established and the object is left
-    ///                    in an unconnected state — use `Connect(...)` later.
+    ///                    in an unconnected state, allocated for the first enabled
+    ///                    driver — use `Connect(...)` later.
     ///                    If a value is provided and the connection fails,
-    ///                    `SqlException` is thrown carrying the ODBC diagnostic
-    ///                    read from the DBC handle.
-    LIGHTWEIGHT_API explicit SqlConnection(std::optional<SqlConnectionString> connectInfo);
+    ///                    `SqlException` is thrown carrying the diagnostic of
+    ///                    @ref LastError.
+    LIGHTWEIGHT_API explicit SqlConnection(std::optional<SqlConnectInfo> connectInfo);
 
     /// @brief Constructs a new SQL connection with explicit SQLite connection settings.
     ///
@@ -186,7 +126,7 @@ class SqlConnection final
     /// @param connectInfo The connection information to use, or `std::nullopt` to stay unconnected.
     /// @param sqliteSettings The SQLite settings applied on this and every later Connect(); inert on
     ///                       other backends.
-    LIGHTWEIGHT_API SqlConnection(std::optional<SqlConnectionString> connectInfo, SqliteConnectionSettings sqliteSettings);
+    LIGHTWEIGHT_API SqlConnection(std::optional<SqlConnectInfo> connectInfo, SqliteConnectionSettings sqliteSettings);
 
     /// Move constructor.
     LIGHTWEIGHT_API SqlConnection(SqlConnection&& /*other*/) noexcept;
@@ -198,6 +138,7 @@ class SqlConnection final
     /// Destructs this SQL connection object,
     LIGHTWEIGHT_API ~SqlConnection() noexcept;
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// @brief Wraps an ODBC connection handle that another component allocated, connected and keeps owning.
     ///
     /// Statements run on the borrowed connection share the owner's session, including any transaction
@@ -212,50 +153,87 @@ class SqlConnection final
     ///                        cached on it.
     /// @return A connection running on @p connectedHandle.
     /// @throws std::invalid_argument if @p connectedHandle is null.
-    [[nodiscard]] LIGHTWEIGHT_API static SqlConnection Borrow(SQLHDBC connectedHandle);
+    [[nodiscard]] LIGHTWEIGHT_API static SqlConnection Borrow(Driver::Odbc::NativeConnectionHandle connectedHandle);
+#endif
 
-    /// @brief Tells whether this connection owns its ODBC handles or borrowed them (see @ref Borrow).
-    /// @return @ref SqlHandleOwnership::Borrowed for a connection made by @ref Borrow, else
+    /// @brief Tells whether this connection owns its ODBC handles or borrowed them (see @c Borrow).
+    /// @return @ref SqlHandleOwnership::Borrowed for a connection made by @c Borrow, else
     ///         @ref SqlHandleOwnership::Owned.
     [[nodiscard]] LIGHTWEIGHT_API SqlHandleOwnership HandleOwnership() const noexcept;
 
-    /// Retrieves the default connection information.
+    /// Retrieves the default connect information: what a default-constructed connection connects from.
     ///
     /// Thread-safe: the reference is to the calling thread's own snapshot of the default, refreshed
-    /// when the application has replaced it since (see @ref SetDefaultConnectionString), so another
-    /// thread replacing the default never changes the string under a reader. The same thread's next
+    /// when the application has replaced it since (see @ref SetDefaultConnectInfo), so another
+    /// thread replacing the default never changes it under a reader. The same thread's next
     /// call may, so copy it if it must stay fixed across such a switch.
     ///
-    /// @return The calling thread's snapshot of the current default connection string.
-    [[nodiscard]] LIGHTWEIGHT_API static SqlConnectionString const& DefaultConnectionString();
+    /// @return The calling thread's snapshot of the current default connect information; until one is set,
+    ///         an empty @ref SqlConnectionString, or an empty @ref SqliteConnectInfo in a build without the
+    ///         ODBC driver.
+    [[nodiscard]] LIGHTWEIGHT_API static SqlConnectInfo const& DefaultConnectInfo();
 
-    /// Identifies the current default connection string.
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    /// Retrieves the default connection string.
     ///
-    /// Incremented by every @ref SetDefaultConnectionString and @ref SetDefaultDataSource, so anything
+    /// Thread-safe, with the same per-thread snapshot as @ref DefaultConnectInfo.
+    ///
+    /// @return The connection string the default connect information holds, or an empty one when it
+    ///         holds another alternative of @ref SqlConnectInfo.
+    [[nodiscard]] LIGHTWEIGHT_API static SqlConnectionString const& DefaultConnectionString();
+#endif
+
+    /// Identifies the current default connect information.
+    ///
+    /// Incremented by every @ref SetDefaultConnectInfo, @ref SetDefaultConnectionString and
+    /// @ref SetDefaultDataSource, so anything
     /// that caches a connection made from the default - a connection pool, the migration manager's
     /// mapper - can tell that it now points at a database the application has switched away from.
     /// Compare for equality only; the counter wraps.
     ///
-    /// Read it *before* reading @ref DefaultConnectionString(), since the setters publish the new string
+    /// Read it *before* reading @ref DefaultConnectInfo(), since the setters publish the new default
     /// first and the new generation second, so a connection stamped that way can only ever be
     /// considered older than it is, never newer.
     ///
-    /// @return The generation of the current default connection string.
-    [[nodiscard]] LIGHTWEIGHT_API static std::uint32_t DefaultConnectionStringGeneration() noexcept;
+    /// @return The generation of the current default connect information.
+    [[nodiscard]] LIGHTWEIGHT_API static std::uint32_t DefaultConnectInfoGeneration() noexcept;
 
-    /// Sets the default connection information.
+    /// The former name of @ref DefaultConnectInfoGeneration, from when the default could only be a connection string.
+    ///
+    /// @deprecated Use @ref DefaultConnectInfoGeneration.
+    /// @return The generation of the current default connect information.
+    [[nodiscard]] static std::uint32_t DefaultConnectionStringGeneration() noexcept
+    {
+        return DefaultConnectInfoGeneration();
+    }
+
+    /// Sets the default connect information.
     ///
     /// Thread-safe. Connections already made from the previous default are not touched; pooled ones
-    /// are retired as they are next borrowed or returned (see @ref DefaultConnectionStringGeneration).
+    /// are retired as they are next borrowed or returned (see @ref DefaultConnectInfoGeneration).
+    ///
+    /// @param info The connect information default-constructed connections connect from.
+    LIGHTWEIGHT_API static void SetDefaultConnectInfo(SqlConnectInfo const& info);
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    /// Sets the default connection information to a connection string; the same as
+    /// @ref SetDefaultConnectInfo with that string.
     ///
     /// @param connectionString The connection information to use.
     LIGHTWEIGHT_API static void SetDefaultConnectionString(SqlConnectionString const& connectionString);
 
     /// Sets the default connection information as SqlConnectionDataSource.
     ///
+    /// The data source is flattened into a connection string (SqlConnectionDataSource::ToConnectionString()), and that
+    /// string becomes the default; @ref DefaultConnectInfo() returns it, not the data source. So a connection or a
+    /// DataMapper opened from the same SqlConnectionDataSource is not opened from the default: such a mapper does not
+    /// follow the default for its relation loads, which reconnect from the data source rather than go through the
+    /// process-wide pool. Open it from the default (a default-constructed connection or mapper) to share the pool.
+    ///
     /// @param dataSource The data source to flatten into the default connection string.
     /// @see SetDefaultConnectionString
     LIGHTWEIGHT_API static void SetDefaultDataSource(SqlConnectionDataSource const& dataSource);
+#endif
 
     /// Sets a callback to be called after each connection being established.
     ///
@@ -376,14 +354,16 @@ class SqlConnection final
     /// successful connect and reset to 0 when the connection is closed, re-connected or moved from.
     ///
     /// A statement handle belongs to the session it was allocated in and dies with it, so this tells a
-    /// statement whether the handle it holds is still alive on this connection.
+    /// statement whether the handle it holds is still alive on this connection. A Connect() that binds the
+    /// connection to another driver ends the session too, so a statement of the previous driver is never run on,
+    /// or pooled for, the new one.
     ///
     /// @return The current session's identifier, or 0 while not connected.
     [[nodiscard]] LIGHTWEIGHT_API uint64_t SessionId() const noexcept;
 
     /// Closes the connection, freeing the underlying ODBC handles.
     ///
-    /// A borrowed connection (see @ref Borrow) only detaches from its handle, leaving it connected.
+    /// A borrowed connection (see @c Borrow) only detaches from its handle, leaving it connected.
     ///
     /// The statements and cursors of the connection end with its session: executing one, or fetching
     /// from a cursor, fails with SQLSTATE 08003 afterwards. Reading a column of a cursor's current row
@@ -394,6 +374,7 @@ class SqlConnection final
     /// `DataMapper/Pool.hpp`, which recycles pooled `DataMapper` instances.
     LIGHTWEIGHT_API void Close() noexcept;
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// Connects to the given database with the given username and password.
     ///
     /// This method can be called on a connection that has been closed via Close().
@@ -404,7 +385,7 @@ class SqlConnection final
     /// The ended session is reported closed to the SqlLogger before the new one is reported opened; it
     /// stays ended when the new connect fails, leaving the connection without a session.
     /// A transient failure is retried as @ref SetConnectRetrySettings configures.
-    /// It always fails on a borrowed connection (see @ref Borrow).
+    /// It always fails on a borrowed connection (see @c Borrow).
     ///
     /// @retval true if the connection was successful.
     /// @retval false if the connection failed. Use LastError() to retrieve the error information.
@@ -420,16 +401,47 @@ class SqlConnection final
     /// The ended session is reported closed to the SqlLogger before the new one is reported opened; it
     /// stays ended when the new connect fails, leaving the connection without a session.
     /// A transient failure is retried as @ref SetConnectRetrySettings configures.
-    /// It always fails on a borrowed connection (see @ref Borrow).
+    /// It always fails on a borrowed connection (see @c Borrow).
     ///
     /// @retval true if the connection was successful.
     /// @retval false if the connection failed. Use LastError() to retrieve the error information.
     LIGHTWEIGHT_API bool Connect(SqlConnectionString sqlConnectionString) noexcept;
+#endif
+
+    /// Connects to a SQLite database through the enabled driver that connects from a
+    /// @ref SqliteConnectInfo.
+    ///
+    /// Exists in every build. While no enabled driver connects from it, the connect fails with SQLSTATE
+    /// @c IM001 ("connecting from a SqliteConnectInfo is not supported by the ODBC driver") before touching
+    /// anything: an open connection stays open, with the same @ref ConnectInfo, settings and cached
+    /// statements, and LastError() reports the error (see there for how long). Otherwise, when
+    /// @ref SqliteConnectInfo::settings is set it replaces this connection's SQLite settings (see
+    /// @ref SqliteSettings) first.
+    /// A transient failure is retried as @ref SetConnectRetrySettings configures.
+    /// It always fails on a borrowed connection (see @c Borrow).
+    ///
+    /// @param info The database, open flags and optional settings.
+    /// @retval true if the connection was successful.
+    /// @retval false if the connection failed. Use LastError() to retrieve the error information.
+    LIGHTWEIGHT_API bool Connect(SqliteConnectInfo const& info) noexcept;
+
+    /// Connects from any alternative of @ref SqlConnectInfo, through the matching overload above.
+    ///
+    /// @param info What to connect from.
+    /// @retval true if the connection was successful.
+    /// @retval false if the connection failed. Use LastError() to retrieve the error information.
+    LIGHTWEIGHT_API bool Connect(SqlConnectInfo const& info) noexcept;
 
     /// Retrieves the last error information with respect to this SQL connection handle.
     ///
     /// After a failed Connect(), this is why it failed, also with a driver that reports a diagnostic
     /// only once (Connect() itself has read it by then).
+    ///
+    /// After a Connect() that no enabled driver could perform (SQLSTATE @c IM001), or whose completion threw
+    /// a SqlException after the driver had connected (the connection is then closed again), that error:
+    /// the driver's handle holds no diagnostic of it. It is reported until it is superseded like a
+    /// diagnostic on the handle would be: by the next connect attempt, by the next connection-level driver
+    /// call (such as a transaction's), or by a failing RequireSuccess() check.
     [[nodiscard]] LIGHTWEIGHT_API SqlErrorInfo LastError() const;
 
     /// Retrieves the name of the database in use.
@@ -472,15 +484,17 @@ class SqlConnection final
     /// else the @c OEMCP of the data source's profile (user DSN, then system DSN), else the driver default, which is
     /// on for a data-source connect (@ref Connect(SqlConnectionDataSource const&)) and off for a connection string.
     /// A value is true when it starts with Y, T or a non-zero digit. A borrowed connection handle carries neither,
-    /// so it keeps the narrow binding.
+    /// so it keeps the narrow binding. A connection through the native SQLite3 driver always has the narrow binding:
+    /// SQLite takes and returns narrow text as the UTF-8 bytes they are, with no code page in between.
     ///
     /// @return The binding the narrow string binders use on this connection.
     [[nodiscard]] detail::NarrowTextBinding NarrowTextBindingMode() const noexcept;
 
-    /// Whether the driver can read a column bound with @c SQLBindCol again with @c SQLGetData
-    /// (@c SQL_GD_BOUND in @c SQL_GETDATA_EXTENSIONS). The SQLite and PostgreSQL drivers can; MS SQL
-    /// Server's cannot, so there a bound value longer than its buffer cannot be read in full. Asked once
-    /// per connect.
+    /// Whether the driver can read a bound output column again, so that a bound value longer than its buffer
+    /// can be read in full. Through ODBC this is @c SQL_GD_BOUND in @c SQL_GETDATA_EXTENSIONS: the SQLite and
+    /// PostgreSQL drivers can; MS SQL Server's cannot, so there a bound value longer than its buffer cannot be
+    /// read in full. Asked once per connect. The native SQLite3 driver reads every bound column afresh for each
+    /// row, so it is always true there.
     [[nodiscard]] bool ReadsBoundColumnsAgain() const noexcept;
 
     /// Whether the driver converts an @c int8_t and a @c uint32_t over their full range in place (see
@@ -509,8 +523,8 @@ class SqlConnection final
     /// the query formatter.
     [[nodiscard]] LIGHTWEIGHT_API bool RequiresTableRebuildForSchemaChange() const noexcept;
 
-    /// @brief Whether this connection's ODBC driver supports native parameter-array binding
-    /// (`SQL_ATTR_PARAMSET_SIZE` > 1) for batched row-wise execution.
+    /// @brief Whether this connection's driver supports native parameter-array binding
+    /// (`SQL_ATTR_PARAMSET_SIZE` > 1 on ODBC) for batched row-wise execution.
     ///
     /// The batched `SqlStatement::ExecuteBatch(rows, accessors...)` consults this to decide whether it
     /// may submit the whole batch in a single row-wise `SQLExecute`, or must fall back to a single
@@ -518,11 +532,12 @@ class SqlConnection final
     /// SQL-dialect concern — so it belongs to the connection, which knows both the server type and the
     /// driver name (either of which a future carve-out can branch on).
     ///
-    /// @return `true` if the driver honours parameter arrays.
+    /// @return `true` if the driver executes parameter arrays (@ref Driver::SupportsParameterArrays) and the
+    ///         backend is one known to honour them.
     [[nodiscard]] bool SupportsNativeRowBatch() const noexcept;
 
-    /// @brief Whether this connection's ODBC driver supports native row-array fetching
-    /// (`SQL_ATTR_ROW_ARRAY_SIZE` > 1 with `SQLFetchScroll`) for block result retrieval.
+    /// @brief Whether this connection's driver supports native row-array fetching
+    /// (`SQL_ATTR_ROW_ARRAY_SIZE` > 1 with `SQLFetchScroll` on ODBC) for block result retrieval.
     ///
     /// The fast retrieval path in @c SqlStatement::FetchAllRowWise consults this to decide whether
     /// it may bind the result columns row-wise over a record block and materialize whole row blocks per
@@ -531,7 +546,8 @@ class SqlConnection final
     /// it lives on the connection. Kept distinct from the parameter-array flag so a backend that honours
     /// one but not the other can be carved out independently.
     ///
-    /// @return `true` if the driver honours row-array fetching.
+    /// @return `true` if the driver fetches row arrays (@ref Driver::SupportsRowArrayFetch) and the backend
+    ///         is one known to honour them.
     [[nodiscard]] bool SupportsNativeRowArrayFetch() const noexcept;
 
     /// @brief Server-type overload of @ref SupportsNativeRowArrayFetch, for callers that hold only the
@@ -541,6 +557,12 @@ class SqlConnection final
     /// @param serverType The backend server type to test.
     /// @return `true` if that backend honours row-array fetching.
     [[nodiscard]] static bool SupportsNativeRowArrayFetch(SqlServerType serverType) noexcept;
+
+    /// @brief Driver-and-server-type overload of @ref SupportsNativeRowArrayFetch.
+    /// @param driver The driver the connection runs on.
+    /// @param serverType The backend server type.
+    /// @return `true` if @p driver fetches row arrays and @p serverType is a backend known to honour them.
+    [[nodiscard]] static bool SupportsNativeRowArrayFetch(SqlDriverId driver, SqlServerType serverType) noexcept;
 
     /// @brief Whether @p serverType's driver round-trips narrow (@c SQL_C_CHAR) character data
     /// byte-exact, so a fixed-capacity char string may be array-bound narrow on the row-wise fetch path.
@@ -555,6 +577,20 @@ class SqlConnection final
     /// @param serverType The backend server type to test.
     /// @return `true` if narrow character data round-trips byte-exact on that backend.
     [[nodiscard]] static bool RoundTripsNarrowTextByteExact(SqlServerType serverType) noexcept;
+
+    /// @brief Whether narrow character data round-trips byte-exact on @p driver connected to @p serverType.
+    ///
+    /// The codepage transcoding @ref RoundTripsNarrowTextByteExact(SqlServerType) describes is a driver trait
+    /// (@ref Driver::TranscodesNarrowText); a driver without it exchanges text as UTF-8 and answers `true`.
+    /// @param driver The driver the connection runs on.
+    /// @param serverType The backend server type.
+    /// @return `true` if narrow character data round-trips byte-exact.
+    [[nodiscard]] static bool RoundTripsNarrowTextByteExact(SqlDriverId driver, SqlServerType serverType) noexcept;
+
+    /// @brief Whether narrow character data round-trips byte-exact on this connection.
+    /// @return @ref RoundTripsNarrowTextByteExact(SqlDriverId, SqlServerType) for this connection's driver
+    ///         and server type.
+    [[nodiscard]] bool RoundTripsNarrowTextByteExact() const noexcept;
 
     /// @brief The default block-prefetch depth applied to statements created on this connection.
     ///
@@ -646,9 +682,11 @@ class SqlConnection final
 
     /// Rolls back a transaction left open on this connection and restores autocommit mode.
     ///
-    /// Recognizes a transaction the ODBC way, by autocommit being off - as @ref SqlTransaction and
-    /// any caller switching autocommit off leave it. A transaction opened by executing a raw
-    /// @c BEGIN statement while autocommit is on is not visible to ODBC and is not ended here.
+    /// Which transactions it sees depends on the driver. Through ODBC a transaction is recognized by
+    /// autocommit being off - as @ref SqlTransaction and any caller switching autocommit off leave it;
+    /// one opened by executing a raw @c BEGIN statement while autocommit is on is not visible to ODBC
+    /// and is not ended here. The native SQLite3 driver asks the database itself whether a transaction
+    /// is open, so it also sees, and rolls back, one opened by a raw @c BEGIN.
     ///
     /// The connection pool calls this on every connection returned to it.
     ///
@@ -662,13 +700,29 @@ class SqlConnection final
     /// Tests if the connection is still active.
     [[nodiscard]] LIGHTWEIGHT_API bool IsAlive() const noexcept;
 
-    /// Retrieves the connection information.
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    /// Retrieves the connection string this connection last connected from.
+    /// @return The connection string @ref ConnectInfo holds, or an empty one when it holds another
+    ///         alternative of @ref SqlConnectInfo.
     [[nodiscard]] LIGHTWEIGHT_API SqlConnectionString const& ConnectionString() const noexcept;
+#endif
 
-    /// Retrieves the native handle.
-    [[nodiscard]] SQLHDBC NativeHandle() const noexcept
+    /// Retrieves what this connection last connected, or tried to connect, from.
+    /// @return The connect information of the last Connect(); before the first, an empty
+    ///         @ref SqlConnectionString, or an empty @ref SqliteConnectInfo in a build without the ODBC driver.
+    [[nodiscard]] LIGHTWEIGHT_API SqlConnectInfo const& ConnectInfo() const noexcept;
+
+    /// @return The tagged driver handle of the connection; empty when the connection holds none.
+    [[nodiscard]] Driver::ConnectionHandle const& DriverHandle() const noexcept
     {
-        return m_hDbc;
+        return m_handle;
+    }
+
+    /// @return The id of the driver the connection was last bound to; valid on a closed or moved-from
+    ///         connection too.
+    [[nodiscard]] SqlDriverId DriverId() const noexcept
+    {
+        return m_handle.DriverId();
     }
 
     /// Retrieves the last time the connection was used.
@@ -677,24 +731,43 @@ class SqlConnection final
     /// Sets the last time the connection was used.
     LIGHTWEIGHT_API void SetLastUsed(std::chrono::steady_clock::time_point lastUsed) noexcept;
 
-    /// Checks the result of an SQL operation, and throws an exception if it is not successful.
-    LIGHTWEIGHT_API void RequireSuccess(SQLRETURN sqlResult,
+    /// @brief Checks the result of an operation on this connection, and throws if it is not successful.
+    ///
+    /// On failure the connection's diagnostics (see @ref LastError) are reported to the logger and thrown
+    /// as @c SqlException.
+    ///
+    /// @param result The result to check.
+    /// @param sourceLocation Where the check originated; reported to the logger.
+    LIGHTWEIGHT_API void RequireSuccess(SqlResult result,
                                         std::source_location sourceLocation = std::source_location::current()) const;
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    /// @brief Checks the result of an ODBC call on this connection, and throws if it is not successful.
+    /// @param sqlResult The ODBC return code to check.
+    /// @param sourceLocation Where the check originated; reported to the logger.
+    LIGHTWEIGHT_API void RequireSuccess(Driver::Odbc::NativeResult sqlResult,
+                                        std::source_location sourceLocation = std::source_location::current()) const;
+#endif
 
     /// Enables coroutine-based asynchronous methods on this connection.
     ///
-    /// Wires the connection to an injected execution context: blocking ODBC work is offloaded to
-    /// @p dbWorkers (serialized per connection so the ODBC handle is only ever used by one thread
-    /// at a time) and the awaiting coroutine is resumed via @p resume (typically the application's
-    /// run loop). A native driver-async backend is selected when the driver advertises support;
-    /// otherwise the portable thread-offload backend is used.
+    /// Wires the connection to an injected execution context: blocking database work is offloaded
+    /// to @p dbWorkers, serialized per connection so the connection, its statements and their
+    /// destruction are used by one thread at a time - the rule every driver relies on - and the
+    /// awaiting coroutine is resumed via @p resume (typically the application's run loop). The
+    /// portable thread-offload backend is used for every driver.
+    ///
+    /// The rule holds as long as the connection is touched only through its async methods, or
+    /// synchronously while none of them is in flight: each async method runs its whole synchronous
+    /// body as one closure on the connection's strand, and the connection passes between threads
+    /// only at the points where an operation was awaited (a pool hands it on in the same way).
     ///
     /// Both executors must outlive this connection and every coroutine driven through it.
     /// Must not be called while asynchronous operations are in flight on this connection (it
     /// replaces the backend); the connection pool calls @ref DisableAsync on return so each
     /// re-acquire is a fresh enable rather than a live replacement.
     ///
-    /// @param dbWorkers The worker-thread pool used to run blocking ODBC calls.
+    /// @param dbWorkers The worker-thread pool used to run blocking database calls.
     /// @param resume The scheduler used to resume coroutines after a blocking step completes.
     LIGHTWEIGHT_API void EnableAsync(Async::IExecutor& dbWorkers, Async::IResumeScheduler& resume);
 
@@ -716,7 +789,7 @@ class SqlConnection final
     ///
     /// @warning Must not be called while async work is in flight on this connection: it destroys the
     /// backend (and the strand/executors an outstanding offloaded step still references), which would
-    /// race the worker still touching the ODBC handle. Await every async operation on this connection
+    /// race the worker still using the connection. Await every async operation on this connection
     /// to completion before disabling (or before returning the owning pooled @c DataMapper).
     LIGHTWEIGHT_API void DisableAsync() noexcept;
 
@@ -725,7 +798,7 @@ class SqlConnection final
 
     /// Retrieves the connection's asynchronous execution backend.
     ///
-    /// Non-const because using the backend schedules and serializes real ODBC work (via its strand and
+    /// Non-const because using the backend schedules and serializes real database work (via its strand and
     /// resume scheduler), which is an observable mutation of the connection's execution state.
     ///
     /// @pre @ref IsAsyncEnabled returns true.
@@ -734,17 +807,25 @@ class SqlConnection final
     [[nodiscard]] LIGHTWEIGHT_API Async::IAsyncBackend& AsyncBackend();
 
   private:
+    friend class SqlTransaction;
     friend class SqlStatement;
 
+    /// @return The tagged driver handle, for driver operations that take the driver struct by
+    ///         non-const reference (used by SqlTransaction). Such an operation leaves its own diagnostics
+    ///         on the handle, so a kept connect error (see LastError()) is dropped here.
+    [[nodiscard]] Driver::ConnectionHandle& MutableDriverHandle() noexcept;
+
     /// @brief Records a statement handle a @c SqlStatement allocated on this connection (or took from the
-    /// prepared-statement cache), so @ref Close() can free it before disconnecting.
-    /// @param hStmt The statement handle.
-    void TrackStatementHandle(SQLHSTMT hStmt);
+    /// prepared-statement cache), so @ref Close() can free it before disconnecting. Only a driver whose
+    /// statements die with their connection (@c Driver::StatementsDieWithConnection) needs that; the handle of
+    /// any other driver is not recorded, as closing the connection ends such a statement itself.
+    /// @param statement The statement handle; the connection keeps an alias of it (see @c Driver::Alias).
+    void TrackStatementHandle(Driver::StatementHandle const& statement);
 
     /// @brief Forgets a statement handle recorded by @ref TrackStatementHandle: it was freed, or parked in
     /// the prepared-statement cache, which frees its own handles.
-    /// @param hStmt The statement handle.
-    void UntrackStatementHandle(SQLHSTMT hStmt) noexcept;
+    /// @param statement The statement handle.
+    void UntrackStatementHandle(Driver::StatementHandle const& statement) noexcept;
 
     /// @brief Frees the prepared-statement cache's handles and the ones @ref TrackStatementHandle recorded.
     void FreeStatementHandles() noexcept;
@@ -755,15 +836,16 @@ class SqlConnection final
     {
     };
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// Constructs a connection on a borrowed, already connected handle. Used by Borrow().
-    SqlConnection(BorrowTag /*tag*/, SQLHDBC connectedHandle);
+    SqlConnection(BorrowTag /*tag*/, Driver::Odbc::NativeConnectionHandle connectedHandle);
+#endif
 
     /// Detects the server type, query formatter, driver name and text entry point of the connected handle.
     void DetectServer();
 
-    /// Ensures ODBC handles are allocated. Called by Connect() methods.
-    /// If handles were freed by Close(), this method reallocates them.
-    void EnsureHandlesAllocated();
+    /// @return Whether the driver handle holds a native connection (connected or not).
+    [[nodiscard]] bool HasNativeHandle() const noexcept;
 
     /// Detects the server type and applies the connect-time session settings.
     /// @return The error, if a requested session setting could not be applied (it is also logged).
@@ -774,36 +856,53 @@ class SqlConnection final
     /// it was and reporting nothing, when the driver refuses to disconnect.
     [[nodiscard]] std::expected<void, SqlErrorInfo> EndCurrentSession() noexcept;
 
-    /// @brief Fails a connect attempt after the driver connected: disconnects that session, which is
-    /// reported closed only if it was reported opened already (a throwing post-connected hook), and leaves
-    /// the connection without a session.
-    /// @param error Why the attempt fails.
-    /// @return @p error, to return from the attempt.
-    [[nodiscard]] std::unexpected<SqlErrorInfo> AbandonConnectedAttempt(SqlErrorInfo error) noexcept;
+    /// Binds the driver handle to the driver that connects from @p Info and allocates it: the start of
+    /// every Connect() overload.
+    template <typename Info>
+    void BindAndAllocateFor() noexcept;
 
-    /// @brief The rest of a connect attempt once the driver connected: PostConnect(), the opened report and
-    /// the post-connected hook. An exception any of them throws fails the attempt (see
-    /// AbandonConnectedAttempt()) rather than escaping.
-    /// @param driverKey The driver the attempt connected through (see ConnectThroughDriverTextEntry in the source).
-    /// @return Nothing on success, or why the attempt failed.
-    [[nodiscard]] std::expected<void, SqlErrorInfo> CompleteConnectedAttempt(std::string const& driverKey) noexcept;
+    /// Fails a Connect() from @p info that no enabled driver performs, before touching anything: the
+    /// connection, open or not, stays as it is, and LastError() reports the error.
+    /// @return Always false.
+    template <typename Info>
+    [[nodiscard]] bool RefuseConnect(Info const& info) noexcept;
 
-    /// One attempt of Connect(SqlConnectionDataSource const&).
-    [[nodiscard]] std::expected<void, SqlErrorInfo> ConnectOnce(SqlConnectionDataSource const& info) noexcept;
+    /// Starts one connect attempt: drops the error a previous attempt kept and connects the driver handle.
+    template <typename Info>
+    [[nodiscard]] std::expected<void, SqlErrorInfo> ConnectDriver(Info const& info, std::source_location location);
+
+    /// The rest of a connect attempt once the driver connected: PostConnect(), @p rememberTextEntry,
+    /// the "opened" report and the post-connected hook. If one of them throws, the native connection is
+    /// closed again (reported closed only if it was reported opened) and a thrown SqlException's error is
+    /// kept for LastError() and returned; any other exception is rethrown after closing.
+    template <typename RememberTextEntry>
+    [[nodiscard]] std::expected<void, SqlErrorInfo> CompleteConnect(RememberTextEntry const& rememberTextEntry);
+
+    /// Closes the native connection a failed connect attempt left open.
+    /// @param announced Whether the connection was reported opened (logger and statistics), and so is to
+    ///                  be reported closed; otherwise it is closed silently.
+    void AbandonConnect(bool announced) noexcept;
+
+    /// Frees the statement handles (cached and tracked) and the driver connection, leaving the handle empty and
+    /// the session ended.
+    /// @param diagnostic Whether the driver's diagnostic of a refused end of the session is read: @c Skip for a
+    ///                   connection never reported opened, which is closed silently.
+    /// @return The driver's diagnostic when it refused to end the session and it was read (the handles are freed
+    ///         regardless).
+    std::expected<void, SqlErrorInfo> CloseNativeHandle(Driver::CloseDiagnostic diagnostic) noexcept;
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    /// One attempt of Connect(SqlConnectionDataSource const&). May throw; ConnectWithRetry() catches it.
+    [[nodiscard]] std::expected<void, SqlErrorInfo> ConnectOnce(SqlConnectionDataSource const& info);
 
     /// One attempt of Connect(SqlConnectionString). The connection string becomes the stored one once the
     /// current session ended, so a refused attempt leaves ConnectionString() naming the session that goes on.
-    [[nodiscard]] std::expected<void, SqlErrorInfo> ConnectOnce(SqlConnectionString const& connectionString) noexcept;
+    /// May throw; ConnectWithRetry() catches it.
+    [[nodiscard]] std::expected<void, SqlErrorInfo> ConnectOnce(SqlConnectionString const& connectionString);
+#endif
 
-    /// Connects the handle with @p connectionString through the entry point the driver takes, and turns
-    /// autocommit on; nothing else of a connect.
-    /// @param connectionString What the driver gets.
-    /// @param driverKey The driver it names (see ConnectThroughDriverTextEntry in the source).
-    /// @param sourceLocation The connect step calling it, which the fault seam matches on.
-    /// @return Nothing, or the failure.
-    [[nodiscard]] std::expected<void, SqlErrorInfo> ConnectDriver(SqlConnectionString const& connectionString,
-                                                                  std::string const& driverKey,
-                                                                  std::source_location sourceLocation) noexcept;
+    /// One attempt of Connect(SqliteConnectInfo const&). May throw; ConnectWithRetry() catches it.
+    [[nodiscard]] std::expected<void, SqlErrorInfo> ConnectOnce(SqliteConnectInfo const& info);
 
     /// Runs @p attempt, retrying a transient failure as the connect-retry settings say.
     /// @return True once an attempt succeeded; false when the policy gave up.
@@ -829,8 +928,7 @@ class SqlConnection final
     // Private data members
     // Note: move/move assignment operators implemented manually
     // if adding new data members, make sure to update them accordingly.
-    SQLHENV m_hEnv {};
-    SQLHDBC m_hDbc {};
+    Driver::ConnectionHandle m_handle {};
     uint64_t m_connectionId;
     SqlServerType m_serverType = SqlServerType::UNKNOWN;
     SqlQueryFormatter const* m_queryFormatter {};
@@ -895,6 +993,8 @@ inline SqlQueryFormatter const& SqlConnection::QueryFormatter() const noexcept
 
 inline bool SqlConnection::SupportsNativeRowBatch() const noexcept
 {
+    if (!Driver::SupportsParameterArrays(DriverId()))
+        return false;
     // Native ODBC parameter-array binding (SQL_ATTR_PARAMSET_SIZE > 1) is a per-driver capability.
     // Every backend Lightweight supports and tests against honours it; an unverified backend takes the
     // always-correct per-row path rather than risk a driver that silently ignores the parameter array.
@@ -952,9 +1052,14 @@ inline bool SqlConnection::SupportsNativeRowArrayFetch(SqlServerType serverType)
     return false;
 }
 
+inline bool SqlConnection::SupportsNativeRowArrayFetch(SqlDriverId driver, SqlServerType serverType) noexcept
+{
+    return Driver::SupportsRowArrayFetch(driver) && SupportsNativeRowArrayFetch(serverType);
+}
+
 inline bool SqlConnection::SupportsNativeRowArrayFetch() const noexcept
 {
-    return SupportsNativeRowArrayFetch(ServerType());
+    return SupportsNativeRowArrayFetch(DriverId(), ServerType());
 }
 
 inline bool SqlConnection::RoundTripsNarrowTextByteExact(SqlServerType serverType) noexcept
@@ -971,5 +1076,29 @@ inline bool SqlConnection::RoundTripsNarrowTextByteExact(SqlServerType serverTyp
     }
     return false;
 }
+
+inline bool SqlConnection::RoundTripsNarrowTextByteExact(SqlDriverId driver, SqlServerType serverType) noexcept
+{
+    return !Driver::TranscodesNarrowText(driver) || RoundTripsNarrowTextByteExact(serverType);
+}
+
+inline bool SqlConnection::RoundTripsNarrowTextByteExact() const noexcept
+{
+    return RoundTripsNarrowTextByteExact(DriverId(), ServerType());
+}
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+inline LIGHTWEIGHT_FORCE_INLINE Driver::Odbc::NativeConnectionHandle Driver::Odbc::NativeHandle(
+    SqlConnection const& connection) noexcept
+{
+    // The body is in Driver::Odbc scope, where `Driver` names the Odbc::Driver struct, hence the unqualified names.
+    return Visit(connection.DriverHandle(), [](auto const& held) -> NativeConnectionHandle {
+        if constexpr (std::same_as<std::remove_cvref_t<decltype(held)>, Connection>)
+            return held.dbc;
+        else
+            return NativeConnectionHandle {};
+    });
+}
+#endif
 
 } // namespace Lightweight

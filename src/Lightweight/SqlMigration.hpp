@@ -174,7 +174,7 @@ namespace SqlMigration
         std::string sqlState;
 
         /// Native driver error code, if available.
-        SQLINTEGER nativeErrorCode {};
+        std::int32_t nativeErrorCode {};
     };
 
     /// Status summary of migrations.
@@ -1165,7 +1165,7 @@ namespace SqlMigration
         MigrationList _migrations;
         std::vector<MigrationRelease> _releases;
         std::unique_ptr<DataMapper> _dataMapper;
-        /// The @ref SqlConnection::DefaultConnectionStringGeneration @c _dataMapper was connected under.
+        /// The @ref SqlConnection::DefaultConnectInfoGeneration @c _dataMapper was connected under.
         std::uint32_t _dataMapperGeneration {};
         CompatPolicy _compatPolicy;
         std::string _defaultSchema; ///< Default schema applied to migration connections, empty when unset.

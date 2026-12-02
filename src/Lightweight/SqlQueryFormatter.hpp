@@ -3,10 +3,12 @@
 #pragma once
 
 #include "Api.hpp"
+#include "SqlColumnTypeDefinitions.hpp"
 #include "SqlConnection.hpp"
 #include "SqlQuery/MigrationPlan.hpp"
 #include "SqlServerType.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -18,6 +20,70 @@ namespace Lightweight
 
 class SqlAdvisoryLockHandler;
 class SqlRetryClassifier;
+
+/// @brief SQL that reads a database's catalog, for a driver without catalog functions (Driver::HasCatalogFunctions).
+///
+/// Each text is one statement; its parameters are bound as text; columns are read by position. The tables, statistics
+/// and foreign-key texts return the result-set layouts of ODBC's SQLTables, SQLStatistics and SQLForeignKeys, so that
+/// SqlSchema reads them with the readers of the ODBC path.
+///
+/// Every text reads one schema: the one named, else @ref defaultSchema. Where SQL takes the schema as a value it is a
+/// parameter; where it takes it as an identifier, the text holds @c {0}, replaced by the schema's name quoted by
+/// @c SqlQueryFormatter::QuoteIdentifier before the text is prepared. A name is never spliced in any other way.
+struct SqlCatalogQueries
+{
+    /// The schema read when none is named.
+    std::string_view defaultSchema;
+    /// The schema of one name, when the connection has a schema of that name: one row, 1 name; none otherwise. One
+    /// parameter: the name. A schema that is not there holds no table.
+    std::string_view schemaNamed;
+    /// The user tables of the schema, no views, in SQLTables' layout: 1 TABLE_CAT, 2 TABLE_SCHEM, 3 TABLE_NAME,
+    /// 4 TABLE_TYPE ('TABLE'), 5 REMARKS. No parameter; the schema as @c {0}.
+    std::string_view tables;
+    /// As @ref tables, narrowed to the names matching one LIKE pattern escaped with @ref searchPatternEscape. One
+    /// parameter: the pattern; the schema as @c {0}.
+    std::string_view tablesLike;
+    /// The escape character of @ref tablesLike's pattern.
+    std::string_view searchPatternEscape;
+    /// The columns of one table, in declaration order, without generated or hidden columns: 1 name, 2 declared type
+    /// (text, empty for none), 3 not null (0/1), 4 default value (SQL text or NULL), 5 position in the primary key
+    /// (0 for none). Two parameters: the table name and the schema.
+    std::string_view columns;
+    /// The index columns of one table in SQLStatistics' layout (13 columns; 4 NON_UNIQUE, 6 INDEX_NAME, 7 TYPE = 3,
+    /// 8 ORDINAL_POSITION 1-based, 9 COLUMN_NAME, NULL for an expression). Two parameters: the table name and the
+    /// schema.
+    std::string_view statistics;
+    /// As @ref statistics, unique indexes only.
+    std::string_view uniqueStatistics;
+    /// The foreign keys referencing one table, from every table, in SQLForeignKeys' layout (14 columns; 3 PKTABLE_NAME
+    /// as the constraint spells it, 4 PKCOLUMN_NAME, 7 FKTABLE_NAME, 8 FKCOLUMN_NAME, 9 KEY_SEQ 1-based, 12 FK_NAME =
+    /// the constraint's id within its table). Two parameters: the referenced table name, matched case-insensitively, and
+    /// the schema; the schema also as @c {0}.
+    std::string_view foreignKeysTo;
+    /// The columns of one table with their position in the primary key, in the layout of SQLite's
+    /// @c PRAGMA table_info: 1 cid, 2 name, 3 type, 4 notnull, 5 dflt_value, 6 pk (1-based position in the primary
+    /// key, 0 for none). Two parameters: the table name and the schema.
+    std::string_view primaryKeyColumns;
+    /// The foreign keys of one table, one row per key column, in the layout of SQLite's @c PRAGMA foreign_key_list:
+    /// 1 id (the constraint's id within its table), 2 seq (0-based), 3 table (the referenced table as the constraint
+    /// spells it), 4 from, 5 to (NULL for the referenced primary key), 6 on_update, 7 on_delete, 8 match. Two
+    /// parameters: the table name and the schema.
+    std::string_view outgoingForeignKeys;
+};
+
+/// @brief The column type a declared type stands for in the catalog: SQLColumns' DATA_TYPE / COLUMN_SIZE /
+/// DECIMAL_DIGITS / TYPE_NAME before SqlSchema's own name fix-ups.
+struct SqlCatalogColumnType
+{
+    /// The column type.
+    SqlColumnTypeDefinition type;
+    /// COLUMN_SIZE; 0 for none.
+    std::size_t size = 0;
+    /// DECIMAL_DIGITS; 0 for none.
+    std::uint16_t decimalDigits = 0;
+    /// TYPE_NAME: the declared type as written.
+    std::string typeName;
+};
 
 /// How a dialect reads a name between square brackets, `[name]`.
 enum class BracketIdentifiers : std::uint8_t
@@ -315,6 +381,23 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     [[nodiscard]] virtual bool SupportsBatchedSchemaIntrospection() const noexcept
     {
         return false;
+    }
+
+    /// @brief The SQL catalog of this dialect, read by SqlSchema on a driver without catalog functions
+    /// (Driver::HasCatalogFunctions).
+    /// @return The SQL catalog of this dialect, or nullptr when it has none.
+    [[nodiscard]] virtual SqlCatalogQueries const* CatalogQueries() const noexcept
+    {
+        return nullptr;
+    }
+
+    /// @brief The catalog column type of a declared type, as the SQL catalog reports it.
+    /// @param declaredType The declared type of a column, as its definition writes it.
+    /// @return The catalog column type of @p declaredType, or std::nullopt when this dialect has no SQL catalog.
+    [[nodiscard]] virtual std::optional<SqlCatalogColumnType> CatalogColumnType(
+        [[maybe_unused]] std::string_view declaredType) const
+    {
+        return std::nullopt;
     }
 
     /// @brief Whether the dialect treats narrow (`CHAR`/`VARCHAR`) and wide
@@ -643,6 +726,7 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
         return true;
     }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// @brief Returns the connection-string attributes the driver needs to realise @p settings, which it
     /// reads only when connecting.
     ///
@@ -658,6 +742,7 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
         (void) settings;
         return {};
     }
+#endif
 
     /// @brief Whether the driver reports a cell whose stored value its declared column type cannot convert
     /// (text in an INTEGER or DATE column) as NULL when the cell is read as that type.

@@ -220,9 +220,9 @@ void CheckLink(std::string_view columnName,
 struct ColumnSample
 {
     /// Binds the sample as an input parameter. Empty when the alternative carries no sample.
-    std::function<void(SqlStatement&, SQLSMALLINT)> bind {};
+    std::function<void(SqlStatement&, std::int16_t)> bind {};
     /// Reads the value back and compares it to what was written.
-    std::function<void(SqlResultCursor&, SQLUSMALLINT)> verify {};
+    std::function<void(SqlResultCursor&, SqlColumnIndex)> verify {};
 };
 
 /// @param value Sample written into the column and expected back unchanged.
@@ -231,9 +231,9 @@ template <typename T>
 [[nodiscard]] ColumnSample SampleOf(T const& value)
 {
     return ColumnSample {
-        .bind = [value](SqlStatement& stmt, SQLSMALLINT parameterIndex) { stmt.BindInputParameter(parameterIndex, value); },
+        .bind = [value](SqlStatement& stmt, std::int16_t parameterIndex) { stmt.BindInputParameter(parameterIndex, value); },
         .verify = [value](SqlResultCursor& cursor,
-                          SQLUSMALLINT columnIndex) { CHECK(cursor.GetColumn<T>(columnIndex) == value); },
+                          SqlColumnIndex columnIndex) { CHECK(cursor.GetColumn<T>(columnIndex) == value); },
     };
 }
 
@@ -293,24 +293,6 @@ constexpr std::string_view PostgresByteaHasNoLength = "PostgreSQL BYTEA carries 
 
 constexpr std::string_view NoBackendHonoursFixedWidthBinary =
     "no backend honours a fixed-width Binary{n}: SQLite emits BLOB, SQL Server VARBINARY(n), PostgreSQL BYTEA";
-
-// Which C++ string type SQLite's single TEXT storage class turns into is decided by the ODBC driver
-// build rather than by SQLite: the unixODBC drivers on the Linux and macOS legs report text as the
-// narrow ODBC types, the Windows build reports the wide counterparts. The stored bytes are
-// identical either way — only the reported type differs.
-#if defined(_WIN32)
-constexpr bool SqliteDriverReportsTextAsUnicode = true;
-#else
-constexpr bool SqliteDriverReportsTextAsUnicode = false;
-#endif
-
-/// @param narrow C++ type generated where the driver reports a character column as narrow text.
-/// @param wide C++ type generated where it reports wide text.
-/// @return Whichever of the two this platform's SQLite ODBC driver produces.
-[[nodiscard]] constexpr std::string_view SqliteText(std::string_view narrow, std::string_view wide)
-{
-    return SqliteDriverReportsTextAsUnicode ? wide : narrow;
-}
 
 /// @param size Declared width the column must come back with.
 /// @return A requirement accepting either the narrow or the wide text type of that width.

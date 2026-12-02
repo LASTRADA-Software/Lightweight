@@ -1806,9 +1806,9 @@ if(_pace_cache_chosen)
     # run with those flags fails, so a launcher that derives its key by
     # preprocessing falls back on *every* translation unit. A build without module
     # units gains nothing from the scan, so it is off while a launcher is in use.
-    # A project that builds or imports modules must turn scanning back on and
-    # drop the launcher after including this file (Lightweight does so in its
-    # root CMakeLists.txt when LIGHTWEIGHT_BUILD_MODULES is ON).
+    # Sources in a CXX_MODULES file set are scanned regardless, and a target
+    # that imports a module sets CXX_SCAN_FOR_MODULES itself; Lightweight also
+    # drops the launcher in a modules build (root CMakeLists.txt).
     set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
     # For the same reason none of them supports /Zi (shared PDB). Force MSVC to

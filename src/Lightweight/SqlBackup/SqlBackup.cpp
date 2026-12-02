@@ -2029,4 +2029,88 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         inputFile, connectionString, concurrency, progress, schema, tableFilter, retrySettings, RestoreSettings {});
 }
 
+namespace detail
+{
+
+    SqlConnectionString OdbcConnectionStringOf(SqlConnectInfo const& info)
+    {
+        if (auto const* connectionString = std::get_if<SqlConnectionString>(&info))
+            return *connectionString;
+        if (auto const* dataSource = std::get_if<SqlConnectionDataSource>(&info))
+            return dataSource->ToConnectionString();
+        throw SqlException(SqlErrorInfo {
+            .nativeErrorCode = 0, .sqlState = "IM001", .message = "SqlBackup is not supported by the SQLite3 driver" });
+    }
+
+} // namespace detail
+
+void Backup(std::filesystem::path const& outputFile,
+            SqlConnectInfo const& connectInfo,
+            unsigned concurrency,
+            ProgressManager& progress,
+            std::string const& schema,
+            std::string const& tableFilter,
+            RetrySettings const& retrySettings,
+            BackupSettings const& backupSettings)
+{
+    Backup(outputFile,
+           detail::OdbcConnectionStringOf(connectInfo),
+           concurrency,
+           progress,
+           schema,
+           tableFilter,
+           retrySettings,
+           backupSettings);
+}
+
+void BackupSchemas(std::filesystem::path const& outputFile,
+                   SqlConnectInfo const& connectInfo,
+                   unsigned concurrency,
+                   ProgressManager& progress,
+                   std::vector<std::string> const& schemas,
+                   std::string const& tableFilter,
+                   RetrySettings const& retrySettings,
+                   BackupSettings const& backupSettings)
+{
+    BackupSchemas(outputFile,
+                  detail::OdbcConnectionStringOf(connectInfo),
+                  concurrency,
+                  progress,
+                  schemas,
+                  tableFilter,
+                  retrySettings,
+                  backupSettings);
+}
+
+RestoreReport Restore(std::filesystem::path const& inputFile,
+                      SqlConnectInfo const& connectInfo,
+                      unsigned concurrency,
+                      ProgressManager& progress,
+                      std::string const& schema,
+                      std::string const& tableFilter,
+                      RetrySettings const& retrySettings)
+{
+    return Restore(
+        inputFile, detail::OdbcConnectionStringOf(connectInfo), concurrency, progress, schema, tableFilter, retrySettings);
+}
+
+RestoreReport Restore(std::filesystem::path const& inputFile,
+                      SqlConnectInfo const& connectInfo,
+                      unsigned concurrency,
+                      ProgressManager& progress,
+                      std::string const& schema,
+                      std::string const& tableFilter,
+                      RetrySettings const& retrySettings,
+                      RestoreSettings const& restoreSettings)
+{
+    return Restore(inputFile,
+                   detail::OdbcConnectionStringOf(connectInfo),
+                   concurrency,
+                   progress,
+                   schema,
+                   tableFilter,
+                   retrySettings,
+                   restoreSettings);
+}
+
 } // namespace Lightweight::SqlBackup

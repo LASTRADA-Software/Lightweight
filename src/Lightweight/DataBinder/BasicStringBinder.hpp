@@ -2,8 +2,15 @@
 
 #pragma once
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "../Driver/Odbc/BoundOutputColumn.hpp"
+#endif
 #include "Core.hpp"
 #include "UnicodeConverter.hpp"
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    #include "Sqlite3StringBinding.hpp"
+#endif
 
 #include <algorithm>
 #include <cassert>
@@ -29,6 +36,7 @@ constexpr inline std::size_t SqlOptimalMaxColumnSize = 4000;
 
 namespace detail
 {
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// The rest of a value whose first transfer was truncated and whose total length the driver reported: the
     /// array grows to that length and the remainder is read in one more transfer. Part of ReadRawColumnArrayData.
     ///
@@ -191,11 +199,14 @@ namespace detail
     ///
     /// @return SQLRETURN indicating the result of the operation.
     template <auto CType, typename ArrayType>
-    SQLRETURN GetRawColumnArrayData(SQLHSTMT stmt, SQLUSMALLINT column, ArrayType* result, SQLLEN* indicator) noexcept
+    SQLRETURN GetRawColumnArrayData(Driver::Odbc::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    ArrayType* result,
+                                    SqlIndicator* indicator) noexcept
     {
         return ReadRawColumnArrayData<CType>(
             [stmt, column](SQLPOINTER buffer, SQLLEN bufferBytes, SQLLEN* reported) noexcept {
-                return SQLGetData(stmt, column, CType, buffer, bufferBytes, reported);
+                return SQLGetData(stmt.handle, column, CType, buffer, bufferBytes, reported);
             },
             result,
             indicator);
@@ -213,12 +224,12 @@ namespace detail
     /// @param stmt The statement holding the result set.
     /// @param column The 1-based column index.
     /// @return The initial buffer size, in bytes.
-    inline size_t InitialCharBufferSize(SQLHSTMT stmt, SQLUSMALLINT column) noexcept
+    inline size_t InitialCharBufferSize(Driver::Odbc::Statement& stmt, SqlColumnIndex column) noexcept
     {
         constexpr size_t DefaultSize = 15;
 
         SQLLEN sqlType {};
-        if (!SQL_SUCCEEDED(SQLColAttribute(stmt, column, SQL_DESC_CONCISE_TYPE, nullptr, 0, nullptr, &sqlType)))
+        if (!SQL_SUCCEEDED(SQLColAttribute(stmt.handle, column, SQL_DESC_CONCISE_TYPE, nullptr, 0, nullptr, &sqlType)))
             return DefaultSize;
         switch (sqlType)
         {
@@ -237,16 +248,16 @@ namespace detail
         }
 
         SQLLEN displaySize {};
-        if (!SQL_SUCCEEDED(SQLColAttribute(stmt, column, SQL_DESC_DISPLAY_SIZE, nullptr, 0, nullptr, &displaySize)))
+        if (!SQL_SUCCEEDED(SQLColAttribute(stmt.handle, column, SQL_DESC_DISPLAY_SIZE, nullptr, 0, nullptr, &displaySize)))
             return DefaultSize;
         return (std::max) (DefaultSize, static_cast<size_t>((std::max) (displaySize, SQLLEN { 0 })) + 1);
     }
 
     template <typename Utf16StringType>
-    SQLRETURN GetColumnUtf16(SQLHSTMT stmt,
-                             SQLUSMALLINT column,
+    SQLRETURN GetColumnUtf16(Driver::Odbc::Statement& stmt,
+                             SqlColumnIndex column,
                              Utf16StringType* result,
-                             SQLLEN* indicator,
+                             SqlIndicator* indicator,
                              SqlDataBinderCallback const& /*cb*/) noexcept
     {
         if constexpr (requires { Utf16StringType::Capacity; })
@@ -256,7 +267,7 @@ namespace detail
             using CharType = Utf16StringType::value_type;
             using StringTraits = SqlBasicStringOperations<Utf16StringType>;
             result->resize(Utf16StringType::Capacity);
-            auto const rv = SQLGetData(stmt,
+            auto const rv = SQLGetData(stmt.handle,
                                        column,
                                        SQL_C_WCHAR,
                                        result->data(),
@@ -316,7 +327,7 @@ namespace detail
         auto info = [&] {
             try
             {
-                return SqlErrorInfo::FromStatementHandle(stmt);
+                return Driver::Odbc::Diagnose(Driver::Odbc::Statement { .handle = stmt });
             }
             catch (...)
             {
@@ -360,7 +371,7 @@ namespace detail
             auto read = std::size_t { 0 };
             try
             {
-                read = ReadBoundValueOfUnknownLength<ContainerBufferOperations, sizeof(char16_t), 0>(
+                read = Driver::Odbc::ReadBoundValueOfUnknownLength<ContainerBufferOperations, sizeof(char16_t), 0>(
                     stmt, column, SQL_C_WCHAR, &staging, indicator, getData);
             }
             catch (...)
@@ -389,7 +400,7 @@ namespace detail
             // the handle's diagnostics, and a bind that fails too only unbinds the column.
             try
             {
-                ThrowBoundValueNotReadable(stmt, column, totalBytes);
+                Driver::Odbc::ThrowBoundValueNotReadable(stmt, column, totalBytes);
             }
             catch (...)
             {
@@ -416,8 +427,11 @@ namespace detail
     }
 
     template <typename StringType>
-    SQLRETURN BindOutputColumnNonUtf16Unicode(
-        SQLHSTMT stmt, SQLUSMALLINT column, StringType* result, SQLLEN* indicator, SqlDataBinderCallback& cb) noexcept
+    SQLRETURN BindOutputColumnNonUtf16Unicode(Driver::Odbc::Statement& stmt,
+                                              SqlColumnIndex column,
+                                              StringType* result,
+                                              SqlIndicator* indicator,
+                                              SqlDataBinderCallback& cb) noexcept
     {
         using CharType = StringType::value_type;
 
@@ -429,7 +443,7 @@ namespace detail
             (std::max) (result->size(), cb.MinimumOutputColumnSize(column, SqlOutputColumnLength::Characters) + 1));
 
         cb.PlanPostProcessOutputColumn([stmt, column, result, indicator, u16String]() {
-            auto const text = ReadBoundUtf16Staging(stmt, column, *u16String, indicator);
+            auto const text = ReadBoundUtf16Staging(stmt.handle, column, *u16String, indicator);
 
             if constexpr (sizeof(typename StringType::value_type) == 1)
                 *result = ToUtf8(text);
@@ -459,13 +473,14 @@ namespace detail
             }
         });
 
-        return SQLBindCol(stmt,
+        return SQLBindCol(stmt.handle,
                           column,
                           SQL_C_WCHAR,
                           static_cast<SQLPOINTER>(u16String->data()),
                           static_cast<SQLLEN>(u16String->size() * sizeof(char16_t)),
                           indicator);
     }
+#endif
 
     /// Converts narrow @p text to UTF-16 as @p binding prescribes (UTF-8, or the process ANSI code page).
     inline std::u16string NarrowTextToUtf16(std::string_view text, NarrowTextBinding binding)
@@ -484,12 +499,13 @@ namespace detail
         return { reinterpret_cast<char const*>(u8String.data()), u8String.size() };
     }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// Binds narrow @p text as a @c SQL_C_WCHAR input parameter, converted to UTF-16 as @p binding prescribes.
     ///
     /// The driver then converts the text to the database encoding itself, so it never interprets
     /// the narrow bytes in an encoding of its own choosing.
-    inline SQLRETURN BindNarrowTextAsUtf16(SQLHSTMT stmt,
-                                           SQLUSMALLINT column,
+    inline SqlResult BindNarrowTextAsUtf16(Driver::Odbc::Statement& stmt,
+                                           SqlColumnIndex column,
                                            std::string_view text,
                                            NarrowTextBinding binding,
                                            SqlDataBinderCallback& cb) noexcept
@@ -505,17 +521,18 @@ namespace detail
         return detail::KeepAliveIfBound(cb,
                                         column,
                                         u16String,
-                                        SQLBindParameter(stmt,
-                                                         column,
-                                                         SQL_PARAM_INPUT,
-                                                         SQL_C_WCHAR,
-                                                         sqlType,
-                                                         NonZeroColumnSize(charCount),
-                                                         0,
-                                                         (SQLPOINTER) u16String->data(),
-                                                         static_cast<SQLLEN>(byteCount),
-                                                         indicator));
+                                        Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                                                column,
+                                                                                SQL_PARAM_INPUT,
+                                                                                SQL_C_WCHAR,
+                                                                                sqlType,
+                                                                                NonZeroColumnSize(charCount),
+                                                                                0,
+                                                                                (SQLPOINTER) u16String->data(),
+                                                                                static_cast<SQLLEN>(byteCount),
+                                                                                indicator)));
     }
+#endif
 
 } // namespace detail
 
@@ -530,8 +547,9 @@ struct SqlDataBinder<AnsiStringType>
 
     static constexpr auto ColumnType = StringTraits::ColumnType;
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN InputParameter(SQLHSTMT stmt,
-                                                             SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                                             SqlColumnIndex column,
                                                              AnsiStringType const& value,
                                                              SqlDataBinderCallback& cb) noexcept
     {
@@ -550,20 +568,20 @@ struct SqlDataBinder<AnsiStringType>
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = static_cast<SQLLEN>(charCount);
 
-        return SQLBindParameter(stmt,
-                                column,
-                                SQL_PARAM_INPUT,
-                                SQL_C_CHAR,
-                                sqlType,
-                                detail::NonZeroColumnSize(charCount),
-                                0,
-                                (SQLPOINTER) StringTraits::Data(&value),
-                                0,
-                                indicator);
+        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                       column,
+                                                       SQL_PARAM_INPUT,
+                                                       SQL_C_CHAR,
+                                                       sqlType,
+                                                       detail::NonZeroColumnSize(charCount),
+                                                       0,
+                                                       (SQLPOINTER) StringTraits::Data(&value),
+                                                       0,
+                                                       indicator));
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN BatchInputParameter(SQLHSTMT stmt,
-                                                                  SQLUSMALLINT column,
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult BatchInputParameter(Driver::Odbc::Statement& stmt,
+                                                                  SqlColumnIndex column,
                                                                   AnsiStringType const* values,
                                                                   size_t rowCount,
                                                                   SqlDataBinderCallback& cb) noexcept
@@ -584,16 +602,16 @@ struct SqlDataBinder<AnsiStringType>
 
         auto const sqlType = static_cast<SQLSMALLINT>(maxLen > SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR);
 
-        return SQLBindParameter(stmt,
-                                column,
-                                SQL_PARAM_INPUT,
-                                SQL_C_CHAR,
-                                sqlType,
-                                detail::NonZeroColumnSize(maxLen),
-                                0,
-                                (SQLPOINTER) values,
-                                sizeof(AnsiStringType),
-                                indicators);
+        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                       column,
+                                                       SQL_PARAM_INPUT,
+                                                       SQL_C_CHAR,
+                                                       sqlType,
+                                                       detail::NonZeroColumnSize(maxLen),
+                                                       0,
+                                                       (SQLPOINTER) values,
+                                                       sizeof(AnsiStringType),
+                                                       indicators));
     }
 
     /// Binds a column-wise batch of narrow strings as @c SQL_C_WCHAR, converted to UTF-16 as @p binding prescribes.
@@ -601,8 +619,8 @@ struct SqlDataBinder<AnsiStringType>
     /// The converted rows are laid out in one buffer with a fixed per-row stride, which the column-wise
     /// parameter array addresses through the bind's buffer length; the statement keeps the buffer until the batch has
     /// executed.
-    static SQLRETURN BatchInputParameterAsUtf16(SQLHSTMT stmt,
-                                                SQLUSMALLINT column,
+    static SqlResult BatchInputParameterAsUtf16(Driver::Odbc::Statement& stmt,
+                                                SqlColumnIndex column,
                                                 AnsiStringType const* values,
                                                 size_t rowCount,
                                                 detail::NarrowTextBinding binding,
@@ -629,19 +647,20 @@ struct SqlDataBinder<AnsiStringType>
         }
 
         auto const sqlType = static_cast<SQLSMALLINT>(maxChars > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR);
-        return detail::KeepAliveIfBound(cb,
-                                        column,
-                                        buffer,
-                                        SQLBindParameter(stmt,
-                                                         column,
-                                                         SQL_PARAM_INPUT,
-                                                         SQL_C_WCHAR,
-                                                         sqlType,
-                                                         detail::NonZeroColumnSize(maxChars),
-                                                         0,
-                                                         (SQLPOINTER) buffer->data(),
-                                                         static_cast<SQLLEN>(rowStride * sizeof(char16_t)),
-                                                         indicators));
+        return detail::KeepAliveIfBound(
+            cb,
+            column,
+            buffer,
+            Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                    column,
+                                                    SQL_PARAM_INPUT,
+                                                    SQL_C_WCHAR,
+                                                    sqlType,
+                                                    detail::NonZeroColumnSize(maxChars),
+                                                    0,
+                                                    (SQLPOINTER) buffer->data(),
+                                                    static_cast<SQLLEN>(rowStride * sizeof(char16_t)),
+                                                    indicators)));
     }
 
     /// Binds an inline fixed-capacity string column of a native row-wise batch zero-copy.
@@ -657,8 +676,8 @@ struct SqlDataBinder<AnsiStringType>
     /// semantics); non-ASCII payloads on PostgreSQL should use the per-row path.
     /// @note PRE (guaranteed by the caller): row-wise binding with @c SQL_ATTR_PARAM_BIND_TYPE ==
     /// @p rowStride and @c rowStride % alignof(SQLLEN) == 0.
-    static SQLRETURN BatchRowWiseInputParameter(SQLHSTMT stmt,
-                                                SQLUSMALLINT column,
+    static SqlResult BatchRowWiseInputParameter(Driver::Odbc::Statement& stmt,
+                                                SqlColumnIndex column,
                                                 AnsiStringType const* elem0,
                                                 std::size_t rowStride,
                                                 std::size_t rowCount,
@@ -683,22 +702,22 @@ struct SqlDataBinder<AnsiStringType>
     /// slot already holds the string length, or @c SQL_NULL_DATA for a NULL row. Shared by the
     /// non-optional row-wise binder and the @c std::optional row-wise binder so the bind incantation
     /// (and its @c Capacity / buffer-length arithmetic) lives in exactly one place.
-    static SQLRETURN BatchRowWiseBindInline(SQLHSTMT stmt,
-                                            SQLUSMALLINT column,
+    static SqlResult BatchRowWiseBindInline(Driver::Odbc::Statement& stmt,
+                                            SqlColumnIndex column,
                                             AnsiStringType const* elem0,
-                                            SQLLEN* indicators) noexcept
+                                            SqlIndicator* indicators) noexcept
         requires requires { AnsiStringType::Capacity; }
     {
-        return SQLBindParameter(stmt,
-                                column,
-                                SQL_PARAM_INPUT,
-                                SQL_C_CHAR,
-                                SQL_VARCHAR,
-                                AnsiStringType::Capacity,
-                                0,
-                                (SQLPOINTER) StringTraits::Data(elem0),
-                                static_cast<SQLLEN>(AnsiStringType::Capacity) + 1,
-                                indicators);
+        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                       column,
+                                                       SQL_PARAM_INPUT,
+                                                       SQL_C_CHAR,
+                                                       SQL_VARCHAR,
+                                                       AnsiStringType::Capacity,
+                                                       0,
+                                                       (SQLPOINTER) StringTraits::Data(elem0),
+                                                       static_cast<SQLLEN>(AnsiStringType::Capacity) + 1,
+                                                       indicators));
     }
 
     /// Binds an array of @c std::optional<fixed-capacity-string> in a native row-wise batch zero-copy.
@@ -714,8 +733,8 @@ struct SqlDataBinder<AnsiStringType>
     ///
     /// @note PRE (guaranteed by the caller): row-wise binding with @c SQL_ATTR_PARAM_BIND_TYPE ==
     /// @p rowStride and @c rowStride % alignof(SQLLEN) == 0.
-    static SQLRETURN BatchRowWiseInputParameterOptional(SQLHSTMT stmt,
-                                                        SQLUSMALLINT column,
+    static SqlResult BatchRowWiseInputParameterOptional(Driver::Odbc::Statement& stmt,
+                                                        SqlColumnIndex column,
                                                         std::optional<AnsiStringType> const* elem0,
                                                         std::size_t rowStride,
                                                         std::size_t rowCount,
@@ -742,8 +761,11 @@ struct SqlDataBinder<AnsiStringType>
         return BatchRowWiseBindInline(stmt, column, containedRow0, reinterpret_cast<SQLLEN*>(indicatorBytes));
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN OutputColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, AnsiStringType* result, SQLLEN* indicator, SqlDataBinderCallback& cb) noexcept
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult OutputColumn(Driver::Odbc::Statement& stmt,
+                                                           SqlColumnIndex column,
+                                                           AnsiStringType* result,
+                                                           SqlIndicator* indicator,
+                                                           SqlDataBinderCallback& cb) noexcept
     {
         // Read narrow strings back through UTF-16 + SQL_C_WCHAR where InputParameter writes them that way,
         // converting with the same encoding. (Self-contained rather than reusing BindOutputColumnNonUtf16Unicode,
@@ -757,8 +779,8 @@ struct SqlDataBinder<AnsiStringType>
                                           cb.MinimumOutputColumnSize(column, SqlOutputColumnLength::Characters) + 1));
 
             cb.PlanPostProcessOutputColumn([stmt, column, result, indicator, u16String, binding]() {
-                auto const narrowText =
-                    detail::Utf16ToNarrowText(detail::ReadBoundUtf16Staging(stmt, column, *u16String, indicator), binding);
+                auto const narrowText = detail::Utf16ToNarrowText(
+                    detail::ReadBoundUtf16Staging(stmt.handle, column, *u16String, indicator), binding);
                 // Resize may clamp to a fixed-capacity string's Capacity; copy only the post-clamp
                 // length so a multi-byte expansion never overruns the inline buffer.
                 StringTraits::Resize(result, static_cast<SQLLEN>(narrowText.size()));
@@ -772,12 +794,12 @@ struct SqlDataBinder<AnsiStringType>
                     }
             });
 
-            return SQLBindCol(stmt,
-                              column,
-                              SQL_C_WCHAR,
-                              static_cast<SQLPOINTER>(u16String->data()),
-                              static_cast<SQLLEN>(u16String->size() * sizeof(char16_t)),
-                              indicator);
+            return Driver::Odbc::ToResult(SQLBindCol(stmt.handle,
+                                                     column,
+                                                     SQL_C_WCHAR,
+                                                     static_cast<SQLPOINTER>(u16String->data()),
+                                                     static_cast<SQLLEN>(u16String->size() * sizeof(char16_t)),
+                                                     indicator));
         }
 
         if constexpr (requires { AnsiStringType::Capacity; })
@@ -807,22 +829,26 @@ struct SqlDataBinder<AnsiStringType>
         else
         {
             cb.PlanPostProcessOutputColumn(
-                [stmt, column, indicator, result]() { PostProcessOutputColumn(stmt, column, result, indicator); });
-            detail::PlanBoundBufferRestore<StringTraits, 1, 0>(column, SQL_C_CHAR, result, indicator, cb);
+                [stmt, column, indicator, result]() mutable { PostProcessOutputColumn(stmt, column, result, indicator); });
+            Driver::Odbc::PlanBoundBufferRestore<StringTraits, 1, 0>(column, SQL_C_CHAR, result, indicator, cb);
         }
 
-        return SQLBindCol(stmt, column, SQL_C_CHAR, (SQLPOINTER) StringTraits::Data(result), bufferLength, indicator);
+        return Driver::Odbc::ToResult(
+            SQLBindCol(stmt.handle, column, SQL_C_CHAR, (SQLPOINTER) StringTraits::Data(result), bufferLength, indicator));
     }
 
-    static void PostProcessOutputColumn(SQLHSTMT stmt, SQLUSMALLINT column, AnsiStringType* result, SQLLEN* indicator)
+    static void PostProcessOutputColumn(Driver::Odbc::Statement& stmt,
+                                        SqlColumnIndex column,
+                                        AnsiStringType* result,
+                                        SqlIndicator* indicator)
     {
         // Now resize the string to the actual length of the data
         // NB: If the indicator is greater than the buffer size, we have a truncation.
         if (*indicator == SQL_NO_TOTAL)
         {
             // Longer than the buffer, length unknown: read it again in full.
-            auto const read =
-                detail::ReadBoundValueOfUnknownLength<StringTraits, 1, 0>(stmt, column, SQL_C_CHAR, result, indicator);
+            auto const read = Driver::Odbc::ReadBoundValueOfUnknownLength<StringTraits, 1, 0>(
+                stmt.handle, column, SQL_C_CHAR, result, indicator);
             StringTraits::Resize(result, static_cast<SQLLEN>(read));
         }
         else if (*indicator == SQL_NULL_DATA)
@@ -844,19 +870,19 @@ struct SqlDataBinder<AnsiStringType>
             auto const totalCharsRequired = *indicator;
             StringTraits::Resize(result, totalCharsRequired + 1);
             auto const sqlResult =
-                SQLGetData(stmt, column, SQL_C_CHAR, StringTraits::Data(result), totalCharsRequired + 1, indicator);
+                SQLGetData(stmt.handle, column, SQL_C_CHAR, StringTraits::Data(result), totalCharsRequired + 1, indicator);
             if (!SQL_SUCCEEDED(sqlResult))
-                detail::ThrowBoundValueNotReadable(stmt, column, totalCharsRequired);
+                Driver::Odbc::ThrowBoundValueNotReadable(stmt.handle, column, totalCharsRequired);
             assert(*indicator == totalCharsRequired);
             StringTraits::Resize(result, totalCharsRequired);
         }
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-    static SQLRETURN GetColumn(SQLHSTMT stmt,
-                               SQLUSMALLINT column,
+    static SqlResult GetColumn(Driver::Odbc::Statement& stmt,
+                               SqlColumnIndex column,
                                AnsiStringType* result,
-                               SQLLEN* indicator,
+                               SqlIndicator* indicator,
                                SqlDataBinderCallback const& cb) noexcept
     {
         // Fetch narrow strings via UTF-16 + SQL_C_WCHAR where InputParameter writes them that way,
@@ -866,7 +892,7 @@ struct SqlDataBinder<AnsiStringType>
             auto u16String = std::u16string {};
             auto const sqlResult = detail::GetColumnUtf16(stmt, column, &u16String, indicator, cb);
             if (!SQL_SUCCEEDED(sqlResult))
-                return sqlResult;
+                return Driver::Odbc::ToResult(sqlResult);
 
             auto const narrowText = detail::Utf16ToNarrowText(u16String, binding);
             // Resize may clamp to a fixed-capacity string's Capacity, so copy only what fits
@@ -879,7 +905,7 @@ struct SqlDataBinder<AnsiStringType>
             if constexpr (requires { StringTraits::PostProcessOutputColumn(result, *indicator); })
                 if (*indicator != SQL_NULL_DATA && *indicator != SQL_NO_TOTAL)
                     StringTraits::PostProcessOutputColumn(result, static_cast<SQLLEN>(StringTraits::Size(result)));
-            return sqlResult;
+            return Driver::Odbc::ToResult(sqlResult);
         }
 
         if constexpr (requires { AnsiStringType::Capacity; })
@@ -887,8 +913,8 @@ struct SqlDataBinder<AnsiStringType>
             StringTraits::Resize(result, AnsiStringType::Capacity);
             // BufferLength for SQL_C_CHAR must include space for the null terminator;
             // _data is sized N+1 to accommodate it.
-            SQLRETURN const rv =
-                SQLGetData(stmt, column, SQL_C_CHAR, StringTraits::Data(result), AnsiStringType::Capacity + 1, indicator);
+            SQLRETURN const rv = SQLGetData(
+                stmt.handle, column, SQL_C_CHAR, StringTraits::Data(result), AnsiStringType::Capacity + 1, indicator);
             if (rv == SQL_SUCCESS || rv == SQL_NO_DATA)
             {
                 if (*indicator == SQL_NULL_DATA)
@@ -899,7 +925,7 @@ struct SqlDataBinder<AnsiStringType>
             }
             if constexpr (requires { StringTraits::PostProcessOutputColumn(result, *indicator); })
                 StringTraits::PostProcessOutputColumn(result, *indicator);
-            return rv;
+            return Driver::Odbc::ToResult(rv);
         }
         else
         {
@@ -911,7 +937,7 @@ struct SqlDataBinder<AnsiStringType>
                 auto* const bufferStart = StringTraits::Data(result) + writeIndex;
                 size_t const bufferSize = StringTraits::Size(result) - writeIndex;
                 SQLRETURN const rv =
-                    SQLGetData(stmt, column, SQL_C_CHAR, bufferStart, static_cast<SQLLEN>(bufferSize), indicator);
+                    SQLGetData(stmt.handle, column, SQL_C_CHAR, bufferStart, static_cast<SQLLEN>(bufferSize), indicator);
                 switch (rv)
                 {
                     case SQL_SUCCESS:
@@ -922,7 +948,7 @@ struct SqlDataBinder<AnsiStringType>
                             StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex) + *indicator);
                             *indicator = static_cast<SQLLEN>(StringTraits::Size(result));
                         }
-                        return SQL_SUCCESS;
+                        return SqlResult::Success;
                     case SQL_SUCCESS_WITH_INFO: {
                         // more data pending
                         if (*indicator == SQL_NO_TOTAL)
@@ -941,18 +967,65 @@ struct SqlDataBinder<AnsiStringType>
                         {
                             // We have no truncation and the server knows how much data is left.
                             StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex) + *indicator - 1);
-                            return SQL_SUCCESS;
+                            return SqlResult::Success;
                         }
                         break;
                     }
                     default:
                         if constexpr (requires { StringTraits::PostProcessOutputColumn(result, *indicator); })
                             StringTraits::PostProcessOutputColumn(result, *indicator);
-                        return rv;
+                        return Driver::Odbc::ToResult(rv);
                 }
             }
         }
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds the string's bytes as UTF-8 text with their length, zero-copy (@c BindText).
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param value The string; it must stay alive and unchanged as long as the binding is executed.
+    /// @param cb Keeps a converted text alive as long as the parameter's binding.
+    /// @return The result of the bind.
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    AnsiStringType const& value,
+                                    SqlDataBinderCallback& cb) noexcept
+    {
+        return detail::Sqlite3BindString(stmt, column, StringTraits::Data(&value), StringTraits::Size(&value), cb);
+    }
+
+    /// Registers the reader of @p column, filling @p result on every fetch (bound once, correct for every row).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the text; it must outlive the fetches.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the registration.
+    static SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  AnsiStringType* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::RegisterOutputColumn(stmt, column, result, indicator);
+    }
+
+    /// Reads column @p column of the current row as UTF-8 text, verbatim (see @c detail::Sqlite3ReadString).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the text; cleared on NULL.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the read.
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               AnsiStringType* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& /*cb*/) noexcept
+    {
+        return detail::Sqlite3ReadString(stmt, column, result, indicator);
+    }
+#endif
 
     static LIGHTWEIGHT_FORCE_INLINE std::string_view Inspect(AnsiStringType const& value) noexcept
     {
@@ -973,10 +1046,11 @@ struct SqlDataBinder<Utf16StringType>
 
     static constexpr auto ColumnType = StringTraits::ColumnType;
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     static constexpr auto CType = SQL_C_WCHAR;
 
-    static SQLRETURN InputParameter(SQLHSTMT stmt,
-                                    SQLUSMALLINT column,
+    static SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                    SqlColumnIndex column,
                                     Utf16StringType const& value,
                                     SqlDataBinderCallback& cb) noexcept
     {
@@ -992,20 +1066,23 @@ struct SqlDataBinder<Utf16StringType>
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = static_cast<SQLLEN>(sizeInBytes);
 
-        return SQLBindParameter(stmt,
-                                column,
-                                SQL_PARAM_INPUT,
-                                CType,
-                                sqlType,
-                                detail::NonZeroColumnSize(charCount),
-                                0,
-                                (SQLPOINTER) data,
-                                static_cast<SQLLEN>(sizeInBytes),
-                                indicator);
+        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                       column,
+                                                       SQL_PARAM_INPUT,
+                                                       CType,
+                                                       sqlType,
+                                                       detail::NonZeroColumnSize(charCount),
+                                                       0,
+                                                       (SQLPOINTER) data,
+                                                       static_cast<SQLLEN>(sizeInBytes),
+                                                       indicator));
     }
 
-    static SQLRETURN OutputColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, Utf16StringType* result, SQLLEN* indicator, SqlDataBinderCallback& cb) noexcept
+    static SqlResult OutputColumn(Driver::Odbc::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  Utf16StringType* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& cb) noexcept
     {
         if constexpr (requires { Utf16StringType::Capacity; })
             StringTraits::Resize(result, Utf16StringType::Capacity);
@@ -1022,7 +1099,7 @@ struct SqlDataBinder<Utf16StringType>
         }
         else
         {
-            detail::PlanBoundBufferRestore<StringTraits, sizeof(CharType), 1>(column, CType, result, indicator, cb);
+            Driver::Odbc::PlanBoundBufferRestore<StringTraits, sizeof(CharType), 1>(column, CType, result, indicator, cb);
             cb.PlanPostProcessOutputColumn([stmt, column, indicator, result]() {
                 // Now resize the string to the actual length of the data
                 // NB: If the indicator is greater than the buffer size, we have a truncation.
@@ -1031,8 +1108,8 @@ struct SqlDataBinder<Utf16StringType>
                 else if (*indicator == SQL_NO_TOTAL)
                 {
                     // Longer than the buffer, length unknown: read it again in full.
-                    auto const read = detail::ReadBoundValueOfUnknownLength<StringTraits, sizeof(CharType), 1>(
-                        stmt, column, CType, result, indicator);
+                    auto const read = Driver::Odbc::ReadBoundValueOfUnknownLength<StringTraits, sizeof(CharType), 1>(
+                        stmt.handle, column, CType, result, indicator);
                     StringTraits::Resize(result, static_cast<SQLLEN>(read));
                 }
                 else if (*indicator <= static_cast<SQLLEN>(result->size() * sizeof(char16_t)))
@@ -1043,29 +1120,78 @@ struct SqlDataBinder<Utf16StringType>
                     auto const totalBytes = *indicator;
                     *indicator += sizeof(char16_t); // Add space to hold the null terminator
                     result->resize(totalCharsRequired);
-                    auto const sqlResult = SQLGetData(stmt, column, SQL_C_WCHAR, result->data(), *indicator, indicator);
+                    auto const sqlResult =
+                        SQLGetData(stmt.handle, column, SQL_C_WCHAR, result->data(), *indicator, indicator);
                     if (!SQL_SUCCEEDED(sqlResult))
-                        detail::ThrowBoundValueNotReadable(stmt, column, totalBytes);
+                        Driver::Odbc::ThrowBoundValueNotReadable(stmt.handle, column, totalBytes);
                     assert(std::cmp_equal(*indicator, totalCharsRequired * sizeof(char16_t)));
                 }
             });
         }
-        return SQLBindCol(stmt,
-                          column,
-                          CType,
-                          (SQLPOINTER) StringTraits::Data(result),
-                          (SQLLEN) ((StringTraits::Size(result) + 1) * sizeof(CharType)),
-                          indicator);
+        return Driver::Odbc::ToResult(SQLBindCol(stmt.handle,
+                                                 column,
+                                                 CType,
+                                                 (SQLPOINTER) StringTraits::Data(result),
+                                                 (SQLLEN) ((StringTraits::Size(result) + 1) * sizeof(CharType)),
+                                                 indicator));
     }
 
-    static SQLRETURN GetColumn(SQLHSTMT stmt,
-                               SQLUSMALLINT column,
+    static SqlResult GetColumn(Driver::Odbc::Statement& stmt,
+                               SqlColumnIndex column,
                                Utf16StringType* result,
-                               SQLLEN* indicator,
+                               SqlIndicator* indicator,
                                SqlDataBinderCallback const& cb) noexcept
     {
-        return detail::GetColumnUtf16(stmt, column, result, indicator, cb);
+        return Driver::Odbc::ToResult(detail::GetColumnUtf16(stmt, column, result, indicator, cb));
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds the string as UTF-16 text with its length, zero-copy (@c BindText16) when it is well-formed UTF-16; text with
+    /// an unpaired surrogate is converted to UTF-8 as UTF-32 is.
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param value The string; it must stay alive and unchanged as long as the binding is executed.
+    /// @param cb Keeps a converted text alive as long as the parameter's binding.
+    /// @return The result of the bind.
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    Utf16StringType const& value,
+                                    SqlDataBinderCallback& cb) noexcept
+    {
+        return detail::Sqlite3BindString(stmt, column, StringTraits::Data(&value), StringTraits::Size(&value), cb);
+    }
+
+    /// Registers the reader of @p column, filling @p result on every fetch (bound once, correct for every row).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the text; it must outlive the fetches.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the registration.
+    static SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  Utf16StringType* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::RegisterOutputColumn(stmt, column, result, indicator);
+    }
+
+    /// Reads column @p column of the current row as UTF-16 text, verbatim (see @c detail::Sqlite3ReadString).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the text; cleared on NULL.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the read.
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               Utf16StringType* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& /*cb*/) noexcept
+    {
+        return detail::Sqlite3ReadString(stmt, column, result, indicator);
+    }
+#endif
 
     static LIGHTWEIGHT_FORCE_INLINE std::string Inspect(Utf16StringType const& value) noexcept
     {
@@ -1087,8 +1213,9 @@ struct SqlDataBinder<Utf32StringType>
 
     static constexpr auto ColumnType = StringTraits::ColumnType;
 
-    static SQLRETURN InputParameter(SQLHSTMT stmt,
-                                    SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                    SqlColumnIndex column,
                                     Utf32StringType const& value,
                                     SqlDataBinderCallback& cb) noexcept
     {
@@ -1107,42 +1234,94 @@ struct SqlDataBinder<Utf32StringType>
         return detail::KeepAliveIfBound(cb,
                                         column,
                                         u16String,
-                                        SQLBindParameter(stmt,
-                                                         column,
-                                                         SQL_PARAM_INPUT,
-                                                         CType,
-                                                         sqlType,
-                                                         detail::NonZeroColumnSize(charCount),
-                                                         0,
-                                                         (SQLPOINTER) data,
-                                                         static_cast<SQLLEN>(sizeInBytes),
-                                                         indicator));
+                                        Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                                                column,
+                                                                                SQL_PARAM_INPUT,
+                                                                                CType,
+                                                                                sqlType,
+                                                                                detail::NonZeroColumnSize(charCount),
+                                                                                0,
+                                                                                (SQLPOINTER) data,
+                                                                                static_cast<SQLLEN>(sizeInBytes),
+                                                                                indicator)));
     }
 
-    static SQLRETURN OutputColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, Utf32StringType* result, SQLLEN* indicator, SqlDataBinderCallback& cb) noexcept
+    static SqlResult OutputColumn(Driver::Odbc::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  Utf32StringType* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& cb) noexcept
     {
-        return detail::BindOutputColumnNonUtf16Unicode<Utf32StringType>(stmt, column, result, indicator, cb);
+        return Driver::Odbc::ToResult(
+            detail::BindOutputColumnNonUtf16Unicode<Utf32StringType>(stmt, column, result, indicator, cb));
     }
 
-    static SQLRETURN GetColumn(SQLHSTMT stmt,
-                               SQLUSMALLINT column,
+    static SqlResult GetColumn(Driver::Odbc::Statement& stmt,
+                               SqlColumnIndex column,
                                Utf32StringType* result,
-                               SQLLEN* indicator,
+                               SqlIndicator* indicator,
                                SqlDataBinderCallback const& cb) noexcept
     {
         auto u16String = std::u16string {};
         auto const sqlResult = detail::GetColumnUtf16(stmt, column, &u16String, indicator, cb);
         if (!SQL_SUCCEEDED(sqlResult))
-            return sqlResult;
+            return Driver::Odbc::ToResult(sqlResult);
 
         auto const u32String = ToUtf32(u16String);
         // A fixed-capacity target may hold fewer: copy only what Resize() gave room for.
         StringTraits::Resize(result, static_cast<SQLLEN>(u32String.size()));
         std::copy_n((CharType const*) u32String.data(), StringTraits::Size(result), StringTraits::Data(result));
 
-        return sqlResult;
+        return Driver::Odbc::ToResult(sqlResult);
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds the string converted to UTF-8 text; the statement keeps the converted text as long as the binding.
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param value The string; it must stay alive and unchanged as long as the binding is executed.
+    /// @param cb Keeps a converted text alive as long as the parameter's binding.
+    /// @return The result of the bind.
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    Utf32StringType const& value,
+                                    SqlDataBinderCallback& cb) noexcept
+    {
+        return detail::Sqlite3BindString(stmt, column, StringTraits::Data(&value), StringTraits::Size(&value), cb);
+    }
+
+    /// Registers the reader of @p column, filling @p result on every fetch (bound once, correct for every row).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the text; it must outlive the fetches.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the registration.
+    static SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  Utf32StringType* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::RegisterOutputColumn(stmt, column, result, indicator);
+    }
+
+    /// Reads column @p column of the current row as text, decoded from UTF-8 into code points (see @c
+    /// detail::Sqlite3ReadString).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the text; cleared on NULL.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the read.
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               Utf32StringType* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& /*cb*/) noexcept
+    {
+        return detail::Sqlite3ReadString(stmt, column, result, indicator);
+    }
+#endif
 
     static LIGHTWEIGHT_FORCE_INLINE std::string Inspect(Utf32StringType const& value) noexcept
     {
@@ -1162,8 +1341,9 @@ struct SqlDataBinder<Utf8StringType>
 
     static constexpr auto ColumnType = StringTraits::ColumnType;
 
-    static SQLRETURN InputParameter(SQLHSTMT stmt,
-                                    SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                    SqlColumnIndex column,
                                     Utf8StringType const& value,
                                     SqlDataBinderCallback& cb) noexcept
     {
@@ -1182,28 +1362,32 @@ struct SqlDataBinder<Utf8StringType>
         return detail::KeepAliveIfBound(cb,
                                         column,
                                         u16String,
-                                        SQLBindParameter(stmt,
-                                                         column,
-                                                         SQL_PARAM_INPUT,
-                                                         CType,
-                                                         sqlType,
-                                                         detail::NonZeroColumnSize(charCount),
-                                                         0,
-                                                         (SQLPOINTER) u16String->data(),
-                                                         static_cast<SQLLEN>(byteCount),
-                                                         indicator));
+                                        Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                                                column,
+                                                                                SQL_PARAM_INPUT,
+                                                                                CType,
+                                                                                sqlType,
+                                                                                detail::NonZeroColumnSize(charCount),
+                                                                                0,
+                                                                                (SQLPOINTER) u16String->data(),
+                                                                                static_cast<SQLLEN>(byteCount),
+                                                                                indicator)));
     }
 
-    static SQLRETURN OutputColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, Utf8StringType* result, SQLLEN* indicator, SqlDataBinderCallback& cb) noexcept
+    static SqlResult OutputColumn(Driver::Odbc::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  Utf8StringType* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& cb) noexcept
     {
-        return detail::BindOutputColumnNonUtf16Unicode<Utf8StringType>(stmt, column, result, indicator, cb);
+        return Driver::Odbc::ToResult(
+            detail::BindOutputColumnNonUtf16Unicode<Utf8StringType>(stmt, column, result, indicator, cb));
     }
 
-    static SQLRETURN GetColumn(SQLHSTMT stmt,
-                               SQLUSMALLINT column,
+    static SqlResult GetColumn(Driver::Odbc::Statement& stmt,
+                               SqlColumnIndex column,
                                Utf8StringType* result,
-                               SQLLEN* indicator,
+                               SqlIndicator* indicator,
                                SqlDataBinderCallback const& cb) noexcept
     {
         auto u16String = std::u16string {};
@@ -1211,8 +1395,55 @@ struct SqlDataBinder<Utf8StringType>
         auto const sqlReturn = detail::GetColumnUtf16(stmt, column, &u16String, indicator, cb);
         if (SQL_SUCCEEDED(sqlReturn))
             *result = ToUtf8(u16String);
-        return sqlReturn;
+        return Driver::Odbc::ToResult(sqlReturn);
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds the string's bytes as UTF-8 text with their length, zero-copy (@c BindText).
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param value The string; it must stay alive and unchanged as long as the binding is executed.
+    /// @param cb Keeps a converted text alive as long as the parameter's binding.
+    /// @return The result of the bind.
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    Utf8StringType const& value,
+                                    SqlDataBinderCallback& cb) noexcept
+    {
+        return detail::Sqlite3BindString(stmt, column, StringTraits::Data(&value), StringTraits::Size(&value), cb);
+    }
+
+    /// Registers the reader of @p column, filling @p result on every fetch (bound once, correct for every row).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the text; it must outlive the fetches.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the registration.
+    static SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  Utf8StringType* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::RegisterOutputColumn(stmt, column, result, indicator);
+    }
+
+    /// Reads column @p column of the current row as UTF-8 text, verbatim (see @c detail::Sqlite3ReadString).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the text; cleared on NULL.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the read.
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               Utf8StringType* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& /*cb*/) noexcept
+    {
+        return detail::Sqlite3ReadString(stmt, column, result, indicator);
+    }
+#endif
 
     static LIGHTWEIGHT_FORCE_INLINE std::string Inspect(Utf8StringType const& value) noexcept
     {

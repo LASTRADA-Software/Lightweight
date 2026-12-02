@@ -4,7 +4,9 @@
 
 #include <Lightweight/DataMapper/Field.hpp>
 #include <Lightweight/DataMapper/Record.hpp>
-#include <Lightweight/SqlBackup/Common.hpp>
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include <Lightweight/SqlBackup/Common.hpp>
+#endif
 #include <Lightweight/SqlConnectInfo.hpp>
 #include <Lightweight/SqlDataBinder.hpp>
 #include <Lightweight/SqlError.hpp>
@@ -283,6 +285,7 @@ TEST_CASE("RecordStorageFieldCount compile-time counting", "[Utils][CompileTime]
 // SqlConnectionString / ParseConnectionString / BuildConnectionString
 // ================================================================================================
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("SqlConnectionString::SanitizePwd masks password", "[SqlConnectInfo]")
 {
     auto const sanitized = SqlConnectionString::SanitizePwd("Driver={SQLite3};DATABASE=test.db;UID=admin;PWD=secret123;");
@@ -423,6 +426,7 @@ TEST_CASE("SqlConnectionString equality and ordering", "[SqlConnectInfo]")
     CHECK(a != c);
     CHECK(a < c);
 }
+#endif
 
 // ================================================================================================
 // SqlError / SqlErrorCategory
@@ -608,6 +612,7 @@ TEST_CASE("SqlSchema::ForeignKeyConstraint ordering", "[SqlSchema]")
 // SqlBackup::detail utility functions
 // ================================================================================================
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("SqlBackup::detail::IsTransientError classifies error states", "[SqlBackup]")
 {
     using Lightweight::SqlErrorInfo;
@@ -700,6 +705,7 @@ TEST_CASE("SqlBackup::detail::FormatTableName quotes names", "[SqlBackup]")
     CHECK(FormatTableName("", "Users") == "\"Users\"");
     CHECK(FormatTableName("dbo", "Users") == "\"dbo\".\"Users\"");
 }
+#endif
 
 // ================================================================================================
 // SqlLogger: exercise the standard / trace / null loggers via direct invocation

@@ -472,7 +472,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlVariant fetches DECIMAL columns by scale", 
 
     // MSSQL's SQLGetData requires strictly ascending column access, so fetch all
     // nine scales in order; every arm of the DECIMAL scale dispatch executes.
-    auto fetchVariant = [&](SQLUSMALLINT column) {
+    auto fetchVariant = [&](SqlColumnIndex column) {
         SqlVariant v;
         CHECK(cursor.GetColumn(column, &v));
         return v;
@@ -657,20 +657,25 @@ TEST_CASE_METHOD(SqlTestFixture,
 namespace
 {
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 [[nodiscard]] SQLLEN FetchConciseType(SqlStatement& stmt, std::string_view selectSql, SQLUSMALLINT columnIndex)
 {
     auto cursor = stmt.ExecuteDirect(selectSql);
     SQLLEN value {};
-    auto const rc = SQLColAttributeW(stmt.NativeHandle(), columnIndex, SQL_DESC_CONCISE_TYPE, nullptr, 0, nullptr, &value);
+    auto const rc =
+        SQLColAttributeW(Driver::Odbc::NativeHandle(stmt), columnIndex, SQL_DESC_CONCISE_TYPE, nullptr, 0, nullptr, &value);
     REQUIRE(SQL_SUCCEEDED(rc));
     return value;
 }
+#endif
 
 } // namespace
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "ODBC assumption: DATE column reports SQL_TYPE_DATE", "[SqlVariant][ODBC][assumption]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // the ODBC driver's concise type codes
     stmt.MigrateDirect(
         [](auto& migration) { migration.CreateTable("AssumeDate").RequiredColumn("d", SqlColumnTypeDefinitions::Date {}); });
     CHECK(FetchConciseType(stmt, R"(SELECT "d" FROM "AssumeDate")", 1) == SQL_TYPE_DATE);
@@ -682,6 +687,7 @@ TEST_CASE_METHOD(SqlTestFixture, "ODBC assumption: TIME column reports SQL_TYPE_
     // (-154); every other supported driver reports the ODBC-standard
     // `SQL_TYPE_TIME` (92). Both codes route to `SqlTime` in the variant switch.
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // the ODBC driver's concise type codes
     stmt.MigrateDirect(
         [](auto& migration) { migration.CreateTable("AssumeTime").RequiredColumn("t", SqlColumnTypeDefinitions::Time {}); });
     auto const concise = FetchConciseType(stmt, R"(SELECT "t" FROM "AssumeTime")", 1);
@@ -693,6 +699,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "[SqlVariant][ODBC][assumption]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // the ODBC driver's concise type codes
     stmt.MigrateDirect([](auto& migration) {
         migration.CreateTable("AssumeTs").RequiredColumn("ts", SqlColumnTypeDefinitions::DateTime {});
     });
@@ -705,11 +712,13 @@ TEST_CASE_METHOD(SqlTestFixture, "ODBC assumption: BOOLEAN column reports SQL_BI
     // docs/data-binder.md and scripts/tests/.test-env.yml. A failure here on PG most
     // likely means that option is missing from the live connection string.
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // the ODBC driver's concise type codes
     stmt.MigrateDirect([](auto& migration) {
         migration.CreateTable("AssumeBool").RequiredColumn("flag", SqlColumnTypeDefinitions::Bool {});
     });
     CHECK(FetchConciseType(stmt, R"(SELECT "flag" FROM "AssumeBool")", 1) == SQL_BIT);
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlVariant fetches BIGINT columns and untyped NULL literals", "[SqlVariant]")
 {

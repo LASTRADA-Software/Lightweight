@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string_view>
 
 namespace Lightweight
 {
@@ -26,13 +27,17 @@ namespace detail
     /// - @c Pool::PoolRelationLoadSource (Pool.hpp) - attached by @c Pool::MakeEntry to every mapper the
     ///   pool creates, via @ref AdoptRelationLoadSource; borrows from that pool.
     /// - @c GlobalPoolLoadSource (DataMapper.cpp) - chosen by @c DataMapper::RelationLoadSourceForLoaders
-    ///   for a plain mapper on the default connection string; forwards to @ref GlobalDataMapperPool.
-    /// - @c ConnectionStringLoadSource (DataMapper.cpp) - chosen for a plain mapper on any other
-    ///   connection string; reconnects with it.
+    ///   for a plain mapper on the default connect info; forwards to @ref GlobalDataMapperPool.
+    /// - @c ConnectInfoLoadSource (DataMapper.cpp) - chosen for a plain mapper on any other connect info;
+    ///   reconnects from it.
     /// - @c DefaultPinnedLoadSource (DataMapper.cpp) - wraps the first two, see
-    ///   @ref PinToDefaultConnectionString. A record may therefore outlive the mapper - or pool lease - it was read
-    /// through, and still load its relations from the same database: a pooled mapper's source borrows
-    /// from its pool, and a plain mapper's source reconnects with its connection string.
+    ///   @ref PinToDefaultConnectInfo.
+    /// - the source @ref MakeUnsharedInMemoryLoadSource makes for each mapper on a private in-memory SQLite
+    ///   database, plain or pooled; it never loads, since no other connection reaches that database.
+    ///
+    /// A record may therefore outlive the mapper - or pool lease - it was read through, and still load its
+    /// relations from the same database: a pooled mapper's source borrows from its pool, and a plain
+    /// mapper's source reconnects from its connect info.
     class RelationLoadSource
     {
       public:
@@ -50,22 +55,41 @@ namespace detail
         /// connection or statement.
         ///
         /// @return The borrowed mapper (never null); @ref RelationError::Outdated when the records this
-        ///         source serves belong to a default connection string the application has switched
+        ///         source serves belong to a default connect info the application has switched
         ///         away from; @ref RelationError::QueryFailed when connecting failed.
         [[nodiscard]] virtual RelationResult<std::shared_ptr<DataMapper>> Borrow() = 0;
     };
 
-    /// Wraps @p inner, a source that follows the default connection string (a pool), so that it only
-    /// serves records read while the default was @p connectionString.
+    /// Whether a mapper connected from @p connectInfo follows the default connect info for its relation loads: it is not a
+    /// private in-memory database and equals SqlConnection::DefaultConnectInfo(). The one routing predicate, exported so
+    /// the decision is testable without connecting.
+    /// @param connectInfo The connect info the mapper was connected from.
+    /// @return Whether its relation loads go to the process-wide pool.
+    [[nodiscard]] LIGHTWEIGHT_API bool FollowsDefaultConnectInfo(SqlConnectInfo const& connectInfo);
+
+    /// Wraps @p inner, a source that follows the default connect info (a pool), so that it only
+    /// serves records read while the default was @p connectInfo.
     ///
     /// @param inner The default-following source to borrow from.
-    /// @param connectionString The connection string the records' mapper was connected with.
-    /// @param generation The @ref SqlConnection::DefaultConnectionStringGeneration that string was
-    ///                   current under; lets an unchanged default skip the string comparison.
+    /// @param connectInfo The connect info the records' mapper was connected from.
+    /// @param generation The @ref SqlConnection::DefaultConnectInfoGeneration that connect info was
+    ///                   current under; lets an unchanged default skip the comparison.
     /// @return A source whose @c Borrow() reports @ref RelationError::Outdated - without connecting -
-    ///         once the default no longer is @p connectionString.
-    [[nodiscard]] LIGHTWEIGHT_API std::shared_ptr<RelationLoadSource> PinToDefaultConnectionString(
-        std::shared_ptr<RelationLoadSource> inner, SqlConnectionString connectionString, std::uint32_t generation);
+    ///         once the default no longer is @p connectInfo.
+    [[nodiscard]] LIGHTWEIGHT_API std::shared_ptr<RelationLoadSource> PinToDefaultConnectInfo(
+        std::shared_ptr<RelationLoadSource> inner, SqlConnectInfo connectInfo, std::uint32_t generation);
+
+    /// Makes the source of one mapper on a private in-memory database: each Borrow() reports RelationError::QueryFailed
+    /// at once and connects nowhere; the first one also warns through SqlLogger::OnWarning with
+    /// UnsharedInMemoryLoadMessage, so that touching a relation of every record a mapper read warns once, not once per
+    /// record.
+    /// @return A new source, for one mapper.
+    [[nodiscard]] LIGHTWEIGHT_API std::shared_ptr<RelationLoadSource> MakeUnsharedInMemoryLoadSource();
+
+    /// The warning a source of @ref MakeUnsharedInMemoryLoadSource reports for the first load it refuses.
+    inline constexpr std::string_view UnsharedInMemoryLoadMessage =
+        "A relation cannot be loaded from a private in-memory SQLite database: every connection to it opens a new, empty "
+        "one. Open it as file::memory:?cache=shared (with SqliteOpenFlags::Uri) to share it between connections.";
 
     /// Makes @p source the relation-load source of @p dataMapper, for the records it reads from now on.
     ///

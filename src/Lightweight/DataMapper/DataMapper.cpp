@@ -3,8 +3,10 @@
 #include "DataMapper.hpp"
 #include "Pool.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <format>
+#include <memory>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -14,7 +16,7 @@ namespace Lightweight
 
 namespace
 {
-    /// Relation-load source of a plain mapper connected with the default connection string: loads
+    /// Relation-load source of a plain mapper connected from the default connect info: loads
     /// borrow from @ref GlobalDataMapperPool. It is reached only when a load actually runs, so merely
     /// reading records neither constructs the pool nor opens its initial connections.
     class GlobalPoolLoadSource final: public detail::RelationLoadSource
@@ -35,16 +37,16 @@ namespace
     };
 
     /// Serves loads from a default-following source (a pool) only while the default is still the
-    /// connection string the records were read with; once the application switched it, reports
+    /// connect info the records were read with; once the application switched it, reports
     /// @ref RelationError::Outdated without connecting anywhere.
     class DefaultPinnedLoadSource final: public detail::RelationLoadSource
     {
       public:
         DefaultPinnedLoadSource(std::shared_ptr<detail::RelationLoadSource> inner,
-                                SqlConnectionString connectionString,
+                                SqlConnectInfo connectInfo,
                                 std::uint32_t generation) noexcept:
             _inner { std::move(inner) },
-            _connectionString { std::move(connectionString) },
+            _connectInfo { std::move(connectInfo) },
             _generation { generation }
         {
         }
@@ -52,16 +54,16 @@ namespace
         [[nodiscard]] RelationResult<std::shared_ptr<DataMapper>> Borrow() override
         {
             // The generation spares the comparison while the default is untouched; switching away and
-            // back again leaves the same string, and the same database, so that still loads.
-            if (SqlConnection::DefaultConnectionStringGeneration() != _generation
-                && SqlConnection::DefaultConnectionString() != _connectionString)
+            // back again leaves the same connect info, and the same database, so that still loads.
+            if (SqlConnection::DefaultConnectInfoGeneration() != _generation
+                && SqlConnection::DefaultConnectInfo() != _connectInfo)
                 return std::unexpected { RelationError::Outdated };
 
             // A switch between the check above and the borrow would hand out a connection to the new
             // database; the connection itself says which one it is.
             return _inner->Borrow().and_then(
                 [this](std::shared_ptr<DataMapper> borrowed) -> RelationResult<std::shared_ptr<DataMapper>> {
-                    if (borrowed->Connection().ConnectionString() != _connectionString)
+                    if (borrowed->Connection().ConnectInfo() != _connectInfo)
                         return std::unexpected { RelationError::Outdated };
                     return borrowed;
                 });
@@ -69,23 +71,41 @@ namespace
 
       private:
         std::shared_ptr<detail::RelationLoadSource> _inner;
-        SqlConnectionString _connectionString;
+        SqlConnectInfo _connectInfo;
         std::uint32_t _generation;
     };
 
-    /// Relation-load source of a plain (non-pooled) mapper connected with a connection string other
-    /// than the current default: loads reconnect with that string, so a record read from a second
-    /// database resolves its relations there too.
+    /// Relation-load source of one mapper on a private in-memory SQLite database. No other connection
+    /// reaches that database: a new one opens another, empty database - or, taken from a pool, one
+    /// holding rows of its own. So every load fails at once and connects nowhere; the first one says why.
+    class UnsharedInMemorySource final: public detail::RelationLoadSource
+    {
+      public:
+        [[nodiscard]] RelationResult<std::shared_ptr<DataMapper>> Borrow() override
+        {
+            if (!_warned.exchange(true, std::memory_order_relaxed))
+                SqlLogger::GetLogger().OnWarning(detail::UnsharedInMemoryLoadMessage);
+            return std::unexpected { RelationError::QueryFailed };
+        }
+
+      private:
+        /// Whether a load was refused already, so that the warning is not repeated; loads may run on any thread.
+        std::atomic<bool> _warned { false };
+    };
+
+    /// Relation-load source of a plain (non-pooled) mapper connected from a connect info other than
+    /// the current default: loads reconnect from it, so a record read from a second database
+    /// resolves its relations there too.
     ///
     /// Connections are kept for reuse between loads. An idle mapper does not hold its source (the
     /// records do), which is what keeps the two from owning each other.
-    class ConnectionStringLoadSource final:
+    class ConnectInfoLoadSource final:
         public detail::RelationLoadSource,
-        public std::enable_shared_from_this<ConnectionStringLoadSource>
+        public std::enable_shared_from_this<ConnectInfoLoadSource>
     {
       public:
-        explicit ConnectionStringLoadSource(SqlConnectionString connectionString):
-            _connectionString { std::move(connectionString) }
+        explicit ConnectInfoLoadSource(SqlConnectInfo connectInfo):
+            _connectInfo { std::move(connectInfo) }
         {
         }
 
@@ -96,7 +116,7 @@ namespace
             {
                 try
                 {
-                    mapper = std::make_unique<DataMapper>(_connectionString);
+                    mapper = std::make_unique<DataMapper>(_connectInfo);
                 }
                 catch (std::exception const& error)
                 {
@@ -148,32 +168,44 @@ namespace
             _idle.push_back(std::move(mapper)); // within the capacity TakeIdle() reserved
         }
 
-        SqlConnectionString _connectionString;
+        SqlConnectInfo _connectInfo;
         std::mutex _mutex;
         std::vector<std::unique_ptr<DataMapper>> _idle;
         std::size_t _outstanding {};
     };
 } // namespace
 
-std::shared_ptr<detail::RelationLoadSource> detail::PinToDefaultConnectionString(std::shared_ptr<RelationLoadSource> inner,
-                                                                                 SqlConnectionString connectionString,
-                                                                                 std::uint32_t generation)
+bool detail::FollowsDefaultConnectInfo(SqlConnectInfo const& connectInfo)
 {
-    return std::make_shared<DefaultPinnedLoadSource>(std::move(inner), std::move(connectionString), generation);
+    return !IsPrivateInMemoryDatabase(connectInfo) && connectInfo == SqlConnection::DefaultConnectInfo();
+}
+
+std::shared_ptr<detail::RelationLoadSource> detail::PinToDefaultConnectInfo(std::shared_ptr<RelationLoadSource> inner,
+                                                                            SqlConnectInfo connectInfo,
+                                                                            std::uint32_t generation)
+{
+    return std::make_shared<DefaultPinnedLoadSource>(std::move(inner), std::move(connectInfo), generation);
+}
+
+std::shared_ptr<detail::RelationLoadSource> detail::MakeUnsharedInMemoryLoadSource()
+{
+    return std::make_shared<UnsharedInMemorySource>();
 }
 
 std::shared_ptr<detail::RelationLoadSource> const& DataMapper::RelationLoadSourceForLoaders()
 {
     if (!_relationLoadSource)
     {
-        // Read before the string, as everywhere else: a switch in between can only make the pin look
-        // stale early (one string comparison per load), never current late.
-        auto const generation = SqlConnection::DefaultConnectionStringGeneration();
-        if (_connection.ConnectionString() == SqlConnection::DefaultConnectionString())
-            _relationLoadSource = detail::PinToDefaultConnectionString(
-                GlobalPoolLoadSource::Instance(), _connection.ConnectionString(), generation);
+        auto const& connectInfo = _connection.ConnectInfo();
+        // Read before the default connect info, as everywhere else: a switch in between can only make
+        // the pin look stale early (one comparison per load), never current late.
+        auto const generation = SqlConnection::DefaultConnectInfoGeneration();
+        if (IsPrivateInMemoryDatabase(connectInfo))
+            _relationLoadSource = detail::MakeUnsharedInMemoryLoadSource();
+        else if (detail::FollowsDefaultConnectInfo(connectInfo))
+            _relationLoadSource = detail::PinToDefaultConnectInfo(GlobalPoolLoadSource::Instance(), connectInfo, generation);
         else
-            _relationLoadSource = std::make_shared<ConnectionStringLoadSource>(_connection.ConnectionString());
+            _relationLoadSource = std::make_shared<ConnectInfoLoadSource>(connectInfo);
     }
     return _relationLoadSource;
 }

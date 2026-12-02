@@ -458,32 +458,33 @@ struct SqlDataBinder<Field<T, P1, P2>>
     /// The year of the field's value if it cannot be written (see detail::IsWritableYear()).
     /// @param value The field to write.
     /// @return Its year if the value is refused, otherwise @c std::nullopt.
-    [[nodiscard]] static constexpr std::optional<SQLSMALLINT> UnwritableYear(ValueType const& value) noexcept
+    [[nodiscard]] static constexpr std::optional<std::int16_t> UnwritableYear(ValueType const& value) noexcept
         requires SqlBinderChecksYear<T>
     {
         return SqlDataBinder<T>::UnwritableYear(value.Value());
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN InputParameter(SQLHSTMT stmt,
-                                                             SQLUSMALLINT column,
-                                                             ValueType const& value,
-                                                             SqlDataBinderCallback& cb)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult
+    InputParameter(auto& stmt, SqlColumnIndex column, ValueType const& value, SqlDataBinderCallback& cb)
+        requires requires { SqlDataBinder<T>::InputParameter(stmt, column, value.Value(), cb); }
     {
         return SqlDataBinder<T>::InputParameter(stmt, column, value.Value(), cb);
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN
-    OutputColumn(SQLHSTMT stmt, SQLUSMALLINT column, ValueType* result, SQLLEN* indicator, SqlDataBinderCallback& cb)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult
+    OutputColumn(auto& stmt, SqlColumnIndex column, ValueType* result, SqlIndicator* indicator, SqlDataBinderCallback& cb)
+        requires requires { SqlDataBinder<T>::OutputColumn(stmt, column, &result->MutableValue(), indicator, cb); }
     {
         return SqlDataBinder<T>::OutputColumn(stmt, column, &result->MutableValue(), indicator, cb);
     }
 
     /// @throws Whatever `SqlDataBinder<T>::GetColumn` throws — this forwards to an arbitrary binder
     ///         and cannot promise more than the one it wraps.
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN
-    GetColumn(SQLHSTMT stmt, SQLUSMALLINT column, ValueType* result, SQLLEN* indicator, SqlDataBinderCallback const& cb)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult
+    GetColumn(auto& stmt, SqlColumnIndex column, ValueType* result, SqlIndicator* indicator, SqlDataBinderCallback const& cb)
+        requires requires { SqlDataBinder<T>::GetColumn(stmt, column, &result->MutableValue(), indicator, cb); }
     {
-        return SqlDataBinder<T>::GetColumn(stmt, column, &result->emplace(), indicator, cb);
+        return SqlDataBinder<T>::GetColumn(stmt, column, &result->MutableValue(), indicator, cb);
     }
 
     static LIGHTWEIGHT_FORCE_INLINE std::string Inspect(ValueType const& value) noexcept

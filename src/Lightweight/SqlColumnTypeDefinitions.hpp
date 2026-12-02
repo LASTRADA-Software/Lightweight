@@ -3,35 +3,14 @@
 #pragma once
 
 // See SqlOdbcPrelude.hpp's header comment for why this replaces a direct <Windows.h> include.
-#include "SqlOdbcPrelude.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "Driver/Odbc/SqlOdbcPrelude.hpp"
+#endif
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <variant>
-
-#include <sql.h>
-#include <sqlext.h>
-
-// Microsoft SQL Server extension for TIME(7) with fractional seconds.
-// This is supported by SQL Server 2008 and later, MariaDB and MySQL ODBC drivers.
-// clang-format off
-#if !defined(SQL_SS_TIME2)
-    #define SQL_SS_TIME2 (-154)
-
-    struct SQL_SS_TIME2_STRUCT
-    {
-        SQLUSMALLINT hour;
-        SQLUSMALLINT minute;
-        SQLUSMALLINT second;
-        SQLUINTEGER fraction;
-    };
-
-    static_assert(
-        sizeof(SQL_SS_TIME2_STRUCT) == 12,
-        "SQL_SS_TIME2_STRUCT size must be padded 12 bytes, as per ODBC extension spec."
-    );
-#endif
-// clang-format on
 
 namespace Lightweight
 {
@@ -93,48 +72,9 @@ using SqlColumnTypeDefinition = std::variant<SqlColumnTypeDefinitions::Bigint,
                                              SqlColumnTypeDefinitions::VarBinary,
                                              SqlColumnTypeDefinitions::Varchar>;
 
-/// Maps ODBC data type (with given @p size and @p precision) to SqlColumnTypeDefinition
-///
-/// @return SqlColumnTypeDefinition if the data type is supported, otherwise std::nullopt
-constexpr std::optional<SqlColumnTypeDefinition> MakeColumnTypeFromNative(int value, std::size_t size, std::size_t precision)
-{
-    // Maps ODBC data types to SqlColumnTypeDefinition
-    // See: https://learn.microsoft.com/en-us/sql/odbc/reference/appendixes/sql-data-types?view=sql-server-ver16
-    using namespace SqlColumnTypeDefinitions;
-    // clang-format off
-    switch (value)
-    {
-        case SQL_BIGINT: return Bigint {};
-        case SQL_BINARY: return Binary { size };
-        case SQL_BIT: return Bool {};
-        case SQL_CHAR: return Char { size };
-        case SQL_DATE: return Date {};
-        case SQL_DECIMAL: return Decimal { .precision = size, .scale = precision };
-        case SQL_DOUBLE: return Real { .precision = 53 };
-        case SQL_FLOAT: return Real { . precision = precision };
-        case SQL_GUID: return Guid {};
-        case SQL_INTEGER: return Integer {};
-        case SQL_LONGVARBINARY: return VarBinary { .size = size };
-        case SQL_LONGVARCHAR: return Varchar { .size = size };
-        case SQL_NUMERIC: return Decimal { .precision = size, .scale = precision };
-        case SQL_REAL: return Real { .precision = 24 };
-        case SQL_SMALLINT: return Smallint {};
-        case SQL_TIME: return Time {};
-        case SQL_TIMESTAMP: return DateTime {};
-        case SQL_TINYINT: return Tinyint {};
-        case SQL_TYPE_DATE: return Date {};
-        case SQL_TYPE_TIME: return Time {};
-        case SQL_SS_TIME2: return Time {}; // Microsoft SQL Server extension
-        case SQL_TYPE_TIMESTAMP: return DateTime {};
-        case SQL_VARBINARY: return VarBinary { .size = size };
-        case SQL_VARCHAR: return Varchar { .size = size };
-        case SQL_WCHAR: return NChar { size };
-        case SQL_WLONGVARCHAR: return NVarchar { .size = size };
-        case SQL_WVARCHAR: return NVarchar { .size = size };
-        case SQL_UNKNOWN_TYPE: return std::nullopt;
-        default: return std::nullopt;
-    }
-    // clang-format on
-}
-
 } // namespace Lightweight
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+  // MakeColumnTypeFromNative() and the SQL_SS_TIME2 fallback.
+    #include "Driver/Odbc/NativeColumnType.hpp"
+#endif

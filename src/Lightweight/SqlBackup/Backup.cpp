@@ -339,7 +339,7 @@ std::optional<std::pair<int64_t, int64_t>> QueryPkBounds(SqlStatement& stmt,
 // BoolsAsChar=1 reports BOOLEAN as SQL_VARCHAR instead, so the cell is bound as text holding the
 // driver's character rendering of the value. Both decode to the bool the single-row SQL_C_BIT read
 // produces; text that is not a known boolean spelling is rejected rather than guessed at.
-std::optional<bool> ReadBatchedBool(RowArrayCursor const& cursor, std::size_t rowInBatch, SQLUSMALLINT column)
+std::optional<bool> ReadBatchedBool(RowArrayCursor const& cursor, std::size_t rowInBatch, SqlColumnIndex column)
 {
     if (cursor.ColumnBoundType(column) == RowArrayCursor::BoundType::Int64)
         return cursor.GetI64(rowInBatch, column).transform([](int64_t v) { return v != 0; });
@@ -366,7 +366,7 @@ std::optional<bool> ReadBatchedBool(RowArrayCursor const& cursor, std::size_t ro
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 BackupValue DecodeSingleRowColumn(SqlResultCursor& cursor,
                                   SqlSchema::Column const& colDef,
-                                  SQLUSMALLINT columnIndex,
+                                  SqlColumnIndex columnIndex,
                                   SqlServerType serverType,
                                   bool guidStoredAsText)
 {
@@ -433,7 +433,7 @@ BackupValue DecodeSingleRowColumn(SqlResultCursor& cursor,
 }
 
 // Tells, per column of @p table, whether it is declared as a GUID but the result set describes it as
-// something other than SQL_GUID (SQLite: free text), so its cells must be archived verbatim.
+// something other than a native GUID (SQLite: free text), so its cells must be archived verbatim.
 // Decided from the driver's result-set metadata (SQLDescribeCol), not from the server type. Must be
 // called on the executed SELECT of @p table's columns, in column order. Empty for a table without a
 // GUID column (see IsGuidStoredAsText()).
@@ -447,8 +447,8 @@ std::vector<bool> DescribeGuidStoredAsText(SqlResultCursor const& cursor, SqlSch
     auto result = std::vector<bool>(table.columns.size(), false);
     for (auto const index: std::views::iota(std::size_t { 0 }, table.columns.size()))
         if (isGuid(table.columns[index]))
-            result[index] = cursor.ColumnSqlType(static_cast<SQLUSMALLINT>(index + 1))
-                                .transform([](SQLSMALLINT sqlType) { return sqlType != SQL_GUID; })
+            result[index] = cursor.ColumnSqlType(static_cast<SqlColumnIndex>(index + 1))
+                                .transform([](SqlResultColumnType type) { return type != SqlResultColumnType::Guid; })
                                 .value_or(false);
     return result;
 }
@@ -465,7 +465,7 @@ bool IsGuidStoredAsText(std::vector<bool> const& guidStoredAsText, std::size_t i
 BackupValue DecodeBatchedColumn(RowArrayCursor& cursor,
                                 SqlSchema::Column const& colDef,
                                 std::size_t rowInBatch,
-                                SQLUSMALLINT columnIndex)
+                                SqlColumnIndex columnIndex)
 {
     using namespace SqlColumnTypeDefinitions;
     auto const r = rowInBatch;
@@ -522,8 +522,8 @@ void DecodeRowSingle(SqlResultCursor& cursor,
 {
     ZoneScopedN("Backup::DecodeRow");
     row.clear();
-    auto const cols = static_cast<SQLUSMALLINT>(table.columns.size());
-    for (SQLUSMALLINT i = 1; i <= cols; ++i)
+    auto const cols = static_cast<SqlColumnIndex>(table.columns.size());
+    for (SqlColumnIndex i = 1; i <= cols; ++i)
     {
         auto const& colDef = table.columns[i - 1];
         try
@@ -741,7 +741,7 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
         // Array depth: rows materialized per SQLFetchScroll round-trip. 512 balances per-round-trip
         // amortization against the per-column buffer footprint (arrayDepth * MaxCharColumnBytes).
         [[maybe_unused]] constexpr std::size_t ArrayDepth = 512;
-        auto const cols = static_cast<SQLUSMALLINT>(columnCount);
+        auto const cols = static_cast<SqlColumnIndex>(columnCount);
 
         auto cursor = [&] {
             ZoneScopedN("Backup::ExecuteBatchFetch");
@@ -763,7 +763,7 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
                 row.clear();
                 {
                     ZoneScopedN("Backup::DecodeRow");
-                    for (SQLUSMALLINT i = 1; i <= cols; ++i)
+                    for (SqlColumnIndex i = 1; i <= cols; ++i)
                         row.emplace_back(DecodeBatchedColumn(cursor, table.columns[i - 1], r, i));
                 } // End DecodeRow zone
 

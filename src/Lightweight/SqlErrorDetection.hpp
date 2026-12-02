@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "Driver/Concept.hpp"
 #include "SqlError.hpp"
 #include "SqlServerType.hpp"
 
@@ -84,6 +85,19 @@ namespace Lightweight
     return std::ranges::contains(BindClassStates, std::string_view { error.sqlState });
 }
 
+/// Detects if an operation failed because the driver the statement or connection is bound to does not
+/// provide it (see @c Driver::NotSupportedByDriver).
+///
+/// A real ODBC driver manager reports the same SQLSTATE for a function its driver lacks ("driver does not
+/// support this function"), and that matches too.
+///
+/// @param error The SQL error info
+/// @return true for SQLSTATE `IM001` (@ref SqlStateNotSupportedByDriver)
+[[nodiscard]] inline bool IsNotSupportedByDriverError(SqlErrorInfo const& error) noexcept
+{
+    return error.sqlState == SqlStateNotSupportedByDriver;
+}
+
 /// Detects if a statement failed because its query timeout expired (see @c SqlStatement::SetQueryTimeout).
 ///
 /// SQL Server reports SQLSTATE `HYT00`. psqlODBC implements the timeout through PostgreSQL's `statement_timeout`,
@@ -134,6 +148,8 @@ namespace Lightweight
 
     // SQLite-specific busy/locked conditions
     if (error.message.contains("database is locked"))
+        return true;
+    if (error.message.contains("database table is locked"))
         return true;
     if (error.message.contains("SQLITE_BUSY"))
         return true;

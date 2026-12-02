@@ -2,9 +2,8 @@
 
 #pragma once
 
-// See SqlOdbcPrelude.hpp's header comment for why this replaces a direct <Windows.h> include.
 #include "Api.hpp"
-#include "SqlOdbcPrelude.hpp"
+#include "SqlBindingTypes.hpp"
 
 #include <cstdint>
 #include <format>
@@ -13,107 +12,43 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
-
-#include <sql.h>
-#include <sqlext.h>
-#include <sqlspi.h>
-#include <sqltypes.h>
+#include <utility>
 
 namespace Lightweight
 {
 
 /// @ingroup CoreApi
-/// @brief Represents an ODBC SQL error.
+/// @brief Represents a SQL error as reported by the database driver.
 ///
-/// NOTE: This is a simple wrapper around the SQL return codes. It is not meant to be
+/// NOTE: This is a simple wrapper around the driver's diagnostics. It is not meant to be
 /// comprehensive, but rather to provide a simple way to convert SQL return codes to
 /// std::error_code.
 ///
 /// The code below is DRAFT and may be subject to change.
 struct SqlErrorInfo
 {
-    /// The native ODBC error code.
-    SQLINTEGER nativeErrorCode {};
+    /// The driver's native error code.
+    std::int32_t nativeErrorCode {};
     /// The SQLSTATE diagnostic code (5 characters).
     std::string sqlState = "     "; // 5 characters + null terminator
     /// The human-readable error message.
     std::string message;
-
-    /// Constructs an ODBC error info object from the given ODBC connection handle.
-    static SqlErrorInfo FromConnectionHandle(SQLHDBC hDbc)
-    {
-        return FromHandle(SQL_HANDLE_DBC, hDbc);
-    }
-
-    /// Constructs an ODBC error info object from the given ODBC statement handle.
-    static SqlErrorInfo FromStatementHandle(SQLHSTMT hStmt)
-    {
-        return FromHandle(SQL_HANDLE_STMT, hStmt);
-    }
-
-    /// Constructs an ODBC error info object from the given ODBC environment handle.
-    static SqlErrorInfo FromEnvironmentHandle(SQLHENV hEnv)
-    {
-        return FromHandle(SQL_HANDLE_ENV, hEnv);
-    }
-
-    /// Constructs an ODBC error info object from the first diagnostic record of @p hStmt that is not a warning.
-    ///
-    /// ODBC orders the records of a block fetch by row, so a warning of an earlier row (01S07, 01004) comes
-    /// before the error of a later one.
-    /// @param hStmt The statement handle.
-    /// @return The first record whose SQLSTATE class is not 01; record 1 when every record is a warning.
-    LIGHTWEIGHT_API static SqlErrorInfo FirstErrorFromStatementHandle(SQLHSTMT hStmt);
-
-    /// Asserts that the given result is a success code, otherwise throws an exception.
-    static void RequireStatementSuccess(SQLRETURN result, SQLHSTMT hStmt, std::string_view message);
-
-  private:
-    LIGHTWEIGHT_API static SqlErrorInfo FromHandle(SQLSMALLINT handleType, SQLHANDLE handle);
-    /// Reads diagnostic record @p record of @p handle; std::nullopt where there is none.
-    static std::optional<SqlErrorInfo> FromRecord(SQLSMALLINT handleType, SQLHANDLE handle, SQLSMALLINT record);
 };
 
-/// @brief Supplies diagnostics for an ODBC handle.
+/// @brief How a failed return code should surface to the caller.
 ///
-/// Exists so error paths can be driven from a unit test without a database. Production code never
-/// installs one: with no source configured, @ref SqlErrorInfo reads diagnostics from the driver as
-/// usual. A test installs a source that returns a scripted @ref SqlErrorInfo, which makes the
-/// classification and propagation logic reachable without provoking a real driver failure.
-///
-/// @see SetDiagnosticSource
-class SqlDiagnosticSource
+/// @see Driver::ClassifyResult
+enum class SqlFailureAction : std::uint8_t
 {
-  public:
-    SqlDiagnosticSource() = default;
-    SqlDiagnosticSource(SqlDiagnosticSource const&) = delete;
-    SqlDiagnosticSource& operator=(SqlDiagnosticSource const&) = delete;
-    SqlDiagnosticSource(SqlDiagnosticSource&&) = delete;
-    SqlDiagnosticSource& operator=(SqlDiagnosticSource&&) = delete;
-    virtual ~SqlDiagnosticSource() = default;
+    /// The call succeeded; the caller should carry on.
+    None,
 
-    /// @brief Returns the diagnostics for the given handle.
-    ///
-    /// @param handleType One of @c SQL_HANDLE_ENV, @c SQL_HANDLE_DBC or @c SQL_HANDLE_STMT.
-    /// @param handle The handle the diagnostics are requested for. A fake may ignore it.
-    /// @return The diagnostics to report for @p handle.
-    [[nodiscard]] virtual SqlErrorInfo Diagnose(SQLSMALLINT handleType, SQLHANDLE handle) = 0;
+    /// Throw @c std::invalid_argument - a soft failure the caller is expected to recover from.
+    ThrowInvalidArgument,
+
+    /// Throw @c SqlException - a genuine SQL error.
+    ThrowSqlException,
 };
-
-/// @brief Overrides the source of ODBC diagnostics process-wide.
-///
-/// Intended for tests. Ownership is not transferred and remains with the caller, which must keep
-/// @p source alive until it is cleared. Pass @c nullptr to restore the real ODBC reader.
-///
-/// This mirrors how @c SqlLogger::SetLogger installs a logger, and costs nothing on the success
-/// path: the override is consulted only once a call has already failed and diagnostics are being
-/// retrieved.
-///
-/// @param source The source to install, or @c nullptr to restore the default.
-LIGHTWEIGHT_API void SetDiagnosticSource(SqlDiagnosticSource* source);
-
-/// @brief Returns the currently installed diagnostic source, or @c nullptr if none is installed.
-[[nodiscard]] LIGHTWEIGHT_API SqlDiagnosticSource* GetDiagnosticSource() noexcept;
 
 class SqlException: public std::runtime_error
 {
@@ -133,15 +68,15 @@ class SqlException: public std::runtime_error
 
 enum class SqlError : std::int16_t
 {
-    SUCCESS = SQL_SUCCESS,
-    SUCCESS_WITH_INFO = SQL_SUCCESS_WITH_INFO,
-    NODATA = SQL_NO_DATA,
-    FAILURE = SQL_ERROR,
-    INVALID_HANDLE = SQL_INVALID_HANDLE,
-    STILL_EXECUTING = SQL_STILL_EXECUTING,
-    NEED_DATA = SQL_NEED_DATA,
-    PARAM_DATA_AVAILABLE = SQL_PARAM_DATA_AVAILABLE,
-    NO_DATA_FOUND = SQL_NO_DATA_FOUND,
+    SUCCESS = std::to_underlying(SqlResult::Success),
+    SUCCESS_WITH_INFO = std::to_underlying(SqlResult::SuccessWithInfo),
+    NODATA = std::to_underlying(SqlResult::NoData),
+    FAILURE = std::to_underlying(SqlResult::Error),
+    INVALID_HANDLE = std::to_underlying(SqlResult::InvalidHandle),
+    STILL_EXECUTING = std::to_underlying(SqlResult::StillExecuting),
+    NEED_DATA = std::to_underlying(SqlResult::NeedData),
+    PARAM_DATA_AVAILABLE = std::to_underlying(SqlResult::ParamDataAvailable),
+    NO_DATA_FOUND = std::to_underlying(SqlResult::NoData),
     UNSUPPORTED_TYPE = 1'000,
     INVALID_ARGUMENT = 1'001,
     TRANSACTION_ERROR = 1'002,

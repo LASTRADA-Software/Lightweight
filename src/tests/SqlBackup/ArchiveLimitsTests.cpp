@@ -66,6 +66,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restore refuses a data chunk larger than it reads for one archive entry",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "entry_limit_chunk.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
     BackupOneLargeRow(archive, 6000);
@@ -83,6 +84,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restore refuses archive metadata larger than it reads for one archive entry",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "entry_limit_metadata.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
     BackupOneLargeRow(archive, 10);
@@ -96,6 +98,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restore reads at most 64 MiB of metadata whatever the entry limit",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "metadata_limit.zip";
     std::filesystem::path const rewritten = "metadata_limit_rewritten.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
@@ -115,6 +118,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: a restore refusing malformed metadata reports it and lets go of the archive",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "malformed_metadata.zip";
     std::filesystem::path const rewritten = "malformed_metadata_rewritten.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
@@ -136,6 +140,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: a table name holding path separators and dots keeps its chunks below data/",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "path_like_table_name.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
     auto const tableName = std::string { "../../lw_bk_path" };
@@ -202,6 +207,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restore reads no archive entry as a chunk that backup would not have written",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "chunk_names.zip";
     std::filesystem::path const rewritten = "chunk_names_rewritten.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
@@ -245,6 +251,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: the restore failure report writes a control character of an archive value escaped",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "report_values.zip";
     std::filesystem::path const rewritten = "report_values_rewritten.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
@@ -294,6 +301,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: backup-diff compares only the entries restore reads as chunks", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "diff_chunk_names.zip";
     std::filesystem::path const rewritten = "diff_chunk_names_rewritten.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };
@@ -318,6 +326,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: a table whose column default is refused keeps its existing foreign key",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const archive = "refused_keeps_fk.zip";
     std::filesystem::path const rewritten = "refused_keeps_fk_rewritten.zip";
     auto const archiveCleaner = ScopedFileRemoved { archive };

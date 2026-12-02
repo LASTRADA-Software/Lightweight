@@ -64,12 +64,12 @@ enum class ValidateOnBorrow : uint8_t
     /// Check SqlConnection::IsAlive() first and discard a connection reported dead, transparently
     /// serving the caller from the next idle connection or a freshly created one.
     ///
-    /// The check reads the driver-local @c SQL_ATTR_CONNECTION_DEAD attribute, so it costs no round
-    /// trip to the server. By the same token it is only as good as the driver's own bookkeeping:
-    /// several drivers mark a connection dead only after an operation has already failed, so a
-    /// connection whose peer vanished silently (a firewall or NAT dropping the flow without sending
-    /// FIN or RST) can still pass this check. Pair it with @ref PoolConfig::maxIdleTimeMs to retire
-    /// such connections before they are ever handed out.
+    /// The check reads a driver-local flag (with ODBC, the @c SQL_ATTR_CONNECTION_DEAD attribute), so
+    /// it costs no round trip to the server. By the same token it is only as good as the driver's own
+    /// bookkeeping: several drivers mark a connection dead only after an operation has already failed,
+    /// so a connection whose peer vanished silently (a firewall or NAT dropping the flow without
+    /// sending FIN or RST) can still pass this check. Pair it with @ref PoolConfig::maxIdleTimeMs to
+    /// retire such connections before they are ever handed out.
     Yes,
 };
 
@@ -180,8 +180,8 @@ class Pool
     /// measures the connection's total age rather than the time since it was last idled.
     /// @c idleSince is refreshed each time the mapper is stored in the idle set.
     ///
-    /// @c generation is the @ref SqlConnection::DefaultConnectionStringGeneration the connection was
-    /// made under. Once the application replaces the default connection string, entries of an older
+    /// @c generation is the @ref SqlConnection::DefaultConnectInfoGeneration the connection was
+    /// made under. Once the application replaces the default connect info, entries of an older
     /// generation point at a database it has switched away from, and are retired rather than reused.
     ///
     /// An entry whose @c mapper is null is the empty result of @ref TakeIdleLocked, not a pooled entry.
@@ -205,10 +205,15 @@ class Pool
     /// returned to the pool when it goes out of scope
     ///
     /// On return, a transaction still open on the connection is rolled back, so the next caller
-    /// starts outside any transaction. That covers transactions ODBC knows about - a
-    /// @ref SqlTransaction, or autocommit switched off by hand. A transaction opened by executing a
-    /// raw @c BEGIN statement is invisible to ODBC: ending it is the caller's responsibility, and
-    /// @ref SqlTransaction is the way to have it ended on every exit path.
+    /// starts outside any transaction (see @ref SqlConnection::RollbackOpenTransaction). Which
+    /// transactions that covers depends on the driver. Through ODBC it covers those ODBC knows
+    /// about - a @ref SqlTransaction, or autocommit switched off by hand; a transaction opened by
+    /// executing a raw @c BEGIN statement is invisible to ODBC, and ending it is the caller's
+    /// responsibility. The native SQLite3 driver sees a raw @c BEGIN too, and the pool rolls it back.
+    /// @ref SqlTransaction is the way to have a transaction ended on every exit path, with any driver.
+    ///
+    /// The mapper must be returned only after every async operation on it was awaited: its
+    /// connection, its statements and their destruction are used by one thread at a time.
     class PooledDataMapper
     {
       private:
@@ -275,9 +280,13 @@ class Pool
     /// - Rolls back a transaction left open on it, so the next, unrelated caller does not silently run
     ///   inside it (#583). A connection where that fails is marked @c unusable and retired.
     ///
+    /// Both run on the returning thread, after the caller awaited every async operation: the
+    /// connection, its statements and their destruction are used by one thread at a time, and this
+    /// thread is the one using it now.
+    ///
     /// @warning The caller must not return a mapper that still has an async operation in flight on it:
     /// dropping the backend destroys the strand/executors an outstanding offloaded step references and
-    /// races the worker still touching the ODBC handle. Await every async op before returning.
+    /// races the worker still using the connection. Await every async op before returning.
     /// @param entry The returned entry.
     static void ResetForReuse(Entry& entry) noexcept
     {
@@ -301,15 +310,31 @@ class Pool
         }
     }
 
+    /// The relation-load source a mapper this pool connected adopts.
+    /// @param mapper The freshly connected mapper.
+    /// @param poolSource The source borrowing from this pool.
+    /// @param generation The @ref SqlConnection::DefaultConnectInfoGeneration read before @p mapper connected.
+    /// @return The source that refuses every load for a private in-memory database, which no other connection - a
+    ///         pooled one included - reaches; else @p poolSource, pinned to the connect info @p mapper was connected
+    ///         from.
+    [[nodiscard]] static std::shared_ptr<detail::RelationLoadSource> RelationLoadSourceOf(
+        DataMapper const& mapper, std::shared_ptr<detail::RelationLoadSource> poolSource, std::uint32_t generation)
+    {
+        auto const& connectInfo = mapper.Connection().ConnectInfo();
+        if (IsPrivateInMemoryDatabase(connectInfo))
+            return detail::MakeUnsharedInMemoryLoadSource(); // one per pooled mapper, as for a plain one
+        return detail::PinToDefaultConnectInfo(std::move(poolSource), connectInfo, generation);
+    }
+
     /// Creates a fresh entry, stamped with the current time.
     /// @return The new entry; its mapper is never null.
     [[nodiscard]] Entry MakeEntry() const
     {
         auto const now = NowIfTracking();
-        // Read before the mapper reads the default connection string: the setter publishes the string
+        // Read before the mapper reads the default connect info: the setter publishes the connect info
         // first and the generation second, so this order can only stamp an entry older than it is
         // (retired early, harmlessly), never newer (reused against the wrong database).
-        auto const generation = SqlConnection::DefaultConnectionStringGeneration();
+        auto const generation = SqlConnection::DefaultConnectInfoGeneration();
         auto mapper = std::make_unique<DataMapper>();
         // The one place a pooled connection comes into existence, so a pool-wide connection setting is
         // applied here rather than at each call site. Compile-time gated, so a pool left at the default
@@ -318,9 +343,7 @@ class Pool
             mapper->Connection().SetPreparedStatementCacheCapacity(Config.preparedStatementCacheCapacity);
         // Records read through this mapper load their relations from this pool, not from the mapper
         // itself, which goes back to the pool (and to other callers) long before a record dies.
-        detail::AdoptRelationLoadSource(
-            *mapper,
-            detail::PinToDefaultConnectionString(_relationLoadSource, mapper->Connection().ConnectionString(), generation));
+        detail::AdoptRelationLoadSource(*mapper, RelationLoadSourceOf(*mapper, _relationLoadSource, generation));
         return Entry { .mapper = std::move(mapper), .createdAt = now, .idleSince = now, .generation = generation };
     }
 
@@ -374,10 +397,10 @@ class Pool
     }
 
     /// @param entry The entry under consideration.
-    /// @return true when @p entry was made from the current default connection string.
+    /// @return true when @p entry was made from the current default connect info.
     [[nodiscard]] static bool IsCurrentGeneration(Entry const& entry) noexcept
     {
-        return entry.generation == SqlConnection::DefaultConnectionStringGeneration();
+        return entry.generation == SqlConnection::DefaultConnectInfoGeneration();
     }
 
     /// The retirement rules that hold whether a connection is being borrowed or returned. Checking
@@ -388,7 +411,7 @@ class Pool
     /// @param entry The entry under consideration.
     /// @param now The current time, as returned by @ref NowIfTracking.
     /// @return true when the connection has outlived @ref PoolConfig::maxLifetimeMs, was made from
-    ///         a default connection string the application has since replaced, or could not be reset
+    ///         a default connect info the application has since replaced, or could not be reset
     ///         on return (see @ref ResetForReuse).
     [[nodiscard]] static bool MustRetire(Entry const& entry, [[maybe_unused]] Clock::time_point now) noexcept
     {
@@ -502,7 +525,7 @@ class Pool
     {
         if (entry.unusable || !IsCurrentGeneration(entry))
         {
-            // Made from a default connection string the application has replaced since, or left in a
+            // Made from a default connect info the application has replaced since, or left in a
             // transaction that could not be rolled back: it must reach neither the idle set nor a
             // waiter, who would silently talk to the old database or run inside that transaction. The
             // slot it held is passed on bare instead, and the waiter connects for itself.
@@ -800,7 +823,7 @@ class Pool
     /// mapper's connection is wired for async via SqlConnection::EnableAsync(@p dbWorkers, @p resume),
     /// so the caller can immediately co_await its async methods.
     ///
-    /// @param dbWorkers The worker pool used to run the acquired mapper's blocking ODBC calls.
+    /// @param dbWorkers The worker pool used to run the acquired mapper's blocking database calls.
     /// @param resume The scheduler used to resume coroutines (typically the app run loop).
     /// @return A Task yielding a pooled DataMapper.
     [[nodiscard]] Async::Task<PooledDataMapper> AcquireAsync(Async::IExecutor& dbWorkers, Async::IResumeScheduler& resume)
@@ -821,7 +844,7 @@ class Pool
     ///          explicit-argument @ref AcquireAsync overload already implies). Only references are
     ///          retained. Intended to be called once during setup, before any concurrent
     ///          @ref AcquireAsync(); it is not synchronized against in-flight acquirers.
-    /// @param dbWorkers The worker pool used to run acquired mappers' blocking ODBC calls.
+    /// @param dbWorkers The worker pool used to run acquired mappers' blocking database calls.
     /// @param resume The scheduler used to resume coroutines (typically the app run loop).
     void SetAsyncExecutors(Async::IExecutor& dbWorkers, Async::IResumeScheduler& resume) noexcept
     {
@@ -868,7 +891,7 @@ class Pool
     /// the mapper the record was read through - the load runs on a one-off connection instead.
     ///
     /// @return The source; never null. Outlives the pool as long as records hold it, falling back
-    ///         to a fresh connection with the default connection string once the pool is destroyed.
+    ///         to a fresh connection from the default connect info once the pool is destroyed.
     [[nodiscard]] std::shared_ptr<detail::RelationLoadSource> LoadSourceForRelations() const noexcept
     {
         return _relationLoadSource;
@@ -893,7 +916,7 @@ class Pool
   private:
     /// Lends this pool's mappers to relation auto-loaders, one load at a time.
     ///
-    /// @ref MakeEntry attaches it - pinned to the entry's connection string - to every mapper this pool
+    /// @ref MakeEntry attaches it - pinned to the entry's connect info - to every mapper this pool
     /// creates; the loaders that mapper then installs on the records it reads call @c Borrow(). See
     /// @c detail::RelationLoadSource for the full call path.
     class PoolRelationLoadSource final:
@@ -961,12 +984,9 @@ class Pool
         ///         the pool is gone). Records read through it still load their relations from here.
         [[nodiscard]] std::shared_ptr<DataMapper> OwnConnection()
         {
-            auto const generation = SqlConnection::DefaultConnectionStringGeneration();
+            auto const generation = SqlConnection::DefaultConnectInfoGeneration();
             auto mapper = std::make_shared<DataMapper>();
-            detail::AdoptRelationLoadSource(*mapper,
-                                            detail::PinToDefaultConnectionString(this->shared_from_this(),
-                                                                                 mapper->Connection().ConnectionString(),
-                                                                                 generation));
+            detail::AdoptRelationLoadSource(*mapper, RelationLoadSourceOf(*mapper, this->shared_from_this(), generation));
             return mapper;
         }
 

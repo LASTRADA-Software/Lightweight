@@ -129,6 +129,14 @@ using RetryAction = SqlRetryAction;
                                                     unsigned attemptsSoFar,
                                                     RetrySettings const& settings);
 
+/// The ODBC connection string a connect info stands for: a connection string is returned unchanged, a data source is
+/// flattened to its connection string.
+///
+/// @param info The connect info the public SqlBackup overloads were given.
+/// @return The ODBC connection string to back up from or restore into.
+/// @throws SqlException with SQLSTATE IM001 for a SqliteConnectInfo: SqlBackup is ODBC-only.
+[[nodiscard]] LIGHTWEIGHT_API SqlConnectionString OdbcConnectionStringOf(SqlConnectInfo const& info);
+
 /// Connects to the database with retry logic for transient errors.
 ///
 /// @param conn The connection object to use.

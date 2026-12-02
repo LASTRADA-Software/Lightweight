@@ -206,6 +206,7 @@ std::vector<IndexInfo> GetIndexes(SqlStatement& stmt,
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Index Restoration", "[SqlBackup][Indexes]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const testDir = std::filesystem::current_path() / "test_output" / "IndexRestore";
     if (std::filesystem::exists(testDir))
         std::filesystem::remove_all(testDir);

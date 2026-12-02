@@ -13,7 +13,7 @@ namespace Lightweight::Async
 /// @ingroup Async
 /// A fixed-size pool of worker threads that run posted work concurrently.
 ///
-/// This is the default "DB worker" offload target: blocking ODBC calls are posted here and
+/// This is the default "DB worker" offload target: blocking database calls are posted here and
 /// executed on a worker thread while the awaiting coroutine is suspended. The pool is built on
 /// stdexec's @c exec::static_thread_pool (the C++26 @c std::execution scheduler model); each posted
 /// @c Work item is spawned as a @c schedule|then sender into an @c exec::async_scope so the

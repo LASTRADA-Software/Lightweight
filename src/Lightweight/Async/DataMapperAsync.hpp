@@ -5,8 +5,9 @@
 //
 // Each method offloads the existing synchronous DataMapper method to the connection's async backend
 // (a worker thread, serialized per connection via a strand) and resumes the awaiting coroutine on the
-// app's resume scheduler. The whole synchronous operation runs as one closure on the strand, so the
-// ODBC connection is only ever touched by one thread at a time.
+// app's resume scheduler. The whole synchronous operation - the statements it creates and destroys
+// included - runs as one closure on the strand, so the connection, its statements and their
+// destruction are used by one thread at a time, whichever driver the connection uses.
 
 #pragma once
 

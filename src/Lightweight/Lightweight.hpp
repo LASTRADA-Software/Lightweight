@@ -4,6 +4,7 @@
 
 #include "DataMapper/DataMapper.hpp"
 #include "DataMapper/Pool.hpp"
+#include "SqlBindingTypes.hpp"
 #include "SqlConnection.hpp"
 #include "SqlDataBinder.hpp"
 #include "SqlError.hpp"
@@ -15,9 +16,12 @@
 #include "SqlRealName.hpp"
 #include "SqlRetryPolicy.hpp"
 #include "SqlSchema.hpp"
-#include "SqlScopedTraceLogger.hpp"
 #include "SqlServerType.hpp"
 #include "SqlStatement.hpp"
 #include "SqlStatistics.hpp"
 #include "SqlTransaction.hpp"
 #include "Utils.hpp"
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "Driver/Odbc/SqlScopedTraceLogger.hpp"
+#endif

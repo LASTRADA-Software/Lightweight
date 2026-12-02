@@ -474,7 +474,8 @@ TEST_CASE_METHOD(BackupRequirementFixture,
                  "LIGHTWEIGHT_SQL_RELEASE's registrar takes the release options",
                  "[SqlMigration][BackupRequirement]")
 {
-    auto const registrar = SqlMigration::detail::ReleaseRegistrar { "9.9.9", 20991231235959, { .requiresBackup = true } };
+    // The registrar registers when it is constructed and keeps nothing: a temporary is all the macro's static needs.
+    SqlMigration::detail::ReleaseRegistrar { "9.9.9", 20991231235959, { .requiresBackup = true } };
     auto const* release = MigrationManager::GetInstance().FindReleaseByVersion("9.9.9");
     REQUIRE(release != nullptr);
     CHECK(release->requiresBackup);
@@ -616,9 +617,7 @@ TEST_CASE_METHOD(BackupRequirementFixture,
                  "The release registrar also takes a MigrationTimestamp",
                  "[SqlMigration][BackupRequirement]")
 {
-    auto const registrar = SqlMigration::detail::ReleaseRegistrar { "9.9.8",
-                                                                    MigrationTimestamp { 20991231235958 },
-                                                                    { .requiresBackup = true } };
+    SqlMigration::detail::ReleaseRegistrar { "9.9.8", MigrationTimestamp { 20991231235958 }, { .requiresBackup = true } };
     auto const* release = MigrationManager::GetInstance().FindReleaseByVersion("9.9.8");
     REQUIRE(release != nullptr);
     CHECK(release->requiresBackup);

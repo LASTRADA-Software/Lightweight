@@ -2,16 +2,22 @@
 
 #pragma once
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "../Driver/Odbc/Diagnostics.hpp"
+    #include "../Driver/Odbc/ValueStorageLayout.hpp"
+#endif
 #include "../SqlColumnTypeDefinitions.hpp"
 #include "../SqlError.hpp"
 #include "Int128.hpp"
 #include "Primitives.hpp"
+#include "SqlValueStorage.hpp"
 
 #include <bit>
 #include <cmath>
 #include <compare>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <format>
 #include <source_location>
@@ -20,7 +26,7 @@
 namespace Lightweight
 {
 
-static_assert(sizeof(Int128) == sizeof(SQL_NUMERIC_STRUCT::val));
+static_assert(sizeof(Int128) == sizeof(SqlNumericStorage::val));
 
 namespace detail
 {
@@ -120,8 +126,8 @@ struct SqlNumeric
     /// precision and scale: the accessors divide by @c sqlValue.scale, also where a driver fills only
     /// @c nativeValue, such as in the rows a row-wise array fetch reads after the one it binds, or after a bound
     /// variable was reset to @c SqlNumeric{} on a NULL row.
-    SQL_NUMERIC_STRUCT sqlValue {
-        .precision = static_cast<SQLCHAR>(Precision), .scale = static_cast<SQLSCHAR>(Scale), .sign = 1, .val = {}
+    SqlNumericStorage sqlValue {
+        .precision = static_cast<std::uint8_t>(Precision), .scale = static_cast<std::int8_t>(Scale), .sign = 1, .val = {}
     };
 
     /// Cached native value for drivers without SQL_NUMERIC_STRUCT support.
@@ -145,8 +151,8 @@ struct SqlNumeric
         assign(value);
     }
 
-    /// Constructs a numeric from a SQL_NUMERIC_STRUCT.
-    constexpr explicit SqlNumeric(SQL_NUMERIC_STRUCT const& value) noexcept:
+    /// Constructs a numeric from its storage representation.
+    constexpr explicit SqlNumeric(SqlNumericStorage const& value) noexcept:
         sqlValue(value)
     {
     }
@@ -161,8 +167,8 @@ struct SqlNumeric
 
         sqlValue = {};
         sqlValue.sign = std::signbit(inputValue) ? 0 : 1;
-        sqlValue.precision = static_cast<SQLCHAR>(Precision);
-        sqlValue.scale = static_cast<SQLSCHAR>(Scale);
+        sqlValue.precision = static_cast<std::uint8_t>(Precision);
+        sqlValue.scale = static_cast<std::int8_t>(Scale);
 
         auto const unscaledValue = std::roundl(static_cast<long double>(std::abs(inputValue) * std::powl(10.0L, Scale)));
 
@@ -300,13 +306,15 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
 
     static constexpr auto ColumnType = SqlColumnTypeDefinitions::Decimal { .precision = Precision, .scale = Scale };
 
-    static void RequireSuccess(SQLHSTMT stmt, SQLRETURN error, std::source_location sourceLocation = std::source_location::current())
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static void RequireSuccess(Driver::Odbc::Statement& stmt, SqlResult error, std::source_location sourceLocation = std::source_location::current())
     {
-        if (SQL_SUCCEEDED(error))
+        if (Succeeded(error))
             return;
 
-        throw SqlException(SqlErrorInfo::FromStatementHandle(stmt), sourceLocation);
+        throw SqlException(Driver::Odbc::Diagnose(stmt), sourceLocation);
     }
+#endif
 
     static constexpr bool NativeNumericSupportIsBroken(SqlServerType serverType) noexcept
     {
@@ -315,14 +323,15 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
         return serverType == SqlServerType::SQLITE || serverType == SqlServerType::MICROSOFT_SQL;
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN InputParameter(SQLHSTMT stmt,
-                                                             SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                                             SqlColumnIndex column,
                                                              ValueType const& value,
                                                              SqlDataBinderCallback& cb) noexcept
     {
         if (NativeNumericSupportIsBroken(cb.ServerType()))
         {
-            return SQLBindParameter(stmt,
+            return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
                                     column,
                                     SQL_PARAM_INPUT,
                                     SQL_C_DOUBLE,
@@ -331,7 +340,7 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
                                     0,
                                     (SQLPOINTER) &value.nativeValue,
                                     sizeof(value.nativeValue),
-                                    nullptr);
+                                    nullptr));
         }
 
         // Bind with the type's compile-time Precision/Scale rather than value.sqlValue.precision/scale:
@@ -339,7 +348,7 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
         // path a single bind descriptor (taken from row 0) governs the whole array, so such a
         // row 0 would otherwise mis-bind every row. The template constants are correct for every value of
         // SqlNumeric<Precision, Scale> by definition (assign() always sets these same values).
-        return SQLBindParameter(stmt,
+        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
                                 column,
                                 SQL_PARAM_INPUT,
                                 SQL_C_NUMERIC,
@@ -348,19 +357,19 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
                                 static_cast<SQLSMALLINT>(Scale),
                                 (SQLPOINTER) &value,
                                 sizeof(value),
-                                nullptr);
+                                nullptr));
     }
 
 
     /// @throws SqlException The descriptor calls below failed. Not `noexcept` for the same reason as
     ///         GetColumn: RequireSuccess throws.
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN OutputColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, ValueType* result, SQLLEN* indicator, SqlDataBinderCallback& cb)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult OutputColumn(
+        Driver::Odbc::Statement& stmt, SqlColumnIndex column, ValueType* result, SqlIndicator* indicator, SqlDataBinderCallback& cb)
     {
         if (NativeNumericSupportIsBroken(cb.ServerType()))
         {
             result->sqlValue = { .precision = Precision, .scale = Scale, .sign = 0, .val = {} };
-            return SQLBindCol(stmt, column, SQL_C_DOUBLE, &result->nativeValue, sizeof(result->nativeValue), indicator);
+            return Driver::Odbc::ToResult(SQLBindCol(stmt.handle, column, SQL_C_DOUBLE, &result->nativeValue, sizeof(result->nativeValue), indicator));
         }
 
         // The driver fills only sqlValue, and the accessors prefer a non-zero nativeValue: a value the variable
@@ -368,34 +377,90 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
         result->nativeValue = 0.0;
 
         SQLHDESC hDesc {};
-        RequireSuccess(stmt, SQLGetStmtAttr(stmt, SQL_ATTR_APP_ROW_DESC, (SQLPOINTER) &hDesc, 0, nullptr));
-        RequireSuccess(stmt, SQLSetDescField(hDesc, (SQLSMALLINT) column, SQL_DESC_PRECISION, (SQLPOINTER) Precision, 0)); // NOLINT(performance-no-int-to-ptr)
-        RequireSuccess(stmt, SQLSetDescField(hDesc, (SQLSMALLINT) column, SQL_DESC_SCALE, (SQLPOINTER) Scale, 0)); // NOLINT(performance-no-int-to-ptr)
+        RequireSuccess(stmt, Driver::Odbc::ToResult(SQLGetStmtAttr(stmt.handle, SQL_ATTR_APP_ROW_DESC, (SQLPOINTER) &hDesc, 0, nullptr)));
+        RequireSuccess(stmt, Driver::Odbc::ToResult(SQLSetDescField(hDesc, (SQLSMALLINT) column, SQL_DESC_PRECISION, (SQLPOINTER) Precision, 0))); // NOLINT(performance-no-int-to-ptr)
+        RequireSuccess(stmt, Driver::Odbc::ToResult(SQLSetDescField(hDesc, (SQLSMALLINT) column, SQL_DESC_SCALE, (SQLPOINTER) Scale, 0))); // NOLINT(performance-no-int-to-ptr)
 
-        return SQLBindCol(stmt, column, SQL_C_NUMERIC, &result->sqlValue, sizeof(ValueType), indicator);
+        return Driver::Odbc::ToResult(SQLBindCol(stmt.handle, column, SQL_C_NUMERIC, &result->sqlValue, sizeof(ValueType), indicator));
     }
 
     /// @throws SqlException The descriptor calls below failed. This is deliberately not `noexcept`:
     ///         RequireSuccess throws, so promising otherwise would turn a reportable ODBC failure
     ///         into std::terminate.
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN GetColumn(SQLHSTMT stmt, SQLUSMALLINT column, ValueType* result, SQLLEN* indicator, SqlDataBinderCallback const& cb)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult GetColumn(Driver::Odbc::Statement& stmt, SqlColumnIndex column, ValueType* result, SqlIndicator* indicator, SqlDataBinderCallback const& cb)
     {
         if (NativeNumericSupportIsBroken(cb.ServerType()))
         {
             result->sqlValue = { .precision = Precision, .scale = Scale, .sign = 0, .val = {} };
-            return SQLGetData(stmt, column, SQL_C_DOUBLE, &result->nativeValue, sizeof(result->nativeValue), indicator);
+            return Driver::Odbc::ToResult(SQLGetData(stmt.handle, column, SQL_C_DOUBLE, &result->nativeValue, sizeof(result->nativeValue), indicator));
         }
 
         // As in OutputColumn: the driver fills only sqlValue, which a stale nativeValue would hide.
         result->nativeValue = 0.0;
 
         SQLHDESC hDesc {};
-        RequireSuccess(stmt, SQLGetStmtAttr(stmt, SQL_ATTR_APP_ROW_DESC, (SQLPOINTER) &hDesc, 0, nullptr));
-        RequireSuccess(stmt, SQLSetDescField(hDesc, (SQLSMALLINT) column, SQL_DESC_PRECISION, (SQLPOINTER) Precision, 0)); // NOLINT(performance-no-int-to-ptr)
-        RequireSuccess(stmt, SQLSetDescField(hDesc, (SQLSMALLINT) column, SQL_DESC_SCALE, (SQLPOINTER) Scale, 0)); // NOLINT(performance-no-int-to-ptr)
+        RequireSuccess(stmt, Driver::Odbc::ToResult(SQLGetStmtAttr(stmt.handle, SQL_ATTR_APP_ROW_DESC, (SQLPOINTER) &hDesc, 0, nullptr)));
+        RequireSuccess(stmt, Driver::Odbc::ToResult(SQLSetDescField(hDesc, (SQLSMALLINT) column, SQL_DESC_PRECISION, (SQLPOINTER) Precision, 0))); // NOLINT(performance-no-int-to-ptr)
+        RequireSuccess(stmt, Driver::Odbc::ToResult(SQLSetDescField(hDesc, (SQLSMALLINT) column, SQL_DESC_SCALE, (SQLPOINTER) Scale, 0))); // NOLINT(performance-no-int-to-ptr)
 
-        return SQLGetData(stmt, column, SQL_C_NUMERIC, &result->sqlValue, sizeof(ValueType), indicator);
+        return Driver::Odbc::ToResult(SQLGetData(stmt.handle, column, SQL_C_NUMERIC, &result->sqlValue, sizeof(ValueType), indicator));
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds the value's @c double (@c nativeValue) on the SQLite3 driver: SQLite has no fixed-point type, so,
+    /// as for the ODBC SQLite driver, the number travels as a REAL.
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param value The value to bind.
+    /// @return The result of the bind.
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                                             SqlColumnIndex column,
+                                                             ValueType const& value,
+                                                             SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::BindDouble(stmt, column, value.nativeValue);
+    }
+
+    /// Registers the reader of @p column, filling @p result on every fetch.
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the value; it must outlive the fetches.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the registration.
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                                           SqlColumnIndex column,
+                                                           ValueType* result,
+                                                           SqlIndicator* indicator,
+                                                           SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::RegisterOutputColumn(stmt, column, result, indicator);
+    }
+
+    /// Reads column @p column of the current row as a @c double into @c nativeValue, exactly as the ODBC SQLite
+    /// path does (no rounding to the scale: the value is the stored REAL). Text is read by the rule of every native
+    /// number read (@c detail::Sqlite3ReadArithmetic): only text that is wholly one number, any other text and a blob
+    /// as NULL.
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the value; left untouched on NULL.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return @c Success, or @c Error.
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                                                        SqlColumnIndex column,
+                                                        ValueType* result,
+                                                        SqlIndicator* indicator,
+                                                        SqlDataBinderCallback const& /*cb*/) noexcept
+    {
+        auto stored = 0.0;
+        auto const read = detail::Sqlite3ReadArithmetic(stmt, column, &stored, indicator);
+        if (!Succeeded(read) || (indicator && *indicator == SqlNullData))
+            return read;
+        result->sqlValue = { .precision = Precision, .scale = Scale, .sign = 0, .val = {} };
+        result->nativeValue = stored;
+        return read;
+    }
+#endif
 
     static LIGHTWEIGHT_FORCE_INLINE std::string Inspect(ValueType const& value) noexcept
     {

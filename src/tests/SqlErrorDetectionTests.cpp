@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
 #include <format>
 #include <string>
 
@@ -14,7 +15,7 @@ using namespace Lightweight;
 namespace
 {
 
-SqlErrorInfo MakeError(std::string sqlState, SQLINTEGER nativeCode = 0, std::string message = {})
+SqlErrorInfo MakeError(std::string sqlState, std::int32_t nativeCode = 0, std::string message = {})
 {
     return SqlErrorInfo {
         .nativeErrorCode = nativeCode,
@@ -190,6 +191,13 @@ TEST_CASE("IsTransientError SQLite locked / busy via message", "[SqlErrorDetecti
     CHECK(IsTransientError(MakeError("HY000", 1, "database is locked")));
     CHECK(IsTransientError(MakeError("HY000", 1, "got SQLITE_BUSY")));
     CHECK(IsTransientError(MakeError("HY000", 1, "got SQLITE_LOCKED")));
+}
+
+TEST_CASE("IsTransientError SQLite table lock as the ODBC driver reports it", "[SqlErrorDetection]")
+{
+    // SQLITE_LOCKED through ODBC: the generic SQLSTATE, SQLite's message with the code appended.
+    CHECK(IsTransientError(MakeError("HY000", 6, "database table is locked (6)")));
+    CHECK_FALSE(IsTransientError(MakeError("HY000", 1, "no such table: t (1)")));
 }
 
 TEST_CASE("IsTransientError SQL Server native codes", "[SqlErrorDetection]")

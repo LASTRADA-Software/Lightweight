@@ -30,8 +30,8 @@ AsyncSqlTransaction::~AsyncSqlTransaction()
 
     if (_connection->IsAsyncEnabled())
     {
-        // Route the finalization through the connection's strand so ~SqlTransaction touches the ODBC
-        // handle only on the strand — never concurrently with another in-flight async op on this
+        // Route the finalization through the connection's strand so ~SqlTransaction touches the
+        // connection only on the strand — never concurrently with another in-flight async op on this
         // connection. Block the destroying thread until the strand has run it. (Must not be called
         // from within a strand op on this same connection — nor while resuming on the same worker pool
         // that backs this connection's strand — or this would wait on a strand it is itself blocking.)

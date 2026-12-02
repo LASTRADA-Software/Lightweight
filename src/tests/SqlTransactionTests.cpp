@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-#include "ScriptedFaultSource.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "ScriptedFaultSource.hpp"
+#endif
 #include "Utils.hpp"
 
 #include <Lightweight/Lightweight.hpp>
@@ -340,7 +342,9 @@ std::string_view PrepareRefusedCommit(SqlStatement& stmt)
             (void) stmt.ExecuteDirect(R"(INSERT INTO "TxnRefused" ("id", "ref") VALUES (2, NULL))");
             CHECK_THROWS_AS(stmt.ExecuteDirect(R"(INSERT OR ROLLBACK INTO "TxnRefused" ("id", "ref") VALUES (1, NULL))"),
                             SqlException);
-            return "cannot commit";
+            // The SQLite ODBC driver sends COMMIT, which SQLite refuses; the native driver knows the transaction ended
+            // and refuses the commit itself with 25000 (invalid transaction state).
+            return stmt.DriverId() == SqlDriverId::Sqlite3 ? "25000" : "cannot commit";
         case SqlServerType::POSTGRESQL:
             // The deferred foreign key is checked by COMMIT, which then fails.
             (void) stmt.ExecuteDirect(R"(INSERT INTO "TxnRefused" ("id", "ref") VALUES (2, 99))");
@@ -359,12 +363,15 @@ class RefusedCommit
     explicit RefusedCommit(SqlStatement& stmt):
         _reason { PrepareRefusedCommit(stmt) }
     {
+        // Without ODBC the DBMS is SQLite, which refuses the commit itself.
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
         if (!_reason.empty())
             return;
         _source.emplace(
             SqlErrorInfo { .nativeErrorCode = 0, .sqlState = "HY000", .message = "commit refused" }, 1, "TryCommit");
         _installed.emplace(&*_source);
         _reason = "commit refused";
+#endif
     }
 
     /// @return The text the failed commit's diagnostic holds.
@@ -375,8 +382,10 @@ class RefusedCommit
 
   private:
     std::string_view _reason;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     std::optional<Tests::ScriptedFaultSource> _source;
     std::optional<Tests::ScopedFaultSource> _installed;
+#endif
 };
 
 /// Checks that the connection of @p stmt is usable for transactions: the next one really is one, and its
@@ -471,11 +480,13 @@ TEST_CASE_METHOD(SqlTestFixture,
 namespace
 {
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 /// @return An injected diagnostic carrying @p message.
 SqlErrorInfo InjectedError(std::string message)
 {
     return SqlErrorInfo { .nativeErrorCode = 0, .sqlState = "HY000", .message = std::move(message) };
 }
+#endif
 
 /// @return Whether row @p id of "TxnRefused" is visible to another connection.
 bool RowVisibleElsewhere(int id)
@@ -488,11 +499,13 @@ bool RowVisibleElsewhere(int id)
 
 } // namespace
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "SqlTransaction: a failed rollback leaves manual-commit mode until a rollback succeeds",
                  "[SqlTransaction]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam
     CreateRefusedCommitTable(stmt);
     {
         auto transaction = SqlTransaction { stmt.Connection(), SqlTransactionMode::ROLLBACK };
@@ -519,6 +532,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "[SqlTransaction]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam
     CreateRefusedCommitTable(stmt);
     {
         auto transaction = SqlTransaction { stmt.Connection(), SqlTransactionMode::COMMIT };
@@ -533,6 +547,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     CHECK(RowVisibleElsewhere(2));
     CheckUsableForTransactions(stmt);
 }
+#endif
 
 // ================================================================================================
 // Moving a transaction hands it over: the moved-from object no longer ends it

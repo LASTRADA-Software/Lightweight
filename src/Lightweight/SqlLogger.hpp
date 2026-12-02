@@ -148,7 +148,9 @@ class SqlLogger
         OnError(errorInfo, sourceLocation);
     }
 
-    /// @brief Invoked when a prepared query is executed as one native row-wise batch.
+    /// @brief Invoked when a prepared query is executed as one native batch (column-wise or row-wise),
+    /// once per batch execution — never per row. A batch that falls back to executing row by row does
+    /// not report this.
     ///
     /// Non-pure so existing loggers need no change: the default forwards to @ref OnExecuteBatch.
     ///
@@ -185,6 +187,21 @@ class SqlLogger
     /// statics (such as the migration manager's) happens during static destruction. A logger installed
     /// here must therefore outlive them, or be replaced (e.g. by @ref NullLogger) before it is destroyed.
     /// The built-in loggers are never destroyed.
+    ///
+    /// The connection pool that relation loads borrow from is such a static: it closes its idle connections
+    /// during static destruction and reports each close to the current logger. When the library is a Windows
+    /// DLL, the statics of the executable are destroyed before the library's, so a logger that is a static
+    /// object of the executable no longer exists at that point, and the process aborts at exit. Keep the
+    /// previous logger from @ref GetLogger and set it again before @c main returns:
+    ///
+    /// @code
+    /// auto& previousLogger = SqlLogger::GetLogger();
+    /// SqlLogger::SetLogger(myLogger);
+    /// // ... use the library ...
+    /// SqlLogger::SetLogger(previousLogger);
+    /// @endcode
+    ///
+    /// @param logger The logger to report to; it must stay alive while it is the current logger.
     LIGHTWEIGHT_API static void SetLogger(SqlLogger& logger);
 
   protected:

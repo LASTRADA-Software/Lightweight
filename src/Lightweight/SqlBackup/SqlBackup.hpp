@@ -655,6 +655,88 @@ LIGHTWEIGHT_API RestoreReport Restore(std::filesystem::path const& inputFile,
                                       RetrySettings const& retrySettings,
                                       RestoreSettings const& restoreSettings);
 
+/// Backs up the database a connect info names, as @ref Backup with a @ref SqlConnectionString does.
+///
+/// A @ref SqlConnectionDataSource is flattened to its connection string first. SqlBackup is ODBC-only by design.
+///
+/// @param outputFile the output file.
+/// @param connectInfo the connect info used to connect to the database.
+/// @param concurrency the number of concurrent jobs.
+/// @param progress the progress manager to use for progress updates.
+/// @param schema the database schema to backup (optional).
+/// @param tableFilter comma-separated table filter patterns, as for the @ref SqlConnectionString overload.
+/// @param retrySettings configuration for retry behavior on transient errors.
+/// @param backupSettings configuration for compression method, level, and chunk size.
+/// @throws SqlException IM001 for a SqliteConnectInfo: SqlBackup is ODBC-only. Thrown before the archive is created.
+LIGHTWEIGHT_API void Backup(std::filesystem::path const& outputFile,
+                            SqlConnectInfo const& connectInfo,
+                            unsigned concurrency,
+                            ProgressManager& progress,
+                            std::string const& schema = {},
+                            std::string const& tableFilter = "*",
+                            RetrySettings const& retrySettings = {},
+                            BackupSettings const& backupSettings = {});
+
+/// Backs up the tables of several schemas to one file, as @ref BackupSchemas with a @ref SqlConnectionString does.
+///
+/// @param outputFile the output file.
+/// @param connectInfo the connect info used to connect to the database.
+/// @param concurrency the number of concurrent jobs.
+/// @param progress the progress manager to use for progress updates.
+/// @param schemas the database schemas to back up.
+/// @param tableFilter comma-separated table filter patterns, as for @ref Backup.
+/// @param retrySettings configuration for retry behavior on transient errors.
+/// @param backupSettings configuration for compression method, level, and chunk size.
+/// @throws SqlException IM001 for a SqliteConnectInfo: SqlBackup is ODBC-only. Thrown before the archive is created.
+LIGHTWEIGHT_API void BackupSchemas(std::filesystem::path const& outputFile,
+                                   SqlConnectInfo const& connectInfo,
+                                   unsigned concurrency,
+                                   ProgressManager& progress,
+                                   std::vector<std::string> const& schemas,
+                                   std::string const& tableFilter = "*",
+                                   RetrySettings const& retrySettings = {},
+                                   BackupSettings const& backupSettings = {});
+
+/// Restores the database a connect info names, as @ref Restore with a @ref SqlConnectionString does.
+///
+/// @param inputFile the input file.
+/// @param connectInfo the connect info used to connect to the database.
+/// @param concurrency the number of concurrent jobs.
+/// @param progress the progress manager to use for progress updates.
+/// @param schema the database schema to restore into (optional, overrides backup metadata).
+/// @param tableFilter comma-separated table filter patterns (default: "*" for all tables).
+/// @param retrySettings configuration for retry behavior on transient errors.
+/// @return The bounded report of what failed to restore, as for the @ref SqlConnectionString overload.
+/// @throws SqlException IM001 for a SqliteConnectInfo: SqlBackup is ODBC-only. Thrown before the archive is opened.
+LIGHTWEIGHT_API RestoreReport Restore(std::filesystem::path const& inputFile,
+                                      SqlConnectInfo const& connectInfo,
+                                      unsigned concurrency,
+                                      ProgressManager& progress,
+                                      std::string const& schema = {},
+                                      std::string const& tableFilter = "*",
+                                      RetrySettings const& retrySettings = {});
+
+/// Restores the database a connect info names with explicit memory management settings.
+///
+/// @param inputFile the input file.
+/// @param connectInfo the connect info used to connect to the database.
+/// @param concurrency the number of concurrent jobs.
+/// @param progress the progress manager to use for progress updates.
+/// @param schema the database schema to restore into (optional, overrides backup metadata).
+/// @param tableFilter comma-separated table filter patterns (default: "*" for all tables).
+/// @param retrySettings configuration for retry behavior on transient errors.
+/// @param restoreSettings configuration for memory management during restore.
+/// @return The bounded report of what failed to restore, as for the @ref SqlConnectionString overload.
+/// @throws SqlException IM001 for a SqliteConnectInfo: SqlBackup is ODBC-only. Thrown before the archive is opened.
+LIGHTWEIGHT_API RestoreReport Restore(std::filesystem::path const& inputFile,
+                                      SqlConnectInfo const& connectInfo,
+                                      unsigned concurrency,
+                                      ProgressManager& progress,
+                                      std::string const& schema,
+                                      std::string const& tableFilter,
+                                      RetrySettings const& retrySettings,
+                                      RestoreSettings const& restoreSettings);
+
 /// Returns a copy of `connectionString` with the values of `PWD=` and
 /// `Password=` attributes replaced by `***`.
 ///

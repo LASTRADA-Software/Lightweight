@@ -24,6 +24,7 @@
 #include <cassert>
 #include <chrono>
 #include <concepts>
+#include <cstdint>
 #include <exception>
 #include <expected>
 #include <format>
@@ -108,6 +109,8 @@ class DataMapper
 {
   public:
     /// Constructs a new data mapper, using the default connection.
+    /// @throws SqlException if connecting to the default connection fails, as the default @c SqlConnection
+    ///         constructor does (in a build without ODBC also when no default connect info is set: SQLSTATE @c 08001).
     DataMapper():
         _connection {},
         _stmt { _connection }
@@ -121,9 +124,11 @@ class DataMapper
     {
     }
 
-    /// Constructs a new data mapper, using the given connection string.
-    explicit DataMapper(std::optional<SqlConnectionString> connectionString):
-        _connection { std::move(connectionString) },
+    /// Constructs a new data mapper, connected from @p connectInfo (an ODBC connection string or data source, or a
+    /// SQLite database for the native SQLite3 driver); std::nullopt leaves it unconnected.
+    /// @param connectInfo What to connect from.
+    explicit DataMapper(std::optional<SqlConnectInfo> connectInfo):
+        _connection { std::move(connectInfo) },
         _stmt { _connection }
     {
     }
@@ -658,9 +663,10 @@ class DataMapper
     /// The source this mapper's relation auto-loaders borrow from (see @ref detail::RelationLoadSource).
     ///
     /// Chosen on first use unless adopted from a pool: the process-wide pool when this mapper is
-    /// connected with the current default connection string, otherwise a source that reconnects with
-    /// this mapper's own connection string, so that relations load from the database the record was
-    /// read from.
+    /// connected from the current default connect info, otherwise a source that reconnects from
+    /// this mapper's own connect info, so that relations load from the database the record was
+    /// read from. A mapper on a private in-memory SQLite database, which no other connection reaches,
+    /// gets a source that refuses every load.
     ///
     /// @return The source; never null.
     [[nodiscard]] LIGHTWEIGHT_API std::shared_ptr<detail::RelationLoadSource> const& RelationLoadSourceForLoaders();
@@ -1044,7 +1050,7 @@ namespace detail
     }
 
     template <typename Record>
-    void BindAllOutputColumnsWithOffset(SqlResultCursor& reader, Record& record, SQLUSMALLINT startOffset)
+    void BindAllOutputColumnsWithOffset(SqlResultCursor& reader, Record& record, SqlColumnIndex startOffset)
     {
         EnumerateRecordMembers(record, [reader = &reader, i = startOffset]<size_t I, typename Field>(Field& field) mutable {
             if constexpr (IsField<Field>)
@@ -1116,10 +1122,11 @@ namespace detail
     template <typename Record, std::size_t... Is>
     constexpr bool CanRowWiseFetchRecordImpl(std::index_sequence<Is...> /*indices*/)
     {
-        // The row-strided indicator slots are addressed at i * sizeof(Record); they must stay SQLLEN
-        // aligned, so sizeof(Record) must be a multiple of alignof(SQLLEN) (mirrors the write-side
+        // The row-strided indicator slots are addressed at i * sizeof(Record); they must stay SqlIndicator
+        // aligned, so sizeof(Record) must be a multiple of alignof(SqlIndicator) (mirrors the write-side
         // indicatorAlignmentSatisfied precondition).
-        return (sizeof(Record) % alignof(SQLLEN) == 0) && (RowWiseColumnAcceptable<RecordMemberTypeOf<Is, Record>>() && ...)
+        return (sizeof(Record) % alignof(SqlIndicator) == 0)
+               && (RowWiseColumnAcceptable<RecordMemberTypeOf<Is, Record>>() && ...)
                && (RowWiseIsColumn<RecordMemberTypeOf<Is, Record>>() || ...);
     }
 
@@ -1226,17 +1233,17 @@ namespace detail
         return RecordHasStagedColumnImpl<Record>(std::make_index_sequence<RecordMemberCount<Record>> {});
     }
 
-    /// @brief Whether @p Record may use the row-wise fetch fast path on @p serverType: it is row-wise
-    /// fetchable, the driver supports row-array fetch, and any narrow fixed-string column round-trips
-    /// byte-exact there. Single runtime gate composed from connection capabilities + the compile-time
+    /// @brief Whether @p Record may use the row-wise fetch fast path on @p driver and @p serverType: it is row-wise
+    /// fetchable, the driver supports row-array fetch (the native SQLite3 driver has none), and any narrow fixed-string
+    /// column round-trips byte-exact there. Single runtime gate composed from connection capabilities + the compile-time
     /// record shape, so business logic never branches on the server type directly.
     template <typename Record>
-    bool CanRowWiseFetchOn(SqlServerType serverType, NarrowTextBinding narrowTextBinding)
+    bool CanRowWiseFetchOn(SqlDriverId driver, SqlServerType serverType, NarrowTextBinding narrowTextBinding)
     {
         if constexpr (!CanRowWiseFetchRecord<Record>())
             return false;
         else
-            return SqlConnection::SupportsNativeRowArrayFetch(serverType)
+            return SqlConnection::SupportsNativeRowArrayFetch(driver, serverType)
                    && (!RecordHasNarrowFixedStringColumn<Record>() || NarrowTextBindsInPlace(serverType, narrowTextBinding))
                    && (!RecordHasStagedColumn<Record>() || ConvertsNarrowIntegerCTypes(serverType));
     }
@@ -1259,7 +1266,7 @@ namespace detail
     constexpr bool CanRowWiseFetchTupleImpl(std::index_sequence<Fs...> /*firstIndices*/,
                                             std::index_sequence<Ss...> /*secondIndices*/)
     {
-        return (sizeof(std::tuple<First, Second>) % alignof(SQLLEN) == 0)
+        return (sizeof(std::tuple<First, Second>) % alignof(SqlIndicator) == 0)
                && (RowWiseColumnAcceptable<RecordMemberTypeOf<Fs, First>>() && ...)
                && (RowWiseColumnAcceptable<RecordMemberTypeOf<Ss, Second>>() && ...)
                && ((RowWiseIsColumn<RecordMemberTypeOf<Fs, First>>() || ...)
@@ -1280,12 +1287,12 @@ namespace detail
     /// @p serverType (row-wise fetchable + driver supports row-array fetch + any narrow fixed-string
     /// column round-trips byte-exact there). The tuple counterpart of @ref CanRowWiseFetchOn.
     template <typename First, typename Second>
-    bool CanRowWiseFetchTupleOn(SqlServerType serverType, NarrowTextBinding narrowTextBinding)
+    bool CanRowWiseFetchTupleOn(SqlDriverId driver, SqlServerType serverType, NarrowTextBinding narrowTextBinding)
     {
         if constexpr (!CanRowWiseFetchTuple<First, Second>())
             return false;
         else
-            return SqlConnection::SupportsNativeRowArrayFetch(serverType)
+            return SqlConnection::SupportsNativeRowArrayFetch(driver, serverType)
                    && ((!RecordHasNarrowFixedStringColumn<First>() && !RecordHasNarrowFixedStringColumn<Second>())
                        || NarrowTextBindsInPlace(serverType, narrowTextBinding))
                    && ((!RecordHasStagedColumn<First>() && !RecordHasStagedColumn<Second>())
@@ -1322,7 +1329,7 @@ namespace detail
     // indexes of the mask corresponds to the indexe of the field
     // inside the structure, not inside the SQL result set
     template <typename ElementMask, typename Record>
-    void GetAllColumns(SqlResultCursor& reader, Record& record, SQLUSMALLINT indexFromQuery = 0)
+    void GetAllColumns(SqlResultCursor& reader, Record& record, SqlColumnIndex indexFromQuery = 0)
     {
         EnumerateRecordMembers<ElementMask>(
             record, [reader = &reader, &indexFromQuery]<size_t I, typename Field>(Field& field) mutable {
@@ -1359,7 +1366,7 @@ namespace detail
     }
 
     template <typename Record>
-    void GetAllColumns(SqlResultCursor& reader, Record& record, SQLUSMALLINT indexFromQuery = 0)
+    void GetAllColumns(SqlResultCursor& reader, Record& record, SqlColumnIndex indexFromQuery = 0)
     {
         return GetAllColumns<std::make_integer_sequence<size_t, RecordMemberCount<Record>>, Record>(
             reader, record, indexFromQuery);
@@ -1375,7 +1382,7 @@ namespace detail
         // (rather than indexed by member position) on both sides. The second sub-record starts after the
         // *columns* the first one projects, which is RecordColumnCount, not RecordMemberCount.
         GetAllColumns(reader, firstRecord, 0);
-        GetAllColumns(reader, secondRecord, static_cast<SQLUSMALLINT>(RecordColumnCount<FirstRecord>));
+        GetAllColumns(reader, secondRecord, static_cast<SqlColumnIndex>(RecordColumnCount<FirstRecord>));
     }
 
     template <typename Record>
@@ -1944,7 +1951,8 @@ void SqlAllFieldsQueryBuilder<Record, QueryOptions, Execution>::ReadResults(SqlC
     // the per-row path below; this only collapses ODBC round-trips (the win on high-latency links).
     if constexpr (detail::CanRowWiseFetchRecord<Record>())
     {
-        if (detail::CanRowWiseFetchOn<Record>(connection.ServerType(), reader.NarrowTextBindingMode()))
+        if (detail::CanRowWiseFetchOn<Record>(
+                connection.DriverId(), connection.ServerType(), reader.NarrowTextBindingMode()))
         {
             detail::ReadAllRowWise(reader, records);
             return;
@@ -1980,8 +1988,8 @@ void SqlAllFieldsQueryBuilder<std::tuple<FirstRecord, SecondRecord>, QueryOption
     // blocks (one SQLFetchScroll per block) instead of one SQLFetch per row. Identical results.
     if constexpr (detail::CanRowWiseFetchTuple<FirstRecord, SecondRecord>())
     {
-        if (detail::CanRowWiseFetchTupleOn<FirstRecord, SecondRecord>(connection.ServerType(),
-                                                                      reader.NarrowTextBindingMode()))
+        if (detail::CanRowWiseFetchTupleOn<FirstRecord, SecondRecord>(
+                connection.DriverId(), connection.ServerType(), reader.NarrowTextBindingMode()))
         {
             detail::ReadAllRowWiseTuple<FirstRecord, SecondRecord>(reader, records);
             return;
@@ -2008,7 +2016,7 @@ void SqlAllFieldsQueryBuilder<std::tuple<FirstRecord, SecondRecord>, QueryOption
             // The second sub-record starts after the *columns* projected for the first one; relation
             // members are not projected, so RecordMemberCount would over-count here.
             detail::BindAllOutputColumnsWithOffset(
-                reader, secondRecord, static_cast<SQLUSMALLINT>(1 + RecordColumnCount<FirstRecord>));
+                reader, secondRecord, static_cast<SqlColumnIndex>(1 + RecordColumnCount<FirstRecord>));
         }
 
         if (!reader.FetchRow())
@@ -2286,7 +2294,7 @@ RecordPrimaryKeyType<Record> DataMapper::CreateInternal(
     }
 #else
     Reflection::CallOnMembers(record,
-                              [this, &pkOverride, &now, i = SQLSMALLINT { 1 }]<typename Name, typename FieldType>(
+                              [this, &pkOverride, &now, i = std::int16_t { 1 }]<typename Name, typename FieldType>(
                                   Name const& name, FieldType const& field) mutable {
                                   if constexpr (SqlInputParameterBinder<FieldType> && !IsAutoIncrementPrimaryKey<FieldType>)
                                   {
@@ -2574,7 +2582,7 @@ void DataMapper::Update(Record& record)
 
     _stmt.Prepare(query);
 
-    SQLSMALLINT i = 1;
+    std::int16_t i = 1;
 
 #if defined(LIGHTWEIGHT_CXX26_REFLECTION)
     template for (constexpr auto el: define_static_array(nonstatic_data_members_of(^^Record, ctx)))
@@ -2700,7 +2708,7 @@ std::size_t DataMapper::Delete(Record const& record)
     _stmt.Prepare(query);
 
 #if defined(LIGHTWEIGHT_CXX26_REFLECTION)
-    SQLSMALLINT i = 1;
+    std::int16_t i = 1;
     template for (constexpr auto el: define_static_array(nonstatic_data_members_of(^^Record, ctx)))
     {
         using FieldType = typename[:std::meta::type_of(el):];
@@ -2715,7 +2723,7 @@ std::size_t DataMapper::Delete(Record const& record)
 #else
     // Bind the WHERE clause
     EnumerateRecordMembers(record,
-                           [this, i = SQLSMALLINT { 1 }]<size_t I, typename FieldType>(FieldType const& field) mutable {
+                           [this, i = std::int16_t { 1 }]<size_t I, typename FieldType>(FieldType const& field) mutable {
                                if constexpr (IsPrimaryKey<RecordMemberTypeOf<I, Record>>)
                                    _stmt.BindInputParameter(i++, field.Value(), FieldNameAt<I, Record>);
                            });
@@ -3784,7 +3792,7 @@ Record& DataMapper::BindOutputColumns(Record& record, SqlResultCursor& cursor)
 
 #if defined(LIGHTWEIGHT_CXX26_REFLECTION)
     auto constexpr ctx = std::meta::access_context::current();
-    SQLSMALLINT i = SQLSMALLINT { InitialOffset };
+    std::int16_t i = std::int16_t { InitialOffset };
     template for (constexpr auto index: define_static_array(template_arguments_of(^^ElementMask)) | std::views::drop(1))
     {
         constexpr auto el = nonstatic_data_members_of(^^Record, ctx)[[:index:]];
@@ -3800,7 +3808,7 @@ Record& DataMapper::BindOutputColumns(Record& record, SqlResultCursor& cursor)
     }
 #else
     EnumerateRecordMembers<ElementMask>(
-        record, [&cursor, i = SQLUSMALLINT { InitialOffset }]<size_t I, typename Field>(Field& field) mutable {
+        record, [&cursor, i = SqlColumnIndex { InitialOffset }]<size_t I, typename Field>(Field& field) mutable {
             if constexpr (IsField<Field>)
             {
                 cursor.BindOutputColumn(i++, &field.MutableValue());

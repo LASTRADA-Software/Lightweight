@@ -30,7 +30,7 @@ struct SqlBasicStringOperations<std::basic_string<CharT>>
         return str->data();
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLULEN Size(StringType const* str) noexcept
+    static LIGHTWEIGHT_FORCE_INLINE std::size_t Size(StringType const* str) noexcept
     {
         return str->size();
     }
@@ -49,7 +49,7 @@ struct SqlBasicStringOperations<std::basic_string<CharT>>
         str->resize(str->capacity());
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE void Resize(StringType* str, SQLLEN indicator) noexcept
+    static LIGHTWEIGHT_FORCE_INLINE void Resize(StringType* str, SqlIndicator indicator) noexcept
     {
         if (indicator >= 0)
             str->resize(static_cast<size_t>(indicator));

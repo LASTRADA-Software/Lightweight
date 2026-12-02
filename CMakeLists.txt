@@ -33,6 +33,34 @@ include(Sanitizers)
 include(Coverage)
 include(GNUInstallDirs)
 
+# Compile-time driver set. Each enabled driver defines LIGHTWEIGHT_DRIVER_<NAME>=1 on the
+# Lightweight target. Validated here, before any dependency is resolved, so a typo fails fast.
+set(LIGHTWEIGHT_KNOWN_DRIVERS ODBC SQLITE3)
+set(LIGHTWEIGHT_DRIVERS "ODBC" CACHE STRING "Semicolon-separated list of database drivers to build (known: ${LIGHTWEIGHT_KNOWN_DRIVERS})")
+list(REMOVE_DUPLICATES LIGHTWEIGHT_DRIVERS)
+if(NOT LIGHTWEIGHT_DRIVERS)
+    message(FATAL_ERROR "LIGHTWEIGHT_DRIVERS must name at least one driver")
+endif()
+foreach(_lw_driver IN LISTS LIGHTWEIGHT_DRIVERS)
+    if(NOT _lw_driver IN_LIST LIGHTWEIGHT_KNOWN_DRIVERS)
+        message(FATAL_ERROR "Unknown driver '${_lw_driver}' in LIGHTWEIGHT_DRIVERS; known drivers: ${LIGHTWEIGHT_KNOWN_DRIVERS} (names are case-sensitive)")
+    endif()
+endforeach()
+unset(_lw_driver)
+# Whether the ODBC driver is built. The tools (dbtool, ddl2cpp, large-db-generator, dbtool-gui and
+# Lightweight::Profiles), the SqlBackup engine with Zip/, the chinook example and their tests run on ODBC
+# only: without it they are skipped, and libzip and nlohmann_json are not resolved. The options that select
+# them keep their values, so adding ODBC back builds them again.
+# A plain variable (not cached), so an embedding project's cache keeps no entry of it; the whole build asks this one.
+if("ODBC" IN_LIST LIGHTWEIGHT_DRIVERS)
+    set(LIGHTWEIGHT_HAS_ODBC ON)
+else()
+    set(LIGHTWEIGHT_HAS_ODBC OFF)
+    message(STATUS "Lightweight: LIGHTWEIGHT_DRIVERS (${LIGHTWEIGHT_DRIVERS}) has no ODBC: not building dbtool, "
+                   "ddl2cpp, large-db-generator, dbtool-gui, Lightweight::Profiles, the SqlBackup engine (and Zip), "
+                   "the chinook example, and their tests")
+endif()
+
 # Compiler-cache launcher selection: pace-cc (when a pace-kv daemon answers)
 # -> ccache -> none; sccache only with -DALLOW_SCCACHE_FALLBACK=ON. Included
 # before any fetched dependency (the CPMAddPackage calls below) so those get
@@ -47,21 +75,26 @@ endif()
 find_package(reflection-cpp 0.5.0 QUIET)
 find_package(Catch2 CONFIG REQUIRED)
 find_package(yaml-cpp CONFIG REQUIRED)
-find_package(nlohmann_json CONFIG QUIET)
+if(LIGHTWEIGHT_HAS_ODBC)
+    # Only the SqlBackup engine (ODBC-only) reads JSON.
+    find_package(nlohmann_json CONFIG QUIET)
+endif()
 
 option(LIGHTWEIGHT_CXX26_REFLECTION "Enable experimental reflection support from C++26" OFF)
 option(LIGHTWEIGHT_BUILD_MODULES "Build Lightweight as C++20 modules (requires CMake 3.28+)" OFF)
 
-# A modules build needs CMake's import scanning, which cmake/CompileCache.cmake turns off whenever it picked a compiler
-# launcher (a launcher keying on the preprocessed source fails on the scanning flags). So a modules build keeps
-# scanning on and compiles without the launcher: it loses the compiler cache, and only it does.
+# A modules build compiles without a compiler launcher: a launcher keying on the preprocessed source fails on the
+# module scanning flags (see cmake/CompileCache.cmake), so a modules build loses the compiler cache, and only it does.
+# The launchers are set empty rather than unset: an empty normal variable also shadows one given as a cache entry (-D, a
+# preset, the environment), and CompileCache.cmake keeps them defined on purpose. Scanning needs nothing here: the
+# module's own sources (a CXX_MODULES file set) are always scanned, and the examples that import the module set
+# CXX_SCAN_FOR_MODULES on their targets.
 if(LIGHTWEIGHT_BUILD_MODULES)
-    set(CMAKE_CXX_SCAN_FOR_MODULES ON)
     if(CMAKE_CXX_COMPILER_LAUNCHER)
         message(STATUS "Lightweight: modules build, so compiling without the launcher ${CMAKE_CXX_COMPILER_LAUNCHER}")
     endif()
-    unset(CMAKE_C_COMPILER_LAUNCHER)
-    unset(CMAKE_CXX_COMPILER_LAUNCHER)
+    set(CMAKE_C_COMPILER_LAUNCHER "")
+    set(CMAKE_CXX_COMPILER_LAUNCHER "")
 endif()
 
 # Shared library default: ON for Windows (DLL), OFF for other platforms
@@ -73,8 +106,8 @@ option(LIGHTWEIGHT_BUILD_SHARED "Build Lightweight as a shared library" ${LIGHTW
 
 # Component build options
 option(LIGHTWEIGHT_BUILD_TESTS "Build Lightweight tests" ON)
-option(LIGHTWEIGHT_BUILD_TOOLS "Build Lightweight tools" ON)
-option(LIGHTWEIGHT_INSTALL_RUNTIME_DEPENDENCIES "Install the tools' transitive runtime DLLs next to them (Windows). Turn off when a package manager such as vcpkg already installs them" ON)
+option(LIGHTWEIGHT_BUILD_TOOLS "Build Lightweight tools (needs ODBC in LIGHTWEIGHT_DRIVERS)" ON)
+option(LIGHTWEIGHT_INSTALL_RUNTIME_DEPENDENCIES "Install the transitive runtime DLLs of a shared library and of the tools next to them (Windows). Turn off when a package manager such as vcpkg already installs them" ON)
 option(LIGHTWEIGHT_BUILD_EXAMPLES "Build Lightweight examples" ON)
 option(LIGHTWEIGHT_BUILD_BENCHMARK "Build Lightweight benchmark" OFF)
 
@@ -83,12 +116,13 @@ set(LIGHTWEIGHT_BUILD_LARGEDB_TOOL_DEFAULT OFF)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(LIGHTWEIGHT_BUILD_LARGEDB_TOOL_DEFAULT ON)
 endif()
-option(LIGHTWEIGHT_BUILD_LARGEDB_TOOL "Build large database generator tool" ${LIGHTWEIGHT_BUILD_LARGEDB_TOOL_DEFAULT})
+option(LIGHTWEIGHT_BUILD_LARGEDB_TOOL "Build large database generator tool (needs ODBC in LIGHTWEIGHT_DRIVERS)"
+       ${LIGHTWEIGHT_BUILD_LARGEDB_TOOL_DEFAULT})
 unset(LIGHTWEIGHT_BUILD_LARGEDB_TOOL_DEFAULT)
 
 # GUI tool (Qt 6) — opt-in. If ON we auto-probe common Qt install locations
 # (C:/Qt, Homebrew qt@6, ~/Qt) and fall back gracefully if nothing is found.
-option(LIGHTWEIGHT_BUILD_GUI "Build the Qt 6 dbtool GUI (src/tools/dbtool-gui)" OFF)
+option(LIGHTWEIGHT_BUILD_GUI "Build the Qt 6 dbtool GUI (src/tools/dbtool-gui; needs ODBC in LIGHTWEIGHT_DRIVERS)" OFF)
 
 option(LIGHTWEIGHT_BUILD_DOCUMENTATION "Create and install the HTML based API documentation (requires Doxygen)" OFF)
 option(LIGHTWEIGHT_DOCS_WARN_AS_ERROR "Treat Doxygen warnings as errors" OFF)
@@ -339,19 +373,20 @@ endif()
 # resolved above — find_package first, CPM fallback if not found) rather than the previous hard
 # `find_package(libzip CONFIG REQUIRED)` in src/Lightweight/CMakeLists.txt, which failed any
 # consumer whose vcpkg manifest didn't already happen to list libzip (#543). Non-Windows keeps its
-# existing pkg-config-or-CPM path unchanged.
-if(WIN32)
+# existing pkg-config-or-CPM path unchanged. Only the ODBC-only SqlBackup engine and tools use it, so a build
+# without ODBC resolves no libzip.
+if(WIN32 AND LIGHTWEIGHT_HAS_ODBC)
     find_package(libzip CONFIG QUIET)
     if(TARGET libzip::zip)
         message(STATUS "System/vcpkg libzip found via find_package")
         # vcpkg provides libzip::zip, create alias to match the CPM target name used elsewhere.
         add_library(zip ALIAS libzip::zip)
-        # The installed package's config finds it again where its link interface names it (a static library).
+        # The installed package's config finds it again where its link interface names it (static, or modules).
         set(LIGHTWEIGHT_LIBZIP_FROM_PACKAGE ON)
     endif()
 endif()
 
-if(NOT TARGET zip)
+if(LIGHTWEIGHT_HAS_ODBC AND NOT TARGET zip)
     if(WIN32)
         message(STATUS "libzip not found via find_package, downloading via CPM...")
     else()
@@ -401,6 +436,11 @@ if(NOT TARGET zip)
     endif()
 endif()
 
+# SQLite for the native SQLite3 driver: searched, fetched and linked only when that driver is enabled.
+if("SQLITE3" IN_LIST LIGHTWEIGHT_DRIVERS)
+    include(LightweightSqlite3)
+endif()
+
 if(NOT WIN32 AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Choose the build mode." FORCE)
     set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release MinSizeRel RelWithDebInfo)
@@ -443,7 +483,8 @@ enable_testing()
 # When LIGHTWEIGHT_BUILD_GUI=ON we auto-probe common install locations; if
 # nothing is found we downgrade the option to OFF instead of failing the
 # configure, so the rest of the project (library, dbtool, tests) still builds.
-if(LIGHTWEIGHT_BUILD_GUI)
+# Without ODBC there is no GUI to build (see LIGHTWEIGHT_HAS_ODBC), so nothing is probed.
+if(LIGHTWEIGHT_BUILD_GUI AND LIGHTWEIGHT_HAS_ODBC)
     include(LightweightFindQt)
     lightweight_probe_qt6(
         MIN_VERSION 6.8.0
@@ -464,7 +505,8 @@ endif()
 
 add_subdirectory(src/Lightweight)
 
-if(LIGHTWEIGHT_BUILD_TOOLS)
+# The tools and the GUI run on ODBC only (see LIGHTWEIGHT_HAS_ODBC).
+if(LIGHTWEIGHT_BUILD_TOOLS AND LIGHTWEIGHT_HAS_ODBC)
     include(CoreCpp)
     add_subdirectory(src/tools)
 endif()

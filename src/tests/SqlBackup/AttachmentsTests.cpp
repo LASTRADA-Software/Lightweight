@@ -305,6 +305,7 @@ TEST_CASE_METHOD(SampleTablesFixture,
                  "Backup stores attachments that can be listed, read and verified",
                  "[SqlBackup][Attachments]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const archive = TemporaryArchive { "attachments-backup" };
     auto const attachments = SampleAttachments();
     BackupSampleTables(archive.path, BackupSettings { .attachments = attachments });
@@ -336,6 +337,7 @@ TEST_CASE_METHOD(SampleTablesFixture,
                  "Attachments are compressed with the backup's compression method",
                  "[SqlBackup][Attachments]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const method = GENERATE(SqlBackup::CompressionMethod::Store, SqlBackup::CompressionMethod::Deflate);
     auto const archive = TemporaryArchive { "attachments-compression" };
     auto const attachments = std::vector<BackupAttachment> {
@@ -351,6 +353,7 @@ TEST_CASE_METHOD(SampleTablesFixture,
                  "Restore of an archive with attachments yields the same tables as one without",
                  "[SqlBackup][Attachments]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const withAttachments = TemporaryArchive { "attachments-restore-with" };
     auto const withoutAttachments = TemporaryArchive { "attachments-restore-without" };
     BackupSampleTables(withAttachments.path, BackupSettings { .attachments = SampleAttachments() });
@@ -367,6 +370,7 @@ TEST_CASE_METHOD(SampleTablesFixture,
                  "A schema-only backup with attachments writes checksums.json",
                  "[SqlBackup][Attachments]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const withAttachments = TemporaryArchive { "attachments-schema-only" };
     auto const withoutAttachments = TemporaryArchive { "attachments-schema-only-none" };
     auto const attachments = SampleAttachments();
@@ -387,6 +391,7 @@ TEST_CASE_METHOD(SampleTablesFixture,
 
 TEST_CASE_METHOD(SampleTablesFixture, "A tampered attachment fails verification and reading", "[SqlBackup][Attachments]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const original = TemporaryArchive { "attachments-tamper-source" };
     auto const tampered = TemporaryArchive { "attachments-tampered" };
     BackupSampleTables(original.path, BackupSettings { .attachments = SampleAttachments() });
@@ -412,6 +417,7 @@ TEST_CASE_METHOD(SampleTablesFixture, "A tampered attachment fails verification 
 
 TEST_CASE_METHOD(SampleTablesFixture, "Entries added below attachments/ after the backup", "[SqlBackup][Attachments]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const original = TemporaryArchive { "attachments-extend-source" };
     auto const extended = TemporaryArchive { "attachments-extended" };
     BackupSampleTables(original.path, BackupSettings { .attachments = SampleAttachments() });
@@ -463,6 +469,7 @@ TEST_CASE_METHOD(SampleTablesFixture,
                  "BackupDiff reports no difference between archives that differ only in attachments",
                  "[SqlBackup][Attachments]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const first = TemporaryArchive { "attachments-diff-first" };
     auto const second = TemporaryArchive { "attachments-diff-second" };
     BackupSampleTables(first.path, BackupSettings { .attachments = SampleAttachments() });

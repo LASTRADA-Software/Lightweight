@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-#include "ScriptedFaultSource.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "ScriptedFaultSource.hpp"
+#endif
 #include "UniqueTempPath.hpp"
 #include "Utils.hpp"
 
@@ -19,17 +21,21 @@
 #include <functional>
 #include <optional>
 #include <ranges>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using namespace Lightweight;
 using namespace std::string_view_literals;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::Tests::ScopedFaultSource;
 using Lightweight::Tests::ScriptedFaultSource;
+#endif
 
 // ================================================================================================
 // SqlConnection introspection getters (DB-dependent)
@@ -68,6 +74,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection::LastUsed setter / getter round-
     CHECK(conn.LastUsed() == t);
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "SqlConnection::RequireSuccess passes through SQL_SUCCESS", "[SqlConnection]")
 {
     auto stmt = SqlStatement {};
@@ -81,6 +88,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection::RequireSuccess throws on failur
     auto const _ = ScopedSqlNullLogger {};
     CHECK_THROWS_AS(stmt.Connection().RequireSuccess(SQL_ERROR), SqlException);
 }
+#endif
 
 // ================================================================================================
 // Query / QueryAs / Migration builders
@@ -125,7 +133,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection::SetPostConnectedHook fires on t
         auto fresh = SqlConnection { std::nullopt };
         CHECK(invocations == 0);
 
-        REQUIRE(fresh.Connect(SqlConnection::DefaultConnectionString()));
+        REQUIRE(fresh.Connect(SqlConnection::DefaultConnectInfo()));
         CHECK(invocations == 1);
     }
 
@@ -140,10 +148,179 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection::ResetPostConnectedHook clears t
     SqlConnection::ResetPostConnectedHook();
 
     auto fresh = SqlConnection { std::nullopt };
-    REQUIRE(fresh.Connect(SqlConnection::DefaultConnectionString()));
+    REQUIRE(fresh.Connect(SqlConnection::DefaultConnectInfo()));
     CHECK(invocations == 0);
 
     SqlConnection::SetPostConnectedHook(&SqlTestFixture::PostConnectedHook);
+}
+
+// ================================================================================================
+// A connect that fails after the driver connected closes the connection again
+// ================================================================================================
+
+namespace
+{
+/// Counts the opened/closed reports of one connection while it is the active logger; optionally
+/// throws from the "opened" report instead of counting it.
+class ConnectionEventCounter: public SqlLogger::Null
+{
+  public:
+    explicit ConnectionEventCounter(std::uint64_t connectionId, bool throwOnOpened = false):
+        _previous { &SqlLogger::GetLogger() },
+        _connectionId { connectionId },
+        _throwOnOpened { throwOnOpened }
+    {
+        SqlLogger::SetLogger(*this);
+    }
+
+    ~ConnectionEventCounter() override
+    {
+        SqlLogger::SetLogger(*_previous);
+    }
+
+    ConnectionEventCounter(ConnectionEventCounter const&) = delete;
+    ConnectionEventCounter(ConnectionEventCounter&&) = delete;
+    ConnectionEventCounter& operator=(ConnectionEventCounter const&) = delete;
+    ConnectionEventCounter& operator=(ConnectionEventCounter&&) = delete;
+
+    void OnConnectionOpened(SqlConnection const& connection) override
+    {
+        if (connection.ConnectionId() != _connectionId)
+            return;
+        if (_throwOnOpened)
+            throw SqlException(SqlErrorInfo { .nativeErrorCode = 7, .sqlState = "HY000", .message = "logger failed" });
+        ++_opened;
+    }
+
+    void OnConnectionClosed(SqlConnection const& connection) override
+    {
+        if (connection.ConnectionId() == _connectionId)
+            ++_closed;
+    }
+
+    /// @return How often the connection was reported opened.
+    [[nodiscard]] int Opened() const noexcept
+    {
+        return _opened;
+    }
+
+    /// @return How often the connection was reported closed.
+    [[nodiscard]] int Closed() const noexcept
+    {
+        return _closed;
+    }
+
+  private:
+    SqlLogger* _previous;
+    std::uint64_t _connectionId;
+    bool _throwOnOpened;
+    int _opened = 0;
+    int _closed = 0;
+};
+
+/// Installs a post-connected hook for its lifetime, restoring the fixture's afterwards.
+struct ScopedPostConnectedHook
+{
+    explicit ScopedPostConnectedHook(std::function<void(SqlConnection&)> hook)
+    {
+        SqlConnection::SetPostConnectedHook(std::move(hook));
+    }
+
+    ~ScopedPostConnectedHook()
+    {
+        SqlConnection::SetPostConnectedHook(&SqlTestFixture::PostConnectedHook);
+    }
+
+    ScopedPostConnectedHook(ScopedPostConnectedHook const&) = delete;
+    ScopedPostConnectedHook(ScopedPostConnectedHook&&) = delete;
+    ScopedPostConnectedHook& operator=(ScopedPostConnectedHook const&) = delete;
+    ScopedPostConnectedHook& operator=(ScopedPostConnectedHook&&) = delete;
+};
+} // namespace
+
+TEST_CASE_METHOD(SqlTestFixture, "A connect whose post-connected hook throws closes the connection again", "[SqlConnection]")
+{
+    auto connection = SqlConnection { std::nullopt };
+    auto const statistics = ScopedSqlStatisticsEnabled {};
+    auto const before = SqlStatistics::Instance().Snapshot();
+    auto connected = false;
+    auto opened = 0;
+    auto closed = 0;
+    {
+        auto const counter = ConnectionEventCounter { connection.ConnectionId() };
+        auto const hook = ScopedPostConnectedHook { [](SqlConnection& /*connection*/) {
+            throw SqlException(SqlErrorInfo { .nativeErrorCode = 42, .sqlState = "HY000", .message = "hook failed" });
+        } };
+        connected = connection.Connect(SqlConnection::DefaultConnectInfo());
+        opened = counter.Opened();
+        closed = counter.Closed();
+    }
+    auto const after = SqlStatistics::Instance().Snapshot();
+
+    CHECK_FALSE(connected);
+    CHECK_FALSE(connection.IsAlive());
+    CHECK(opened == 1); // "opened" fired before the hook ran, so it gets its "closed"
+    CHECK(closed == 1);
+    CHECK(after.connectionsOpened - before.connectionsOpened == 1); // the statistics count it the same way
+    CHECK(after.connectionsClosed - before.connectionsClosed == 1);
+    CHECK(connection.LastError().nativeErrorCode == 42);
+    CHECK(connection.LastError().sqlState == "HY000");
+    CHECK(connection.LastError().message == "hook failed");
+
+    // The abandoned connection can connect again.
+    CHECK(connection.Connect(SqlConnection::DefaultConnectInfo()));
+    CHECK(connection.IsAlive());
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A connect whose opened report throws closes the connection without reporting it closed",
+                 "[SqlConnection]")
+{
+    auto connection = SqlConnection { std::nullopt };
+    auto const statistics = ScopedSqlStatisticsEnabled {};
+    auto const before = SqlStatistics::Instance().Snapshot();
+    auto connected = false;
+    auto closed = 0;
+    {
+        auto const counter = ConnectionEventCounter { connection.ConnectionId(), /*throwOnOpened=*/true };
+        connected = connection.Connect(SqlConnection::DefaultConnectInfo());
+        closed = counter.Closed();
+    }
+    auto const after = SqlStatistics::Instance().Snapshot();
+
+    CHECK_FALSE(connected);
+    CHECK_FALSE(connection.IsAlive());
+    CHECK(closed == 0);                                         // "opened" never completed, so no "closed" either
+    CHECK(after.connectionsOpened == before.connectionsOpened); // nor does it count in the statistics
+    CHECK(after.connectionsClosed == before.connectionsClosed);
+    CHECK(connection.LastError().sqlState == "HY000");
+    CHECK(connection.LastError().message == "logger failed");
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A connect whose post-connected hook throws a non-SQL exception reports it as the last error",
+                 "[SqlConnection]")
+{
+    auto connection = SqlConnection { std::nullopt };
+    auto connected = true;
+    auto closed = 0;
+    {
+        auto const counter = ConnectionEventCounter { connection.ConnectionId() };
+        auto const hook =
+            ScopedPostConnectedHook { [](SqlConnection& /*connection*/) { throw std::runtime_error("the hook gave up"); } };
+        connected = connection.Connect(SqlConnection::DefaultConnectInfo());
+        closed = counter.Closed();
+    }
+
+    CHECK_FALSE(connected);
+    CHECK_FALSE(connection.IsAlive());
+    CHECK(closed == 1);
+    CHECK(connection.LastError().sqlState == "HY000");
+    CHECK(connection.LastError().message == "completing the connect failed: the hook gave up");
+
+    // The abandoned connection can connect again, and the kept error goes with the next attempt.
+    CHECK(connection.Connect(SqlConnection::DefaultConnectInfo()));
+    CHECK(connection.LastError().message != "completing the connect failed: the hook gave up");
 }
 
 // ================================================================================================
@@ -153,7 +330,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection::ResetPostConnectedHook clears t
 TEST_CASE_METHOD(SqlTestFixture, "SqlConnection::Close is idempotent", "[SqlConnection]")
 {
     auto fresh = SqlConnection { std::nullopt };
-    REQUIRE(fresh.Connect(SqlConnection::DefaultConnectionString()));
+    REQUIRE(fresh.Connect(SqlConnection::DefaultConnectInfo()));
     REQUIRE(fresh.IsAlive());
 
     fresh.Close();
@@ -165,6 +342,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection::Close is idempotent", "[SqlConn
 // Configurable connection encryption (SQL_COPT_SS_ENCRYPT / Encrypt=)
 // ================================================================================================
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "SqlConnection: a password carrying connection-string metacharacters logs in",
                  "[SqlConnection]")
@@ -301,11 +479,13 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: an explicitly encrypted connect
         stmt.ExecuteDirectScalar<std::string>("SELECT encrypt_option FROM sys.dm_exec_connections WHERE session_id = @@SPID")
         == "TRUE");
 }
+#endif
 
 // ================================================================================================
 // SqlConnection::Connect(SqlConnectionDataSource): the encryption request reaches the ODBC handle
 // ================================================================================================
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "SqlConnection: a data-source encryption request is applied before connecting",
                  "[SqlConnection]")
@@ -350,6 +530,7 @@ TEST_CASE_METHOD(SqlTestFixture,
         CHECK(std::string_view { error.sqlState } == std::string_view { baseline.sqlState });
     }
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlConnection::Close leaves dependent statements safe to destroy", "[SqlConnection]")
 {
@@ -439,6 +620,7 @@ std::string QueryJournalMode(SqlConnection& connection)
     return stmt.ExecuteDirectScalar<std::string>("PRAGMA journal_mode").value_or(std::string {});
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 /// The test connection string with its database file replaced by @p path, so that a test which switches
 /// the journal mode (a persistent property of the file) leaves the shared test database untouched.
 SqlConnectionString WithSqliteDatabaseFile(std::filesystem::path const& path)
@@ -448,7 +630,33 @@ SqlConnectionString WithSqliteDatabaseFile(std::filesystem::path const& path)
     map["DATABASE"] = std::string { utf8Path.begin(), utf8Path.end() };
     return BuildConnectionString(map);
 }
+#endif
 
+/// The scratch SQLite database file @p path, opened through the driver of the fixture's default connection: the
+/// test connection string with its database replaced on ODBC, a @c SqliteConnectInfo on the native driver.
+SqlConnectInfo ScratchSqliteConnectInfo(std::filesystem::path const& path)
+{
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    if (!std::holds_alternative<SqliteConnectInfo>(SqlConnection::DefaultConnectInfo()))
+        return WithSqliteDatabaseFile(path);
+#endif
+    return SqliteConnectInfo { .database = Utf8Path(path) };
+}
+
+/// Creates the scratch SQLite database file @p path before the test connects to it: through
+/// @c EnsureSqliteDatabaseFileExists on ODBC, where the test checks that function too; the native driver creates
+/// the file itself when it opens it, so there is nothing to prepare.
+void CreateScratchSqliteDatabase([[maybe_unused]] std::filesystem::path const& path)
+{
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    if (std::holds_alternative<SqliteConnectInfo>(SqlConnection::DefaultConnectInfo()))
+        return;
+    REQUIRE(EnsureSqliteDatabaseFileExists(WithSqliteDatabaseFile(path)));
+    REQUIRE(std::filesystem::exists(path));
+#endif
+}
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 /// @p connectionString with its DRIVER spelled through @p respell, which the driver manager matches
 /// case-insensitively: the same driver under a name no earlier connection of this process used.
 template <typename Respell>
@@ -459,6 +667,7 @@ SqlConnectionString WithDriverSpelling(SqlConnectionString const& connectionStri
     std::ranges::transform(driver, driver.begin(), [&](char c) { return respell(static_cast<unsigned char>(c)); });
     return BuildConnectionString(map);
 }
+#endif
 
 /// A scratch SQLite database file path, unique per test and per test run, so that runs sharing the
 /// temporary directory never open one another's files.
@@ -545,12 +754,12 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto const path = ScratchSqliteDatabasePath("sqlite-settings");
     RemoveSqliteDatabaseFiles(path);
     auto const cleanup = detail::Finally([&] { RemoveSqliteDatabaseFiles(path); });
-    REQUIRE(EnsureSqliteDatabaseFileExists(WithSqliteDatabaseFile(path)));
+    CreateScratchSqliteDatabase(path);
 
     {
         // An untouched file starts out in SQLite's default rollback-journal mode, and the default
         // settings leave it there.
-        auto connection = SqlConnection { WithSqliteDatabaseFile(path) };
+        auto connection = SqlConnection { ScratchSqliteConnectInfo(path) };
         CHECK(QueryJournalMode(connection) == "delete");
     }
 
@@ -558,7 +767,7 @@ TEST_CASE_METHOD(SqlTestFixture,
         .busyTimeout = std::chrono::milliseconds { 1234 },
         .journalMode = SqliteJournalMode::Wal,
     };
-    auto connection = SqlConnection { WithSqliteDatabaseFile(path), custom };
+    auto connection = SqlConnection { ScratchSqliteConnectInfo(path), custom };
     CHECK(connection.SqliteSettings() == custom);
     CHECK(QueryBusyTimeout(connection) == 1234);
     CHECK(QueryJournalMode(connection) == "wal");
@@ -570,15 +779,18 @@ TEST_CASE_METHOD(SqlTestFixture,
     };
     auto const effect = connection.SetSqliteSettings(changed);
     REQUIRE(effect.has_value());
-    // The driver read its own wait from the connection string when connecting: the new one governs it from the
-    // next connect. Changing only the journal mode takes effect in full.
-    CHECK(effect.value_or(SqliteSettingsEffect::Applied) == SqliteSettingsEffect::BusyTimeoutAtNextConnect);
+    // The ODBC driver read its own wait from the connection string when connecting: the new one governs it from the
+    // next connect. Changing only the journal mode takes effect in full. The native SQLite3 driver's wait is
+    // sqlite3_busy_timeout, which the PRAGMA sets at once.
+    CHECK(effect.value_or(SqliteSettingsEffect::Applied)
+          == (connection.DriverId() == SqlDriverId::Odbc ? SqliteSettingsEffect::BusyTimeoutAtNextConnect
+                                                         : SqliteSettingsEffect::Applied));
     CHECK(connection.SqliteSettings() == changed);
     CHECK(QueryBusyTimeout(connection) == 250);
     CHECK(QueryJournalMode(connection) == "delete");
 
     // A reconnect re-applies the connection's own settings, not the process-wide default.
-    REQUIRE(connection.Connect(WithSqliteDatabaseFile(path)));
+    REQUIRE(connection.Connect(ScratchSqliteConnectInfo(path)));
     CHECK(QueryBusyTimeout(connection) == 250);
     CHECK(connection
               .SetSqliteSettings({ .busyTimeout = std::chrono::milliseconds { 250 }, .journalMode = SqliteJournalMode::Wal })
@@ -608,12 +820,14 @@ TEST_CASE("ServerTypeFromDriverName tells SQLite from the driver's name or libra
     CHECK(ServerTypeFromDriverName("Some Other Driver") == SqlServerType::UNKNOWN);
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "SqlConnection: the SQLite busy timeout reaches a driver named in another case",
                  "[SqlConnection][SQLite]")
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         SKIP("SQLite-only: the SQLite ODBC driver's Timeout attribute");
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // an ODBC driver name in the connection string
 
     auto const path = ScratchSqliteDatabasePath("sqlite-other-case-driver");
     RemoveSqliteDatabaseFiles(path);
@@ -674,7 +888,8 @@ TEST_CASE_METHOD(SqlTestFixture,
     SECTION("borrowed handle")
     {
         auto owner = SqlConnection {};
-        auto borrowed = SqlConnection::Borrow(owner.NativeHandle());
+        UNSUPPORTED_DRIVER(owner, SqlDriverId::Sqlite3); // borrowing takes an ODBC connection handle
+        auto borrowed = SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner));
         CHECK(borrowed.SetSqliteSettings(changed).value_or(SqliteSettingsEffect::BusyTimeoutAtNextConnect)
               == SqliteSettingsEffect::Applied);
     }
@@ -695,6 +910,7 @@ TEST_CASE_METHOD(SqlTestFixture,
               == SqliteSettingsEffect::Applied);
     }
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture,
                  "SqlConnection: the default SQLite settings reach connections made on the caller's behalf",
@@ -722,10 +938,10 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto const path = ScratchSqliteDatabasePath("sqlite-settings-failure");
     RemoveSqliteDatabaseFiles(path);
     auto const cleanup = detail::Finally([&] { RemoveSqliteDatabaseFiles(path); });
-    REQUIRE(EnsureSqliteDatabaseFileExists(WithSqliteDatabaseFile(path)));
+    CreateScratchSqliteDatabase(path);
 
     // A writer holds the database file locked by an open write transaction.
-    auto writer = SqlConnection { WithSqliteDatabaseFile(path) };
+    auto writer = SqlConnection { ScratchSqliteConnectInfo(path) };
     auto writerStmt = SqlStatement { writer };
     std::ignore = writerStmt.ExecuteDirect("CREATE TABLE probe (id INTEGER)");
     auto transaction = SqlTransaction { writer };
@@ -744,14 +960,14 @@ TEST_CASE_METHOD(SqlTestFixture,
     // While connecting, the failure fails the connect rather than leaving the journal mode unapplied. It
     // reports its own error, not the one an earlier failed connect left behind.
     auto connection = SqlConnection { std::nullopt, impatientWal };
-    CHECK_FALSE(connection.Connect(SqlConnectionString { "DRIVER={Lightweight No Such Driver}" }));
+    CHECK_FALSE(connection.Connect(UnconnectableConnectInfo()));
     auto const earlierError = connection.LastError();
     REQUIRE(earlierError.sqlState != SqlErrorInfo {}.sqlState);
-    CHECK_FALSE(connection.Connect(WithSqliteDatabaseFile(path)));
+    CHECK_FALSE(connection.Connect(ScratchSqliteConnectInfo(path)));
     CHECK(connection.LastError().sqlState != earlierError.sqlState);
 
     // On an open connection, the setter reports it.
-    auto open = SqlConnection { WithSqliteDatabaseFile(path), SqliteConnectionSettings { .busyTimeout = {} } };
+    auto open = SqlConnection { ScratchSqliteConnectInfo(path), SqliteConnectionSettings { .busyTimeout = {} } };
     auto const applied = open.SetSqliteSettings(impatientWal);
     CHECK_FALSE(applied.has_value());
     CHECK(open.SqliteSettings() == impatientWal);
@@ -760,6 +976,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     transaction.Rollback();
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("SqlQueryFormatter: the SQLite driver's connect-time busy timeout", "[SqlConnection][SQLite]")
 {
     using std::chrono::milliseconds;
@@ -778,6 +995,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         SKIP("SQLite-only: the SQLite ODBC driver's Timeout attribute");
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's connection-string attribute
 
     auto const path = ScratchSqliteDatabasePath("sqlite-explicit-timeout");
     RemoveSqliteDatabaseFiles(path);
@@ -805,6 +1023,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 
     transaction.Rollback();
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: SQLite settings are inert on other backends", "[SqlConnection]")
 {
@@ -817,7 +1036,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: SQLite settings are inert on ot
         .busyTimeout = std::chrono::milliseconds { 1 },
         .journalMode = SqliteJournalMode::Wal,
     };
-    auto connection = SqlConnection { SqlConnection::DefaultConnectionString(), custom };
+    auto connection = SqlConnection { SqlConnection::DefaultConnectInfo(), custom };
     CHECK(connection.SqliteSettings() == custom);
     CHECK(connection.SetSqliteSettings({ .journalMode = SqliteJournalMode::Off }).has_value());
 
@@ -825,12 +1044,15 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: SQLite settings are inert on ot
     CHECK(stmt.ExecuteDirectScalar<int>("SELECT 1").value_or(0) == 1);
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "SqlConnection: a non-ASCII SQLite database path in the connection string is kept",
                  "[SqlConnection][SQLite]")
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         SKIP("SQLite-only: the connection string names the database file");
+    // Rewrites the ODBC connection string (WithSqliteDatabaseFile): a test of ODBC connection strings.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     auto const scratch = ScratchSqliteDatabasePath("non-ascii-path");
     auto const path = scratch.parent_path() / (std::filesystem::path { u8"Café-" } += scratch.filename());
@@ -845,29 +1067,31 @@ TEST_CASE_METHOD(SqlTestFixture,
     }
     CHECK(std::filesystem::exists(path));
 }
+#endif
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 namespace
 {
 
 /// Reads the real diagnostics and counts the reads for connection handles, which a connect makes
 /// only after an attempt failed.
-class CountingDiagnosticSource final: public SqlDiagnosticSource
+class CountingDiagnosticSource final: public Driver::Odbc::SqlDiagnosticSource
 {
   public:
     [[nodiscard]] SqlErrorInfo Diagnose(SQLSMALLINT handleType, SQLHANDLE handle) override
     {
         if (handleType == SQL_HANDLE_DBC)
             ++_connectionReads;
-        SetDiagnosticSource(nullptr);
-        auto const restore = detail::Finally([this] { SetDiagnosticSource(this); });
+        Driver::Odbc::SetDiagnosticSource(nullptr);
+        auto const restore = detail::Finally([this] { Driver::Odbc::SetDiagnosticSource(this); });
         switch (handleType)
         {
             case SQL_HANDLE_DBC:
-                return SqlErrorInfo::FromConnectionHandle(handle);
+                return Driver::Odbc::Diagnose(Driver::Odbc::Connection { .dbc = handle });
             case SQL_HANDLE_STMT:
-                return SqlErrorInfo::FromStatementHandle(handle);
+                return Driver::Odbc::Diagnose(Driver::Odbc::Statement { handle });
             default:
-                return SqlErrorInfo::FromEnvironmentHandle(handle);
+                return Driver::Odbc::Diagnose(Driver::Odbc::Connection { .env = handle });
         }
     }
 
@@ -881,26 +1105,30 @@ class CountingDiagnosticSource final: public SqlDiagnosticSource
 };
 
 } // namespace
+#endif
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "SqlConnection: a non-ASCII SQLite path reaches a driver no connection reached before",
                  "[SqlConnection][SQLite]")
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         SKIP("SQLite-only: the connection string names the database file");
+    // Rewrites the ODBC connection string (WithSqliteDatabaseFile): a test of ODBC connection strings.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     // Unseen, so the connect goes wide, probes the driver, and reconnects with UTF-8 if it is ANSI-only.
     auto const scratch = ScratchSqliteDatabasePath("unseen-driver");
     auto const path = scratch.parent_path() / (std::filesystem::path { u8"crème-" } += scratch.filename());
-#if !defined(_WIN32)
+    #if !defined(_WIN32)
     // Where the first, wide attempt reached an ANSI-only driver: narrowed to Latin-1 bytes.
     auto const narrowed = scratch.parent_path() / (std::string { "cr\xE8me-" } + scratch.filename().string());
-#endif
+    #endif
     auto const cleanup = detail::Finally([&] {
         RemoveSqliteDatabaseFiles(path);
-#if !defined(_WIN32)
+    #if !defined(_WIN32)
         RemoveSqliteDatabaseFiles(narrowed);
-#endif
+    #endif
     });
 
     auto const connectionString =
@@ -911,8 +1139,8 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto connectDiagnostics = CountingDiagnosticSource {};
     {
         auto connection = [&] {
-            SetDiagnosticSource(&connectDiagnostics);
-            auto const restore = detail::Finally([] { SetDiagnosticSource(nullptr); });
+            Driver::Odbc::SetDiagnosticSource(&connectDiagnostics);
+            auto const restore = detail::Finally([] { Driver::Odbc::SetDiagnosticSource(nullptr); });
             return SqlConnection { connectionString };
         }();
         REQUIRE(connection.IsAlive());
@@ -921,17 +1149,17 @@ TEST_CASE_METHOD(SqlTestFixture,
         std::ignore = stmt.ExecuteDirect("CREATE TABLE probe (id INTEGER)");
     }
     CHECK(std::filesystem::exists(path));
-#if defined(__APPLE__)
+    #if defined(__APPLE__)
     // APFS refuses a file name that is not valid UTF-8, so on an ANSI-only driver the wide attempt
     // fails to open the narrowed name, and the connect is retried with the UTF-8 bytes.
     CHECK_FALSE(std::filesystem::exists(narrowed));
     if (!acceptsWideText)
         CHECK(connectDiagnostics.ConnectionReads() > 0);
-#elif !defined(_WIN32)
+    #elif !defined(_WIN32)
     // The documented cost of a first connect to an unseen ANSI-only driver: the wide attempt opened
     // the narrowed name, which the driver creates as an empty file.
     CHECK(std::filesystem::exists(narrowed) == !acceptsWideText);
-#endif
+    #endif
 }
 
 TEST_CASE_METHOD(SqlTestFixture,
@@ -940,6 +1168,8 @@ TEST_CASE_METHOD(SqlTestFixture,
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         SKIP("SQLite-only: the connection string names the database file");
+    // Rewrites the ODBC connection string (WithSqliteDatabaseFile): a test of ODBC connection strings.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     // The directory exists under its UTF-8 name only, so the narrowed path of a wide attempt that
     // reaches an ANSI-only driver cannot be opened and that attempt fails.
@@ -962,12 +1192,14 @@ TEST_CASE_METHOD(SqlTestFixture,
     }
     CHECK(std::filesystem::exists(path));
 }
+#endif
 
 namespace
 {
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 /// Reports the same SQLSTATE for every diagnostic, so a test decides why a connect failed.
-class FixedSqlStateSource final: public SqlDiagnosticSource
+class FixedSqlStateSource final: public Driver::Odbc::SqlDiagnosticSource
 {
   public:
     explicit FixedSqlStateSource(std::string sqlState):
@@ -988,21 +1220,25 @@ class FixedSqlStateSource final: public SqlDiagnosticSource
 bool ConnectReportingSqlState(SqlConnectionString const& connectionString, std::string sqlState)
 {
     auto source = FixedSqlStateSource { std::move(sqlState) };
-    SetDiagnosticSource(&source);
-    auto const restore = detail::Finally([] { SetDiagnosticSource(nullptr); });
+    Driver::Odbc::SetDiagnosticSource(&source);
+    auto const restore = detail::Finally([] { Driver::Odbc::SetDiagnosticSource(nullptr); });
     auto connection = SqlConnection { std::nullopt };
     connection.SetConnectRetrySettings(SqlRetrySettings { .maxRetries = 0 });
     return connection.Connect(connectionString);
 }
+#endif
 
 } // namespace
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "SqlConnection: a failed wide connect is retried as UTF-8 unless the server was not reached",
                  "[SqlConnection][SQLite]")
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         SKIP("SQLite-only: the connection string names the database file");
+    // Rewrites the ODBC connection string (WithSqliteDatabaseFile): a test of ODBC connection strings.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
     if (SqlConnection {}.AcceptsWideQueryText())
         SKIP("Covers ANSI-only drivers: only there does a wide connect fail on narrowed text");
 
@@ -1043,6 +1279,29 @@ TEST_CASE_METHOD(SqlTestFixture,
         RemoveSqliteDatabaseFiles(path);
     }
 }
+#endif
+namespace
+{
+
+/// Whether @p first and @p second are the same connect info of either driver a test target can name (a connection
+/// string, a SQLite database).
+/// @param first The one connect info.
+/// @param second The other connect info.
+/// @return Whether they name the same target the same way.
+bool SameConnectInfo(SqlConnectInfo const& first, SqlConnectInfo const& second)
+{
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    if (auto const* const string = std::get_if<SqlConnectionString>(&first))
+        return std::holds_alternative<SqlConnectionString>(second)
+               && string->value == std::get<SqlConnectionString>(second).value;
+#endif
+    auto const* const database = std::get_if<SqliteConnectInfo>(&first);
+    return database != nullptr && std::holds_alternative<SqliteConnectInfo>(second)
+           && *database == std::get<SqliteConnectInfo>(second);
+}
+
+} // namespace
+
 TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: Connect on a connected connection", "[SqlConnection]")
 {
     auto conn = SqlConnection {};
@@ -1051,7 +1310,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: Connect on a connected connecti
     SECTION("No statement allocated")
     {
         auto const sessionBefore = conn.SessionId();
-        REQUIRE(conn.Connect(SqlConnection::DefaultConnectionString()));
+        REQUIRE(conn.Connect(SqlConnection::DefaultConnectInfo()));
         CHECK(conn.SessionId() != sessionBefore);
         CHECK(SqlStatement { conn }.ExecuteDirectScalar<int>("SELECT 42") == std::optional { 42 });
     }
@@ -1066,26 +1325,28 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: Connect on a connected connecti
             if (isSqlite)
                 RemoveSqliteDatabaseFiles(path);
         });
-        auto const target = isSqlite ? WithSqliteDatabaseFile(path) : SqlConnection::DefaultConnectionString();
-        auto const connectionStringBefore = conn.ConnectionString();
+        auto const target = isSqlite ? ScratchSqliteConnectInfo(path) : SqlConnection::DefaultConnectInfo();
+        auto const connectInfoBefore = conn.ConnectInfo();
 
         auto stmt = SqlStatement { conn };
         stmt.Prepare("SELECT 42");
         auto const sessionBefore = conn.SessionId();
         if (conn.Connect(target))
         {
-            // The session ended; the statement gets a fresh handle on its next use.
+            // The session ended; the statement gets a fresh handle on its next use. The native SQLite3 driver
+            // always gets here: it ends a session whatever statements are allocated, orphaning them.
             CHECK(conn.SessionId() != sessionBefore);
-            CHECK(conn.ConnectionString().value == target.value);
+            CHECK(SameConnectInfo(conn.ConnectInfo(), target));
         }
         else
         {
             // The driver refused to end the session while a statement is allocated (the SQLite ODBC
-            // driver does): the refusal is reported and the session goes on untouched, connection
-            // string included.
+            // driver does): the refusal is reported and the session goes on untouched, connect info
+            // included.
+            CHECK(conn.DriverId() == SqlDriverId::Odbc);
             CHECK(conn.LastError().sqlState == "25000");
             CHECK(conn.SessionId() == sessionBefore);
-            CHECK(conn.ConnectionString().value == connectionStringBefore.value);
+            CHECK(SameConnectInfo(conn.ConnectInfo(), connectInfoBefore));
         }
         CHECK(stmt.ExecuteDirectScalar<int>("SELECT 42") == std::optional { 42 });
     }
@@ -1147,7 +1408,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: Close with a prepared statement
     if (isSqlite)
         RemoveSqliteDatabaseFiles(path);
 
-    auto conn = isSqlite ? SqlConnection { WithSqliteDatabaseFile(path) } : SqlConnection {};
+    auto conn = isSqlite ? SqlConnection { ScratchSqliteConnectInfo(path) } : SqlConnection {};
     REQUIRE(conn.IsAlive());
     {
         auto stmt = SqlStatement { conn };
@@ -1200,7 +1461,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlStatement: executing after its session ende
     };
     auto const endSession = [&] {
         conn.Close();
-        REQUIRE(conn.Connect(SqlConnection::DefaultConnectionString()));
+        REQUIRE(conn.Connect(SqlConnection::DefaultConnectInfo()));
     };
 
     stmt.Prepare(insert);
@@ -1248,14 +1509,14 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlResultCursor: destroyed after its connectio
             REQUIRE(cursor.FetchRow());
             conn.Close();
         } // cursor and statement destroyed after Close()
-        REQUIRE(conn.Connect(SqlConnection::DefaultConnectionString()));
+        REQUIRE(conn.Connect(SqlConnection::DefaultConnectInfo()));
         conn.SetDefaultPrefetchDepth(depth);
 
         auto stale = SqlStatement { conn };
         auto staleCursor = std::optional<SqlResultCursor> { stale.ExecuteDirect(query) };
         REQUIRE(staleCursor->FetchRow());
         conn.Close();
-        REQUIRE(conn.Connect(SqlConnection::DefaultConnectionString()));
+        REQUIRE(conn.Connect(SqlConnection::DefaultConnectInfo()));
         conn.SetDefaultPrefetchDepth(depth);
 
         // A statement of the new session reads while the stale cursor goes.
@@ -1292,7 +1553,7 @@ void CreateCursorFetchClosedTable(SqlConnection& conn)
 void RequireConnected(SqlConnection& conn)
 {
     if (!conn.IsAlive())
-        REQUIRE(conn.Connect(SqlConnection::DefaultConnectionString()));
+        REQUIRE(conn.Connect(SqlConnection::DefaultConnectInfo()));
 }
 
 /// Ends @p conn's session: Close(), and with @p reconnect Connect() again.
@@ -1300,7 +1561,7 @@ void EndSession(SqlConnection& conn, bool reconnect)
 {
     conn.Close();
     if (reconnect)
-        REQUIRE(conn.Connect(SqlConnection::DefaultConnectionString()));
+        REQUIRE(conn.Connect(SqlConnection::DefaultConnectInfo()));
 }
 
 /// The SQLSTATE @p action throws, or "no error".
@@ -1336,15 +1597,18 @@ void CheckFetchAfterSessionEnd(SqlConnection& conn, bool reconnect, std::size_t 
     CheckEndedSessionTwice([&] { (void) cursor.FetchRow(); });
 }
 
-/// A row-array fetch that fetched a block, its session ended: the next block fails with 08003.
-void CheckFetchArrayAfterSessionEnd(SqlConnection& conn, bool reconnect)
+/// A row-array fetch that fetched a block, its session ended: the next block fails with 08003. Only the ODBC driver
+/// fetches row arrays (the caller asks the connection's driver first), so a build without ODBC has nothing to check.
+void CheckFetchArrayAfterSessionEnd([[maybe_unused]] SqlConnection& conn, [[maybe_unused]] bool reconnect)
 {
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     RequireConnected(conn);
     auto stmt = SqlStatement { conn };
     auto cursor = stmt.ExecuteBatchFetch(CursorFetchClosedQuery, 2);
     REQUIRE(cursor.FetchArray() == 2);
     EndSession(conn, reconnect);
     CheckEndedSessionTwice([&] { (void) cursor.FetchArray(); });
+#endif
 }
 
 /// A cursor kept across its session's end: @p action on it fails with 08003.
@@ -1395,8 +1659,11 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlResultCursor: fetching after its connection
             INFO("reconnect " << reconnect << ", prefetch depth " << depth);
             CheckFetchAfterSessionEnd(conn, reconnect, depth);
         }
-        INFO("reconnect " << reconnect << ", FetchArray");
-        CheckFetchArrayAfterSessionEnd(conn, reconnect);
+        if (conn.DriverId() == SqlDriverId::Odbc) // a row-array fetch is the ODBC driver's
+        {
+            INFO("reconnect " << reconnect << ", FetchArray");
+            CheckFetchArrayAfterSessionEnd(conn, reconnect);
+        }
     }
 }
 
@@ -1548,12 +1815,14 @@ class ConnectionEventCountingLogger: public SqlLogger::Null
 
 } // namespace
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "SqlConnection: the SQLite busy timeout reaches the driver through a DSN without a second connect",
                  "[SqlConnection][SQLite]")
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         SKIP("SQLite-only: the SQLite ODBC driver's Timeout attribute");
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // an ODBC data source and the ODBC driver's attribute
 
     auto const path = ScratchSqliteDatabasePath("sqlite-dsn-timeout");
     RemoveSqliteDatabaseFiles(path);
@@ -1609,12 +1878,78 @@ TEST_CASE_METHOD(SqlTestFixture,
     transaction.Rollback();
 }
 
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlConnection: closing a connection never opened reads no diagnostic of its refused disconnect",
+                 "[SqlConnection]")
+{
+    auto connection = SqlConnection { std::nullopt };
+    connection.SetConnectRetrySettings(SqlRetrySettings { .maxRetries = 0 });
+    {
+        auto const _ = ScopedSqlNullLogger {};
+        REQUIRE_FALSE(connection.Connect(SqlConnectionString { "DRIVER={Lightweight No Such Driver};" }));
+    }
+
+    // The handle is allocated but never connected: its disconnect is refused with 08003, which is not read.
+    auto source = CountingDiagnosticSource {};
+    Driver::Odbc::SetDiagnosticSource(&source);
+    auto const restore = detail::Finally([] { Driver::Odbc::SetDiagnosticSource(nullptr); });
+    connection.Close();
+    CHECK(source.ConnectionReads() == 0);
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlConnection: a DSN connect retried after an abandoned attempt still tells the SQLite driver",
+                 "[SqlConnection][SQLite]")
+{
+    if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
+        SKIP("SQLite-only: the SQLite ODBC driver's Timeout attribute");
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // an ODBC data source and the ODBC driver's attribute
+
+    auto const path = ScratchSqliteDatabasePath("sqlite-dsn-retry");
+    RemoveSqliteDatabaseFiles(path);
+    auto const cleanup = detail::Finally([&] { RemoveSqliteDatabaseFiles(path); });
+    REQUIRE(EnsureSqliteDatabaseFileExists(WithSqliteDatabaseFile(path)));
+
+    auto map = ParseConnectionString(WithSqliteDatabaseFile(path));
+    map.erase("DRIVER");
+    map["DSN"] = "SQLite3 Datasource";
+    auto const throughDataSource = BuildConnectionString(map);
+    {
+        auto const _ = ScopedSqlNullLogger {};
+        if (!SqlConnection { std::nullopt }.Connect(throughDataSource))
+            SKIP("No 'SQLite3 Datasource' data source on this machine");
+    }
+
+    // The first attempt connects and then fails transiently, so it is abandoned (its handles freed) and retried.
+    auto hookRuns = 0;
+    SqlConnection::SetPostConnectedHook([&hookRuns](SqlConnection& /*connection*/) {
+        if (++hookRuns == 1)
+            throw SqlException(SqlErrorInfo { .nativeErrorCode = 0, .sqlState = "08S01", .message = "dropped" });
+    });
+    auto const resetHook = detail::Finally([] { SqlConnection::ResetPostConnectedHook(); });
+    auto sleeper = RecordingRetrySleeper {};
+    auto connection = SqlConnection { std::nullopt };
+    connection.SetConnectRetrySettings(SqlRetrySettings { .maxRetries = 1 }, &sleeper);
+    {
+        auto const _ = ScopedSqlNullLogger {};
+        REQUIRE(connection.Connect(throughDataSource));
+    }
+    CHECK(hookRuns == 2);
+
+    // The retry told the driver from the DSN's entry, so it passed the busy timeout as the driver's Timeout: another
+    // busy timeout would change what the next connect passes.
+    auto const changed = SqliteConnectionSettings { .busyTimeout = std::chrono::milliseconds { 250 } };
+    CHECK(connection.SetSqliteSettings(changed).value_or(SqliteSettingsEffect::Applied)
+          == SqliteSettingsEffect::BusyTimeoutAtNextConnect);
+}
+#endif
+
 TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: a failed first connect reports no closing", "[SqlConnection]")
 {
     auto const events = ConnectionEventCountingLogger {};
     {
         auto connection = SqlConnection { std::nullopt };
-        CHECK_FALSE(connection.Connect(SqlConnectionString { "DRIVER={Lightweight No Such Driver}" }));
+        CHECK_FALSE(connection.Connect(UnconnectableConnectInfo()));
         auto const errorsOfConnect = events.Errors();
         connection.Close();
         CHECK(events.Errors() == errorsOfConnect); // no "connection not open" from the disconnect either
@@ -1642,10 +1977,10 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto const path = ScratchSqliteDatabasePath("sqlite-post-connect-failure");
     RemoveSqliteDatabaseFiles(path);
     auto const cleanup = detail::Finally([&] { RemoveSqliteDatabaseFiles(path); });
-    REQUIRE(EnsureSqliteDatabaseFileExists(WithSqliteDatabaseFile(path)));
+    CreateScratchSqliteDatabase(path);
 
     // A writer holds the database locked, so the WAL switch the connect applies fails at once.
-    auto writer = SqlConnection { WithSqliteDatabaseFile(path) };
+    auto writer = SqlConnection { ScratchSqliteConnectInfo(path) };
     auto writerStmt = SqlStatement { writer };
     std::ignore = writerStmt.ExecuteDirect("CREATE TABLE probe (id INTEGER)");
     auto transaction = SqlTransaction { writer };
@@ -1658,7 +1993,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto const events = ConnectionEventCountingLogger {};
     {
         auto connection = SqlConnection { std::nullopt, impatientWal };
-        CHECK_FALSE(connection.Connect(WithSqliteDatabaseFile(path)));
+        CHECK_FALSE(connection.Connect(ScratchSqliteConnectInfo(path)));
 
         // The driver connected, but the connect failed: the error is the setup's (checked first: asking the
         // handle anything else posts a diagnostic of its own), and no session is left open.
@@ -1677,19 +2012,21 @@ TEST_CASE_METHOD(SqlTestFixture,
     transaction.Rollback();
     {
         auto connection = SqlConnection { std::nullopt, impatientWal };
-        CHECK(connection.Connect(WithSqliteDatabaseFile(path)));
+        CHECK(connection.Connect(ScratchSqliteConnectInfo(path)));
         CHECK(connection.IsAlive());
     }
     CHECK(events.Sequence() == "oc");
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "SqlConnection: a connect whose autocommit setting fails leaves the connection closed",
                  "[SqlConnection]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam
     // The driver connects; setting autocommit, the next step, is made to fail through the fault seam.
     auto const injected = SqlErrorInfo { .nativeErrorCode = 0, .sqlState = "HY000", .message = "autocommit refused" };
-    auto faults = ScriptedFaultSource { injected, 1, "ConnectDriver" };
+    auto faults = ScriptedFaultSource { injected, 1, "EnableAutoCommitAfterConnect" };
     auto const events = ConnectionEventCountingLogger {};
     {
         auto connection = SqlConnection { std::nullopt };
@@ -1712,6 +2049,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     }
     CHECK(events.Sequence() == "oc");
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: a reconnect reports the replaced session closed", "[SqlConnection]")
 {
@@ -1719,19 +2057,25 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: a reconnect reports the replace
 
     SECTION("Connect, then connect again")
     {
+        auto driver = SqlDriverId {};
         {
             auto connection = SqlConnection {};
+            driver = connection.DriverId();
             REQUIRE(connection.IsAlive());
-            REQUIRE(connection.Connect(SqlConnection::DefaultConnectionString()));
+            REQUIRE(connection.Connect(SqlConnection::DefaultConnectInfo()));
             CHECK(events.Sequence() == "oco"); // the first session closes before the second opens
         }
         CHECK(events.Sequence() == "ococ"); // and the second closes once, with the connection
 
         // Both are reported closed at the same point, once the session has ended (after the disconnect):
-        // a logger sees one contract, whether Close() or a reconnect ended the session.
+        // a logger sees one contract, whether Close() or a reconnect ended the session. Through ODBC the server can
+        // no longer be asked; the native SQLite3 driver names its library, connected or not.
         REQUIRE(events.ClosedServerNames().size() == 2);
         CHECK(events.ClosedServerNames()[0] == events.ClosedServerNames()[1]);
-        CHECK(events.ClosedServerNames()[1].empty());
+        if (driver == SqlDriverId::Odbc)
+            CHECK(events.ClosedServerNames()[1].empty());
+        else
+            CHECK(events.ClosedServerNames()[1] == "SQLite"); // a difference between the drivers, recorded
     }
 
     SECTION("Connect, then a connect that fails")
@@ -1741,7 +2085,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: a reconnect reports the replace
             REQUIRE(connection.IsAlive());
             // Connect() ends the current session before it attempts the new one, so when the new one
             // fails the connection is left without a session: the first one did end, and is reported so.
-            CHECK_FALSE(connection.Connect(SqlConnectionString { "DRIVER={Lightweight No Such Driver}" }));
+            CHECK_FALSE(connection.Connect(UnconnectableConnectInfo()));
             CHECK(connection.SessionId() == 0);
             CHECK(events.Sequence() == "oc");
             auto const errorsBefore = events.Errors();
@@ -1759,7 +2103,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlConnection: a reconnect reports the replace
             auto stmt = SqlStatement { connection };
             stmt.Prepare("SELECT 42");
             auto const sessionBefore = connection.SessionId();
-            if (connection.Connect(SqlConnection::DefaultConnectionString()))
+            if (connection.Connect(SqlConnection::DefaultConnectInfo()))
                 CHECK(events.Sequence() == "oco");
             else
             {
@@ -1783,10 +2127,10 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlTransaction: a commit refused as busy can b
     auto const path = ScratchSqliteDatabasePath("busy-commit");
     RemoveSqliteDatabaseFiles(path);
     auto const cleanup = detail::Finally([&] { RemoveSqliteDatabaseFiles(path); });
-    REQUIRE(EnsureSqliteDatabaseFileExists(WithSqliteDatabaseFile(path)));
+    CreateScratchSqliteDatabase(path);
     auto const impatient = SqliteConnectionSettings { .busyTimeout = {}, .journalMode = SqliteJournalMode::Delete };
-    auto writer = SqlConnection { WithSqliteDatabaseFile(path), impatient };
-    auto reader = SqlConnection { WithSqliteDatabaseFile(path), impatient };
+    auto writer = SqlConnection { ScratchSqliteConnectInfo(path), impatient };
+    auto reader = SqlConnection { ScratchSqliteConnectInfo(path), impatient };
     (void) SqlStatement { writer }.ExecuteDirect("CREATE TABLE busy_commit (id INTEGER PRIMARY KEY)");
     auto readerStmt = SqlStatement { reader };
 

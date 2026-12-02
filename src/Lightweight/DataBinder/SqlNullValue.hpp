@@ -4,6 +4,10 @@
 
 #include "Core.hpp"
 
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    #include "../Driver/Sqlite3/Statement.hpp"
+#endif
+
 namespace Lightweight
 {
 
@@ -13,7 +17,7 @@ namespace Lightweight
 struct SqlNullType
 {
     /// The underlying SQL NULL indicator value.
-    SQLLEN sqlValue = SQL_NULL_DATA;
+    SqlIndicator sqlValue = SqlNullData;
 };
 
 /// Used to indicate a NULL value in a SQL query.
@@ -24,8 +28,9 @@ constexpr inline auto SqlNullValue = SqlNullType {};
 template <>
 struct SqlDataBinder<SqlNullType>
 {
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN InputParameter(SQLHSTMT stmt,
-                                                             SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                                             SqlColumnIndex column,
                                                              SqlNullType const& value,
                                                              SqlDataBinderCallback& cb) noexcept
     {
@@ -41,17 +46,32 @@ struct SqlDataBinder<SqlNullType>
                                         ? cb.DescribeInputParameterType(column).value_or(SQL_C_CHAR)
                                         : SQLSMALLINT { SQL_C_CHAR };
 
-        return SQLBindParameter(stmt,
-                                column,
-                                SQL_PARAM_INPUT,
-                                SQL_C_CHAR,
-                                sqlType,
-                                10,
-                                0,
-                                nullptr,
-                                0,
-                                &const_cast<SqlNullType&>(value).sqlValue);
+        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                       column,
+                                                       SQL_PARAM_INPUT,
+                                                       SQL_C_CHAR,
+                                                       sqlType,
+                                                       10,
+                                                       0,
+                                                       nullptr,
+                                                       0,
+                                                       &const_cast<SqlNullType&>(value).sqlValue));
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds SQL NULL on the SQLite3 driver.
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @return The result of the bind.
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                                             SqlColumnIndex column,
+                                                             SqlNullType const& /*value*/,
+                                                             SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::BindNull(stmt, column);
+    }
+#endif
 
     static LIGHTWEIGHT_FORCE_INLINE std::string_view Inspect(SqlNullType const& /*value*/) noexcept
     {

@@ -142,6 +142,7 @@ TEST_CASE("SqlBackup: Error counting in ProgressManager", "[SqlBackup][Productio
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Format version in metadata", "[SqlBackup][ProductionReadiness]")
 {
+    REQUIRES_ODBC_DRIVER();
     ScopedFileRemoved const backupFileCleaner { BackupFile };
     SetupTestTable();
 
@@ -176,6 +177,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Format version in metadata", "[SqlB
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Checksums in backup", "[SqlBackup][ProductionReadiness]")
 {
+    REQUIRES_ODBC_DRIVER();
     ScopedFileRemoved const backupFileCleaner { BackupFile };
     SetupTestTable();
 
@@ -215,6 +217,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Checksums in backup", "[SqlBackup][
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Filter tables in restore", "[SqlBackup][ProductionReadiness]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     ScopedFileRemoved const backupFileCleaner { BackupFile };

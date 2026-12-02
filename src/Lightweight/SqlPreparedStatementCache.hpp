@@ -4,7 +4,10 @@
 
 // See SqlOdbcPrelude.hpp's header comment for why this replaces a direct <Windows.h> include.
 #include "Api.hpp"
-#include "SqlOdbcPrelude.hpp"
+#include "Driver/DriverSet.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "Driver/Odbc/SqlOdbcPrelude.hpp"
+#endif
 
 #include <cstddef>
 #include <cstdint>
@@ -13,9 +16,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-
-#include <sql.h>
-#include <sqltypes.h>
 
 namespace Lightweight
 {
@@ -62,11 +62,11 @@ class SqlPreparedStatementCache final
     /// @brief A pooled statement handle together with the parameter count the driver reported for it.
     struct PreparedHandle
     {
-        /// The native ODBC statement handle, prepared for the associated query text.
-        SQLHSTMT nativeHandle {};
+        /// The driver's statement handle, prepared for the associated query text.
+        Driver::StatementHandle statement {};
 
         /// The number of input parameters @c SQLNumParams reported for that query.
-        SQLSMALLINT parameterCount {};
+        std::int16_t parameterCount {};
     };
 
     /// @brief Cumulative counters, primarily for tests and diagnostics.

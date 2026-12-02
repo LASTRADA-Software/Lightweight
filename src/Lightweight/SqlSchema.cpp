@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "DataBinder/StdStringView.hpp"
 #include "DataBinder/UnicodeConverter.hpp"
+#include "Driver/Dispatch.hpp"
+#include "SqlColumnText.hpp"
 #include "SqlColumnTypeDefinitions.hpp"
 #include "SqlError.hpp"
-#include "SqlOdbcWide.hpp"
 #include "SqlQueryFormatter.hpp"
 #include "SqlSchema.hpp"
 #include "SqlStatement.hpp"
+#include "SqliteDeclaredTypes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,18 +19,16 @@
 #include <cstdint>
 #include <exception>
 #include <format>
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <ranges>
 #include <set>
+#include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
-
-#include <sql.h>
-#include <sqlext.h>
-#include <sqlspi.h>
-#include <sqltypes.h>
 
 namespace Lightweight::SqlSchema
 {
@@ -35,14 +36,111 @@ namespace Lightweight::SqlSchema
 using namespace std::string_literals;
 using namespace std::string_view_literals;
 
-using ::Lightweight::detail::CallWithOdbcText;
 using ::Lightweight::detail::GetNullableTextColumn;
 using ::Lightweight::detail::GetTextColumn;
-using ::Lightweight::detail::OdbcEntryPoint;
-using ::Lightweight::detail::OdbcUtf8ToUtf16;
+using ::Lightweight::detail::Utf8ToUtf16;
 
 namespace
 {
+    /// Throws @c std::runtime_error naming @p call unless @p result is a success code.
+    ///
+    /// @param result The result of the driver call (a catalog call, or the execution of a catalog query).
+    /// @param stmt The statement the call ran on; its diagnostics are reported.
+    /// @param call The ODBC function called, or what the call does, prefixed to the message.
+    void RequireStatementSuccess(SqlResult result, SqlStatement const& stmt, std::string_view call)
+    {
+        if (Succeeded(result)) [[likely]]
+            return;
+
+        throw std::runtime_error { std::format("{}: {}", call, stmt.LastError()) };
+    }
+
+    /// The SQL catalog to read when the driver of @p stmt has no catalog functions; nullptr when it has them. Asks the
+    /// capability first and only then QueryFormatter() (null on MySQL/UNKNOWN).
+    /// @throws SqlException NotSupportedByDriver(driver, "catalog access") when the driver has no catalog functions and
+    ///         the dialect no SQL catalog.
+    SqlCatalogQueries const* SqlCatalogOf(SqlStatement const& stmt)
+    {
+        if (Driver::HasCatalogFunctions(stmt.DriverId()))
+            return nullptr;
+        if (auto const* catalog = stmt.Connection().QueryFormatter().CatalogQueries())
+            return catalog;
+        throw SqlException(Driver::NotSupportedByDriver(stmt.DriverId(), "catalog access"));
+    }
+
+    /// Opens @p query's result set on @p stmt with @p parameters bound as text; the counterpart of an ODBC catalog call.
+    ///
+    /// Like the catalog call, it leaves the result set pending on @p stmt for a @c SqlResultCursor to read, and reports
+    /// a failure by its result, the diagnostics kept on @p stmt.
+    ///
+    /// It deliberately skips what @c SqlStatement::Execute() adds around the execution: no @c OnExecute logger or
+    /// statistics event (a trace shows only the Prepare), and no current-session check of its own (the Prepare replaces
+    /// the handle of an ended session).
+    /// @param stmt The statement to open the result set on.
+    /// @param query One of the texts of the dialect's @c SqlCatalogQueries.
+    /// @param parameters The values of the query's parameters, in order; they outlive the call, so the execution.
+    /// @return The result of the execution; @c Error when the query could not be prepared.
+    SqlResult OpenSqlCatalog(SqlStatement& stmt, std::string_view query, std::initializer_list<std::string_view> parameters)
+    {
+        try
+        {
+            stmt.Prepare(query);
+        }
+        catch (SqlException const&)
+        {
+            return SqlResult::Error; // the diagnostics stay on stmt, as after a failed catalog call
+        }
+        auto index = SqlColumnIndex { 0 };
+        for (auto const& parameter: parameters)
+        {
+            ++index;
+            auto const result = stmt.VisitDriver(
+                "catalog access", [&](auto& handle) { return Driver::BindInputParameter(handle, index, parameter, stmt); });
+            if (!Succeeded(result))
+                return result;
+        }
+        // Executed on the driver, not through SqlStatement::Execute(), whose cursor would close the result set: the
+        // caller reads it with a cursor of its own, as after a catalog call. Execute is the driver's, found by ADL.
+        return stmt.VisitDriver("catalog access", [](auto& handle) { return Execute(handle); });
+    }
+
+    /// The schema the SQL catalog @p catalog reads for the requested @p schema: it, or the catalog's default when empty.
+    /// @param catalog The SQL catalog of the dialect.
+    /// @param schema The requested schema; empty for the default.
+    /// @return The schema the catalog's texts are given.
+    std::string_view CatalogSchema(SqlCatalogQueries const& catalog, std::string_view schema) noexcept
+    {
+        return schema.empty() ? catalog.defaultSchema : schema;
+    }
+
+    /// The catalog text @p text with its schema identifier placeholder @c {0} replaced by @p schema, quoted as an
+    /// identifier.
+    /// @param text One of the texts of the dialect's @c SqlCatalogQueries.
+    /// @param schema The schema the text reads.
+    /// @return The text to prepare.
+    std::string CatalogText(std::string_view text, std::string_view schema)
+    {
+        auto const quotedSchema = SqlQueryFormatter::QuoteIdentifier(schema);
+        return std::vformat(text, std::make_format_args(quotedSchema));
+    }
+
+    /// Whether the connection of @p stmt has the schema @p schema that the SQL catalog @p catalog would read; a schema
+    /// that is not there holds no table, so its reads are empty rather than failed statements.
+    /// @param stmt The statement whose connection is asked (on a statement of its own).
+    /// @param catalog The SQL catalog of the dialect.
+    /// @param schema The requested schema; empty for the catalog's default, which is always there.
+    /// @return @c true when the schema is there.
+    bool CatalogHasSchema(SqlStatement& stmt, SqlCatalogQueries const& catalog, std::string_view schema)
+    {
+        if (schema.empty())
+            return true;
+        auto schemaStmt = SqlStatement { stmt.Connection() };
+        RequireStatementSuccess(
+            OpenSqlCatalog(schemaStmt, catalog.schemaNamed, { schema }), schemaStmt, "reading the schemas");
+        auto cursor = SqlResultCursor(schemaStmt);
+        return cursor.FetchRow();
+    }
+
     template <typename A, typename B>
     std::tuple<std::vector<A>, std::vector<B>> Unzip(std::vector<std::pair<A, B>> const& zippedList)
     {
@@ -60,14 +158,20 @@ namespace
 
     using detail::TableWithSchema;
 
-    /// Maps a dialect-specific floating-point type name onto the ODBC type code that carries the
-    /// `SqlColumnTypeDefinitions::Real` precision the column must report, so `CxxModelPrinter`
-    /// emits the correctly-sized C++ type (`float` for `SQL_REAL`, `double` for `SQL_DOUBLE`).
+    /// Maps a dialect-specific floating-point type name onto the `SqlColumnTypeDefinitions::Real`
+    /// precision the column must report, so `CxxModelPrinter` emits the correctly-sized C++ type
+    /// (`float` for precision 24, `double` for precision 53).
     struct FloatTypeNameMapping
     {
         std::string_view dialectTypeName;
-        int odbcType;
+        SqlColumnTypeDefinitions::Real columnType;
     };
+
+    /// What a 4-byte float column reports: what `MakeColumnTypeFromNative` maps `SQL_REAL` onto.
+    constexpr auto SinglePrecisionReal = SqlColumnTypeDefinitions::Real { .precision = 24 };
+
+    /// What an 8-byte float column reports: what `MakeColumnTypeFromNative` maps `SQL_DOUBLE` onto.
+    constexpr auto DoublePrecisionReal = SqlColumnTypeDefinitions::Real { .precision = 53 };
 
     /// Floating-point dialect type names whose driver-reported width must be overridden.
     ///
@@ -75,12 +179,12 @@ namespace
     /// MS SQL Server columns never reach this table: their true width comes from @ref MssqlFloatPrecision.
     /// PostgreSQL names its types `float4` (4-byte) and `float8` (8-byte) instead, and reports each width truthfully.
     constexpr auto FloatTypeNameMappings = std::array {
-        FloatTypeNameMapping { .dialectTypeName = "float"sv, .odbcType = SQL_DOUBLE },
-        FloatTypeNameMapping { .dialectTypeName = "FLOAT"sv, .odbcType = SQL_DOUBLE },
-        FloatTypeNameMapping { .dialectTypeName = "real"sv, .odbcType = SQL_DOUBLE },
-        FloatTypeNameMapping { .dialectTypeName = "REAL"sv, .odbcType = SQL_DOUBLE },
-        FloatTypeNameMapping { .dialectTypeName = "float4"sv, .odbcType = SQL_REAL },
-        FloatTypeNameMapping { .dialectTypeName = "float8"sv, .odbcType = SQL_DOUBLE },
+        FloatTypeNameMapping { .dialectTypeName = "float"sv, .columnType = DoublePrecisionReal },
+        FloatTypeNameMapping { .dialectTypeName = "FLOAT"sv, .columnType = DoublePrecisionReal },
+        FloatTypeNameMapping { .dialectTypeName = "real"sv, .columnType = DoublePrecisionReal },
+        FloatTypeNameMapping { .dialectTypeName = "REAL"sv, .columnType = DoublePrecisionReal },
+        FloatTypeNameMapping { .dialectTypeName = "float4"sv, .columnType = SinglePrecisionReal },
+        FloatTypeNameMapping { .dialectTypeName = "float8"sv, .columnType = DoublePrecisionReal },
     };
 
     /// Dialect type names that denote a GUID although the driver reports them as something else.
@@ -117,8 +221,7 @@ namespace
         // for the result - which then fails to compile against MSVC's class-type iterator.
         for (auto const& entry: FloatTypeNameMappings)
             if (entry.dialectTypeName == dialectTypeName)
-                // SQL_REAL and SQL_DOUBLE carry a fixed precision, so size and scale go unused.
-                return MakeColumnTypeFromNative(entry.odbcType, 0, 0);
+                return entry.columnType;
         return std::nullopt;
     }
 
@@ -129,13 +232,24 @@ namespace
     /// types as the plain @c SQL_VARCHAR family, but the in-box @c {SQL Server} driver reports them as
     /// long types too, under their own names, so those names are excluded.
     ///
-    /// @param odbcType The column's @c DATA_TYPE.
+    /// @param type The type the column's @c DATA_TYPE stands for (see Driver::CatalogColumnType()).
     /// @param typeName The column's @c TYPE_NAME.
     /// @return @c true for a legacy large-object column.
-    constexpr bool IsMssqlLegacyLobColumn(int odbcType, std::string_view typeName) noexcept
+    constexpr bool IsMssqlLegacyLobColumn(SqlResultColumnType type, std::string_view typeName) noexcept
     {
-        return (odbcType == SQL_LONGVARCHAR || odbcType == SQL_WLONGVARCHAR || odbcType == SQL_LONGVARBINARY)
-               && typeName != "varchar"sv && typeName != "nvarchar"sv && typeName != "varbinary"sv;
+        return IsLongDataType(type) && typeName != "varchar"sv && typeName != "nvarchar"sv && typeName != "varbinary"sv;
+    }
+
+    /// Reads the search-pattern escape of the catalog functions of the driver @p stmt's connection runs on.
+    ///
+    /// @return The escape, or an empty string when the driver does not report it.
+    /// @throws SqlException on a driver without catalog functions.
+    std::string DriverSearchPatternEscape(SqlStatement const& stmt)
+    {
+        auto escape = Driver::SearchPatternEscape(stmt.Connection().DriverHandle());
+        if (!escape)
+            throw SqlException(std::move(escape.error()));
+        return std::move(*escape);
     }
 
     /// Sets the @c legacyLob flag of @p type, if its kind of column type has one.
@@ -151,52 +265,36 @@ namespace
             varbinary->legacyLob = true;
     }
 
-    /// Reads a string-valued @c SQLGetInfo item of the connection @p stmt runs on.
-    ///
-    /// @return The value, or an empty string when the driver does not report it.
-    std::string ConnectionInfoString(SqlStatement& stmt, SQLUSMALLINT infoType)
-    {
-        auto buffer = std::array<SQLCHAR, 32> {};
-        auto length = SQLSMALLINT {};
-        if (!SQL_SUCCEEDED(SQLGetInfo(stmt.Connection().NativeHandle(),
-                                      infoType,
-                                      buffer.data(),
-                                      static_cast<SQLSMALLINT>(buffer.size()),
-                                      &length)))
-            return {};
-        auto const size = std::min(static_cast<std::size_t>(std::max<SQLSMALLINT>(length, 0)), buffer.size() - 1);
-        return { reinterpret_cast<char const*>(buffer.data()), size };
-    }
-
     /// Calls @c SQLTables for the tables of @p database and @p schema, narrowed to the
     /// @p tableName search pattern when given.
     ///
     /// @p schema is a schema name, not a pattern: SQLTables reads its argument as a search pattern, so
     /// '_' and '%' are escaped with the driver's escape, and a schema "a_b" does not also list the tables
     /// of "aXb". A driver without an escape gets the name as it is.
-    SQLRETURN CallSqlTables(SqlStatement& stmt,
+    SqlResult CallSqlTables(SqlStatement& stmt,
                             std::string_view database,
                             std::string_view schema,
                             std::optional<std::string_view> tableName)
     {
-        auto const schemaPattern = detail::EscapeSearchPattern(schema, ConnectionInfoString(stmt, SQL_SEARCH_PATTERN_ESCAPE))
-                                       .value_or(std::string { schema });
-        return CallWithOdbcText(
-            stmt.Connection().AcceptsWideQueryText(),
-            [&]<typename Text>(Text& catalogName, Text& schemaName, Text& tableNameText) {
-                return OdbcEntryPoint<Text>(&SQLTablesW, &SQLTables)(stmt.NativeHandle(),
-                                                                     catalogName.data(),
-                                                                     catalogName.length(),
-                                                                     schemaName.data(),
-                                                                     schemaName.length(),
-                                                                     tableNameText.data(),
-                                                                     tableNameText.length(),
-                                                                     nullptr,
-                                                                     0);
-            },
-            database,
-            schemaPattern,
-            tableName.value_or(std::string_view {}));
+        if (auto const* catalog = SqlCatalogOf(stmt))
+        {
+            auto const pattern = tableName.value_or(std::string_view {});
+            auto const catalogSchema = CatalogSchema(*catalog, schema);
+            return pattern.empty() ? OpenSqlCatalog(stmt, CatalogText(catalog->tables, catalogSchema), {})
+                                   : OpenSqlCatalog(stmt, CatalogText(catalog->tablesLike, catalogSchema), { pattern });
+        }
+        auto const escape = DriverSearchPatternEscape(stmt);
+        auto const schemaPattern = detail::EscapeSearchPattern(schema, escape).value_or(std::string { schema });
+        return Driver::OpenCatalog(stmt.DriverHandle(),
+                                   { .kind = Driver::SqlCatalogRequest::Kind::Tables,
+                                     .catalog = database,
+                                     .schema = schemaPattern,
+                                     .table = tableName.value_or(std::string_view {}),
+                                     .foreignCatalog = {},
+                                     .foreignSchema = {},
+                                     .foreignTable = {},
+                                     .uniqueOnly = false,
+                                     .wideText = stmt.Connection().AcceptsWideQueryText() });
     }
 
     /// Tells whether two catalog names are the same, ignoring ASCII letter case: a case-insensitive
@@ -242,7 +340,35 @@ namespace
         return result;
     }
 
-    /// Lists the user tables of @p database and @p schema.
+    /// Whether the connection of @p stmt can read the tables of @p schema: through catalog functions always (they read a
+    /// schema that is not there as empty); through the SQL catalog when the schema is there, since its texts name the
+    /// schema and would fail on one that is not.
+    /// @param stmt The statement whose connection is asked.
+    /// @param schema The schema; empty for the default, which is always there.
+    /// @return @c false when the schema is not there, so that it holds no table.
+    bool HasReadableSchema(SqlStatement& stmt, std::string_view schema)
+    {
+        auto const* catalog = SqlCatalogOf(stmt);
+        return !catalog || CatalogHasSchema(stmt, *catalog, schema);
+    }
+
+    /// Lists the user tables of @p database and @p schema, which @ref HasReadableSchema has found readable.
+    ///
+    /// @param tablePattern When given, passed to @c SQLTables as the @c TableName search pattern.
+    std::vector<TableWithSchema> AllTablesOfReadableSchema(SqlStatement& stmt,
+                                                           std::string_view database,
+                                                           std::string_view schema,
+                                                           std::optional<std::string_view> tablePattern = std::nullopt)
+    {
+        auto const* catalog = SqlCatalogOf(stmt);
+        RequireStatementSuccess(CallSqlTables(stmt, database, schema, tablePattern),
+                                stmt,
+                                catalog ? "reading the catalog's tables" : "SQLTables");
+        // A catalog read through SQL reads the one schema asked for, not a search pattern: nothing to filter.
+        return FetchTables(stmt, catalog ? std::string_view {} : schema);
+    }
+
+    /// Lists the user tables of @p database and @p schema; none for a schema that is not there.
     ///
     /// @param tablePattern When given, passed to @c SQLTables as the @c TableName search pattern.
     std::vector<TableWithSchema> AllTables(SqlStatement& stmt,
@@ -250,9 +376,19 @@ namespace
                                            std::string_view schema,
                                            std::optional<std::string_view> tablePattern = std::nullopt)
     {
-        SqlErrorInfo::RequireStatementSuccess(
-            CallSqlTables(stmt, database, schema, tablePattern), stmt.NativeHandle(), "SQLTables");
-        return FetchTables(stmt, schema);
+        if (!HasReadableSchema(stmt, schema))
+            return {};
+        return AllTablesOfReadableSchema(stmt, database, schema, tablePattern);
+    }
+
+    /// Reads the search-pattern escape string of the connection @p stmt runs on.
+    ///
+    /// @return The value, or an empty string when the driver does not report it.
+    std::string SearchPatternEscape(SqlStatement& stmt)
+    {
+        if (auto const* catalog = SqlCatalogOf(stmt))
+            return std::string { catalog->searchPatternEscape };
+        return DriverSearchPatternEscape(stmt);
     }
 
     /// SQLite-specific path: the SQLite ODBC driver does not populate FK_NAME (column 12 of
@@ -261,16 +397,33 @@ namespace
     /// foreign_key_list returns each constraint with a stable `id` we can use as a
     /// synthetic name. Only used for the "FKs originating from `table`" lookup, which is
     /// what the schema reader needs per table.
+    ///
+    /// Without catalog functions (the native driver) the SQL catalog's @c outgoingForeignKeys reads the same rows with
+    /// the names bound, and the referenced table is named in the schema read: SQLite foreign keys never cross databases.
+    /// Through the SQLite ODBC driver the PRAGMA quotes the names into its text, and the referenced table has no schema.
     [[nodiscard]] std::vector<ForeignKeyConstraint> AllForeignKeysFromSqlite(SqlStatement& stmt,
                                                                              FullyQualifiedTableName const& table)
     {
-        auto query = !table.schema.empty()
-                         ? std::format(R"(PRAGMA {}.foreign_key_list({}))",
-                                       SqlQueryFormatter::QuoteIdentifier(table.schema),
-                                       SqlQueryFormatter::QuoteIdentifier(table.table))
-                         : std::format(R"(PRAGMA foreign_key_list({}))", SqlQueryFormatter::QuoteIdentifier(table.table));
-
-        auto cursor = stmt.ExecuteDirect(query);
+        auto const* catalog = SqlCatalogOf(stmt);
+        auto const cursorOverRows = [&] {
+            if (catalog)
+            {
+                RequireStatementSuccess(OpenSqlCatalog(stmt,
+                                                       catalog->outgoingForeignKeys,
+                                                       { table.table, CatalogSchema(*catalog, table.schema) }),
+                                        stmt,
+                                        "reading the catalog's foreign keys");
+                return SqlResultCursor(stmt);
+            }
+            auto query = !table.schema.empty() ? std::format(R"(PRAGMA {}.foreign_key_list({}))",
+                                                             SqlQueryFormatter::QuoteIdentifier(table.schema),
+                                                             SqlQueryFormatter::QuoteIdentifier(table.table))
+                                               : std::format(R"(PRAGMA foreign_key_list({}))",
+                                                             SqlQueryFormatter::QuoteIdentifier(table.table));
+            return stmt.ExecuteDirect(query);
+        };
+        auto const referencedSchema = catalog ? table.schema : std::string {};
+        auto cursor = cursorOverRows();
 
         // Group rows by `id` (column 1) — each unique id is one FK constraint.
         struct Row
@@ -308,7 +461,7 @@ namespace
                 .primaryKey = {
                     .table = FullyQualifiedTableName {
                         .catalog = {},
-                        .schema = {},
+                        .schema = referencedSchema,
                         .table = rows.front().targetTable,
                     },
                     .columns = {},
@@ -336,35 +489,37 @@ namespace
             return AllForeignKeysFromSqlite(stmt, foreignKey);
         }
 
-        auto const sqlResult = CallWithOdbcText(
-            stmt.Connection().AcceptsWideQueryText(),
-            [&]<typename Text>(
-                Text& pkCatalog, Text& pkSchema, Text& pkTable, Text& fkCatalog, Text& fkSchema, Text& fkTable) {
-                return OdbcEntryPoint<Text>(&SQLForeignKeysW, &SQLForeignKeys)(stmt.NativeHandle(),
-                                                                               pkCatalog.data(),
-                                                                               pkCatalog.length(),
-                                                                               pkSchema.data(),
-                                                                               pkSchema.length(),
-                                                                               pkTable.data(),
-                                                                               pkTable.length(),
-                                                                               fkCatalog.data(),
-                                                                               fkCatalog.length(),
-                                                                               fkSchema.data(),
-                                                                               fkSchema.length(),
-                                                                               fkTable.data(),
-                                                                               fkTable.length());
-            },
-            primaryKey.catalog,
-            primaryKey.schema,
-            primaryKey.table,
-            foreignKey.catalog,
-            foreignKey.schema,
-            foreignKey.table);
+        // Without catalog functions only the incoming direction gets here: the outgoing one took the PRAGMA path above.
+        auto const* catalog = SqlCatalogOf(stmt);
+        auto const sqlResult =
+            catalog ? OpenSqlCatalog(stmt,
+                                     CatalogText(catalog->foreignKeysTo, CatalogSchema(*catalog, primaryKey.schema)),
+                                     { primaryKey.table, CatalogSchema(*catalog, primaryKey.schema) })
+                    : Driver::OpenCatalog(stmt.DriverHandle(),
+                                          { .kind = Driver::SqlCatalogRequest::Kind::ForeignKeys,
+                                            .catalog = primaryKey.catalog,
+                                            .schema = primaryKey.schema,
+                                            .table = primaryKey.table,
+                                            .foreignCatalog = foreignKey.catalog,
+                                            .foreignSchema = foreignKey.schema,
+                                            .foreignTable = foreignKey.table,
+                                            .uniqueOnly = false,
+                                            .wideText = stmt.Connection().AcceptsWideQueryText() });
 
-        if (!SQL_SUCCEEDED(sqlResult))
-            throw std::runtime_error(std::format("SQLForeignKeys failed: {}", stmt.LastError()));
+        if (!Succeeded(sqlResult))
+            throw std::runtime_error(std::format(
+                "{} failed: {}", catalog ? "reading the catalog's foreign keys" : "SQLForeignKeys", stmt.LastError()));
 
-        // ODBC SQLForeignKeys() should return at least 14 columns per the spec.
+        // The SQL catalog reports no schema; SQLite foreign keys never cross databases, so both tables of a key to a
+        // table of a named schema are in that schema.
+        auto const keySchema = catalog ? primaryKey.schema : std::string {};
+        auto const inKeySchema = [&](FullyQualifiedTableName name) {
+            if (name.schema.empty())
+                name.schema = keySchema;
+            return name;
+        };
+
+        // ODBC SQLForeignKeys should return at least 14 columns per the spec.
         // However, some drivers (e.g., MS SQL ODBC Driver 18 in certain environments) may
         // return fewer columns. We need at least 9 columns (KEY_SEQ) to process foreign keys.
         auto cursor = SqlResultCursor(stmt);
@@ -414,8 +569,8 @@ namespace
             auto fkName = numColumns >= 12 ? GetNullableTextColumn(cursor, 12).value_or("") : std::string {};
             auto key = ConstraintKey {
                 .fkName = std::move(fkName),
-                .fkTable = std::move(foreignKeyTable),
-                .pkTable = std::move(primaryKeyTable),
+                .fkTable = inKeySchema(std::move(foreignKeyTable)),
+                .pkTable = inKeySchema(std::move(primaryKeyTable)),
             };
             if (seen.insert(key).second)
                 constraintOrder.push_back(key);
@@ -469,11 +624,45 @@ namespace
         return defaults;
     }
 
+    /// Reads the primary key of a SQLite table from rows in the layout of @c PRAGMA table_info.
+    /// @param cursor The rows: 2 name, 6 position in the primary key (1-based, 0 for none).
+    /// @return The primary-key columns, in key order.
+    std::vector<std::string> SqlitePrimaryKeys(SqlResultCursor& cursor)
+    {
+        std::vector<std::pair<int, std::string>> pkCols;
+        while (cursor.FetchRow())
+        {
+            // cid, name, type, notnull, dflt_value, pk
+            auto name = GetTextColumn(cursor, 2);
+            auto pkInfo = cursor.GetColumn<int>(6);
+            if (pkInfo > 0)
+                pkCols.emplace_back(pkInfo, name);
+        }
+        std::ranges::sort(pkCols, [](auto const& a, auto const& b) { return a.first < b.first; });
+
+        std::vector<std::string> sortedKeys;
+        sortedKeys.reserve(pkCols.size());
+        for (auto const& [index, name]: pkCols)
+            sortedKeys.push_back(name);
+
+        return sortedKeys;
+    }
+
     std::vector<std::string> AllPrimaryKeys(SqlStatement& stmt, FullyQualifiedTableName const& table)
     {
         std::vector<std::string> keys;
         std::vector<size_t> sequenceNumbers;
 
+        if (auto const* catalog = SqlCatalogOf(stmt))
+        {
+            // Without catalog functions (the native driver): the same rows as PRAGMA table_info, the names bound.
+            RequireStatementSuccess(
+                OpenSqlCatalog(stmt, catalog->primaryKeyColumns, { table.table, CatalogSchema(*catalog, table.schema) }),
+                stmt,
+                "reading the catalog's primary keys");
+            auto cursor = SqlResultCursor(stmt);
+            return SqlitePrimaryKeys(cursor);
+        }
         if (stmt.Connection().ServerType() == SqlServerType::SQLITE)
         {
             // SQLite ODBC driver might return incorrect KEY_SEQ. Use PRAGMA table_info instead.
@@ -486,40 +675,19 @@ namespace
                 query = std::format("PRAGMA table_info({})", SqlQueryFormatter::QuoteIdentifier(table.table));
 
             auto cursor = stmt.ExecuteDirect(query);
-
-            std::vector<std::pair<int, std::string>> pkCols;
-            while (cursor.FetchRow())
-            {
-                // cid, name, type, notnull, dflt_value, pk
-                auto name = GetTextColumn(cursor, 2);
-                auto pkInfo = cursor.GetColumn<int>(6);
-                if (pkInfo > 0)
-                    pkCols.emplace_back(pkInfo, name);
-            }
-            std::ranges::sort(pkCols, [](auto const& a, auto const& b) { return a.first < b.first; });
-
-            std::vector<std::string> sortedKeys;
-            sortedKeys.reserve(pkCols.size());
-            for (auto const& [index, name]: pkCols)
-                sortedKeys.push_back(name);
-
-            return sortedKeys;
+            return SqlitePrimaryKeys(cursor);
         }
-        auto const sqlResult = CallWithOdbcText(
-            stmt.Connection().AcceptsWideQueryText(),
-            [&]<typename Text>(Text& catalogName, Text& schemaName, Text& tableName) {
-                return OdbcEntryPoint<Text>(&SQLPrimaryKeysW, &SQLPrimaryKeys)(stmt.NativeHandle(),
-                                                                               catalogName.data(),
-                                                                               catalogName.length(),
-                                                                               schemaName.data(),
-                                                                               schemaName.length(),
-                                                                               tableName.data(),
-                                                                               tableName.length());
-            },
-            table.catalog,
-            table.schema,
-            table.table);
-        if (!SQL_SUCCEEDED(sqlResult))
+        auto const sqlResult = Driver::OpenCatalog(stmt.DriverHandle(),
+                                                   { .kind = Driver::SqlCatalogRequest::Kind::PrimaryKeys,
+                                                     .catalog = table.catalog,
+                                                     .schema = table.schema,
+                                                     .table = table.table,
+                                                     .foreignCatalog = {},
+                                                     .foreignSchema = {},
+                                                     .foreignTable = {},
+                                                     .uniqueOnly = false,
+                                                     .wideText = stmt.Connection().AcceptsWideQueryText() });
+        if (!Succeeded(sqlResult))
             throw std::runtime_error(std::format("SQLPrimaryKeys failed: {}", stmt.LastError()));
 
         auto cursor = SqlResultCursor(stmt);
@@ -545,27 +713,24 @@ namespace
 
     std::vector<std::string> AllUniqueColumns(SqlStatement& stmt, FullyQualifiedTableName const& table)
     {
-        auto const sqlResult = CallWithOdbcText(
-            stmt.Connection().AcceptsWideQueryText(),
-            [&]<typename Text>(Text& catalogName, Text& schemaName, Text& tableName) {
-                return OdbcEntryPoint<Text>(&SQLStatisticsW, &SQLStatistics)(stmt.NativeHandle(),
-                                                                             catalogName.data(),
-                                                                             catalogName.length(),
-                                                                             schemaName.data(),
-                                                                             schemaName.length(),
-                                                                             tableName.data(),
-                                                                             tableName.length(),
-                                                                             SQL_INDEX_UNIQUE,
-                                                                             SQL_ENSURE);
-            },
-            table.catalog,
-            table.schema,
-            table.table);
+        auto const* catalog = SqlCatalogOf(stmt);
+        auto const sqlResult =
+            catalog ? OpenSqlCatalog(stmt, catalog->uniqueStatistics, { table.table, CatalogSchema(*catalog, table.schema) })
+                    : Driver::OpenCatalog(stmt.DriverHandle(),
+                                          { .kind = Driver::SqlCatalogRequest::Kind::Statistics,
+                                            .catalog = table.catalog,
+                                            .schema = table.schema,
+                                            .table = table.table,
+                                            .foreignCatalog = {},
+                                            .foreignSchema = {},
+                                            .foreignTable = {},
+                                            .uniqueOnly = true,
+                                            .wideText = stmt.Connection().AcceptsWideQueryText() });
 
-        if (!SQL_SUCCEEDED(sqlResult))
+        if (!Succeeded(sqlResult))
             return {}; // Ignore errors or throw? Safest to ignore for now as some drivers might not support it fully.
 
-        // ODBC SQLStatistics() should return at least 13 columns per the spec.
+        // ODBC SQLStatistics should return at least 13 columns per the spec.
         // However, some drivers (e.g., MS SQL ODBC Driver 18 in certain environments) may
         // return fewer columns. We need at least 9 columns (COLUMN_NAME) to process unique columns.
         auto cursor = SqlResultCursor(stmt);
@@ -609,35 +774,36 @@ namespace
                                                                std::string_view query,
                                                                std::vector<std::string_view> const& names)
     {
-        constexpr SQLULEN SysnameLength = 128;
+        constexpr std::size_t SysnameLength = 128;
 
         auto texts = std::vector<std::u16string> {};
         texts.reserve(names.size());
         for (auto const name: names)
-            texts.emplace_back(OdbcUtf8ToUtf16(name));
-        auto lengths = std::vector<SQLLEN>(texts.size());
+            texts.emplace_back(Utf8ToUtf16(name));
+        auto lengths = std::vector<SqlIndicator>(texts.size());
 
         stmt.Prepare(query);
         // The buffers die with this frame, on the throw path too; the parameters are sent by then.
-        auto const resetParameters =
-            ::Lightweight::detail::Finally([&stmt] { SQLFreeStmt(stmt.NativeHandle(), SQL_RESET_PARAMS); });
+        // Every driver provides these operations (the SqlDriver concept), so VisitDriver cannot throw. Each is called
+        // unqualified, found by argument-dependent lookup on the driver's statement struct.
+        auto const resetParameters = ::Lightweight::detail::Finally(
+            [&stmt] { stmt.VisitDriver("catalog access", [](auto& handle) { (void) ResetParameters(handle); }); });
         for (auto const index: std::views::iota(std::size_t { 0 }, texts.size()))
         {
-            lengths[index] = static_cast<SQLLEN>(texts[index].size() * sizeof(char16_t));
-            SqlErrorInfo::RequireStatementSuccess(SQLBindParameter(stmt.NativeHandle(),
-                                                                   static_cast<SQLUSMALLINT>(index + 1),
-                                                                   SQL_PARAM_INPUT,
-                                                                   SQL_C_WCHAR,
-                                                                   SQL_WVARCHAR,
-                                                                   SysnameLength,
-                                                                   0,
-                                                                   texts[index].data(),
-                                                                   lengths[index],
-                                                                   &lengths[index]),
-                                                  stmt.NativeHandle(),
-                                                  "SQLBindParameter");
+            lengths[index] = static_cast<SqlIndicator>(texts[index].size() * sizeof(char16_t));
+            RequireStatementSuccess(stmt.VisitDriver("catalog access",
+                                                     [&](auto& handle) {
+                                                         return BindUtf16TextParameter(handle,
+                                                                                       static_cast<std::uint16_t>(index + 1),
+                                                                                       texts[index].data(),
+                                                                                       SysnameLength,
+                                                                                       lengths[index]);
+                                                     }),
+                                    stmt,
+                                    "SQLBindParameter");
         }
-        SqlErrorInfo::RequireStatementSuccess(SQLExecute(stmt.NativeHandle()), stmt.NativeHandle(), "SQLExecute");
+        RequireStatementSuccess(
+            stmt.VisitDriver("catalog access", [](auto& handle) { return Execute(handle); }), stmt, "SQLExecute");
         return SqlResultCursor(stmt);
     }
 
@@ -741,27 +907,25 @@ namespace
             auto indexStmt = SqlStatement { stmt.Connection() };
 
             // Use SQL_INDEX_ALL to retrieve all index types
-            auto const sqlResult = CallWithOdbcText(
-                indexStmt.Connection().AcceptsWideQueryText(),
-                [&]<typename Text>(Text& catalogName, Text& schemaName, Text& tableName) {
-                    return OdbcEntryPoint<Text>(&SQLStatisticsW, &SQLStatistics)(indexStmt.NativeHandle(),
-                                                                                 catalogName.data(),
-                                                                                 catalogName.length(),
-                                                                                 schemaName.data(),
-                                                                                 schemaName.length(),
-                                                                                 tableName.data(),
-                                                                                 tableName.length(),
-                                                                                 SQL_INDEX_ALL,
-                                                                                 SQL_ENSURE);
-                },
-                table.catalog,
-                table.schema,
-                table.table);
+            auto const* catalog = SqlCatalogOf(indexStmt);
+            auto const sqlResult =
+                catalog
+                    ? OpenSqlCatalog(indexStmt, catalog->statistics, { table.table, CatalogSchema(*catalog, table.schema) })
+                    : Driver::OpenCatalog(indexStmt.DriverHandle(),
+                                          { .kind = Driver::SqlCatalogRequest::Kind::Statistics,
+                                            .catalog = table.catalog,
+                                            .schema = table.schema,
+                                            .table = table.table,
+                                            .foreignCatalog = {},
+                                            .foreignSchema = {},
+                                            .foreignTable = {},
+                                            .uniqueOnly = false,
+                                            .wideText = indexStmt.Connection().AcceptsWideQueryText() });
 
-            if (!SQL_SUCCEEDED(sqlResult))
+            if (!Succeeded(sqlResult))
                 return {};
 
-            // ODBC SQLStatistics() should return at least 13 columns per the spec.
+            // ODBC SQLStatistics should return at least 13 columns per the spec.
             // However, some drivers (e.g., MS SQL ODBC Driver 18 in certain environments) may
             // return fewer columns. We need at least 9 columns (COLUMN_NAME) to process indexes.
             auto indexCursor = SqlResultCursor(indexStmt);
@@ -1266,6 +1430,163 @@ namespace
         }
     }
 
+    /// The keys of one table that mark its columns: what `detail::ReadOneTableLegacy` computes before it reads them.
+    struct KeyContext
+    {
+        /// The primary-key columns.
+        std::span<std::string const> primaryKeys;
+        /// The columns that are unique on their own.
+        std::span<std::string const> uniqueColumns;
+        /// The identity (auto-increment) columns.
+        std::span<std::string const> identityColumns;
+        /// The table's outgoing foreign keys.
+        std::span<ForeignKeyConstraint const> foreignKeys;
+    };
+
+    /// Parses the "(p[, s])" of a DECIMAL or NUMERIC column's dialect type string.
+    /// @param typeString The dialect type string, which contains '('.
+    /// @return The Decimal it declares; 0 for a part that is missing or not a number.
+    SqlColumnTypeDefinitions::Decimal ParseDecimalTypeString(std::string const& typeString)
+    {
+        auto precision = std::size_t {};
+        auto scale = std::size_t {};
+        auto const open = typeString.find('(');
+        auto const close = typeString.find(')', open);
+        if (close != std::string::npos)
+        {
+            auto const inner = std::string_view { typeString }.substr(open + 1, close - open - 1);
+            auto parseSize = [](std::string_view sv) -> std::size_t {
+                while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front())))
+                    sv.remove_prefix(1);
+                while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back())))
+                    sv.remove_suffix(1);
+                auto value = std::size_t {};
+                auto const result = std::from_chars(sv.data(), sv.data() + sv.size(), value);
+                return result.ec == std::errc {} ? value : 0;
+            };
+            auto const comma = inner.find(',');
+            if (comma != std::string_view::npos)
+            {
+                precision = parseSize(inner.substr(0, comma));
+                scale = parseSize(inner.substr(comma + 1));
+            }
+            else
+            {
+                precision = parseSize(inner);
+            }
+        }
+        return SqlColumnTypeDefinitions::Decimal { .precision = precision, .scale = scale };
+    }
+
+    /// Corrects @p column's type by its dialect type string where the reported type misses what the name says: the
+    /// floating-point widths, GUID, PostgreSQL's bool, and a SQLite DECIMAL/NUMERIC with "(p, s)".
+    /// @param column The column to correct in place.
+    void ApplyTypeNameFixups(Column& column)
+    {
+        try
+        {
+            // some special handling of weird types
+            // NB: `money` needs no fixup: the driver reports its true COLUMN_SIZE /
+            // DECIMAL_DIGITS (19 / 4 on MS SQL Server), which is exactly what
+            // MakeColumnTypeFromNative turns into Decimal { 19, 4 }. Overwriting
+            // the precision here would report a wrong precision and scale to every
+            // consumer of SqlSchema::Column.
+            if (auto const floatType = LookupFloatColumnType(column.dialectDependantTypeString))
+            {
+                column.type = *floatType;
+            }
+            else if (std::ranges::contains(GuidTypeNames, std::string_view { column.dialectDependantTypeString }))
+            {
+                column.type = SqlColumnTypeDefinitions::Guid {};
+            }
+            // PostgreSQL ODBC driver reports BOOLEAN as VARCHAR - handle it specially
+            else if (column.dialectDependantTypeString == "bool")
+            {
+                column.type = SqlColumnTypeDefinitions::Bool {};
+            }
+            // SQLite is dynamically typed; the ODBC driver reports columns declared as
+            // `DECIMAL(p, s)` as SQL_VARCHAR (so they map to a character type).
+            // Recover the canonical Decimal by parsing the dialect type string
+            // when it carries `(p, s)`. Drivers that reported the column as SQL_DECIMAL/
+            // SQL_NUMERIC already produced a Decimal — leave those untouched, and don't
+            // collapse a parenless `numeric` to `Decimal(0,0)`.
+            else if ((column.dialectDependantTypeString.starts_with("DECIMAL")
+                      || column.dialectDependantTypeString.starts_with("decimal")
+                      || column.dialectDependantTypeString.starts_with("NUMERIC")
+                      || column.dialectDependantTypeString.starts_with("numeric"))
+                     && column.dialectDependantTypeString.contains('('))
+            {
+                column.type = ParseDecimalTypeString(column.dialectDependantTypeString);
+            }
+        }
+        catch (std::exception const& error)
+        {
+            // The column keeps the type the catalog reported: a fix-up is a refinement, never a reason to fail.
+            SqlLogger::GetLogger().OnWarning(std::format("ignoring a column type fix-up that failed: {}", error.what()));
+        }
+    }
+
+    /// Sets the properties of @p column that the table's keys give: primary key, unique, auto-increment, foreign key.
+    /// @param column The column to mark in place.
+    /// @param keys The table's keys.
+    void ApplyKeyProperties(Column& column, KeyContext const& keys)
+    {
+        column.isPrimaryKey = std::ranges::contains(keys.primaryKeys, column.name);
+        column.isUnique = std::ranges::contains(keys.uniqueColumns, column.name);
+        column.isAutoIncrement = std::ranges::contains(keys.identityColumns, column.name);
+        auto const referencesColumn = [&column](ForeignKeyConstraint const& fk) {
+            return std::ranges::contains(fk.foreignKey.columns, column.name);
+        };
+        column.isForeignKey = std::ranges::any_of(keys.foreignKeys, referencesColumn);
+        if (auto const p = std::ranges::find_if(keys.foreignKeys, referencesColumn); p != keys.foreignKeys.end())
+            column.foreignKeyConstraint = *p;
+    }
+
+    /// Reads the columns of @p tableName with the SQL catalog @p catalog, reporting each through @p eventHandler: the
+    /// counterpart of the @c SQLColumns loop of `detail::ReadOneTableLegacy` for a driver without catalog functions.
+    /// @param stmt The statement whose connection reads the columns (on a statement of its own).
+    /// @param catalog The SQL catalog of the connection's dialect.
+    /// @param tableSchema The schema of the table; empty for the catalog's default.
+    /// @param tableName The table to read.
+    /// @param keys The table's keys, which mark its columns.
+    /// @param eventHandler Receives each column.
+    void ReadColumnsThroughSqlCatalog(SqlStatement& stmt,
+                                      SqlCatalogQueries const& catalog,
+                                      std::string_view tableSchema,
+                                      std::string const& tableName,
+                                      KeyContext const& keys,
+                                      EventHandler& eventHandler)
+    {
+        auto columnStmt = SqlStatement { stmt.Connection() };
+        RequireStatementSuccess(
+            OpenSqlCatalog(columnStmt, catalog.columns, { tableName, CatalogSchema(catalog, tableSchema) }),
+            columnStmt,
+            "reading the catalog's columns");
+        auto const& formatter = stmt.Connection().QueryFormatter();
+        auto cursor = SqlResultCursor(columnStmt);
+        while (cursor.FetchRow())
+        {
+            auto column = Column {};
+            column.name = GetNullableTextColumn(cursor, 1).value_or("");
+            auto const declaredType = GetNullableTextColumn(cursor, 2).value_or("");
+            column.isNullable = cursor.GetNullableColumn<int>(3).value_or(0) == 0;
+            column.defaultValue = GetNullableTextColumn(cursor, 4).value_or("");
+            auto catalogType = formatter.CatalogColumnType(declaredType);
+            if (!catalogType)
+            {
+                SqlLogger::GetLogger().OnError(SqlError::UNSUPPORTED_TYPE);
+                throw std::runtime_error(std::format("Unsupported data type: {}", declaredType));
+            }
+            column.type = catalogType->type;
+            column.size = catalogType->size;
+            column.decimalDigits = catalogType->decimalDigits;
+            column.dialectDependantTypeString = std::move(catalogType->typeName);
+            ApplyTypeNameFixups(column);
+            ApplyKeyProperties(column, keys);
+            eventHandler.OnColumn(column);
+        }
+    }
+
 } // namespace
 
 namespace detail
@@ -1571,8 +1892,10 @@ namespace detail
         std::vector<ForeignKeyConstraint> foreignKeys;
         if (scope == TableReadScope::Full)
         {
-            foreignKeys = AllForeignKeysFrom(stmt, fullyQualifiedTableName);
-            std::vector<ForeignKeyConstraint> const incomingForeignKeys = AllForeignKeysTo(stmt, fullyQualifiedTableName);
+            // Not the public AllForeignKeysFrom/To: the caller found the schema there already, so it is not asked again.
+            foreignKeys = AllForeignKeys(stmt, FullyQualifiedTableName {}, fullyQualifiedTableName);
+            std::vector<ForeignKeyConstraint> const incomingForeignKeys =
+                AllForeignKeys(stmt, fullyQualifiedTableName, FullyQualifiedTableName {});
 
             for (auto const& foreignKey: foreignKeys)
                 eventHandler.OnForeignKey(foreignKey);
@@ -1584,6 +1907,19 @@ namespace detail
             eventHandler.OnIndexes(indexes);
         }
 
+        auto const keys = KeyContext {
+            .primaryKeys = primaryKeys,
+            .uniqueColumns = uniqueColumns,
+            .identityColumns = identityColumns,
+            .foreignKeys = foreignKeys,
+        };
+        if (auto const* catalog = SqlCatalogOf(stmt))
+        {
+            ReadColumnsThroughSqlCatalog(stmt, *catalog, tableSchema, tableName, keys, eventHandler);
+            eventHandler.OnTableEnd();
+            return;
+        }
+
         // SQLColumns takes the schema and table names as search patterns, in which '_' and '%' are
         // wildcards: escaped, a table named "a_b" does not also report the columns of a table "aXb".
         // A driver without an escape gets the names as they are.
@@ -1591,28 +1927,21 @@ namespace detail
         auto const tablePattern = EscapeSearchPattern(tableName, searchPatternEscape).value_or(tableName);
 
         auto const declaredDefaults = ReadDeclaredColumnDefaults(stmt, tableSchema, tableName);
-
         auto columnStmt = SqlStatement { stmt.Connection() };
-        auto const sqlResult = CallWithOdbcText(
-            columnStmt.Connection().AcceptsWideQueryText(),
-            [&]<typename Text>(Text& catalogName, Text& schemaName, Text& describedTable) {
-                return OdbcEntryPoint<Text>(&SQLColumnsW, &SQLColumns)(columnStmt.NativeHandle(),
-                                                                       catalogName.data(),
-                                                                       catalogName.length(),
-                                                                       schemaName.data(),
-                                                                       schemaName.length(),
-                                                                       describedTable.data(),
-                                                                       describedTable.length(),
-                                                                       nullptr /* column name */,
-                                                                       0 /* column name length */);
-            },
-            database,
-            schemaPattern,
-            tablePattern);
-        if (!SQL_SUCCEEDED(sqlResult))
+        auto const sqlResult = Driver::OpenCatalog(columnStmt.DriverHandle(),
+                                                   { .kind = Driver::SqlCatalogRequest::Kind::Columns,
+                                                     .catalog = database,
+                                                     .schema = schemaPattern,
+                                                     .table = tablePattern,
+                                                     .foreignCatalog = {},
+                                                     .foreignSchema = {},
+                                                     .foreignTable = {},
+                                                     .uniqueOnly = false,
+                                                     .wideText = columnStmt.Connection().AcceptsWideQueryText() });
+        if (!Succeeded(sqlResult))
             throw std::runtime_error(std::format("SQLColumns failed: {}", columnStmt.LastError()));
 
-        // ODBC SQLColumns() should return 18 columns per the spec.
+        // ODBC SQLColumns should return 18 columns per the spec.
         // However, some drivers may return fewer columns. Track the actual column count
         // to avoid accessing non-existent columns which causes ODBC errors.
         auto columnCursor = SqlResultCursor(columnStmt);
@@ -1664,7 +1993,8 @@ namespace detail
                 try
                 {
                     // NULLABLE is a SMALLINT: SQL_NO_NULLS (0), SQL_NULLABLE (1) or SQL_NULLABLE_UNKNOWN (2).
-                    column.isNullable = columnCursor.GetColumn<int16_t>(11) != SQL_NO_NULLS;
+                    constexpr auto NoNulls = int16_t { 0 }; // the catalog's "no nulls"
+                    column.isNullable = columnCursor.GetColumn<int16_t>(11) != NoNulls;
                 }
                 catch (std::exception&)
                 {
@@ -1696,7 +2026,11 @@ namespace detail
                 column.defaultValue = {};
             }
 
-            if (auto cType = MakeColumnTypeFromNative(type, column.size, column.decimalDigits); cType.has_value())
+            // The catalog's DATA_TYPE code, mapped by the driver (CatalogColumnType), then onto the definition: for the
+            // ODBC driver the same definitions MakeColumnTypeFromNative() gives each code, which its Statement.cpp pins.
+            if (auto cType = ColumnTypeDefinitionOf(
+                    Driver::CatalogColumnType(columnStmt.DriverHandle(), type), column.size, column.decimalDigits);
+                cType.has_value())
                 column.type = *cType;
             else
             {
@@ -1705,101 +2039,20 @@ namespace detail
             }
 
             if (serverType == SqlServerType::MICROSOFT_SQL
-                && IsMssqlLegacyLobColumn(type, column.dialectDependantTypeString))
+                && IsMssqlLegacyLobColumn(Driver::CatalogColumnType(columnStmt.DriverHandle(), type),
+                                          column.dialectDependantTypeString))
                 MarkAsLegacyLob(column.type);
 
-            try
+            // MS SQL Server reports a float's precision in COLUMN_SIZE, not in DECIMAL_DIGITS.
+            if (serverType == SqlServerType::MICROSOFT_SQL
+                && std::holds_alternative<SqlColumnTypeDefinitions::Real>(column.type))
             {
-                // some special handling of weird types
-                // NB: `money` needs no fixup: the driver reports its true COLUMN_SIZE /
-                // DECIMAL_DIGITS (19 / 4 on MS SQL Server), which is exactly what
-                // MakeColumnTypeFromNative turns into Decimal { 19, 4 } above. Overwriting
-                // the precision here would report a wrong precision and scale to every
-                // consumer of SqlSchema::Column.
+                column.type = SqlColumnTypeDefinitions::Real { .precision = MssqlFloatPrecision(column.size) };
+            }
+            else
+                ApplyTypeNameFixups(column);
 
-                // MS SQL Server reports a float's precision in COLUMN_SIZE, not in DECIMAL_DIGITS.
-                if (serverType == SqlServerType::MICROSOFT_SQL
-                    && std::holds_alternative<SqlColumnTypeDefinitions::Real>(column.type))
-                {
-                    column.type = SqlColumnTypeDefinitions::Real { .precision = MssqlFloatPrecision(column.size) };
-                }
-                else if (auto const floatType = LookupFloatColumnType(column.dialectDependantTypeString))
-                {
-                    column.type = *floatType;
-                }
-                else if (std::ranges::contains(GuidTypeNames, std::string_view { column.dialectDependantTypeString }))
-                {
-                    column.type = SqlColumnTypeDefinitions::Guid {};
-                }
-                // PostgreSQL ODBC driver reports BOOLEAN as VARCHAR - handle it specially
-                else if (column.dialectDependantTypeString == "bool")
-                {
-                    column.type = SqlColumnTypeDefinitions::Bool {};
-                }
-                // SQLite is dynamically typed; the ODBC driver reports columns declared as
-                // `DECIMAL(p, s)` as SQL_VARCHAR (so they fall into the Varchar branch
-                // above). Recover the canonical Decimal by parsing the dialect type string
-                // when it carries `(p, s)`. Drivers that reported the column as SQL_DECIMAL/
-                // SQL_NUMERIC already produced a Decimal — leave those untouched, and don't
-                // collapse a parenless `numeric` to `Decimal(0,0)`.
-                else if ((column.dialectDependantTypeString.starts_with("DECIMAL")
-                          || column.dialectDependantTypeString.starts_with("decimal")
-                          || column.dialectDependantTypeString.starts_with("NUMERIC")
-                          || column.dialectDependantTypeString.starts_with("numeric"))
-                         && column.dialectDependantTypeString.contains('('))
-                {
-                    auto precision = std::size_t {};
-                    auto scale = std::size_t {};
-                    auto const open = column.dialectDependantTypeString.find('(');
-                    auto const close = column.dialectDependantTypeString.find(')', open);
-                    if (close != std::string::npos)
-                    {
-                        auto const inner =
-                            std::string_view { column.dialectDependantTypeString }.substr(open + 1, close - open - 1);
-                        auto parseSize = [](std::string_view sv) -> std::size_t {
-                            while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front())))
-                                sv.remove_prefix(1);
-                            while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back())))
-                                sv.remove_suffix(1);
-                            auto value = std::size_t {};
-                            auto const result = std::from_chars(sv.data(), sv.data() + sv.size(), value);
-                            return result.ec == std::errc {} ? value : 0;
-                        };
-                        auto const comma = inner.find(',');
-                        if (comma != std::string_view::npos)
-                        {
-                            precision = parseSize(inner.substr(0, comma));
-                            scale = parseSize(inner.substr(comma + 1));
-                        }
-                        else
-                        {
-                            precision = parseSize(inner);
-                        }
-                    }
-                    column.type = SqlColumnTypeDefinitions::Decimal { .precision = precision, .scale = scale };
-                }
-            }
-            // NOLINTNEXTLINE(bugprone-empty-catch) - intentionally ignoring column type detection errors
-            catch (std::exception&)
-            {
-            }
-
-            // accumulated properties
-            column.isPrimaryKey = std::ranges::contains(primaryKeys, column.name);
-            column.isUnique = std::ranges::contains(uniqueColumns, column.name);
-            column.isAutoIncrement = std::ranges::contains(identityColumns, column.name);
-            // column.isForeignKey = ...;
-            column.isForeignKey = std::ranges::any_of(foreignKeys, [&column](ForeignKeyConstraint const& fk) {
-                return std::ranges::contains(fk.foreignKey.columns, column.name);
-            });
-            if (auto const p = std::ranges::find_if(foreignKeys,
-                                                    [&column](ForeignKeyConstraint const& fk) {
-                                                        return std::ranges::contains(fk.foreignKey.columns, column.name);
-                                                    });
-                p != foreignKeys.end())
-            {
-                column.foreignKeyConstraint = *p;
-            }
+            ApplyKeyProperties(column, keys);
 
             eventHandler.OnColumn(column);
         }
@@ -1817,7 +2070,7 @@ namespace detail
             ZoneTextObject(schema);
 
         auto const tablesWithSchema = AllTables(stmt, database, schema);
-        auto const escape = ConnectionInfoString(stmt, SQL_SEARCH_PATTERN_ESCAPE);
+        auto const escape = SearchPatternEscape(stmt);
 
         // Extract just table names for the EventHandler interface
         std::vector<std::string> tableNames;
@@ -1912,7 +2165,8 @@ namespace detail
 
     namespace
     {
-        /// @ref FindTablesNamed with the driver's search-pattern escape already queried.
+        /// @ref FindTablesNamed with the driver's search-pattern escape already queried, in a schema
+        /// @ref HasReadableSchema has found readable.
         /// @param escape The driver's @c SQL_SEARCH_PATTERN_ESCAPE string.
         std::optional<std::vector<TableWithSchema>> FindTablesNamedWithEscape(SqlStatement& stmt,
                                                                               std::string_view database,
@@ -1925,13 +2179,14 @@ namespace detail
             // rows unless a schema is given and none for a quoted name, and psqlodbc returns no rows at
             // all — and none of them reports an error that a fallback could act on.
             return EscapeSearchPattern(name, escape).transform([&](std::string const& pattern) {
-                auto tables = AllTables(stmt, database, schema, pattern);
+                auto tables = AllTablesOfReadableSchema(stmt, database, schema, pattern);
                 std::erase_if(tables, [&](TableWithSchema const& table) { return !SameCatalogName(table.name, name); });
                 return tables;
             });
         }
 
-        /// @ref ResolveTable with the driver's search-pattern escape already queried.
+        /// @ref ResolveTable with the driver's search-pattern escape already queried, in a schema
+        /// @ref HasReadableSchema has found readable.
         /// @param escape The driver's @c SQL_SEARCH_PATTERN_ESCAPE string.
         std::optional<ResolvedTable> ResolveTableWithEscape(SqlStatement& stmt,
                                                             FullyQualifiedTableName const& table,
@@ -1960,7 +2215,7 @@ namespace detail
                 if (auto resolved = lookUp(folded, TableResolutionStep::Folded))
                     return resolved;
 
-            return pick(AllTables(stmt, table.catalog, table.schema), TableResolutionStep::FullListing);
+            return pick(AllTablesOfReadableSchema(stmt, table.catalog, table.schema), TableResolutionStep::FullListing);
         }
     } // namespace
 
@@ -1969,13 +2224,19 @@ namespace detail
                                                                 std::string_view schema,
                                                                 std::string_view name)
     {
-        return FindTablesNamedWithEscape(
-            stmt, database, schema, name, ConnectionInfoString(stmt, SQL_SEARCH_PATTERN_ESCAPE));
+        auto const escape = SearchPatternEscape(stmt);
+        if (!HasReadableSchema(stmt, schema))
+            return EscapeSearchPattern(name, escape).transform([](std::string const& /*pattern*/) {
+                return std::vector<TableWithSchema> {};
+            });
+        return FindTablesNamedWithEscape(stmt, database, schema, name, escape);
     }
 
     std::optional<ResolvedTable> ResolveTable(SqlStatement& stmt, FullyQualifiedTableName const& table)
     {
-        return ResolveTableWithEscape(stmt, table, ConnectionInfoString(stmt, SQL_SEARCH_PATTERN_ESCAPE));
+        if (!HasReadableSchema(stmt, table.schema))
+            return std::nullopt;
+        return ResolveTableWithEscape(stmt, table, SearchPatternEscape(stmt));
     }
 
 } // namespace detail
@@ -2254,8 +2515,11 @@ std::optional<Table> ReadTable(SqlStatement& stmt, FullyQualifiedTableName const
     // so an absent table is distinguished from one whose column metadata cannot be read — and
     // reports the schema and name spelling the catalog actually holds rather than echoing the
     // caller's (whose schema is empty when it means "the connection default").
-    // Queried once for every catalog lookup of this table and the tables its foreign keys name.
-    auto const escape = ConnectionInfoString(stmt, SQL_SEARCH_PATTERN_ESCAPE);
+    // Queried once for every catalog lookup of this table and the tables its foreign keys name, as is whether its
+    // schema is there: every table this reads is in that schema.
+    if (!HasReadableSchema(stmt, table.schema))
+        return std::nullopt;
+    auto const escape = SearchPatternEscape(stmt);
     auto const resolved = detail::ResolveTableWithEscape(stmt, table, escape);
     if (!resolved)
         return std::nullopt;
@@ -2279,6 +2543,8 @@ std::vector<ForeignKeyConstraint> AllForeignKeysTo(SqlStatement& stmt, FullyQual
 {
     ZoneScopedN("SqlSchema::AllForeignKeysTo");
     ZoneTextObject(table.table);
+    if (!HasReadableSchema(stmt, table.schema))
+        return {};
     return AllForeignKeys(stmt, table, FullyQualifiedTableName {});
 }
 
@@ -2286,6 +2552,8 @@ std::vector<ForeignKeyConstraint> AllForeignKeysFrom(SqlStatement& stmt, FullyQu
 {
     ZoneScopedN("SqlSchema::AllForeignKeysFrom");
     ZoneTextObject(table.table);
+    if (!HasReadableSchema(stmt, table.schema))
+        return {};
     return AllForeignKeys(stmt, FullyQualifiedTableName {}, table);
 }
 

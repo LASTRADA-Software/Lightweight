@@ -99,7 +99,8 @@ static_assert(detail::RecordHasNarrowFixedStringColumn<RowFixedStringRecord>());
 static_assert(!detail::RecordHasNarrowFixedStringColumn<RowFixedRecord>());
 
 // Counts block-fetch round-trips: the row-wise fast path emits one OnFetchRow per SQLFetchScroll block,
-// the per-row fallback emits one per row — so the count proves which path actually ran.
+// the per-row fallback emits one per delivered row (the terminating fetch none) — so the count proves which path
+// actually ran. A driver without row-array fetch (native SQLite) always takes the per-row path.
 class FetchBlockCountingLogger: public SqlLogger::Null
 {
   public:
@@ -137,8 +138,9 @@ TEST_CASE_METHOD(SqlTestFixture,
     std::vector<RowFixedRecord> records;
     auto const fetchEvents = CountFetchEvents([&] { records = dm.Query<RowFixedRecord>().All(); });
 
-    // 50 rows fit in a single SQLFetchScroll block (default depth 1024): exactly one block-fetch, not 50.
-    CHECK(fetchEvents == 1);
+    // 50 rows fit in a single SQLFetchScroll block (default depth 1024): exactly one block-fetch, not 50; without
+    // row-array fetch one per row.
+    CHECK(fetchEvents == (dm.Connection().SupportsNativeRowArrayFetch() ? 1 : 50));
 
     REQUIRE(records.size() == 50);
     std::map<int64_t, RowFixedRecord> byId;
@@ -238,7 +240,9 @@ TEST_CASE_METHOD(SqlTestFixture,
     std::vector<RowFixedRecord> records;
     auto const fetchEvents = CountFetchEvents([&] { records = dm.Query<RowFixedRecord>().All(); });
 
-    CHECK(fetchEvents == 3); // 1024 + 1024 + 7
+    // 1024 + 1024 + 7: three blocks; without row-array fetch one fetch per row.
+    auto const blocks = static_cast<int>((static_cast<std::size_t>(total) + depth - 1) / depth);
+    CHECK(fetchEvents == (dm.Connection().SupportsNativeRowArrayFetch() ? blocks : total));
     REQUIRE(records.size() == static_cast<std::size_t>(total));
 
     // Spot-check the first, a mid-block-boundary, and the last row.
@@ -249,6 +253,15 @@ TEST_CASE_METHOD(SqlTestFixture,
     CHECK(std::cmp_equal(byId[static_cast<std::int64_t>(depth)]->big.Value(), depth));
     CHECK(std::cmp_equal(byId[static_cast<std::int64_t>(depth) + 1]->big.Value(), depth + 1));
     CHECK(std::cmp_equal(byId[total]->big.Value(), total));
+}
+
+// The server-type-only capability call is never what decides natively: with the native SQLite driver the row-wise
+// fast path is off whatever the record and the server type.
+TEST_CASE("RowWiseFetch: the native SQLite driver never takes the row-wise fast path", "[DataMapper][rowwisefetch]")
+{
+    CHECK(detail::CanRowWiseFetchOn<RowFixedRecord>(
+              SqlDriverId::Sqlite3, SqlServerType::SQLITE, detail::NarrowTextBinding::Narrow)
+          == false);
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "RowWiseFetch: empty result set", "[DataMapper][rowwisefetch]")
@@ -308,9 +321,11 @@ TEST_CASE_METHOD(SqlTestFixture,
     std::vector<RowFixedStringRecord> records;
     auto const fetchEvents = CountFetchEvents([&] { records = dm.Query<RowFixedStringRecord>().All(); });
 
-    // Where narrow text round-trips byte-exact (MSSQL/SQLite) the fast path runs: one block-fetch.
-    // PostgreSQL keeps the per-row (wide) path for fixed strings: one fetch per row.
-    if (SqlConnection::RoundTripsNarrowTextByteExact(dm.Connection().ServerType()))
+    // Where narrow text round-trips byte-exact (MSSQL/SQLite) and the driver fetches row arrays the fast path runs:
+    // one block-fetch. PostgreSQL keeps the per-row (wide) path for fixed strings, and a driver without row-array
+    // fetch (native SQLite) the per-row path: one fetch per row.
+    if (dm.Connection().SupportsNativeRowArrayFetch()
+        && SqlConnection::RoundTripsNarrowTextByteExact(dm.Connection().ServerType()))
         CHECK(fetchEvents == 1);
     else
         CHECK(fetchEvents == 3);
