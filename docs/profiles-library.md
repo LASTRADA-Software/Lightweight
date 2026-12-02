@@ -13,8 +13,9 @@ internal stay inside the library; on Linux and macOS it exports nothing but its 
 ## Using it from CMake
 
 The library is part of the `Lightweight` package. It is installed when Lightweight was built with
-`LIGHTWEIGHT_BUILD_TOOLS=ON` (the default); a package installed without tools is still valid but has
-no `Lightweight::Profiles` target.
+`LIGHTWEIGHT_BUILD_TOOLS=ON` (the default) and with ODBC in `LIGHTWEIGHT_DRIVERS`: profiles connect through ODBC, so
+a build without ODBC builds neither the tools nor this library (see [drivers.md](drivers.md#what-a-build-without-odbc-leaves-out)).
+A package installed without them is still valid but has no `Lightweight::Profiles` target.
 
 ```cmake
 find_package(Lightweight CONFIG REQUIRED)

@@ -3,8 +3,9 @@
 **Lightweight** is a modern C++23 database library for **Microsoft SQL Server**, **PostgreSQL** and
 **SQLite** over ODBC — with a data mapper and typed relationships, versioned schema migrations,
 parallel backup and restore, an async coroutine API, connection pooling, and CLI/GUI tooling.
+SQLite can also be reached without ODBC, through the native SQLite3 driver, in a build that includes it.
 
-It is layered: use the thin ODBC wrapper (`SqlConnection`, `SqlStatement`) when you want raw SQL and
+It is layered: use the thin connection and statement layer (`SqlConnection`, `SqlStatement`) when you want raw SQL and
 full control, the query builder when you want composable typed SQL, or the `DataMapper` when you
 want records and relationships mapped for you. The layers interoperate — you can drop from one to
 the next at any point without leaving the library.
@@ -16,6 +17,7 @@ Documentation is available at [https://lastrada-software.github.io/Lightweight/]
 | Area | What it gives you | Guide |
 |------|-------------------|-------|
 | **Raw SQL access** | `SqlConnection`, `SqlStatement`, prepared statements, batched execution, block-prefetch | [usage.md](docs/usage.md) |
+| **Database drivers** | ODBC, the native SQLite3 driver, or both in one build; where the two SQLite paths differ | [drivers.md](docs/drivers.md) |
 | **Query builder** | Composable typed `SELECT`/`INSERT`/`UPDATE`/`DELETE`, joins, filtering, ordering, pagination | [sqlquery.md](docs/sqlquery.md) |
 | **Data mapper** | Struct-to-table mapping, CRUD, `Field<>` with primary keys and nullability | [usage.md](docs/usage.md) |
 | **Relationships** | `BelongsTo`, `HasMany`, `HasOneThrough`, `HasManyThrough`, `CompositeForeignKey` | [composite-keys-design.md](docs/composite-keys-design.md) |
@@ -45,18 +47,24 @@ of semantics across SQL Server, PostgreSQL and SQLite**, with per-database diffe
 through a single dispatch point (`SqlQueryFormatter`) rather than scattered across the codebase. For
 applications that must ship against more than one database, that is worth a great deal.
 
+For SQLite, ODBC is optional: the native SQLite3 driver links the SQLite library and opens SQLite databases with
+the same API and the same records, without an ODBC driver to install. A build has the ODBC driver, the native
+SQLite3 driver, or both (`LIGHTWEIGHT_DRIVERS`); [drivers.md](docs/drivers.md) lists where the two SQLite paths
+differ.
+
 What it costs, stated plainly:
 
 - **Driver deployment.** Your users need the right ODBC driver installed and registered, and driver
-  quality varies. Some behaviours are driver-build-specific rather than database-specific.
+  quality varies. Some behaviours are driver-build-specific rather than database-specific. (Not for SQLite
+  through the native SQLite3 driver.)
 - **No protocol-level bulk path.** There is no `COPY`-class fast path; bulk work goes through
   array/parameter binding, which is fast but not as fast as a native bulk loader.
 - **No protocol-level async.** See the async limitation below.
 
 ## Supported platforms
 
-Only ODBC is supported, so it should work on any platform that has an ODBC driver and
-a modern enough C++ compiler.
+It should work on any platform that has an ODBC driver for the database, or SQLite for the native SQLite3
+driver, and a modern enough C++ compiler.
 
 - Windows (Visual Studio 2022, toolkit v143)
 - Linux (GCC 14, Clang 19)
@@ -371,12 +379,18 @@ drive models, and the `std::execution` bridge.
 
 ## Using SQLite for testing on Windows operating system
 
-You need to have the SQLite3 ODBC driver for SQLite installed.
+In a build with the native SQLite3 driver (`LIGHTWEIGHT_DRIVERS` contains `SQLITE3`, e.g. the `clangcl-release-dual`
+preset), no ODBC driver is needed for SQLite: connect from a `SqliteConnectInfo`, such as
+`SqliteConnectInfo { .database = "test.db" }` (see [drivers.md](docs/drivers.md)). Through ODBC, you need the
+SQLite3 ODBC driver installed.
 
 - ODBC driver download URL: http://www.ch-werner.de/sqliteodbc/
 - Example connection string: `"DRIVER={SQLite3 ODBC Driver};Database=file::memory:"`
 
 ### SQLite ODBC driver installation on other operating systems
+
+Through the native SQLite3 driver, SQLite comes from the system's SQLite package (`libsqlite3-dev` on Ubuntu), or, when
+none is found, is downloaded and built with Lightweight. Through ODBC:
 
 ```sh
 # Fedora Linux
@@ -462,6 +476,14 @@ import Lightweight;
 - CMake 3.28 or higher, with a system like Ninja
 - A compiler with full C++20 module support (e.g., GCC 14+, Clang 19+, MSVC 19.36+)
 
+The list above is what building the library with modules needs. Verified: building the library
+with modules with GCC 14 and Clang 22 (the library without modules also with clang-cl and MSVC 19.52); importing the
+module (`import Lightweight;` in a consumer) with Clang 22 only. With GCC 14.2 the importing translation unit fails
+with an internal compiler error. A consumer of an installed package built with
+modules compiles `Lightweight.cppm` itself. With CMake 3.28, a project in which more than one target links such a
+package fails with a Ninja error `multiple rules generate ...@synth_...`; whether newer CMake versions fix this is not
+verified. See [drivers.md](docs/drivers.md#a-package-built-with-c20-modules).
+
 ## Embedding Lightweight from source
 
 Besides `find_package(Lightweight CONFIG)` against an installed package, Lightweight can be built as part of
@@ -488,7 +510,10 @@ unless you want those targets too. The dependencies are resolved as in a standal
 - Catch2 and yaml-cpp through `find_package`, so they must be findable (e.g. through a vcpkg manifest). Both are
   currently required even with tests and tools turned off; this is a known limitation.
 - reflection-cpp, stdexec and, with `LIGHTWEIGHT_ENABLE_TRACY`, Tracy through `find_package`, else a CPM download.
-- libzip through `find_package` on Windows and pkg-config elsewhere, else a CPM download.
+- libzip through `find_package` on Windows and pkg-config elsewhere, else a CPM download (only with ODBC in
+  `LIGHTWEIGHT_DRIVERS`).
+- SQLite, with the native SQLite3 driver, through `find_package`, else a CPM download (see
+  [drivers.md](docs/drivers.md#how-sqlite-is-found)).
 - core-cpp through CPM, only when the tools are built.
 
 The version comes from `version.txt` in Lightweight's source directory, else from its git tags. A copy of the

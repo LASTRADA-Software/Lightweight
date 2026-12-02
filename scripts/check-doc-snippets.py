@@ -25,7 +25,8 @@ Usage:
     check-doc-snippets.py [--doc DOC]... [--source SRC]...
 
 With no arguments it checks the default pairing for this repository:
-    docs/sql-to-lightweight.md  <->  src/tests/DocExampleTests.cpp
+    docs/sql-to-lightweight.md, docs/data-binder.md, docs/usage.md, docs/drivers.md, docs/logging.md
+        <->  src/tests/DocExampleTests.cpp
 """
 
 from __future__ import annotations
@@ -47,7 +48,13 @@ def rel(path: Path) -> str:
         return str(path)
 
 
-DEFAULT_DOCS = ["docs/sql-to-lightweight.md"]
+DEFAULT_DOCS = [
+    "docs/sql-to-lightweight.md",
+    "docs/data-binder.md",
+    "docs/usage.md",
+    "docs/drivers.md",
+    "docs/logging.md",
+]
 DEFAULT_SOURCES = ["src/tests/DocExampleTests.cpp"]
 
 # `<!-- snippet: id -->` immediately followed by a ```cpp ... ``` fence.

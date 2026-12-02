@@ -1,6 +1,7 @@
 # Connection pooling
 
-`Pool` hands out `DataMapper` instances backed by reusable ODBC connections. Its policy is a
+`Pool` hands out `DataMapper` instances backed by reusable connections: ODBC connections, or connections of the
+native SQLite3 driver, whichever the default connect info names. Its policy is a
 `PoolConfig` supplied as a template parameter, so sizing, growth and health behaviour are fixed at
 the type level rather than read from runtime configuration.
 
@@ -77,10 +78,12 @@ leaves the pool. A connection reported dead is discarded and the caller is trans
 the next idle connection or a fresh one, instead of receiving a broken connection and a driver error
 on its first statement.
 
-The check reads the driver-local `SQL_ATTR_CONNECTION_DEAD` attribute, so it costs no round trip to
+Through ODBC the check reads the driver-local `SQL_ATTR_CONNECTION_DEAD` attribute, so it costs no round trip to
 the server. That also bounds what it can detect: several drivers only mark a connection dead once an
 operation has already failed, so a connection whose peer vanished silently — a firewall dropping the
-flow without sending `FIN` or `RST`, leaving a half-open socket — can still pass. Set
+flow without sending `FIN` or `RST`, leaving a half-open socket — can still pass. On the native SQLite3 driver a
+connection counts as alive while its database handle is open, so a connection that was closed while it was
+borrowed is discarded the next time it is borrowed. Set
 `validateOnBorrow` to `ValidateOnBorrow::No` if you would rather handle failures at the call site
 than pay even that cost.
 
@@ -139,13 +142,15 @@ that path would mean a connection attempt that can fail on a code path that must
 connection was in active use moments earlier, and it is checked normally the next time it comes out
 of the idle set.
 
-## Switching the default connection string
+## Following the default connect info
 
-A pool connects every mapper with the default connection string. When the application replaces it at
-runtime (`SqlConnection::SetDefaultConnectionString` or `SetDefaultDataSource`), connections made from
-the old one are no longer handed out: each carries the `SqlConnection::DefaultConnectionStringGeneration`
-it was made under, and a connection of an older generation is retired when it is next borrowed or
-returned. This happens lazily, as described above.
+A pool connects every mapper from the default connect info (`SqlConnection::DefaultConnectInfo()`): an ODBC
+connection string, an ODBC data source or, in a build with the native SQLite3 driver, a `SqliteConnectInfo`,
+so a pool also works on the native driver. When the application replaces the default at runtime
+(`SqlConnection::SetDefaultConnectInfo`, `SetDefaultConnectionString` or `SetDefaultDataSource`), connections made
+from the old one are no longer handed out: each carries the `SqlConnection::DefaultConnectInfoGeneration` it was
+made under, and a connection of an older generation is retired when it is next borrowed or returned. This happens
+lazily, as described above.
 
 The waiting hand-off of a `BoundedWait` pool is the one place that does not check connections, and a
 stale one is not handed over there either: the waiter receives the returned connection's slot instead
@@ -154,6 +159,15 @@ and connects for itself, with the new default.
 Records read before the switch stay with the old database: a relation of theirs that is not loaded yet
 reports `RelationError::Outdated`, without a query, rather than loading from the new default (see
 [Where an on-demand load runs](usage.md)).
+
+## Returning a connection inside a transaction
+
+A mapper that goes back to the pool has any transaction still open on its connection rolled back, so the next
+caller starts outside one. What counts as open depends on the driver. Through ODBC the pool sees a
+`SqlTransaction` and autocommit switched off by hand; a transaction opened by executing a raw `BEGIN` statement is
+invisible to ODBC and stays open on the pooled connection, so end it yourself or use `SqlTransaction`. The native
+SQLite3 driver asks the database whether a transaction is open, so it also rolls back one opened by a raw `BEGIN`.
+(`SqlConnection::RollbackOpenTransaction()` is what the pool calls.)
 
 ## Relation loads
 
@@ -167,6 +181,22 @@ A pool you create yourself must therefore outlive not only every mapper acquired
 on-demand load still running on a record read through it: such a load holds one of the pool's mappers
 until its query finishes. (`GlobalDataMapperPool()` lives until program exit, so this only concerns
 pools of your own.)
+
+Where a load of a record read through a plain `DataMapper` goes is decided by comparing connect infos, not
+connection strings:
+
+- A mapper whose connect info equals the default one loads through `GlobalDataMapperPool()`.
+- A mapper connected from any other connect info reconnects from that one. This includes a mapper connected from an
+  ODBC data source other than the default's: it used to be treated as being on the default, because both have an
+  empty connection string, and now loads from its own data source.
+- A private in-memory SQLite database (`SqliteConnectInfo` with `":memory:"`, an empty name, or a `file:` URI opened
+  with `SqliteOpenFlags::Uri` that has `mode=memory` or the path `:memory:` and no `cache=shared`, or that has an
+  empty path) is never "the default": every
+  other connection would open a new, empty database. A relation load on a record read from it, through a plain or
+  a pooled mapper, fails at once with `RelationError::QueryFailed`, opens no connection, and warns through
+  `SqlLogger`. Open the database as `file::memory:?cache=shared` with `SqliteOpenFlags::Uri` so that
+  connections share it, or load the relations eagerly with `With<>()` or `LoadRelations()`. A `Database=:memory:` in an
+  ODBC connection string is not recognised as private and behaves as it did before.
 
 ## Reusing prepared statements
 
@@ -222,3 +252,4 @@ connections traverse.
 
 - [async.md](async.md) — `Pool::AcquireAsync`, and which strategies can suspend a coroutine
 - [best-practices.md](best-practices.md) — when to pool versus when to hold a connection
+- [drivers.md](drivers.md#the-differences) — where the native SQLite3 driver and the SQLite ODBC driver differ

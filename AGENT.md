@@ -2,7 +2,7 @@
 
 ## Project Architecture
 
-Lightweight is a thin, modern **C++23 ODBC SQL API** for raw and high-level database access. It exposes a low-level layer (`SqlConnection`, `SqlStatement`, `SqlDataBinder<T>`) and a high-level `DataMapper` (record/relationship mapping). All public symbols live in the `Lightweight` namespace (alias `Light`).
+Lightweight is a thin, modern **C++23 SQL API** over ODBC, with a native SQLite3 driver beside it, for raw and high-level database access. It exposes a low-level layer (`SqlConnection`, `SqlStatement`, `SqlDataBinder<T>`) and a high-level `DataMapper` (record/relationship mapping). All public symbols live in the `Lightweight` namespace (alias `Light`).
 
 Per-DBMS differences are funneled through a single dispatch point: `SqlQueryFormatter`. Business logic must be database-agnostic and let the formatter shape the SQL. Currently supported databases:
 
@@ -11,6 +11,10 @@ Per-DBMS differences are funneled through a single dispatch point: `SqlQueryForm
 | Microsoft SQL Server  | `MICROSOFT_SQL` | `mssql2017`, `mssql2019`, `mssql2022`, `mssql` |
 | PostgreSQL            | `POSTGRESQL`    | `postgres`                       |
 | SQLite3               | `SQLITE`        | `sqlite3`                        |
+| SQLite3 (native driver) | `SQLITE`      | `sqlite3-native`                 |
+
+The drivers a build has are chosen by the CMake variable `LIGHTWEIGHT_DRIVERS`: `ODBC` (the default), `ODBC;SQLITE3`
+(the `-dual` presets) or `SQLITE3` (the `-sqlite3` presets). See `docs/drivers.md`.
 
 Bundled tools (in `src/tools/`): `dbtool` (general DB CLI), `ddl2cpp` (schema → C++ records generator), `large-db-generator` (test data).
 
@@ -18,9 +22,15 @@ Bundled tools (in `src/tools/`): `dbtool` (general DB CLI), `ddl2cpp` (schema �
 
 | Path | Purpose |
 |------|---------|
-| `src/Lightweight/SqlConnection.{hpp,cpp}` | ODBC connection (driver, attrs, transaction, server-type detection) |
+| `src/Lightweight/SqlConnection.{hpp,cpp}` | Connection (driver, attrs, transaction, server-type detection) |
+| `src/Lightweight/SqlConnectInfo.hpp`      | What a connection is opened from: `SqlConnectInfo` (ODBC connection string / data source, `SqliteConnectInfo`), SQLite settings |
 | `src/Lightweight/SqlStatement.{hpp,cpp}`  | Prepared statement, bind/execute/fetch, batched execute |
 | `src/Lightweight/SqlDataBinder.hpp`       | Generic `SqlDataBinder<T>` traits — specialize per type |
+| `src/Lightweight/Driver/`                 | Compile-time driver seam: `SqlDriver` concept (`Concept.hpp`), tagged handles and the single `Driver::Visit` dispatch over the enabled drivers (`DriverSet.hpp`) |
+| `src/Lightweight/Driver/Odbc/`            | The ODBC driver: handle structs, every ODBC call of statement/connection/transaction/catalog, diagnostics, `RowArrayCursor`, ODBC-only types and constants (`NativeColumnType.hpp`, `SqlServerTime2.hpp`) |
+| `src/Lightweight/Driver/Sqlite3/`         | The native SQLite3 driver (`LIGHTWEIGHT_DRIVERS` contains `SQLITE3`): handle structs, connection/statement/transaction calls, SQLite result code → SQLSTATE mapping, the typed bind/read functions leaf binders call; its private `State.hpp` is not installed |
+| `src/Lightweight/SqliteDeclaredTypes.hpp` | The one table mapping a SQLite declared type to a `SqlColumnTypeDefinition` (used by the native driver and `SqlSchema`) |
+| `src/Lightweight/SqlColumnText.hpp`       | Driver-neutral helpers reading catalog/metadata text as UTF-8 and handing UTF-8 to UTF-16 driver calls |
 | `src/Lightweight/DataBinder/`             | Binder specializations: strings, GUID, date/time, binary, numeric, variant, optional |
 | `src/Lightweight/DataMapper/`             | High-level mapper: `Field`, `BelongsTo`, `HasMany`, `HasManyThrough`, `HasOneThrough`, connection pool, query builders |
 | `src/Lightweight/Async/`                  | C++23 coroutine layer: `Task`, `SyncWait`, executors (thread-pool/strand/manual), offload backend, `AsyncSqlTransaction`. Async methods are added to `SqlConnection`/`DataMapper`/`Pool` — a first-class, always-built part of the library. See `docs/async.md` |
@@ -50,6 +60,9 @@ See `.agent/architecture.md` for a deeper structural walkthrough with canonical 
 
 ### Per-DBMS dispatch via `SqlQueryFormatter`
 Never branch on `SqlServerType` in business logic. Instead, add a virtual method to `SqlQueryFormatter` and override it per DBMS in `QueryFormatter/{SqlServerFormatter,PostgreSqlFormatter,SQLiteFormatter}.hpp`. Canonical example: `PostgreSqlFormatter::QueryLastInsertId()` returns `"SELECT lastval();"` while the SQL Server override returns `"SELECT @@IDENTITY;"`.
+
+### Per-driver dispatch via `Driver::Visit`
+Driver types, constants, calls and headers (for ODBC: `SQLHSTMT`, `SQL_*`, `SQLFetch(`, `<sql.h>`, …) appear only in `src/Lightweight/Driver/<Name>/` and in the leaf binders' driver overloads (`DataBinder/`). Everything else reaches a driver through `Driver::Visit` / `SqlStatement::VisitDriver` or through the driver's free functions, and speaks the neutral vocabulary of `SqlBindingTypes.hpp` (`SqlColumnIndex`, `SqlIndicator`, `SqlNullData`, `SqlResult`, `SqlResultColumnType`); ODBC-only public API is declared under `#if defined(LIGHTWEIGHT_DRIVER_ODBC)` and spelled with `Driver::Odbc::` aliases. The owning object (`SqlStatement`, `SqlConnection`) is never copied and is reached through `Driver::Visit` / `VisitDriver`; a driver's handle structs may be copied (deferred binder callbacks capture them by value), because a copy aliases the same native resource — so a driver must keep no mutable state in the struct, only behind the native handle (see `SqlDriverHandleStruct` in `Driver/Concept.hpp`). New text-carrying ODBC calls follow the ANSI-only handle rule in `Driver/Odbc/SqlOdbcWide.hpp`. Enforced by `scripts/check-driver-confinement.py` (allowlist: `scripts/driver-confinement-allowlist.txt`, one reason per line) in the `check_docs` CI job.
 
 ### `SqlDataBinder<T>` specialization for new types
 Bind/fetch/inspect for a new C++ type lives in a `SqlDataBinder<T>` specialization under `src/Lightweight/DataBinder/`. Reuse the shared helpers in `BasicStringBinder.hpp` (Unicode), `Core.hpp` (length indicators), and `UnicodeConverter.hpp` (u8/u16/wchar_t conversion) rather than re-implementing buffer growth or NULL handling.
@@ -125,7 +138,18 @@ cmake --build --preset cl-debug
 # Windows — clang-cl Debug
 cmake --preset clangcl-debug
 cmake --build --preset clangcl-debug
+
+# Both drivers (ODBC + native SQLite3), and the native SQLite3 driver alone
+cmake --preset clangcl-release-dual && cmake --build --preset clangcl-release-dual       # Windows
+cmake --preset clangcl-release-sqlite3 && cmake --build --preset clangcl-release-sqlite3 # Windows
+cmake --preset gcc-release-dual && cmake --build --preset gcc-release-dual               # Linux
+cmake --preset gcc-release-sqlite3 && cmake --build --preset gcc-release-sqlite3         # Linux
 ```
+
+The `-dual` presets build `LIGHTWEIGHT_DRIVERS="ODBC;SQLITE3"` (also `cl-debug-dual`, `clang-debug-dual`,
+`clang-asan-ubsan-dual`, `clang-tsan-dual`); the `-sqlite3` presets build `LIGHTWEIGHT_DRIVERS=SQLITE3` (also
+`clang-debug-sqlite3`), without the tools, the backup engine and the profiles library. On Windows both set
+`VCPKG_MANIFEST_FEATURES=sqlite3-driver`.
 
 `PEDANTIC_COMPILER_WERROR=ON` is the default for Windows presets — warnings break the build, fix them at the source.
 
@@ -214,6 +238,13 @@ python3 src/tests/test_dbtool.py --dbtool "$DBTOOL" --plugins-dir "$PLUGINS" --t
 
 If a database is **deliberately** skipped (e.g., feature genuinely doesn't apply, container can't be started in the environment), call it out in the PR summary with the reason. The `UNSUPPORTED_DATABASE(stmt, dbType)` macro in `src/tests/Utils.hpp` is the in-test escape hatch for genuinely unsupported features per DBMS — use it only when the limitation is intrinsic, not as a way to dodge a failure.
 
+**The native SQLite3 driver.** A dual build runs every environment above plus `sqlite3-native`, the native driver
+(WHOLE-NATIVE: `LightweightTest --test-env=sqlite3-native`, the whole suite, `--order decl` and once in random order,
+must report no failures other than the `failed as expected` of the `[!shouldfail]` placeholders). A SQLite3-only build runs `LightweightTest` without arguments (its default environment is
+the native driver) and with `--test-env=sqlite3-native`. On Linux the SQLite3-only build is proven in an
+`ubuntu:24.04` container without unixODBC (CI job `ubuntu_sqlite3_only`), so that nothing of ODBC is found by
+accident. See `.agent/testing.md`.
+
 When touching anything in `DataBinder/`, also exercise both `u8`/`u16`/`wchar_t` paths (the `WideChar` typedef in `Utils.hpp` selects the platform-appropriate UTF-16 code unit). See `.agent/testing.md` and `.agent/databases.md` for deeper guidance.
 
 ### Testing every database is not enough — test the compiler CI actually uses
@@ -298,7 +329,11 @@ Add the capability check to `SqlQueryFormatter` (e.g., `bool SupportsX() const`)
    execute, and Clang-only validation has shipped MSSQL-wide failures before. See "Testing every database is not
    enough" above. If you added a namespace-scope entity to a public header, also build
    `gcc-release -D LIGHTWEIGHT_BUILD_MODULES=ON`.
+   Run `sqlite3-native` in a dual build (WHOLE-NATIVE). When a change touches public headers, includes, or the CMake
+   driver logic, also build and run the SQLite3-only build (`clangcl-release-sqlite3` / `gcc-release-sqlite3`).
 4. Run `clang-tidy` (it runs automatically under `clang-debug`); fix every finding at the source — never `NOLINT`.
+   Run `python3 scripts/check-driver-confinement.py` — it must exit 0; move any ODBC-naming code it reports into
+   `Driver/Odbc/` rather than extending the allowlist.
 5. If touching public headers or user-visible behaviour, update `docs/` (`data-binder.md`, `sql-migrations.md`, `dbtool.md`, `usage.md`, `how-to.md`, `best-practices.md`, etc.).
 6. Run the sanitizer presets when relevant (`clang-asan-ubsan`, `clang-tsan`) — required for changes touching pools, threading, or raw buffer arithmetic.
 7. Execute `/simplify` to reduce duplication and code-quality issues. If the simplify pass surfaces issues out of scope, **ask** the user whether to address them in this PR; if yes, include them; if no, ignore and move on.

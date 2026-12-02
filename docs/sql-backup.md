@@ -6,6 +6,13 @@ consistency guarantees you can (and cannot) expect. For the on-disk archive layo
 [sql-backup-format.md](sql-backup-format.md); for the CLI, see [dbtool.md](dbtool.md)
 (`dbtool backup` / `dbtool restore`).
 
+`Backup`, `BackupSchemas` and `Restore` take either a `SqlConnectionString` or a `SqlConnectInfo`. A `SqlConnectionDataSource`
+is flattened to its connection string. The backup engine connects through ODBC only: a `SqliteConnectInfo` (the native
+SQLite3 driver) is refused with SQLSTATE `IM001` ("SqlBackup is not supported by the SQLite3 driver") before any archive
+is created or opened. The `dbtool` backup commands and profiles connect through ODBC only as well. The other
+differences between the two SQLite drivers are listed in [drivers.md](drivers.md#the-differences). The backup
+engine is built only with ODBC in `LIGHTWEIGHT_DRIVERS`: a SQLite3-only build has no `SqlBackup`.
+
 ## Overview
 
 A backup is a single zip archive containing:
