@@ -1213,7 +1213,7 @@ namespace
         {
             if (!columnList.empty())
                 columnList += ", ";
-            columnList += SqlQueryFormatter::QuoteIdentifier(column);
+            SqlQueryFormatter::AppendQuotedIdentifier(columnList, column);
         }
         exec(std::format("INSERT INTO {} ({}) SELECT {} FROM {}",
                          SqlQueryFormatter::QuoteIdentifier(tmpName),
@@ -1265,7 +1265,7 @@ namespace
             {
                 if (!out.empty())
                     out += ", ";
-                out += SqlQueryFormatter::QuoteIdentifier(name);
+                SqlQueryFormatter::AppendQuotedIdentifier(out, name);
             }
             return out;
         };

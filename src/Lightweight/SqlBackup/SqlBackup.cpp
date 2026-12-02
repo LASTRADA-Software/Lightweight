@@ -1118,7 +1118,7 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
 
             if (!first)
                 info.fields += ",";
-            info.fields += SqlQueryFormatter::QuoteIdentifier(col.name);
+            SqlQueryFormatter::AppendQuotedIdentifier(info.fields, col.name);
             first = false;
 
             bool const isBinary = typeStr == "binary" || typeStr == "varbinary";

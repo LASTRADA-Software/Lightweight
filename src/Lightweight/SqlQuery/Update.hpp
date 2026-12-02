@@ -72,7 +72,7 @@ SqlUpdateQueryBuilder& SqlUpdateQueryBuilder::Set(std::string_view columnName, C
     if (!m_values.empty())
         m_values += ", "sv;
 
-    m_values += SqlQueryFormatter::QuoteIdentifier(columnName);
+    SqlQueryFormatter::AppendQuotedIdentifier(m_values, columnName);
     m_values += " = "sv;
 
     if constexpr (std::is_same_v<ColumnValue, SqlNullType>)

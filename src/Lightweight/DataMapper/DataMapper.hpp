@@ -724,9 +724,9 @@ class DataMapper
             {
                 if (!fields.empty())
                     fields += ", ";
-                fields += SqlQueryFormatter::QuoteIdentifier(RecordTableName<Record>);
+                SqlQueryFormatter::AppendQuotedIdentifier(fields, RecordTableName<Record>);
                 fields += '.';
-                fields += SqlQueryFormatter::QuoteIdentifier(FieldNameAt<I, Record>);
+                SqlQueryFormatter::AppendQuotedIdentifier(fields, FieldNameAt<I, Record>);
             }
         });
         return fields;

@@ -935,7 +935,7 @@ namespace
         {
             if (!columnList.empty())
                 columnList += ", ";
-            columnList += SqlQueryFormatter::QuoteIdentifier(column);
+            SqlQueryFormatter::AppendQuotedIdentifier(columnList, column);
         }
         return std::format("CREATE {}INDEX {} ON {} ({})",
                            index.isUnique ? "UNIQUE " : "",

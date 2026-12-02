@@ -134,9 +134,9 @@ namespace detail
         if constexpr (std::is_same_v<ColumnName, SqlQualifiedTableColumnName>)
         {
             output.reserve(columnName.tableName.size() + columnName.columnName.size() + 5);
-            output += SqlQueryFormatter::QuoteIdentifier(columnName.tableName);
+            SqlQueryFormatter::AppendQuotedIdentifier(output, columnName.tableName);
             output += '.';
-            output += SqlQueryFormatter::QuoteIdentifier(columnName.columnName);
+            SqlQueryFormatter::AppendQuotedIdentifier(output, columnName.columnName);
         }
         else if constexpr (std::is_same_v<ColumnName, SqlWildcardType>)
         {
@@ -144,7 +144,7 @@ namespace detail
         }
         else
         {
-            output += SqlQueryFormatter::QuoteIdentifier(columnName);
+            SqlQueryFormatter::AppendQuotedIdentifier(output, columnName);
         }
         return output;
     }
@@ -339,9 +339,9 @@ class SqlJoinConditionBuilder
 
     void AppendReferenceColumn(std::string_view joinColumnName)
     {
-        Condition() += SqlQueryFormatter::QuoteIdentifier(_referenceTable);
+        SqlQueryFormatter::AppendQuotedIdentifier(Condition(), _referenceTable);
         Condition() += '.';
-        Condition() += SqlQueryFormatter::QuoteIdentifier(joinColumnName);
+        SqlQueryFormatter::AppendQuotedIdentifier(Condition(), joinColumnName);
     }
 
     template <typename T>
@@ -945,7 +945,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Or
     else
         _query.orderBy += ", ";
 
-    _query.orderBy += SqlQueryFormatter::QuoteIdentifier(columnName);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.orderBy, columnName);
 
     if (ordering == SqlResultOrdering::DESCENDING)
         _query.orderBy += " DESC";
@@ -964,9 +964,9 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Or
     else
         _query.orderBy += ", ";
 
-    _query.orderBy += SqlQueryFormatter::QuoteIdentifier(columnName.tableName);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.orderBy, columnName.tableName);
     _query.orderBy += '.';
-    _query.orderBy += SqlQueryFormatter::QuoteIdentifier(columnName.columnName);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.orderBy, columnName.columnName);
 
     if (ordering == SqlResultOrdering::DESCENDING)
         _query.orderBy += " DESC";
@@ -981,7 +981,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Gr
 {
     AppendGroupBySeparator();
 
-    _query.groupBy += SqlQueryFormatter::QuoteIdentifier(columnName);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.groupBy, columnName);
 
     return static_cast<Derived&>(*this);
 }
@@ -992,9 +992,9 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Gr
 {
     AppendGroupBySeparator();
 
-    _query.groupBy += SqlQueryFormatter::QuoteIdentifier(columnName.tableName);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.groupBy, columnName.tableName);
     _query.groupBy += '.';
-    _query.groupBy += SqlQueryFormatter::QuoteIdentifier(columnName.columnName);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.groupBy, columnName.columnName);
 
     return static_cast<Derived&>(*this);
 }
@@ -1645,9 +1645,9 @@ namespace detail
     {
         if constexpr (std::is_same_v<LiteralType, SqlQualifiedTableColumnName>)
         {
-            target += SqlQueryFormatter::QuoteIdentifier(value.tableName);
+            SqlQueryFormatter::AppendQuotedIdentifier(target, value.tableName);
             target += '.';
-            target += SqlQueryFormatter::QuoteIdentifier(value.columnName);
+            SqlQueryFormatter::AppendQuotedIdentifier(target, value.columnName);
         }
         else if constexpr (detail::OneOf<LiteralType, SqlNullType, std::nullopt_t>)
         {

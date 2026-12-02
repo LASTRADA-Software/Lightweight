@@ -23,9 +23,46 @@ using namespace std::string_view_literals;
 namespace Lightweight
 {
 
+namespace
+{
+    /// Appends @p name to @p out between @p open and @p close, doubling every @p close the name holds.
+    /// @param out The string to append to.
+    /// @param name The identifier.
+    /// @param open The opening quote character.
+    /// @param close The closing quote character.
+    void AppendDelimited(std::string& out, std::string_view name, char open, char close)
+    {
+        out.push_back(open);
+        while (true)
+        {
+            auto const position = name.find(close);
+            if (position == std::string_view::npos)
+                break;
+            out.append(name.substr(0, position + 1));
+            out.push_back(close);
+            name.remove_prefix(position + 1);
+        }
+        out.append(name);
+        out.push_back(close);
+    }
+} // namespace
+
+void SqlQueryFormatter::AppendQuotedIdentifier(std::string& out, std::string_view name)
+{
+    AppendDelimited(out, name, '"', '"');
+}
+
+void SqlQueryFormatter::AppendBracketQuotedIdentifier(std::string& out, std::string_view name)
+{
+    AppendDelimited(out, name, '[', ']');
+}
+
 std::string SqlQueryFormatter::QuoteIdentifier(std::string_view name)
 {
-    return std::format(R"("{}")", DoubleQuoteCharacter(name, '"'));
+    std::string result;
+    result.reserve(name.size() + 2);
+    AppendQuotedIdentifier(result, name);
+    return result;
 }
 
 std::string SqlQueryFormatter::IndexName(std::string_view schema, std::string_view table, std::string_view column)
@@ -37,7 +74,10 @@ std::string SqlQueryFormatter::IndexName(std::string_view schema, std::string_vi
 
 std::string SqlQueryFormatter::QuoteBracketIdentifier(std::string_view name)
 {
-    return std::format("[{}]", DoubleQuoteCharacter(name, ']'));
+    std::string result;
+    result.reserve(name.size() + 2);
+    AppendBracketQuotedIdentifier(result, name);
+    return result;
 }
 
 namespace
@@ -88,7 +128,7 @@ namespace
                 return std::nullopt;
             auto const part = text.substr(0, length);
             if (part.starts_with('[') && brackets == BracketIdentifiers::UpToFirstClosingBracket)
-                chain += SqlQueryFormatter::QuoteIdentifier(part.substr(1, part.size() - 2));
+                SqlQueryFormatter::AppendQuotedIdentifier(chain, part.substr(1, part.size() - 2));
             else
                 chain += part;
             text.remove_prefix(length);

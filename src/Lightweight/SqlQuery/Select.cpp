@@ -41,7 +41,7 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::Field(std::string_view const& fiel
     }
     else
     {
-        _query.fields += SqlQueryFormatter::QuoteIdentifier(fieldName);
+        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName);
         _aliasAllowed = true;
         RecordProjectedFieldName(std::string(fieldName));
     }
@@ -54,7 +54,7 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::Field(SqlQualifiedTableColumnName 
     if (!_query.fields.empty())
         _query.fields += ", ";
 
-    _query.fields += SqlQueryFormatter::QuoteIdentifier(fieldName.tableName);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName.tableName);
     if (fieldName.columnName == "*")
     {
         _query.fields += ".*";
@@ -63,7 +63,7 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::Field(SqlQualifiedTableColumnName 
     else
     {
         _query.fields += '.';
-        _query.fields += SqlQueryFormatter::QuoteIdentifier(fieldName.columnName);
+        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName.columnName);
         _aliasAllowed = true;
         RecordProjectedFieldName(std::format("{}.{}", fieldName.tableName, fieldName.columnName));
     }
@@ -92,7 +92,7 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::As(std::string_view alias)
 
     _aliasAllowed = false;
     _query.fields += " AS ";
-    _query.fields += SqlQueryFormatter::QuoteIdentifier(alias);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, alias);
     RenameLastProjectedFieldName(alias);
 
     return *this;
@@ -103,9 +103,9 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::FieldAs(std::string_view const& fi
     if (!_query.fields.empty())
         _query.fields += ", ";
 
-    _query.fields += SqlQueryFormatter::QuoteIdentifier(fieldName);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName);
     _query.fields += " AS ";
-    _query.fields += SqlQueryFormatter::QuoteIdentifier(alias);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, alias);
     RecordProjectedFieldName(std::string(alias));
 
     return *this;
@@ -117,11 +117,11 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::FieldAs(SqlQualifiedTableColumnNam
     if (!_query.fields.empty())
         _query.fields += ", ";
 
-    _query.fields += SqlQueryFormatter::QuoteIdentifier(fieldName.tableName);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName.tableName);
     _query.fields += '.';
-    _query.fields += SqlQueryFormatter::QuoteIdentifier(fieldName.columnName);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName.columnName);
     _query.fields += " AS ";
-    _query.fields += SqlQueryFormatter::QuoteIdentifier(alias);
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, alias);
     RecordProjectedFieldName(std::string(alias));
 
     return *this;
@@ -134,7 +134,7 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::Fields(std::vector<std::string_vie
         if (!_query.fields.empty())
             _query.fields += ", ";
 
-        _query.fields += SqlQueryFormatter::QuoteIdentifier(fieldName);
+        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName);
         RecordProjectedFieldName(std::string(fieldName));
     }
     return *this;
@@ -148,9 +148,9 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::Fields(std::vector<std::string_vie
         if (!_query.fields.empty())
             _query.fields += ", ";
 
-        _query.fields += SqlQueryFormatter::QuoteIdentifier(tableName);
+        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, tableName);
         _query.fields += '.';
-        _query.fields += SqlQueryFormatter::QuoteIdentifier(fieldName);
+        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName);
         RecordProjectedFieldName(std::format("{}.{}", tableName, fieldName));
     }
     return *this;
@@ -164,9 +164,9 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::Fields(std::initializer_list<std::
         if (!_query.fields.empty())
             _query.fields += ", ";
 
-        _query.fields += SqlQueryFormatter::QuoteIdentifier(tableName);
+        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, tableName);
         _query.fields += '.';
-        _query.fields += SqlQueryFormatter::QuoteIdentifier(fieldName);
+        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName);
         RecordProjectedFieldName(std::format("{}.{}", tableName, fieldName));
     }
     return *this;

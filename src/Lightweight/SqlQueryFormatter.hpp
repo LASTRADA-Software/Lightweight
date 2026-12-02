@@ -126,6 +126,11 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @return The quoted identifier.
     [[nodiscard]] static std::string QuoteIdentifier(std::string_view name);
 
+    /// Appends @p name to @p out as QuoteIdentifier() would return it, without building a temporary.
+    /// @param out The string the quoted identifier is appended to.
+    /// @param name The identifier, as the catalog spells it.
+    static void AppendQuotedIdentifier(std::string& out, std::string_view name);
+
     /// Formats a qualified table name with proper quoting for this database.
     /// @param schema The schema name (can be empty for default schema)
     /// @param table The table name
@@ -704,6 +709,11 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @param name The identifier.
     /// @return The bracket-quoted identifier.
     static std::string QuoteBracketIdentifier(std::string_view name);
+
+    /// Appends @p name to @p out as QuoteBracketIdentifier() would return it, without building a temporary.
+    /// @param out The string the quoted identifier is appended to.
+    /// @param name The identifier.
+    static void AppendBracketQuotedIdentifier(std::string& out, std::string_view name);
 
     /// Tells why @p expression is not one of the forms @p grammar describes (see ColumnDefaultGrammar).
     /// @param expression The default as SQL text.

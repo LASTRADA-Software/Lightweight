@@ -172,6 +172,29 @@ TEST_CASE("SqlQueryFormatter::QualifiedTableName quotes per-DBMS", "[SqlQueryFor
     CHECK(SqlQueryFormatter::SqlServer().QualifiedTableName("dbo", "Users") == "[dbo].[Users]");
 }
 
+TEST_CASE("SqlQueryFormatter::AppendQuotedIdentifier appends what QuoteIdentifier returns", "[SqlQueryFormatter]")
+{
+    auto const append = [](std::string out, std::string_view name) {
+        SqlQueryFormatter::AppendQuotedIdentifier(out, name);
+        return out;
+    };
+
+    CHECK(append({}, "Users") == R"("Users")");
+    CHECK(append({}, R"(a"b)") == R"("a""b")");
+    CHECK(append({}, R"("a""b"")") == R"("""a""""b""""")");
+    CHECK(append({}, "") == R"("")");
+    CHECK(append("SELECT ", "id") == R"(SELECT "id")");
+
+    for (auto const name: { "", "x", "Users", "a\"b", "\"\"", "a\"b\"c\"" })
+        CHECK(SqlQueryFormatter::QuoteIdentifier(name) == append({}, name));
+}
+
+TEST_CASE("SqlQueryFormatter::QualifiedTableName doubles a closing bracket on SQL Server", "[SqlQueryFormatter]")
+{
+    CHECK(SqlQueryFormatter::SqlServer().QualifiedTableName("d]o", "a]b]]c") == "[d]]o].[a]]b]]]]c]");
+    CHECK(SqlQueryFormatter::SqlServer().QualifiedTableName({}, "") == "[]");
+}
+
 // ================================================================================================
 // QueryLastInsertId — also fundamentally per-DBMS
 // ================================================================================================

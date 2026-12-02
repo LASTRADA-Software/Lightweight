@@ -124,7 +124,7 @@ namespace
                 columns += ", ";
                 values += ", ";
             }
-            columns += SqlQueryFormatter::QuoteIdentifier(columnName);
+            SqlQueryFormatter::AppendQuotedIdentifier(columns, columnName);
             values += formatValue(columnValue);
         }
 
@@ -231,7 +231,7 @@ namespace
             {
                 if (!result.empty())
                     result += ", ";
-                result += SqlQueryFormatter::QuoteIdentifier(col);
+                SqlQueryFormatter::AppendQuotedIdentifier(result, col);
             }
             return result;
         }();
