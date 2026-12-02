@@ -128,7 +128,7 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
 
     /// Appends @p name to @p out as QuoteIdentifier() would return it, without building a temporary.
     /// @param out The string the quoted identifier is appended to.
-    /// @param name The identifier, as the catalog spells it.
+    /// @param name The identifier, as the catalog spells it. It must not point into @p out, which may reallocate.
     static void AppendQuotedIdentifier(std::string& out, std::string_view name);
 
     /// Formats a qualified table name with proper quoting for this database.

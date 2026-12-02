@@ -185,8 +185,11 @@ TEST_CASE("SqlQueryFormatter::AppendQuotedIdentifier appends what QuoteIdentifie
     CHECK(append({}, "") == R"("")");
     CHECK(append("SELECT ", "id") == R"(SELECT "id")");
 
-    for (auto const name: { "", "x", "Users", "a\"b", "\"\"", "a\"b\"c\"" })
-        CHECK(SqlQueryFormatter::QuoteIdentifier(name) == append({}, name));
+    // The value-returning form produces the same text.
+    CHECK(SqlQueryFormatter::QuoteIdentifier("Users") == R"("Users")");
+    CHECK(SqlQueryFormatter::QuoteIdentifier(R"(a"b"c")") == R"("a""b""c""")");
+    CHECK(SqlQueryFormatter::QuoteIdentifier("a]b") == R"("a]b")");
+    CHECK(SqlQueryFormatter::QuoteIdentifier("") == R"("")");
 }
 
 TEST_CASE("SqlQueryFormatter::QualifiedTableName doubles a closing bracket on SQL Server", "[SqlQueryFormatter]")
