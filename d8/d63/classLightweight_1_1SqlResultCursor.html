@@ -122,19 +122,19 @@ Public Member Functions</h2></td></tr>
 <tr class="separator:ab38c77d3ca09d4546ea738da8e859d8c"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:afb3eea26cb82ef60df54f6809f4a9d42" id="r_afb3eea26cb82ef60df54f6809f4a9d42"><td class="memItemLeft" align="right" valign="top">detail::NarrowTextBinding&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#afb3eea26cb82ef60df54f6809f4a9d42">NarrowTextBindingMode</a> () const noexcept</td></tr>
 <tr class="separator:afb3eea26cb82ef60df54f6809f4a9d42"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:affa331376356c072c893cde7ba8fa0f5" id="r_affa331376356c072c893cde7ba8fa0f5"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::expected&lt; SQLSMALLINT, <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#affa331376356c072c893cde7ba8fa0f5">ColumnSqlType</a> (SQLUSMALLINT column) const</td></tr>
-<tr class="memdesc:affa331376356c072c893cde7ba8fa0f5"><td class="mdescLeft">&#160;</td><td class="mdescRight">The SQL data type the driver reports for a result column (the <code>SQL_*</code> value from <code>SQLDescribeCol</code>), like <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a0f33f603d4ac4acabbaf301335ffb75e">RowArrayCursor::ColumnSqlType</a>.  <br /></td></tr>
-<tr class="separator:affa331376356c072c893cde7ba8fa0f5"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af4d75a052afbf92cc77e5b8bce2905c6" id="r_af4d75a052afbf92cc77e5b8bce2905c6"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::expected&lt; SqlResultColumnType, <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#af4d75a052afbf92cc77e5b8bce2905c6">ColumnSqlType</a> (SqlColumnIndex column) const</td></tr>
+<tr class="memdesc:af4d75a052afbf92cc77e5b8bce2905c6"><td class="mdescLeft">&#160;</td><td class="mdescRight">The SQL data type the driver reports for a result column.  <br /></td></tr>
+<tr class="separator:af4d75a052afbf92cc77e5b8bce2905c6"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ae4d45f07239cc082de7b498b3bbad130" id="r_ae4d45f07239cc082de7b498b3bbad130"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#ae4d45f07239cc082de7b498b3bbad130">ConsumePendingResults</a> (std::source_location location=std::source_location::current())</td></tr>
 <tr class="memdesc:ae4d45f07239cc082de7b498b3bbad130"><td class="mdescLeft">&#160;</td><td class="mdescRight">Steps through every result the last execution still has pending and throws for the first one that failed.    <br /></td></tr>
 <tr class="separator:ae4d45f07239cc082de7b498b3bbad130"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a8de60e0c6c3bcd3346c3a6df06cfaa3b" id="r_a8de60e0c6c3bcd3346c3a6df06cfaa3b"><td class="memTemplParams" colspan="2">template&lt;SqlOutputColumnBinder... Args&gt; </td></tr>
 <tr class="memitem:a8de60e0c6c3bcd3346c3a6df06cfaa3b"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#a8de60e0c6c3bcd3346c3a6df06cfaa3b">BindOutputColumns</a> (Args *... args)</td></tr>
 <tr class="separator:a8de60e0c6c3bcd3346c3a6df06cfaa3b"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ae83cff0d43f8d06bd5adfe34070f838d" id="r_ae83cff0d43f8d06bd5adfe34070f838d"><td class="memTemplParams" colspan="2">template&lt;SqlOutputColumnBinder T&gt; </td></tr>
-<tr class="memitem:ae83cff0d43f8d06bd5adfe34070f838d"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#ae83cff0d43f8d06bd5adfe34070f838d">BindOutputColumn</a> (SQLUSMALLINT columnIndex, T *arg)</td></tr>
-<tr class="memdesc:ae83cff0d43f8d06bd5adfe34070f838d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Binds a single output column at the given index to store fetched data.  <br /></td></tr>
-<tr class="separator:ae83cff0d43f8d06bd5adfe34070f838d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a706ec1b969f477bf6272b2843f697d73" id="r_a706ec1b969f477bf6272b2843f697d73"><td class="memTemplParams" colspan="2">template&lt;SqlOutputColumnBinder T&gt; </td></tr>
+<tr class="memitem:a706ec1b969f477bf6272b2843f697d73"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#a706ec1b969f477bf6272b2843f697d73">BindOutputColumn</a> (SqlColumnIndex columnIndex, T *arg)</td></tr>
+<tr class="memdesc:a706ec1b969f477bf6272b2843f697d73"><td class="mdescLeft">&#160;</td><td class="mdescRight">Binds a single output column at the given index to store fetched data.  <br /></td></tr>
+<tr class="separator:a706ec1b969f477bf6272b2843f697d73"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:af1167aa228464a5efaaae283ac9bf50f" id="r_af1167aa228464a5efaaae283ac9bf50f"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#af1167aa228464a5efaaae283ac9bf50f">FetchRow</a> ()</td></tr>
 <tr class="separator:af1167aa228464a5efaaae283ac9bf50f"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:af36c15db70c2dc5b5cfb3e5e1007867d" id="r_af36c15db70c2dc5b5cfb3e5e1007867d"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE std::expected&lt; bool, <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#af36c15db70c2dc5b5cfb3e5e1007867d">TryFetchRow</a> (std::source_location location=std::source_location::current()) noexcept</td></tr>
@@ -149,19 +149,18 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
 <tr class="memitem:a56c863e6f00149494c8add6112ac1407"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#a56c863e6f00149494c8add6112ac1407">FetchAllRowWise</a> (std::vector&lt; Record &gt; &amp;out, std::size_t arrayDepth, ColumnAccessors const &amp;... accessors)</td></tr>
 <tr class="memdesc:a56c863e6f00149494c8add6112ac1407"><td class="mdescLeft">&#160;</td><td class="mdescRight">Fast bulk retrieval: materializes this result set into <code>out</code> via native ODBC row-wise array fetch. Forwards to <code>SqlStatement::FetchAllRowWise</code>; see its contract (eligibility and alignment preconditions are the caller's responsibility).  <br /></td></tr>
 <tr class="separator:a56c863e6f00149494c8add6112ac1407"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a620b66e7d7ddbe332d8c824ca5a46759" id="r_a620b66e7d7ddbe332d8c824ca5a46759"><td class="memTemplParams" colspan="2">template&lt;SqlGetColumnNativeType T&gt; </td></tr>
-<tr class="memitem:a620b66e7d7ddbe332d8c824ca5a46759"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE bool&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#a620b66e7d7ddbe332d8c824ca5a46759">GetColumn</a> (SQLUSMALLINT column, T *result) const</td></tr>
-<tr class="separator:a620b66e7d7ddbe332d8c824ca5a46759"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:aab902bcb47bbc052de0f6b7f73c704d6" id="r_aab902bcb47bbc052de0f6b7f73c704d6"><td class="memTemplParams" colspan="2">template&lt;SqlGetColumnNativeType T&gt; </td></tr>
-<tr class="memitem:aab902bcb47bbc052de0f6b7f73c704d6"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE T&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#aab902bcb47bbc052de0f6b7f73c704d6">GetColumn</a> (SQLUSMALLINT column) const</td></tr>
-<tr class="memdesc:aab902bcb47bbc052de0f6b7f73c704d6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Retrieves the value of the column at the given index for the currently selected row.  <br /></td></tr>
-<tr class="separator:aab902bcb47bbc052de0f6b7f73c704d6"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a9584b83387781b98d5251839cf2c581d" id="r_a9584b83387781b98d5251839cf2c581d"><td class="memTemplParams" colspan="2">template&lt;SqlGetColumnNativeType T&gt; </td></tr>
-<tr class="memitem:a9584b83387781b98d5251839cf2c581d"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE std::optional&lt; T &gt;&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#a9584b83387781b98d5251839cf2c581d">GetNullableColumn</a> (SQLUSMALLINT column) const</td></tr>
-<tr class="separator:a9584b83387781b98d5251839cf2c581d"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ab11374ccc4a6875c1ecf7fd8cc928660" id="r_ab11374ccc4a6875c1ecf7fd8cc928660"><td class="memTemplParams" colspan="2">template&lt;SqlGetColumnNativeType T&gt; </td></tr>
-<tr class="memitem:ab11374ccc4a6875c1ecf7fd8cc928660"><td class="memTemplItemLeft" align="right" valign="top">T&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#ab11374ccc4a6875c1ecf7fd8cc928660">GetColumnOr</a> (SQLUSMALLINT column, T &amp;&amp;defaultValue) const</td></tr>
-<tr class="separator:ab11374ccc4a6875c1ecf7fd8cc928660"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ade5c3d587059f53bb79238dff81d3f2b" id="r_ade5c3d587059f53bb79238dff81d3f2b"><td class="memTemplParams" colspan="2">template&lt;SqlGetColumnNativeType T&gt; </td></tr>
+<tr class="memitem:ade5c3d587059f53bb79238dff81d3f2b"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE bool&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#ade5c3d587059f53bb79238dff81d3f2b">GetColumn</a> (SqlColumnIndex column, T *result) const</td></tr>
+<tr class="separator:ade5c3d587059f53bb79238dff81d3f2b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a4d438ebb3df506c6357779bae58b0d11" id="r_a4d438ebb3df506c6357779bae58b0d11"><td class="memTemplParams" colspan="2">template&lt;SqlGetColumnNativeType T&gt; </td></tr>
+<tr class="memitem:a4d438ebb3df506c6357779bae58b0d11"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE T&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#a4d438ebb3df506c6357779bae58b0d11">GetColumn</a> (SqlColumnIndex column) const</td></tr>
+<tr class="separator:a4d438ebb3df506c6357779bae58b0d11"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aa97d75b24c3680d8aebffe103cd5c5ca" id="r_aa97d75b24c3680d8aebffe103cd5c5ca"><td class="memTemplParams" colspan="2">template&lt;SqlGetColumnNativeType T&gt; </td></tr>
+<tr class="memitem:aa97d75b24c3680d8aebffe103cd5c5ca"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE std::optional&lt; T &gt;&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#aa97d75b24c3680d8aebffe103cd5c5ca">GetNullableColumn</a> (SqlColumnIndex column) const</td></tr>
+<tr class="separator:aa97d75b24c3680d8aebffe103cd5c5ca"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a29e6466421734eaed57d4e009abde3da" id="r_a29e6466421734eaed57d4e009abde3da"><td class="memTemplParams" colspan="2">template&lt;SqlGetColumnNativeType T&gt; </td></tr>
+<tr class="memitem:a29e6466421734eaed57d4e009abde3da"><td class="memTemplItemLeft" align="right" valign="top">T&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#a29e6466421734eaed57d4e009abde3da">GetColumnOr</a> (SqlColumnIndex column, T &amp;&amp;defaultValue) const</td></tr>
+<tr class="separator:a29e6466421734eaed57d4e009abde3da"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a08b25c66bec4d15ab028d75d3eaa52a8" id="r_a08b25c66bec4d15ab028d75d3eaa52a8"><td class="memTemplParams" colspan="2">template&lt;SqlGetColumnNativeType T&gt; </td></tr>
 <tr class="memitem:a08b25c66bec4d15ab028d75d3eaa52a8"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE T&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#a08b25c66bec4d15ab028d75d3eaa52a8">GetColumn</a> (std::string_view name) const</td></tr>
 <tr class="memdesc:a08b25c66bec4d15ab028d75d3eaa52a8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Retrieves the value of the named column for the currently selected row.  <br /></td></tr>
@@ -178,7 +177,7 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>API for reading an SQL query result set. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l00997">997</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01075">1075</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 </div><h2 class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="a33db70d71e35b772223c734f900af966" name="a33db70d71e35b772223c734f900af966"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a33db70d71e35b772223c734f900af966">&#9670;&#160;</a></span>SqlResultCursor() <span class="overload">[1/2]</span></h2>
@@ -206,7 +205,7 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
 
 <p>Constructs a result cursor for the given SQL statement. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01003">1003</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01081">1081</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -236,7 +235,7 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
 
 <p>Move constructor. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01013">1013</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01091">1091</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -263,7 +262,7 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01030">1030</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01108">1108</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -294,7 +293,7 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
 
 <p>Move assignment operator. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01020">1020</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01098">1098</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -327,9 +326,9 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01041">1041</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01119">1119</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02674">Lightweight::DataMapper::Delete()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02682">Lightweight::DataMapper::Delete()</a>.</p>
 
 </div>
 </div>
@@ -362,7 +361,7 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01048">1048</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01126">1126</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -390,34 +389,34 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
 </div><div class="memdoc">
 <dl class="section return"><dt>Returns</dt><dd>How the narrow (<code>char</code>) string binders exchange text with this cursor's driver. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01054">1054</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01132">1132</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
-<a id="affa331376356c072c893cde7ba8fa0f5" name="affa331376356c072c893cde7ba8fa0f5"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#affa331376356c072c893cde7ba8fa0f5">&#9670;&#160;</a></span>ColumnSqlType()</h2>
+<a id="af4d75a052afbf92cc77e5b8bce2905c6" name="af4d75a052afbf92cc77e5b8bce2905c6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af4d75a052afbf92cc77e5b8bce2905c6">&#9670;&#160;</a></span>ColumnSqlType()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">LIGHTWEIGHT_API std::expected&lt; SQLSMALLINT, <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> &gt; Lightweight::SqlResultCursor::ColumnSqlType </td>
+          <td class="memname">LIGHTWEIGHT_API std::expected&lt; SqlResultColumnType, <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> &gt; Lightweight::SqlResultCursor::ColumnSqlType </td>
           <td>(</td>
-          <td class="paramtype">SQLUSMALLINT&#160;</td>
+          <td class="paramtype">SqlColumnIndex&#160;</td>
           <td class="paramname"><em>column</em></td><td>)</td>
           <td> const</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>The SQL data type the driver reports for a result column (the <code>SQL_*</code> value from <code>SQLDescribeCol</code>), like <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a0f33f603d4ac4acabbaf301335ffb75e">RowArrayCursor::ColumnSqlType</a>. </p>
+<p>The SQL data type the driver reports for a result column. </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">column</td><td>1-based result column index. </td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>The reported <code>SQL_*</code> type code, or the error (<code>07009</code> for a column the result set does not have) if the column cannot be described. </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>The reported type (<code>SqlResultColumnType::Unknown</code> for a type without an enumerator), or the error (<code>07009</code> for a column the result set does not have) if the column cannot be described. </dd></dl>
 
 </div>
 </div>
@@ -460,7 +459,7 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01067">1067</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01145">1145</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -492,12 +491,12 @@ template&lt;SqlOutputColumnBinder... Args&gt; </div>
 <p>Binds the given arguments to the prepared statement to store the fetched data to.</p>
 <p>The statement must be prepared before calling this function. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01076">1076</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01154">1154</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
-<a id="ae83cff0d43f8d06bd5adfe34070f838d" name="ae83cff0d43f8d06bd5adfe34070f838d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae83cff0d43f8d06bd5adfe34070f838d">&#9670;&#160;</a></span>BindOutputColumn()</h2>
+<a id="a706ec1b969f477bf6272b2843f697d73" name="a706ec1b969f477bf6272b2843f697d73"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a706ec1b969f477bf6272b2843f697d73">&#9670;&#160;</a></span>BindOutputColumn()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -510,7 +509,7 @@ template&lt;SqlOutputColumnBinder T&gt; </div>
         <tr>
           <td class="memname">LIGHTWEIGHT_FORCE_INLINE void Lightweight::SqlResultCursor::BindOutputColumn </td>
           <td>(</td>
-          <td class="paramtype">SQLUSMALLINT&#160;</td>
+          <td class="paramtype">SqlColumnIndex&#160;</td>
           <td class="paramname"><em>columnIndex</em>, </td>
         </tr>
         <tr>
@@ -534,7 +533,7 @@ template&lt;SqlOutputColumnBinder T&gt; </div>
 
 <p>Binds a single output column at the given index to store fetched data. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01083">1083</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01161">1161</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -569,9 +568,9 @@ template&lt;SqlOutputColumnBinder T&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01095">1095</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01173">1173</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03890">Lightweight::DataMapper::ConfigureRelationAutoLoading()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03898">Lightweight::DataMapper::ConfigureRelationAutoLoading()</a>.</p>
 
 </div>
 </div>
@@ -601,7 +600,7 @@ template&lt;SqlOutputColumnBinder T&gt; </div>
 
 <p>Attempts to fetch the next row, returning an error info on failure instead of throwing. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01101">1101</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01179">1179</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -634,7 +633,7 @@ requires (((std::is_class_v&lt;Records&gt; &amp;&amp; std::is_aggregate_v&lt;Rec
 
 <p>Binds the given records to the prepared statement to store the fetched data to. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01110">1110</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01188">1188</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -690,12 +689,12 @@ template&lt;typename Record , typename... ColumnAccessors&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01122">1122</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01200">1200</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
-<a id="a620b66e7d7ddbe332d8c824ca5a46759" name="a620b66e7d7ddbe332d8c824ca5a46759"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a620b66e7d7ddbe332d8c824ca5a46759">&#9670;&#160;</a></span>GetColumn() <span class="overload">[1/3]</span></h2>
+<a id="ade5c3d587059f53bb79238dff81d3f2b" name="ade5c3d587059f53bb79238dff81d3f2b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ade5c3d587059f53bb79238dff81d3f2b">&#9670;&#160;</a></span>GetColumn() <span class="overload">[1/3]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -708,7 +707,7 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
         <tr>
           <td class="memname">LIGHTWEIGHT_FORCE_INLINE bool Lightweight::SqlResultCursor::GetColumn </td>
           <td>(</td>
-          <td class="paramtype">SQLUSMALLINT&#160;</td>
+          <td class="paramtype">SqlColumnIndex&#160;</td>
           <td class="paramname"><em>column</em>, </td>
         </tr>
         <tr>
@@ -739,14 +738,14 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if the value is not NULL, <code>false</code> otherwise. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01137">1137</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01215">1215</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03890">Lightweight::DataMapper::ConfigureRelationAutoLoading()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03898">Lightweight::DataMapper::ConfigureRelationAutoLoading()</a>.</p>
 
 </div>
 </div>
-<a id="aab902bcb47bbc052de0f6b7f73c704d6" name="aab902bcb47bbc052de0f6b7f73c704d6"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aab902bcb47bbc052de0f6b7f73c704d6">&#9670;&#160;</a></span>GetColumn() <span class="overload">[2/3]</span></h2>
+<a id="a4d438ebb3df506c6357779bae58b0d11" name="a4d438ebb3df506c6357779bae58b0d11"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4d438ebb3df506c6357779bae58b0d11">&#9670;&#160;</a></span>GetColumn() <span class="overload">[2/3]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -759,7 +758,7 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
         <tr>
           <td class="memname">LIGHTWEIGHT_FORCE_INLINE T Lightweight::SqlResultCursor::GetColumn </td>
           <td>(</td>
-          <td class="paramtype">SQLUSMALLINT&#160;</td>
+          <td class="paramtype">SqlColumnIndex&#160;</td>
           <td class="paramname"><em>column</em></td><td>)</td>
           <td> const</td>
         </tr>
@@ -770,15 +769,21 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
   </tr>
 </table>
 </div><div class="memdoc">
+<p>Retrieves the value of the column at the given index for the currently selected row.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">column</td><td>1-based result column index. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The value. A NULL cell reads as <code>std::nullopt</code> or a NULL <code><a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a></code> for those two types; for any other <code>T</code> it throws <code>std::runtime_error</code>, on the per-row and the block-prefetched path alike (use <code>GetNullableColumn</code> or <code>GetColumnOr</code> for a column that may be NULL). </dd></dl>
 
-<p>Retrieves the value of the column at the given index for the currently selected row. </p>
-
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01144">1144</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01228">1228</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
-<a id="a9584b83387781b98d5251839cf2c581d" name="a9584b83387781b98d5251839cf2c581d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9584b83387781b98d5251839cf2c581d">&#9670;&#160;</a></span>GetNullableColumn() <span class="overload">[1/2]</span></h2>
+<a id="aa97d75b24c3680d8aebffe103cd5c5ca" name="aa97d75b24c3680d8aebffe103cd5c5ca"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa97d75b24c3680d8aebffe103cd5c5ca">&#9670;&#160;</a></span>GetNullableColumn() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -791,7 +796,7 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
         <tr>
           <td class="memname">LIGHTWEIGHT_FORCE_INLINE std::optional&lt; T &gt; Lightweight::SqlResultCursor::GetNullableColumn </td>
           <td>(</td>
-          <td class="paramtype">SQLUSMALLINT&#160;</td>
+          <td class="paramtype">SqlColumnIndex&#160;</td>
           <td class="paramname"><em>column</em></td><td>)</td>
           <td> const</td>
         </tr>
@@ -805,12 +810,12 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
 <p>Retrieves the value of the column at the given index for the currently selected row.</p>
 <p>If the value is NULL, std::nullopt is returned. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01153">1153</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01237">1237</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
-<a id="ab11374ccc4a6875c1ecf7fd8cc928660" name="ab11374ccc4a6875c1ecf7fd8cc928660"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab11374ccc4a6875c1ecf7fd8cc928660">&#9670;&#160;</a></span>GetColumnOr() <span class="overload">[1/2]</span></h2>
+<a id="a29e6466421734eaed57d4e009abde3da" name="a29e6466421734eaed57d4e009abde3da"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a29e6466421734eaed57d4e009abde3da">&#9670;&#160;</a></span>GetColumnOr() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -823,7 +828,7 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
         <tr>
           <td class="memname">T Lightweight::SqlResultCursor::GetColumnOr </td>
           <td>(</td>
-          <td class="paramtype">SQLUSMALLINT&#160;</td>
+          <td class="paramtype">SqlColumnIndex&#160;</td>
           <td class="paramname"><em>column</em>, </td>
         </tr>
         <tr>
@@ -847,7 +852,7 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
 <p>Retrieves the value of the column at the given index for the currently selected row.</p>
 <p>If the value is NULL, the given <code>defaultValue</code> is returned. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01162">1162</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01246">1246</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -894,7 +899,7 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01181">1181</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01265">1265</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -940,7 +945,7 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01195">1195</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01279">1279</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -997,7 +1002,7 @@ template&lt;SqlGetColumnNativeType T&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01210">1210</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01294">1294</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>

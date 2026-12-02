@@ -1,5 +1,16 @@
 var group__CoreApi =
 [
+    [ "Lightweight::SqliteConnectionSettings", "d9/d23/structLightweight_1_1SqliteConnectionSettings.html", [
+      [ "operator==", "d9/d23/structLightweight_1_1SqliteConnectionSettings.html#afb377ef3a762d57088685fe7338fed76", null ],
+      [ "busyTimeout", "d9/d23/structLightweight_1_1SqliteConnectionSettings.html#a667752138a5c4017c8cfb614f545cd3e", null ],
+      [ "journalMode", "d9/d23/structLightweight_1_1SqliteConnectionSettings.html#afe812d7ad6443cea24dc3f0a35dbcf0a", null ]
+    ] ],
+    [ "Lightweight::SqliteConnectInfo", "db/df4/structLightweight_1_1SqliteConnectInfo.html", [
+      [ "operator==", "db/df4/structLightweight_1_1SqliteConnectInfo.html#a916259ba05270b50b7440780db2b3861", null ],
+      [ "database", "db/df4/structLightweight_1_1SqliteConnectInfo.html#a2673ad9d4a59d7419024d5d187855393", null ],
+      [ "flags", "db/df4/structLightweight_1_1SqliteConnectInfo.html#afe532b58d8e64e3c349a84fcff5526a5", null ],
+      [ "settings", "db/df4/structLightweight_1_1SqliteConnectInfo.html#aa5b1aa5472f6635e0e91624ce6cbbdc3", null ]
+    ] ],
     [ "Lightweight::SqlConnectionString", "de/d6a/structLightweight_1_1SqlConnectionString.html", [
       [ "operator<=>", "de/d6a/structLightweight_1_1SqlConnectionString.html#a661cc4c82eb101958db6b05e43d3e272", null ],
       [ "Sanitized", "de/d6a/structLightweight_1_1SqlConnectionString.html#aecddba02a29f7e649d5544982787c118", null ],
@@ -18,8 +29,8 @@ var group__CoreApi =
     ] ],
     [ "Lightweight::SqlConnection", "da/da8/classLightweight_1_1SqlConnection.html", [
       [ "SqlConnection", "da/da8/classLightweight_1_1SqlConnection.html#ab5a9e94571f9e9296b2ce65036f75184", null ],
-      [ "SqlConnection", "da/da8/classLightweight_1_1SqlConnection.html#a4e097e87864820524a545cee7aedc437", null ],
-      [ "SqlConnection", "da/da8/classLightweight_1_1SqlConnection.html#a9c3f957b7fd2eaf7eefa167072af7d11", null ],
+      [ "SqlConnection", "da/da8/classLightweight_1_1SqlConnection.html#a2a0fc0d937c3ece4d8cec90eb71fbdea", null ],
+      [ "SqlConnection", "da/da8/classLightweight_1_1SqlConnection.html#add2d5636b011f73c6256784795728945", null ],
       [ "SqlConnection", "da/da8/classLightweight_1_1SqlConnection.html#ab9e2b5679f7ca67ead13107a020e7c65", null ],
       [ "~SqlConnection", "da/da8/classLightweight_1_1SqlConnection.html#a62a9dd35027a98c52b3fcb66fcf2e731", null ],
       [ "operator=", "da/da8/classLightweight_1_1SqlConnection.html#a6632efa15e669b5892bcb1fe0e0dc683", null ],
@@ -35,6 +46,8 @@ var group__CoreApi =
       [ "Close", "da/da8/classLightweight_1_1SqlConnection.html#a85b56ddb608b6c84fe33b7bff71a7f24", null ],
       [ "Connect", "da/da8/classLightweight_1_1SqlConnection.html#aff53cd88345bf8822f5fd34e676c48d0", null ],
       [ "Connect", "da/da8/classLightweight_1_1SqlConnection.html#a551626f7d08b7eace6819a41ac94252b", null ],
+      [ "Connect", "da/da8/classLightweight_1_1SqlConnection.html#a2184a68efaf308f4d8819201cea07cda", null ],
+      [ "Connect", "da/da8/classLightweight_1_1SqlConnection.html#aeb70a95b7f84d6e6cd0f9ea0c6864ab6", null ],
       [ "LastError", "da/da8/classLightweight_1_1SqlConnection.html#ab40ae26f82d6690050a2a6a622f7cdec", null ],
       [ "DatabaseName", "da/da8/classLightweight_1_1SqlConnection.html#ac29fe83ca60448002d451dbd707be955", null ],
       [ "UserName", "da/da8/classLightweight_1_1SqlConnection.html#aeec33c5e9d65fdecd317bdbcff6accd3", null ],
@@ -52,6 +65,7 @@ var group__CoreApi =
       [ "RequiresTableRebuildForSchemaChange", "da/da8/classLightweight_1_1SqlConnection.html#ad03129b17daf9ea6829425473db12877", null ],
       [ "SupportsNativeRowBatch", "da/da8/classLightweight_1_1SqlConnection.html#ac4ea8b83a43459581e2a52a568c595c5", null ],
       [ "SupportsNativeRowArrayFetch", "da/da8/classLightweight_1_1SqlConnection.html#a7577a4c8347fede96bb3953f84b068d4", null ],
+      [ "RoundTripsNarrowTextByteExact", "da/da8/classLightweight_1_1SqlConnection.html#a018f6190a7b4edc637f04ef4cf2948ae", null ],
       [ "DefaultPrefetchDepth", "da/da8/classLightweight_1_1SqlConnection.html#accca2c0c11b7132ef9a5996f680a9eda", null ],
       [ "SetDefaultPrefetchDepth", "da/da8/classLightweight_1_1SqlConnection.html#aaeb89efa59bbc5a62e370c4297e9015e", null ],
       [ "SupportsPreparedStatementReuse", "da/da8/classLightweight_1_1SqlConnection.html#ad7399e4facf20ea642c3a6ed01e6e8ea", null ],
@@ -67,10 +81,13 @@ var group__CoreApi =
       [ "TransactionsAllowed", "da/da8/classLightweight_1_1SqlConnection.html#a59365fb5e67607dea67ec0c46cac83cc", null ],
       [ "IsAlive", "da/da8/classLightweight_1_1SqlConnection.html#a3c238ed531289bd1efff63f44ec1bb70", null ],
       [ "ConnectionString", "da/da8/classLightweight_1_1SqlConnection.html#ae27d606fd50f1921110b589ccfedfd1b", null ],
-      [ "NativeHandle", "da/da8/classLightweight_1_1SqlConnection.html#ad72f0aad1bc6075e7a91bd29d0ac3e2f", null ],
+      [ "ConnectInfo", "da/da8/classLightweight_1_1SqlConnection.html#a710f04880c57ce1ea3e438d5e176011f", null ],
+      [ "DriverHandle", "da/da8/classLightweight_1_1SqlConnection.html#ad708c7dfc0526566291bc6f948be89a2", null ],
+      [ "DriverId", "da/da8/classLightweight_1_1SqlConnection.html#a980c03f2644e43ac9630533fd6f653d6", null ],
       [ "LastUsed", "da/da8/classLightweight_1_1SqlConnection.html#ad02b8090e26e09ac511f37aad3a277df", null ],
       [ "SetLastUsed", "da/da8/classLightweight_1_1SqlConnection.html#a7f4f112f86b9fd3fa94d171ddb449324", null ],
-      [ "RequireSuccess", "da/da8/classLightweight_1_1SqlConnection.html#a0938e714f9d74d7e64e080ad23161201", null ],
+      [ "RequireSuccess", "da/da8/classLightweight_1_1SqlConnection.html#a3bd47d1519f8c500354c0c9ecb21b574", null ],
+      [ "RequireSuccess", "da/da8/classLightweight_1_1SqlConnection.html#a1eae9fe2f992f87579c516831f54f242", null ],
       [ "EnableAsync", "da/da8/classLightweight_1_1SqlConnection.html#afd6064e6446d7bc609fd0fea94ad0fd7", null ],
       [ "EnableAsync", "da/da8/classLightweight_1_1SqlConnection.html#acb0f99439f457fbd454e3bda1acaae19", null ],
       [ "DisableAsync", "da/da8/classLightweight_1_1SqlConnection.html#a1b9ddca76bdd9131c68c24a67b9fc13c", null ],
@@ -78,7 +95,7 @@ var group__CoreApi =
       [ "AsyncBackend", "da/da8/classLightweight_1_1SqlConnection.html#a93ccf2f65cb117c8ef34cac8be750d90", null ]
     ] ],
     [ "Lightweight::SqlErrorInfo", "d8/d5b/structLightweight_1_1SqlErrorInfo.html", [
-      [ "nativeErrorCode", "d8/d5b/structLightweight_1_1SqlErrorInfo.html#a073c9e1ed64ec6ad89d35571a6c41b21", null ],
+      [ "nativeErrorCode", "d8/d5b/structLightweight_1_1SqlErrorInfo.html#a50ca05c457f1acb3e2b4952130ba252b", null ],
       [ "sqlState", "d8/d5b/structLightweight_1_1SqlErrorInfo.html#a8a612b03568fae3800296f774e91ce16", null ],
       [ "message", "d8/d5b/structLightweight_1_1SqlErrorInfo.html#a6f37a42c40ff6b1c873e2f9be2cce148", null ]
     ] ],
@@ -118,8 +135,8 @@ var group__CoreApi =
     ] ],
     [ "Lightweight::SqlPreparedStatementCache", "d3/d0f/classLightweight_1_1SqlPreparedStatementCache.html", [
       [ "PreparedHandle", "de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html", [
-        [ "nativeHandle", "de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#a9e0990249222d2c4dd81037526844246", null ],
-        [ "parameterCount", "de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#aeb2edd957139f0b133dae73a85a03be8", null ]
+        [ "statement", "de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#a40fd778d138cafefa681b7266a4b9133", null ],
+        [ "parameterCount", "de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#ac14f14825470d9a01f63555a900420b5", null ]
       ] ],
       [ "Statistics", "d7/dd3/structLightweight_1_1SqlPreparedStatementCache_1_1Statistics.html", [
         [ "hits", "d7/dd3/structLightweight_1_1SqlPreparedStatementCache_1_1Statistics.html#aa93a81a44df4321414229dcbcbbba6b4", null ],
@@ -185,7 +202,10 @@ var group__CoreApi =
       [ "LastError", "db/dad/classLightweight_1_1SqlStatement.html#a9dce5893930db1c525c1f9bc432d8868", null ],
       [ "Query", "db/dad/classLightweight_1_1SqlStatement.html#a72af4b178ad4eb42b27e35b8ebfa2310", null ],
       [ "QueryAs", "db/dad/classLightweight_1_1SqlStatement.html#a1a71ae6cfe36477d1b0e2632e50312ef", null ],
-      [ "NativeHandle", "db/dad/classLightweight_1_1SqlStatement.html#a0783a366bc0c8fd7d9f2639236b3fc36", null ],
+      [ "DriverHandle", "db/dad/classLightweight_1_1SqlStatement.html#a01de5f001f6fefd29707e2d7d89388c0", null ],
+      [ "VisitDriver", "db/dad/classLightweight_1_1SqlStatement.html#ae0d59d57a169e8ed4f92f43dc8b75e0f", null ],
+      [ "VisitDriver", "db/dad/classLightweight_1_1SqlStatement.html#ab2aabda632ba06b38fbd87db5a5ae6ac", null ],
+      [ "DriverId", "db/dad/classLightweight_1_1SqlStatement.html#a4195c583f199f4d7afe0510c7a29e3d1", null ],
       [ "Prepare", "db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721", null ],
       [ "Prepare", "db/dad/classLightweight_1_1SqlStatement.html#a4fc9e1096f902ede7152f704d6afa6bc", null ],
       [ "Prepare", "db/dad/classLightweight_1_1SqlStatement.html#aa021a10c4473e6f7051618708f19574e", null ],
@@ -195,17 +215,17 @@ var group__CoreApi =
       [ "SetPreparedStatementCaching", "db/dad/classLightweight_1_1SqlStatement.html#a9d2ca0ca6a074744e63c36623a7e2d2b", null ],
       [ "SetQueryTimeout", "db/dad/classLightweight_1_1SqlStatement.html#a460e4f603be87624ee8568c966b6d948", null ],
       [ "QueryTimeout", "db/dad/classLightweight_1_1SqlStatement.html#a92acae8f6ca99259600b45172a3f975b", null ],
-      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#a9267f1c1591f6d3a6d20a0a541ff9b0d", null ],
-      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#a789b8fc2cdfe67697cd6720a167e5b78", null ],
-      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#acaeacb45bb1f297e5978bf0e474f708b", null ],
-      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#af86e1a5ea750245ac769af55f2b124d5", null ],
+      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#ad862c70b8fd2d627b4e59c1320151650", null ],
+      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#aefad7be0589436499173c402ce16d53a", null ],
+      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#aa6999665c4c8824adbd91985e0937ebb", null ],
+      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#a0e699c2e78c35382045fb6b42dcb990d", null ],
       [ "Execute", "db/dad/classLightweight_1_1SqlStatement.html#a5428626df850d1cd2a6390e1758d4698", null ],
       [ "ExecuteWithVariants", "db/dad/classLightweight_1_1SqlStatement.html#a3c5b640b862f0b9d30fc55e76f8f362f", null ],
       [ "ExecuteBatchNative", "db/dad/classLightweight_1_1SqlStatement.html#abf5a451e1dbe5fca332cb2cd30e95631", null ],
       [ "ExecuteBatchSoft", "db/dad/classLightweight_1_1SqlStatement.html#af3606d3a07e9a9be93e49569946c176d", null ],
       [ "ExecuteBatch", "db/dad/classLightweight_1_1SqlStatement.html#a5976ca6716ffd13c9eb4977da4d171c8", null ],
       [ "ExecuteBatch", "db/dad/classLightweight_1_1SqlStatement.html#abe60fdd5ccc0a2c07cf183eac8d83cd2", null ],
-      [ "ExecuteBatch", "db/dad/classLightweight_1_1SqlStatement.html#abad0858c1d8904405879ee69b559742e", null ],
+      [ "ExecuteBatch", "db/dad/classLightweight_1_1SqlStatement.html#a3e5743b8bf30ce1e7c3c040e74468821", null ],
       [ "ExecuteBatch", "db/dad/classLightweight_1_1SqlStatement.html#ac394d28a45e9b10a2edb1cdf0037281e", null ],
       [ "ExecuteDirect", "db/dad/classLightweight_1_1SqlStatement.html#a9cc4145826d8674fe8500b8cd8d46927", null ],
       [ "ExecuteDirect", "db/dad/classLightweight_1_1SqlStatement.html#a1e5572123ab0d006d3ae3defee9c4f89", null ],
@@ -217,11 +237,13 @@ var group__CoreApi =
       [ "ExecuteDirectScalar", "db/dad/classLightweight_1_1SqlStatement.html#a1dbd5345afd309378028c7ea6f455666", null ],
       [ "LastInsertId", "db/dad/classLightweight_1_1SqlStatement.html#a34c08cddca600ab42f61f92c3bef7d1a", null ],
       [ "ConsumePendingResults", "db/dad/classLightweight_1_1SqlStatement.html#a705b446509914d24e38602cf36ab56af", null ],
+      [ "VisitDriver", "db/dad/classLightweight_1_1SqlStatement.html#a5826872839a5c3bbd53d6985c61cb932", null ],
+      [ "VisitDriver", "db/dad/classLightweight_1_1SqlStatement.html#a2c26246da595f4800358e323105fe55b", null ],
       [ "BindOutputColumns", "db/dad/classLightweight_1_1SqlStatement.html#ac19f8c92550b34319f2f7b48ec32c149", null ],
-      [ "BindOutputColumnNow", "db/dad/classLightweight_1_1SqlStatement.html#ac66639f5638350e2aeefa8270edbb7c3", null ],
-      [ "BindOutputColumn", "db/dad/classLightweight_1_1SqlStatement.html#a29cec4857dff71c1d19a1c023fce84ed", null ],
-      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#a1c1302b59a4e88fae7cb709df44699ea", null ],
-      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#aca574aabad03fc30adc6f52bb935cf2c", null ],
+      [ "BindOutputColumnNow", "db/dad/classLightweight_1_1SqlStatement.html#a8b02b7af2f7b5c18f676f6fdcfcefa8b", null ],
+      [ "BindOutputColumn", "db/dad/classLightweight_1_1SqlStatement.html#ad37e3c49f977cb1a83ae6fa49a453ef5", null ],
+      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#a0b8b2bd2cc26bbd562a193ff831a7f45", null ],
+      [ "BindInputParameter", "db/dad/classLightweight_1_1SqlStatement.html#ab76097096d4719a4acb8ca994e63990f", null ],
       [ "ExecuteBatch", "db/dad/classLightweight_1_1SqlStatement.html#a9cf433624157f588443d42e5071ee288", null ]
     ] ],
     [ "Lightweight::SqlResultCursor", "d8/d63/classLightweight_1_1SqlResultCursor.html", [
@@ -231,18 +253,18 @@ var group__CoreApi =
       [ "NumRowsAffected", "d8/d63/classLightweight_1_1SqlResultCursor.html#ac429ba6642b47cb29ff6cdab7d5a3586", null ],
       [ "NumColumnsAffected", "d8/d63/classLightweight_1_1SqlResultCursor.html#ab38c77d3ca09d4546ea738da8e859d8c", null ],
       [ "NarrowTextBindingMode", "d8/d63/classLightweight_1_1SqlResultCursor.html#afb3eea26cb82ef60df54f6809f4a9d42", null ],
-      [ "ColumnSqlType", "d8/d63/classLightweight_1_1SqlResultCursor.html#affa331376356c072c893cde7ba8fa0f5", null ],
+      [ "ColumnSqlType", "d8/d63/classLightweight_1_1SqlResultCursor.html#af4d75a052afbf92cc77e5b8bce2905c6", null ],
       [ "ConsumePendingResults", "d8/d63/classLightweight_1_1SqlResultCursor.html#ae4d45f07239cc082de7b498b3bbad130", null ],
       [ "BindOutputColumns", "d8/d63/classLightweight_1_1SqlResultCursor.html#a8de60e0c6c3bcd3346c3a6df06cfaa3b", null ],
-      [ "BindOutputColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#ae83cff0d43f8d06bd5adfe34070f838d", null ],
+      [ "BindOutputColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#a706ec1b969f477bf6272b2843f697d73", null ],
       [ "FetchRow", "d8/d63/classLightweight_1_1SqlResultCursor.html#af1167aa228464a5efaaae283ac9bf50f", null ],
       [ "TryFetchRow", "d8/d63/classLightweight_1_1SqlResultCursor.html#af36c15db70c2dc5b5cfb3e5e1007867d", null ],
       [ "BindOutputColumnsToRecord", "d8/d63/classLightweight_1_1SqlResultCursor.html#a2bb8b99ccecdb98d49a349c3fbff18f7", null ],
       [ "FetchAllRowWise", "d8/d63/classLightweight_1_1SqlResultCursor.html#a56c863e6f00149494c8add6112ac1407", null ],
-      [ "GetColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#a620b66e7d7ddbe332d8c824ca5a46759", null ],
-      [ "GetColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#aab902bcb47bbc052de0f6b7f73c704d6", null ],
-      [ "GetNullableColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#a9584b83387781b98d5251839cf2c581d", null ],
-      [ "GetColumnOr", "d8/d63/classLightweight_1_1SqlResultCursor.html#ab11374ccc4a6875c1ecf7fd8cc928660", null ],
+      [ "GetColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#ade5c3d587059f53bb79238dff81d3f2b", null ],
+      [ "GetColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#a4d438ebb3df506c6357779bae58b0d11", null ],
+      [ "GetNullableColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#aa97d75b24c3680d8aebffe103cd5c5ca", null ],
+      [ "GetColumnOr", "d8/d63/classLightweight_1_1SqlResultCursor.html#a29e6466421734eaed57d4e009abde3da", null ],
       [ "GetColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#a08b25c66bec4d15ab028d75d3eaa52a8", null ],
       [ "GetNullableColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#a951a43777480d379682c76014b0d1be7", null ],
       [ "GetColumnOr", "d8/d63/classLightweight_1_1SqlResultCursor.html#a8f14d1080013686d3bfb8a71433785eb", null ]
@@ -305,24 +327,22 @@ var group__CoreApi =
       [ "SqlTransactionException", "d5/d19/classLightweight_1_1SqlTransactionException.html#a14af02cd69dee3168a5cc92a88e8b38e", null ]
     ] ],
     [ "Lightweight::SqlTransaction", "d0/ddc/classLightweight_1_1SqlTransaction.html", [
-      [ "SqlTransaction", "d0/ddc/classLightweight_1_1SqlTransaction.html#a0501946d1f67680a66891ab39675a195", null ],
+      [ "SqlTransaction", "d0/ddc/classLightweight_1_1SqlTransaction.html#a9f60a0dfb2a5a157aafbede1da5115ae", null ],
       [ "SqlTransaction", "d0/ddc/classLightweight_1_1SqlTransaction.html#a0c3e9dfaf889f3d5efc73683daf4328a", null ],
       [ "~SqlTransaction", "d0/ddc/classLightweight_1_1SqlTransaction.html#a08cd992cb104b7a6f40e71c6956d2c93", null ],
-      [ "operator=", "d0/ddc/classLightweight_1_1SqlTransaction.html#af5c3bc13ef4fe7ba0823b0d51080ce9e", null ],
+      [ "operator=", "d0/ddc/classLightweight_1_1SqlTransaction.html#ac85d8181f4f31f57b8071e226ad8105d", null ],
       [ "Connection", "d0/ddc/classLightweight_1_1SqlTransaction.html#a52d573eb151960d042cab0bd2eda54b2", null ],
       [ "Rollback", "d0/ddc/classLightweight_1_1SqlTransaction.html#a6ed3f7b26252e7d105675187cd37d71b", null ],
       [ "TryRollback", "d0/ddc/classLightweight_1_1SqlTransaction.html#ad2c493184413ef5bb279704c66febaad", null ],
       [ "Commit", "d0/ddc/classLightweight_1_1SqlTransaction.html#abf53df501043f0a82fb306232e339e0a", null ],
-      [ "TryCommit", "d0/ddc/classLightweight_1_1SqlTransaction.html#a0bd596d2a637709abc81b396c7b2ce70", null ]
+      [ "TryCommit", "d0/ddc/classLightweight_1_1SqlTransaction.html#a0bd596d2a637709abc81b396c7b2ce70", null ],
+      [ "LastError", "d0/ddc/classLightweight_1_1SqlTransaction.html#a5829c6436eb4d08dbbfe215560e68fa0", null ]
     ] ],
+    [ "Lightweight::SqlConnectInfo", "d9/d8a/group__CoreApi.html#ga7662ebb9f07fdff6d04db6fc708ace77", null ],
     [ "Lightweight::SqlEncryptionMode", "d9/d8a/group__CoreApi.html#ga8be4e3766b268b1d751ef7df237af144", [
       [ "Lightweight::SqlEncryptionMode::DriverDefault", "d9/d8a/group__CoreApi.html#gga8be4e3766b268b1d751ef7df237af144a94e2c1bbb08c3b4ddbaead16d30c7f64", null ],
       [ "Lightweight::SqlEncryptionMode::Disabled", "d9/d8a/group__CoreApi.html#gga8be4e3766b268b1d751ef7df237af144ab9f5c797ebbf55adccdd8539a65a0241", null ],
       [ "Lightweight::SqlEncryptionMode::Enabled", "d9/d8a/group__CoreApi.html#gga8be4e3766b268b1d751ef7df237af144a00d23a76e43b46dae9ec7aa9dcbebb32", null ]
-    ] ],
-    [ "Lightweight::SqlStringTruncationMode", "d9/d8a/group__CoreApi.html#ga99e5e92107ae68dfd09cca5fc6ef1106", [
-      [ "Lightweight::SqlStringTruncationMode::Truncate", "d9/d8a/group__CoreApi.html#gga99e5e92107ae68dfd09cca5fc6ef1106aa8156810bfee2bd2b44765b9e91db3bd", null ],
-      [ "Lightweight::SqlStringTruncationMode::Error", "d9/d8a/group__CoreApi.html#gga99e5e92107ae68dfd09cca5fc6ef1106a902b0d55fddef6f8d651fe1035b7d4bd", null ]
     ] ],
     [ "Lightweight::SqliteJournalMode", "d9/d8a/group__CoreApi.html#ga4e69e872eba3ff2b5e59b999b747add8", [
       [ "Lightweight::SqliteJournalMode::Unchanged", "d9/d8a/group__CoreApi.html#gga4e69e872eba3ff2b5e59b999b747add8a5ff3c6978f87d96febfdc8ed3899a97e", null ],
@@ -336,6 +356,16 @@ var group__CoreApi =
     [ "Lightweight::SqliteSettingsEffect", "d9/d8a/group__CoreApi.html#ga8e66af89e69dc991343856c475c07918", [
       [ "Lightweight::SqliteSettingsEffect::Applied", "d9/d8a/group__CoreApi.html#gga8e66af89e69dc991343856c475c07918a733d43480c8589b1368e5def6b480415", null ],
       [ "Lightweight::SqliteSettingsEffect::BusyTimeoutAtNextConnect", "d9/d8a/group__CoreApi.html#gga8e66af89e69dc991343856c475c07918ab96093cb4e8026e5e5deddf85b990fa8", null ]
+    ] ],
+    [ "Lightweight::SqliteOpenFlags", "d9/d8a/group__CoreApi.html#gaab1e18142b9466bdb097ad391cfcf801", [
+      [ "Lightweight::SqliteOpenFlags::ReadOnly", "d9/d8a/group__CoreApi.html#ggaab1e18142b9466bdb097ad391cfcf801a131fb182a881796e7606ed6da27f1197", null ],
+      [ "Lightweight::SqliteOpenFlags::ReadWrite", "d9/d8a/group__CoreApi.html#ggaab1e18142b9466bdb097ad391cfcf801a70a2a84088d405a2e3f1e3accaa16723", null ],
+      [ "Lightweight::SqliteOpenFlags::Create", "d9/d8a/group__CoreApi.html#ggaab1e18142b9466bdb097ad391cfcf801a686e697538050e4664636337cc3b834f", null ],
+      [ "Lightweight::SqliteOpenFlags::Uri", "d9/d8a/group__CoreApi.html#ggaab1e18142b9466bdb097ad391cfcf801a3840cd8f73026713059f0ed0562c5493", null ]
+    ] ],
+    [ "Lightweight::SqlStringTruncationMode", "d9/d8a/group__CoreApi.html#ga99e5e92107ae68dfd09cca5fc6ef1106", [
+      [ "Lightweight::SqlStringTruncationMode::Truncate", "d9/d8a/group__CoreApi.html#gga99e5e92107ae68dfd09cca5fc6ef1106aa8156810bfee2bd2b44765b9e91db3bd", null ],
+      [ "Lightweight::SqlStringTruncationMode::Error", "d9/d8a/group__CoreApi.html#gga99e5e92107ae68dfd09cca5fc6ef1106a902b0d55fddef6f8d651fe1035b7d4bd", null ]
     ] ],
     [ "Lightweight::SqlHandleOwnership", "d9/d8a/group__CoreApi.html#gac575bf775e5877a5eeddbde62f8e8e67", [
       [ "Lightweight::SqlHandleOwnership::Owned", "d9/d8a/group__CoreApi.html#ggac575bf775e5877a5eeddbde62f8e8e67a60848c692f8ddb0363e500da44563bae", null ],

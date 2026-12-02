@@ -644,7 +644,11 @@ Command-Line Options Reference</h1>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--memory-limit &lt;SIZE&gt;</code>   </td><td class="markdownTableBodyNone">Memory limit for restore (accepts the size suffixes below)   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><code>--max-entry-size &lt;SIZE&gt;</code>   </td><td class="markdownTableBodyNone">Largest archive entry <code>restore</code>, its <code>--dry-run</code> and <code>backup-diff</code> read (default <code>1G</code>; accepts the size suffixes below; see <a href="../../sql-backup-format.md#36-limits-on-restore">the backup format</a>). Raise it for an archive whose chunks hold values of several hundred MiB   </td><td class="markdownTableBodyNone"></td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--batch-size &lt;N&gt;</code>   </td><td class="markdownTableBodyNone">Rows per batch for restore   </td><td class="markdownTableBodyNone"></td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><code>--drop-refused-defaults</code>   </td><td class="markdownTableBodyNone">For restore: a column default the target database refuses (see <a href="../../sql-backup-format.md#231-column-defaults-on-restore">the backup format</a>) is dropped, with a warning, and its table restored without it. Without it, that table is not restored. <code>--dry-run</code> lists the defaults a restore into the archive's own database refuses   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--ignore-table &lt;NAME&gt;</code>   </td><td class="markdownTableBodyNone">For <code>backup-diff</code>: report differences in this table but do not fail. Repeatable. In a multi-schema archive a table is <code>&lt;schema&gt;/&lt;table&gt;</code> or <code>&lt;schema&gt;.&lt;table&gt;</code> (dots in names written as <code>_</code>); a bare table name also matches when only one schema holds it, and is refused as ambiguous otherwise. A name that matches no table is reported as a warning   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowEven">
@@ -799,7 +803,7 @@ Lock Acquisition Failed</h2>
 Crashes and Assertions (Windows)</h2>
 <p>A failed CRT assertion, an invalid CRT parameter or <code>abort()</code> is reported on stderr and ends the process with exit code 3; a crash ends it with its exception code (e.g. <code>0xC0000005</code>). Neither opens a dialog, so scripts and CI never hang waiting for a click. A DLL that fails to load before <code>main</code> starts is outside the process's control; run <code>dbtool</code> from a parent that sets the error mode (ctest does) to suppress that dialog too.</p>
 <p><code>dbtool</code> always behaves this way, and so do the test executables. <code>dbtool-gui</code> keeps the standard Windows dialogs for interactive use; set <code>LIGHTWEIGHT_NO_ERROR_DIALOGS=1</code> for a scripted run. A scripted run can also set <code>LIGHTWEIGHT_DBTOOL_GUI_SETTINGS_DIR</code> to keep <code>dbtool-gui</code>'s settings in an INI file under that directory instead of the user's settings. Its default backup folder (used when none is chosen in Settings and the loaded <code>dbtool.yml</code> sets no <code>defaultBackupDir</code>) is then the <code>backups</code> folder in that directory instead of the per-user one.</p>
-<h1><a class="anchor" id="see-also-2"></a>
+<h1><a class="anchor" id="see-also-3"></a>
 See Also</h1>
 <ul>
 <li><a class="el" href="../../d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html">sql-migrations.md</a> - Guide to writing SQL migrations in C++</li>

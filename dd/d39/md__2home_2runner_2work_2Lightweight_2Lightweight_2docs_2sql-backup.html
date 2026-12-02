@@ -94,6 +94,7 @@ $(document).ready(function(){initNavTree('dd/d39/md__2home_2runner_2work_2Lightw
 </div><!--header-->
 <div class="contents">
 <div class="textblock"><p><a class="anchor" id="sql-backup-how-it-works"></a> This page explains how the backup engine (<code>Lightweight::SqlBackup::Backup</code> / <code>Restore</code>) works: its pipeline, parallelism model, memory and disk profile, fault tolerance, and the consistency guarantees you can (and cannot) expect. For the on-disk archive layout, see <a class="el" href="../../d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html">sql-backup-format.md</a>; for the CLI, see <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html">dbtool.md</a> (<code>dbtool backup</code> / <code>dbtool restore</code>).</p>
+<p><code>Backup</code>, <code>BackupSchemas</code> and <code>Restore</code> take either a <code>SqlConnectionString</code> or a <code>SqlConnectInfo</code>. A <code>SqlConnectionDataSource</code> is flattened to its connection string. The backup engine connects through ODBC only: a <code>SqliteConnectInfo</code> (the native SQLite3 driver) is refused with SQLSTATE <code>IM001</code> ("SqlBackup is not supported by the SQLite3 driver") before any archive is created or opened. The <code>dbtool</code> backup commands and profiles connect through ODBC only as well. The other differences between the two SQLite drivers are listed in <a href="../../drivers.md#the-differences">drivers.md</a>. The backup engine is built only with ODBC in <code>LIGHTWEIGHT_DRIVERS</code>: a SQLite3-only build has no <code>SqlBackup</code>.</p>
 <h1><a class="anchor" id="overview"></a>
 Overview</h1>
 <p>A backup is a single zip archive containing:</p>
@@ -179,7 +180,7 @@ Tuning</h1>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><code>RetrySettings</code>   </td><td class="markdownTableBodyNone">sensible defaults   </td><td class="markdownTableBodyNone">Max retries and backoff for transient errors.   </td></tr>
 </table>
-<h1><a class="anchor" id="see-also-1"></a>
+<h1><a class="anchor" id="see-also-2"></a>
 See also</h1>
 <ul>
 <li><a class="el" href="../../d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html">sql-backup-format.md</a> — archive layout and msgpack chunk format.</li>

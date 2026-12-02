@@ -210,7 +210,7 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnFetchEnd</b
 <tr class="memdesc:a81a256d4a5c86a69c6f1e0da71117772"><td class="mdescLeft">&#160;</td><td class="mdescRight">Invoked when an operation on a statement failed, naming that statement's own query.  <br /></td></tr>
 <tr class="separator:a81a256d4a5c86a69c6f1e0da71117772"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:af9a623042885ac2430a19f13da8c8ea3" id="r_af9a623042885ac2430a19f13da8c8ea3"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dfd/classLightweight_1_1SqlLogger.html#af9a623042885ac2430a19f13da8c8ea3">OnExecuteNativeBatch</a> (std::string_view query)</td></tr>
-<tr class="memdesc:af9a623042885ac2430a19f13da8c8ea3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Invoked when a prepared query is executed as one native row-wise batch.  <br /></td></tr>
+<tr class="memdesc:af9a623042885ac2430a19f13da8c8ea3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Invoked when a prepared query is executed as one native batch (column-wise or row-wise), once per batch execution — never per row. A batch that falls back to executing row by row does not report this.  <br /></td></tr>
 <tr class="separator:af9a623042885ac2430a19f13da8c8ea3"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
@@ -543,7 +543,7 @@ template&lt;typename T &gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p>Invoked when a prepared query is executed as one native row-wise batch. </p>
+<p>Invoked when a prepared query is executed as one native batch (column-wise or row-wise), once per batch execution — never per row. A batch that falls back to executing row by row does not report this. </p>
 <p>Non-pure so existing loggers need no change: the default forwards to <a class="el" href="../../db/dfd/classLightweight_1_1SqlLogger.html#a89a7b4c6fd89c71bfdab6e81b7f15f35">OnExecuteBatch</a>.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
@@ -552,7 +552,7 @@ template&lt;typename T &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/de5/SqlLogger_8hpp_source.html#l00156">156</a> of file <a class="el" href="../../d9/de5/SqlLogger_8hpp_source.html">SqlLogger.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/de5/SqlLogger_8hpp_source.html#l00158">158</a> of file <a class="el" href="../../d9/de5/SqlLogger_8hpp_source.html">SqlLogger.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../db/dfd/classLightweight_1_1SqlLogger.html#a89a7b4c6fd89c71bfdab6e81b7f15f35">OnExecuteBatch()</a>.</p>
 
@@ -609,7 +609,20 @@ template&lt;typename T &gt; </div>
 </table>
 </div><div class="memdoc">
 <p>Sets the current logger.</p>
-<p>The ownership of the logger is not transferred and remains with the caller. Statements and connections report to the current logger when they are destroyed, which for those owned by statics (such as the migration manager's) happens during static destruction. A logger installed here must therefore outlive them, or be replaced (e.g. by <a class="el" href="../../db/dfd/classLightweight_1_1SqlLogger.html#a2bf0dba43c73124eba0f6b0a01ce82b5">NullLogger</a>) before it is destroyed. The built-in loggers are never destroyed. </p>
+<p>The ownership of the logger is not transferred and remains with the caller. Statements and connections report to the current logger when they are destroyed, which for those owned by statics (such as the migration manager's) happens during static destruction. A logger installed here must therefore outlive them, or be replaced (e.g. by <a class="el" href="../../db/dfd/classLightweight_1_1SqlLogger.html#a2bf0dba43c73124eba0f6b0a01ce82b5">NullLogger</a>) before it is destroyed. The built-in loggers are never destroyed.</p>
+<p>The connection pool that relation loads borrow from is such a static: it closes its idle connections during static destruction and reports each close to the current logger. When the library is a Windows DLL, the statics of the executable are destroyed before the library's, so a logger that is a static object of the executable no longer exists at that point, and the process aborts at exit. Keep the previous logger from <a class="el" href="../../db/dfd/classLightweight_1_1SqlLogger.html#a2f793aa98f3c5b9cbbe4ae2e42bb6899">GetLogger</a> and set it again before <code>main</code> returns:</p>
+<div class="fragment"><div class="line"><span class="keyword">auto</span>&amp; previousLogger = <a class="code hl_function" href="../../db/dfd/classLightweight_1_1SqlLogger.html#a2f793aa98f3c5b9cbbe4ae2e42bb6899">SqlLogger::GetLogger</a>();</div>
+<div class="line"><a class="code hl_function" href="../../db/dfd/classLightweight_1_1SqlLogger.html#a6e33664547f546dbb2c5561d76d24ffa">SqlLogger::SetLogger</a>(myLogger);</div>
+<div class="line"><span class="comment">// ... use the library ...</span></div>
+<div class="line"><a class="code hl_function" href="../../db/dfd/classLightweight_1_1SqlLogger.html#a6e33664547f546dbb2c5561d76d24ffa">SqlLogger::SetLogger</a>(previousLogger);</div>
+<div class="ttc" id="aclassLightweight_1_1SqlLogger_html_a2f793aa98f3c5b9cbbe4ae2e42bb6899"><div class="ttname"><a href="../../db/dfd/classLightweight_1_1SqlLogger.html#a2f793aa98f3c5b9cbbe4ae2e42bb6899">Lightweight::SqlLogger::GetLogger</a></div><div class="ttdeci">static LIGHTWEIGHT_API SqlLogger &amp; GetLogger()</div><div class="ttdoc">Retrieves the currently configured logger.</div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlLogger_html_a6e33664547f546dbb2c5561d76d24ffa"><div class="ttname"><a href="../../db/dfd/classLightweight_1_1SqlLogger.html#a6e33664547f546dbb2c5561d76d24ffa">Lightweight::SqlLogger::SetLogger</a></div><div class="ttdeci">static LIGHTWEIGHT_API void SetLogger(SqlLogger &amp;logger)</div></div>
+</div><!-- fragment --><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">logger</td><td>The logger to report to; it must stay alive while it is the current logger. </td></tr>
+  </table>
+  </dd>
+</dl>
 
 </div>
 </div>
@@ -636,7 +649,7 @@ template&lt;typename T &gt; </div>
 
 <p>The function used to write log messages. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/de5/SqlLogger_8hpp_source.html#l00192">192</a> of file <a class="el" href="../../d9/de5/SqlLogger_8hpp_source.html">SqlLogger.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/de5/SqlLogger_8hpp_source.html#l00209">209</a> of file <a class="el" href="../../d9/de5/SqlLogger_8hpp_source.html">SqlLogger.hpp</a>.</p>
 
 </div>
 </div>

@@ -163,9 +163,16 @@ LIGHTWEIGHT_API <a class="el" href="../../de/da0/classLightweight_1_1SqlQueryBui
 LIGHTWEIGHT_API <a class="el" href="../../de/da0/classLightweight_1_1SqlQueryBuilder.html">SqlQueryBuilder</a>&#160;</td><td class="memItemRight" valign="bottom"><b>QueryAs</b> (std::string_view const &amp;table, std::string_view const &amp;tableAlias) const</td></tr>
 <tr class="memdesc:a1a71ae6cfe36477d1b0e2632e50312ef"><td class="mdescLeft">&#160;</td><td class="mdescRight">Creates a new query builder for the given table with an alias, compatible with the SQL server being connected. <br /></td></tr>
 <tr class="separator:a1a71ae6cfe36477d1b0e2632e50312ef"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a0783a366bc0c8fd7d9f2639236b3fc36" id="r_a0783a366bc0c8fd7d9f2639236b3fc36"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API SQLHSTMT&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0783a366bc0c8fd7d9f2639236b3fc36">NativeHandle</a> () const noexcept</td></tr>
-<tr class="memdesc:a0783a366bc0c8fd7d9f2639236b3fc36"><td class="mdescLeft">&#160;</td><td class="mdescRight">Retrieves the native handle of the statement.  <br /></td></tr>
-<tr class="separator:a0783a366bc0c8fd7d9f2639236b3fc36"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a01de5f001f6fefd29707e2d7d89388c0" id="r_a01de5f001f6fefd29707e2d7d89388c0"><td class="memItemLeft" align="right" valign="top">Driver::StatementHandle const &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a01de5f001f6fefd29707e2d7d89388c0">DriverHandle</a> () const noexcept</td></tr>
+<tr class="separator:a01de5f001f6fefd29707e2d7d89388c0"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ae0d59d57a169e8ed4f92f43dc8b75e0f" id="r_ae0d59d57a169e8ed4f92f43dc8b75e0f"><td class="memTemplParams" colspan="2">template&lt;typename F &gt; </td></tr>
+<tr class="memitem:ae0d59d57a169e8ed4f92f43dc8b75e0f"><td class="memTemplItemLeft" align="right" valign="top">decltype(auto)&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ae0d59d57a169e8ed4f92f43dc8b75e0f">VisitDriver</a> (std::string_view operation, F &amp;&amp;f)</td></tr>
+<tr class="separator:ae0d59d57a169e8ed4f92f43dc8b75e0f"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab2aabda632ba06b38fbd87db5a5ae6ac" id="r_ab2aabda632ba06b38fbd87db5a5ae6ac"><td class="memTemplParams" colspan="2">template&lt;typename F &gt; </td></tr>
+<tr class="memitem:ab2aabda632ba06b38fbd87db5a5ae6ac"><td class="memTemplItemLeft" align="right" valign="top">decltype(auto)&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ab2aabda632ba06b38fbd87db5a5ae6ac">VisitDriver</a> (std::string_view operation, F &amp;&amp;f) const</td></tr>
+<tr class="separator:ab2aabda632ba06b38fbd87db5a5ae6ac"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a4195c583f199f4d7afe0510c7a29e3d1" id="r_a4195c583f199f4d7afe0510c7a29e3d1"><td class="memItemLeft" align="right" valign="top">SqlDriverId&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a4195c583f199f4d7afe0510c7a29e3d1">DriverId</a> () const noexcept</td></tr>
+<tr class="separator:a4195c583f199f4d7afe0510c7a29e3d1"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a0123c0f721c9374f8992e7c454294721" id="r_a0123c0f721c9374f8992e7c454294721"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Prepare</a> (std::string_view query) &amp;</td></tr>
 <tr class="separator:a0123c0f721c9374f8992e7c454294721"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a4fc9e1096f902ede7152f704d6afa6bc" id="r_a4fc9e1096f902ede7152f704d6afa6bc"><td class="memItemLeft" align="right" valign="top"><a id="a4fc9e1096f902ede7152f704d6afa6bc" name="a4fc9e1096f902ede7152f704d6afa6bc"></a>
@@ -192,22 +199,22 @@ LIGHTWEIGHT_API <a class="el" href="../../db/dad/classLightweight_1_1SqlStatemen
 <tr class="memitem:a92acae8f6ca99259600b45172a3f975b" id="r_a92acae8f6ca99259600b45172a3f975b"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::chrono::seconds&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a92acae8f6ca99259600b45172a3f975b">QueryTimeout</a> () const</td></tr>
 <tr class="memdesc:a92acae8f6ca99259600b45172a3f975b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads the query timeout from the driver.  <br /></td></tr>
 <tr class="separator:a92acae8f6ca99259600b45172a3f975b"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a9267f1c1591f6d3a6d20a0a541ff9b0d" id="r_a9267f1c1591f6d3a6d20a0a541ff9b0d"><td class="memTemplParams" colspan="2">template&lt;SqlInputParameterBinder Arg&gt; </td></tr>
-<tr class="memitem:a9267f1c1591f6d3a6d20a0a541ff9b0d"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a9267f1c1591f6d3a6d20a0a541ff9b0d">BindInputParameter</a> (SQLSMALLINT columnIndex, Arg const &amp;arg)</td></tr>
-<tr class="separator:a9267f1c1591f6d3a6d20a0a541ff9b0d"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a789b8fc2cdfe67697cd6720a167e5b78" id="r_a789b8fc2cdfe67697cd6720a167e5b78"><td class="memTemplParams" colspan="2">template&lt;SqlInputParameterBinder Arg, typename ColumnName &gt; </td></tr>
-<tr class="memitem:a789b8fc2cdfe67697cd6720a167e5b78"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a789b8fc2cdfe67697cd6720a167e5b78">BindInputParameter</a> (SQLSMALLINT columnIndex, Arg const &amp;arg, ColumnName &amp;&amp;columnNameHint)</td></tr>
-<tr class="separator:a789b8fc2cdfe67697cd6720a167e5b78"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:acaeacb45bb1f297e5978bf0e474f708b" id="r_acaeacb45bb1f297e5978bf0e474f708b"><td class="memTemplParams" colspan="2"><a id="acaeacb45bb1f297e5978bf0e474f708b" name="acaeacb45bb1f297e5978bf0e474f708b"></a>
+<tr class="memitem:ad862c70b8fd2d627b4e59c1320151650" id="r_ad862c70b8fd2d627b4e59c1320151650"><td class="memTemplParams" colspan="2">template&lt;SqlInputParameterBinder Arg&gt; </td></tr>
+<tr class="memitem:ad862c70b8fd2d627b4e59c1320151650"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ad862c70b8fd2d627b4e59c1320151650">BindInputParameter</a> (std::int16_t columnIndex, Arg const &amp;arg)</td></tr>
+<tr class="separator:ad862c70b8fd2d627b4e59c1320151650"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aefad7be0589436499173c402ce16d53a" id="r_aefad7be0589436499173c402ce16d53a"><td class="memTemplParams" colspan="2">template&lt;SqlInputParameterBinder Arg, typename ColumnName &gt; </td></tr>
+<tr class="memitem:aefad7be0589436499173c402ce16d53a"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#aefad7be0589436499173c402ce16d53a">BindInputParameter</a> (std::int16_t columnIndex, Arg const &amp;arg, ColumnName &amp;&amp;columnNameHint)</td></tr>
+<tr class="separator:aefad7be0589436499173c402ce16d53a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aa6999665c4c8824adbd91985e0937ebb" id="r_aa6999665c4c8824adbd91985e0937ebb"><td class="memTemplParams" colspan="2"><a id="aa6999665c4c8824adbd91985e0937ebb" name="aa6999665c4c8824adbd91985e0937ebb"></a>
 template&lt;SqlInputParameterBinder Arg&gt; </td></tr>
-<tr class="memitem:acaeacb45bb1f297e5978bf0e474f708b"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><b>BindInputParameter</b> (SQLSMALLINT columnIndex, Arg const &amp;&amp;arg)=delete</td></tr>
-<tr class="memdesc:acaeacb45bb1f297e5978bf0e474f708b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Deleted: a temporary would be destroyed before the driver reads it at <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> time. <br /></td></tr>
-<tr class="separator:acaeacb45bb1f297e5978bf0e474f708b"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:af86e1a5ea750245ac769af55f2b124d5" id="r_af86e1a5ea750245ac769af55f2b124d5"><td class="memTemplParams" colspan="2"><a id="af86e1a5ea750245ac769af55f2b124d5" name="af86e1a5ea750245ac769af55f2b124d5"></a>
+<tr class="memitem:aa6999665c4c8824adbd91985e0937ebb"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><b>BindInputParameter</b> (std::int16_t columnIndex, Arg const &amp;&amp;arg)=delete</td></tr>
+<tr class="memdesc:aa6999665c4c8824adbd91985e0937ebb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Deleted: a temporary would be destroyed before the driver reads it at <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> time. <br /></td></tr>
+<tr class="separator:aa6999665c4c8824adbd91985e0937ebb"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0e699c2e78c35382045fb6b42dcb990d" id="r_a0e699c2e78c35382045fb6b42dcb990d"><td class="memTemplParams" colspan="2"><a id="a0e699c2e78c35382045fb6b42dcb990d" name="a0e699c2e78c35382045fb6b42dcb990d"></a>
 template&lt;SqlInputParameterBinder Arg, typename ColumnName &gt; </td></tr>
-<tr class="memitem:af86e1a5ea750245ac769af55f2b124d5"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><b>BindInputParameter</b> (SQLSMALLINT columnIndex, Arg const &amp;&amp;arg, ColumnName &amp;&amp;columnNameHint)=delete</td></tr>
-<tr class="memdesc:af86e1a5ea750245ac769af55f2b124d5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Deleted: a temporary would be destroyed before the driver reads it at <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> time. <br /></td></tr>
-<tr class="separator:af86e1a5ea750245ac769af55f2b124d5"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0e699c2e78c35382045fb6b42dcb990d"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><b>BindInputParameter</b> (std::int16_t columnIndex, Arg const &amp;&amp;arg, ColumnName &amp;&amp;columnNameHint)=delete</td></tr>
+<tr class="memdesc:a0e699c2e78c35382045fb6b42dcb990d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Deleted: a temporary would be destroyed before the driver reads it at <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> time. <br /></td></tr>
+<tr class="separator:a0e699c2e78c35382045fb6b42dcb990d"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a5428626df850d1cd2a6390e1758d4698" id="r_a5428626df850d1cd2a6390e1758d4698"><td class="memTemplParams" colspan="2">template&lt;SqlInputParameterBinder... Args&gt; </td></tr>
 <tr class="memitem:a5428626df850d1cd2a6390e1758d4698"><td class="memTemplItemLeft" align="right" valign="top"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html">SqlResultCursor</a>&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a5428626df850d1cd2a6390e1758d4698">Execute</a> (Args const &amp;... args)</td></tr>
 <tr class="separator:a5428626df850d1cd2a6390e1758d4698"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -224,8 +231,8 @@ template&lt;SqlInputParameterBinder Arg, typename ColumnName &gt; </td></tr>
 <tr class="separator:a5976ca6716ffd13c9eb4977da4d171c8"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:abe60fdd5ccc0a2c07cf183eac8d83cd2" id="r_abe60fdd5ccc0a2c07cf183eac8d83cd2"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html">SqlResultCursor</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#abe60fdd5ccc0a2c07cf183eac8d83cd2">ExecuteBatch</a> (std::span&lt; <a class="el" href="../../da/d7e/structLightweight_1_1SqlRawColumn.html">SqlRawColumn</a> const &gt; columns, size_t rowCount)</td></tr>
 <tr class="separator:abe60fdd5ccc0a2c07cf183eac8d83cd2"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:abad0858c1d8904405879ee69b559742e" id="r_abad0858c1d8904405879ee69b559742e"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html">SqlResultCursor</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#abad0858c1d8904405879ee69b559742e">ExecuteBatch</a> (std::span&lt; <a class="el" href="../../da/d7e/structLightweight_1_1SqlRawColumn.html">SqlRawColumn</a> const &gt; columns, std::size_t rowCount, std::span&lt; SQLUSMALLINT &gt; paramStatus, SQLULEN &amp;paramsProcessed)</td></tr>
-<tr class="separator:abad0858c1d8904405879ee69b559742e"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3e5743b8bf30ce1e7c3c040e74468821" id="r_a3e5743b8bf30ce1e7c3c040e74468821"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html">SqlResultCursor</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a3e5743b8bf30ce1e7c3c040e74468821">ExecuteBatch</a> (std::span&lt; <a class="el" href="../../da/d7e/structLightweight_1_1SqlRawColumn.html">SqlRawColumn</a> const &gt; columns, std::size_t rowCount, std::span&lt; <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a55b0019d0cef1a03834a6143b4a65113">Driver::Odbc::RowStatus</a> &gt; paramStatus, <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a331d7289f106e67758155c54dfb0ccfa">Driver::Odbc::ProcessedCount</a> &amp;paramsProcessed)</td></tr>
+<tr class="separator:a3e5743b8bf30ce1e7c3c040e74468821"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ac394d28a45e9b10a2edb1cdf0037281e" id="r_ac394d28a45e9b10a2edb1cdf0037281e"><td class="memTemplParams" colspan="2">template&lt;std::ranges::contiguous_range Rows, typename... ColumnAccessors&gt; <br />
 requires (sizeof...(ColumnAccessors) &gt;= 1 &amp;&amp; (std::invocable&lt;ColumnAccessors const&amp;, std::ranges::range_value_t&lt;Rows&gt; const&amp;&gt; &amp;&amp; ...))</td></tr>
 <tr class="memitem:ac394d28a45e9b10a2edb1cdf0037281e"><td class="memTemplItemLeft" align="right" valign="top"><a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html">SqlResultCursor</a>&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ac394d28a45e9b10a2edb1cdf0037281e">ExecuteBatch</a> (Rows const &amp;rows, ColumnAccessors const &amp;... accessors)</td></tr>
@@ -267,24 +274,30 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 <tr class="memitem:a705b446509914d24e38602cf36ab56af" id="r_a705b446509914d24e38602cf36ab56af"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a705b446509914d24e38602cf36ab56af">ConsumePendingResults</a> (std::source_location location=std::source_location::current())</td></tr>
 <tr class="memdesc:a705b446509914d24e38602cf36ab56af"><td class="mdescLeft">&#160;</td><td class="mdescRight">Steps through every result the last execution still has pending and throws for the first one that failed.  <br /></td></tr>
 <tr class="separator:a705b446509914d24e38602cf36ab56af"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a5826872839a5c3bbd53d6985c61cb932" id="r_a5826872839a5c3bbd53d6985c61cb932"><td class="memTemplParams" colspan="2">template&lt;typename F &gt; </td></tr>
+<tr class="memitem:a5826872839a5c3bbd53d6985c61cb932"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE decltype(auto)&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a5826872839a5c3bbd53d6985c61cb932">VisitDriver</a> (std::string_view operation, F &amp;&amp;f)</td></tr>
+<tr class="separator:a5826872839a5c3bbd53d6985c61cb932"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a2c26246da595f4800358e323105fe55b" id="r_a2c26246da595f4800358e323105fe55b"><td class="memTemplParams" colspan="2">template&lt;typename F &gt; </td></tr>
+<tr class="memitem:a2c26246da595f4800358e323105fe55b"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE decltype(auto)&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a2c26246da595f4800358e323105fe55b">VisitDriver</a> (std::string_view operation, F &amp;&amp;f) const</td></tr>
+<tr class="separator:a2c26246da595f4800358e323105fe55b"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ac19f8c92550b34319f2f7b48ec32c149" id="r_ac19f8c92550b34319f2f7b48ec32c149"><td class="memTemplParams" colspan="2">template&lt;SqlOutputColumnBinder... Args&gt; </td></tr>
 <tr class="memitem:ac19f8c92550b34319f2f7b48ec32c149"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ac19f8c92550b34319f2f7b48ec32c149">BindOutputColumns</a> (Args *... args)</td></tr>
 <tr class="memdesc:ac19f8c92550b34319f2f7b48ec32c149"><td class="mdescLeft">&#160;</td><td class="mdescRight">Out-of-line definition of <code>SqlStatement::BindOutputColumns</code>.  <br /></td></tr>
 <tr class="separator:ac19f8c92550b34319f2f7b48ec32c149"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ac66639f5638350e2aeefa8270edbb7c3" id="r_ac66639f5638350e2aeefa8270edbb7c3"><td class="memTemplParams" colspan="2">template&lt;SqlOutputColumnBinder T&gt; </td></tr>
-<tr class="memitem:ac66639f5638350e2aeefa8270edbb7c3"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ac66639f5638350e2aeefa8270edbb7c3">BindOutputColumnNow</a> (SQLUSMALLINT column, T *arg)</td></tr>
-<tr class="memdesc:ac66639f5638350e2aeefa8270edbb7c3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Out-of-line definition of <code>SqlStatement::BindOutputColumnNow</code>: binds <code>arg</code> as output column <code>column</code> with <code>SqlDataBinder&lt;T&gt;::OutputColumn</code> right away, replacing the column's planned callbacks.  <br /></td></tr>
-<tr class="separator:ac66639f5638350e2aeefa8270edbb7c3"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a29cec4857dff71c1d19a1c023fce84ed" id="r_a29cec4857dff71c1d19a1c023fce84ed"><td class="memTemplParams" colspan="2">template&lt;SqlOutputColumnBinder T&gt; </td></tr>
-<tr class="memitem:a29cec4857dff71c1d19a1c023fce84ed"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a29cec4857dff71c1d19a1c023fce84ed">BindOutputColumn</a> (SQLUSMALLINT columnIndex, T *arg)</td></tr>
-<tr class="memdesc:a29cec4857dff71c1d19a1c023fce84ed"><td class="mdescLeft">&#160;</td><td class="mdescRight">Out-of-line definition of <code>SqlStatement::BindOutputColumn</code>.  <br /></td></tr>
-<tr class="separator:a29cec4857dff71c1d19a1c023fce84ed"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a1c1302b59a4e88fae7cb709df44699ea" id="r_a1c1302b59a4e88fae7cb709df44699ea"><td class="memTemplParams" colspan="2">template&lt;SqlInputParameterBinder Arg&gt; </td></tr>
-<tr class="memitem:a1c1302b59a4e88fae7cb709df44699ea"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a1c1302b59a4e88fae7cb709df44699ea">BindInputParameter</a> (SQLSMALLINT columnIndex, Arg const &amp;arg)</td></tr>
-<tr class="separator:a1c1302b59a4e88fae7cb709df44699ea"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:aca574aabad03fc30adc6f52bb935cf2c" id="r_aca574aabad03fc30adc6f52bb935cf2c"><td class="memTemplParams" colspan="2">template&lt;SqlInputParameterBinder Arg, typename ColumnName &gt; </td></tr>
-<tr class="memitem:aca574aabad03fc30adc6f52bb935cf2c"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#aca574aabad03fc30adc6f52bb935cf2c">BindInputParameter</a> (SQLSMALLINT columnIndex, Arg const &amp;arg, ColumnName &amp;&amp;columnNameHint)</td></tr>
-<tr class="separator:aca574aabad03fc30adc6f52bb935cf2c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a8b02b7af2f7b5c18f676f6fdcfcefa8b" id="r_a8b02b7af2f7b5c18f676f6fdcfcefa8b"><td class="memTemplParams" colspan="2">template&lt;SqlOutputColumnBinder T&gt; </td></tr>
+<tr class="memitem:a8b02b7af2f7b5c18f676f6fdcfcefa8b"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a8b02b7af2f7b5c18f676f6fdcfcefa8b">BindOutputColumnNow</a> (SqlColumnIndex column, T *arg)</td></tr>
+<tr class="memdesc:a8b02b7af2f7b5c18f676f6fdcfcefa8b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Out-of-line definition of <code>SqlStatement::BindOutputColumnNow</code>: binds <code>arg</code> as output column <code>column</code> with <code>SqlDataBinder&lt;T&gt;::OutputColumn</code> right away, replacing the column's planned callbacks.  <br /></td></tr>
+<tr class="separator:a8b02b7af2f7b5c18f676f6fdcfcefa8b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad37e3c49f977cb1a83ae6fa49a453ef5" id="r_ad37e3c49f977cb1a83ae6fa49a453ef5"><td class="memTemplParams" colspan="2">template&lt;SqlOutputColumnBinder T&gt; </td></tr>
+<tr class="memitem:ad37e3c49f977cb1a83ae6fa49a453ef5"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ad37e3c49f977cb1a83ae6fa49a453ef5">BindOutputColumn</a> (SqlColumnIndex columnIndex, T *arg)</td></tr>
+<tr class="memdesc:ad37e3c49f977cb1a83ae6fa49a453ef5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Out-of-line definition of <code>SqlStatement::BindOutputColumn</code>.  <br /></td></tr>
+<tr class="separator:ad37e3c49f977cb1a83ae6fa49a453ef5"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0b8b2bd2cc26bbd562a193ff831a7f45" id="r_a0b8b2bd2cc26bbd562a193ff831a7f45"><td class="memTemplParams" colspan="2">template&lt;SqlInputParameterBinder Arg&gt; </td></tr>
+<tr class="memitem:a0b8b2bd2cc26bbd562a193ff831a7f45"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0b8b2bd2cc26bbd562a193ff831a7f45">BindInputParameter</a> (std::int16_t columnIndex, Arg const &amp;arg)</td></tr>
+<tr class="separator:a0b8b2bd2cc26bbd562a193ff831a7f45"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab76097096d4719a4acb8ca994e63990f" id="r_ab76097096d4719a4acb8ca994e63990f"><td class="memTemplParams" colspan="2">template&lt;SqlInputParameterBinder Arg, typename ColumnName &gt; </td></tr>
+<tr class="memitem:ab76097096d4719a4acb8ca994e63990f"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ab76097096d4719a4acb8ca994e63990f">BindInputParameter</a> (std::int16_t columnIndex, Arg const &amp;arg, ColumnName &amp;&amp;columnNameHint)</td></tr>
+<tr class="separator:ab76097096d4719a4acb8ca994e63990f"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a9cf433624157f588443d42e5071ee288" id="r_a9cf433624157f588443d42e5071ee288"><td class="memTemplParams" colspan="2">template&lt;SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range... MoreColumnBatches&gt; </td></tr>
 <tr class="memitem:a9cf433624157f588443d42e5071ee288"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE <a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html">SqlResultCursor</a>&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a9cf433624157f588443d42e5071ee288">ExecuteBatch</a> (FirstColumnBatch const &amp;firstColumnBatch, MoreColumnBatches const &amp;... moreColumnBatches)</td></tr>
 <tr class="separator:a9cf433624157f588443d42e5071ee288"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -320,7 +333,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 <li>Repeat steps 3 and 4 as needed </li>
 </ol>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l00094">94</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l00099">99</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="aa36584130753011e131c0bfd6c75b3f4" name="aa36584130753011e131c0bfd6c75b3f4"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aa36584130753011e131c0bfd6c75b3f4">&#9670;&#160;</a></span>IsAlive()</h2>
@@ -347,7 +360,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 
 <p>Checks whether the statement's connection is alive and the statement handle is valid. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01672">1672</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01563">1563</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a3c238ed531289bd1efff63f44ec1bb70">Lightweight::SqlConnection::IsAlive()</a>.</p>
 
@@ -378,7 +391,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 
 <p>Checks whether the statement has been prepared. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01677">1677</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01568">1568</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -407,9 +420,9 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 
 <p>Retrieves the connection associated with this statement. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01682">1682</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01573">1573</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03194">MigrateDirect()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02880">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02965">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02826">Lightweight::DataMapper::Query()</a>, and <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02730">Lightweight::DataMapper::QuerySingle()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02888">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02973">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02834">Lightweight::DataMapper::Query()</a>, and <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02738">Lightweight::DataMapper::QuerySingle()</a>.</p>
 
 </div>
 </div>
@@ -438,12 +451,12 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 
 <p>Retrieves the connection associated with this statement. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01687">1687</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01578">1578</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
-<a id="a0783a366bc0c8fd7d9f2639236b3fc36" name="a0783a366bc0c8fd7d9f2639236b3fc36"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0783a366bc0c8fd7d9f2639236b3fc36">&#9670;&#160;</a></span>NativeHandle()</h2>
+<a id="a01de5f001f6fefd29707e2d7d89388c0" name="a01de5f001f6fefd29707e2d7d89388c0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a01de5f001f6fefd29707e2d7d89388c0">&#9670;&#160;</a></span>DriverHandle()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -452,7 +465,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">LIGHTWEIGHT_FORCE_INLINE SQLHSTMT Lightweight::SqlStatement::NativeHandle </td>
+          <td class="memname">LIGHTWEIGHT_FORCE_INLINE Driver::StatementHandle const  &amp; Lightweight::SqlStatement::DriverHandle </td>
           <td>(</td>
           <td class="paramname"></td><td>)</td>
           <td> const</td>
@@ -464,10 +477,127 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
   </tr>
 </table>
 </div><div class="memdoc">
+<dl class="section return"><dt>Returns</dt><dd>The tagged driver handle of the statement; empty when the statement holds none. </dd></dl>
 
-<p>Retrieves the native handle of the statement. </p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01583">1583</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01692">1692</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+</div>
+</div>
+<a id="ae0d59d57a169e8ed4f92f43dc8b75e0f" name="ae0d59d57a169e8ed4f92f43dc8b75e0f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae0d59d57a169e8ed4f92f43dc8b75e0f">&#9670;&#160;</a></span>VisitDriver() <span class="overload">[1/4]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename F &gt; </div>
+      <table class="memname">
+        <tr>
+          <td class="memname">decltype(auto) Lightweight::SqlStatement::VisitDriver </td>
+          <td>(</td>
+          <td class="paramtype">std::string_view&#160;</td>
+          <td class="paramname"><em>operation</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">F &amp;&amp;&#160;</td>
+          <td class="paramname"><em>f</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Visits the statement's real driver struct, for driver-level code (schema/catalog, backup) that runs driver operations which act on it.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">operation</td><td>The name of the operation <code>f</code> performs, for the error message. </td></tr>
+    <tr><td class="paramname">f</td><td>Called with the driver's statement struct by reference; do not store the reference. It typically takes one driver's struct only. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>What <code>f</code> returns. </dd></dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">SqlException</td><td>with SQLSTATE <code>IM001</code> (<code>Driver::NotSupportedByDriver</code>) when <code>f</code> cannot take the struct of the driver the statement is bound to. </td></tr>
+  </table>
+  </dd>
+</dl>
+
+</div>
+</div>
+<a id="ab2aabda632ba06b38fbd87db5a5ae6ac" name="ab2aabda632ba06b38fbd87db5a5ae6ac"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab2aabda632ba06b38fbd87db5a5ae6ac">&#9670;&#160;</a></span>VisitDriver() <span class="overload">[2/4]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename F &gt; </div>
+      <table class="memname">
+        <tr>
+          <td class="memname">decltype(auto) Lightweight::SqlStatement::VisitDriver </td>
+          <td>(</td>
+          <td class="paramtype">std::string_view&#160;</td>
+          <td class="paramname"><em>operation</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">F &amp;&amp;&#160;</td>
+          <td class="paramname"><em>f</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Visits the statement's driver struct read-only, for driver-level code (schema/catalog, backup).</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">operation</td><td>The name of the operation <code>f</code> performs, for the error message. </td></tr>
+    <tr><td class="paramname">f</td><td>Called with the driver's statement struct by const reference; do not store the reference. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>What <code>f</code> returns. </dd></dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">SqlException</td><td>with SQLSTATE <code>IM001</code> when <code>f</code> cannot take the struct of the statement's driver. </td></tr>
+  </table>
+  </dd>
+</dl>
+
+</div>
+</div>
+<a id="a4195c583f199f4d7afe0510c7a29e3d1" name="a4195c583f199f4d7afe0510c7a29e3d1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4195c583f199f4d7afe0510c7a29e3d1">&#9670;&#160;</a></span>DriverId()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_FORCE_INLINE SqlDriverId Lightweight::SqlStatement::DriverId </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<dl class="section return"><dt>Returns</dt><dd>The id of the driver the statement was last bound to; valid on a moved-from statement too. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01608">1608</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -489,7 +619,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 <p>Prepares the statement for execution.</p>
 <dl class="section note"><dt>Note</dt><dd>When preparing a new SQL statement the previously executed statement, yielding a result set, must have been closed. </dd></dl>
 
-<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03890">Lightweight::DataMapper::ConfigureRelationAutoLoading()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02674">Lightweight::DataMapper::Delete()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01722">Prepare()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02880">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02965">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02826">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02730">Lightweight::DataMapper::QuerySingle()</a>, and <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02519">Lightweight::DataMapper::Update()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03898">Lightweight::DataMapper::ConfigureRelationAutoLoading()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02682">Lightweight::DataMapper::Delete()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01652">Prepare()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02888">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02973">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02834">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02738">Lightweight::DataMapper::QuerySingle()</a>, and <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02527">Lightweight::DataMapper::Update()</a>.</p>
 
 </div>
 </div>
@@ -519,9 +649,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 <p>Prepares the statement for execution.</p>
 <dl class="section note"><dt>Note</dt><dd>When preparing a new SQL statement the previously executed statement, yielding a result set, must have been closed. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01715">1715</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102af8199556cf6a62ca9268aa50c99b34a1">Prepare</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01645">1645</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -551,7 +679,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 
 <p>Prepares the statement from a query object on an rvalue reference and returns the statement. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01722">1722</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01652">1652</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Prepare()</a>.</p>
 
@@ -582,7 +710,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 
 <p>Retrieves the last prepared query string. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01729">1729</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01659">1659</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -612,7 +740,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 <p>Whether this statement takes part in its connection's prepared-statement cache. </p>
 <dl class="section return"><dt>Returns</dt><dd>The configured participation mode (<code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga826d0a33e14c546691afe196b566b77da00d23a76e43b46dae9ec7aa9dcbebb32" title="Reuse a pooled handle when one matches, and hand the handle back to the pool afterwards.">SqlPreparedStatementCaching::Enabled</a></code> by default). </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l00990">990</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01068">1068</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -642,7 +770,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 
 <p>Opts this statement in or out of its connection's prepared-statement cache. </p>
 <p>Only has an effect while the connection has a non-zero cache capacity (see <code><a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a54843f56005b5675dd963285a189d324" title="Enables (or resizes) this connection&#39;s prepared-statement cache.">SqlConnection::SetPreparedStatementCacheCapacity</a></code>). Opt out for a statement whose query plan must be re-derived — for instance because it runs across a schema change.</p>
-<p>The handle this statement currently holds is unaffected; from the next <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102af8199556cf6a62ca9268aa50c99b34a1" title="SQLPrepare of a statement.">Prepare()</a></code> on it is simply neither taken from nor given back to the pool.</p>
+<p>The handle this statement currently holds is unaffected; from the next <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102af8199556cf6a62ca9268aa50c99b34a1" title="The preparation of a statement (SqlStatement::Prepare).">Prepare()</a></code> on it is simply neither taken from nor given back to the pool.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">caching</td><td>Whether pooled handles may be reused by, and published from, this statement. </td></tr>
@@ -669,7 +797,7 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 </div><div class="memdoc">
 
 <p>Bounds how long each later execution of this statement may run, where the driver supports it. </p>
-<p>The timeout belongs to this statement: it stays in effect across <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102af8199556cf6a62ca9268aa50c99b34a1" title="SQLPrepare of a statement.">Prepare()</a></code> and <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93" title="SQLExecDirect of a one-shot statement.">ExecuteDirect()</a></code>, also when the prepared-statement cache gives the statement another ODBC handle, and it never reaches another statement of the connection, not even one that takes over this statement's pooled handle. It bounds a single execution rather than a sequence of them, and neither a <code><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html" title="Main API for mapping records to and from the database using high level C++ syntax.">DataMapper</a></code> nor a lazily loaded relation uses it.</p>
+<p>The timeout belongs to this statement: it stays in effect across <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102af8199556cf6a62ca9268aa50c99b34a1" title="The preparation of a statement (SqlStatement::Prepare).">Prepare()</a></code> and <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93" title="The execution of a one-shot statement (SqlStatement::ExecuteDirect).">ExecuteDirect()</a></code>, also when the prepared-statement cache gives the statement another ODBC handle, and it never reaches another statement of the connection, not even one that takes over this statement's pooled handle. It bounds a single execution rather than a sequence of them, and neither a <code><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html" title="Main API for mapping records to and from the database using high level C++ syntax.">DataMapper</a></code> nor a lazily loaded relation uses it.</p>
 <p>What the driver does with it (see docs/usage.md):</p><ul>
 <li>MS SQL Server fails the execution with SQLSTATE <code>HYT00</code>.</li>
 <li>PostgreSQL fails it with SQLSTATE <code>57014</code>.</li>
@@ -719,8 +847,8 @@ LIGHTWEIGHT_API size_t&#160;</td><td class="memItemRight" valign="bottom"><b>Las
 
 </div>
 </div>
-<a id="a9267f1c1591f6d3a6d20a0a541ff9b0d" name="a9267f1c1591f6d3a6d20a0a541ff9b0d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9267f1c1591f6d3a6d20a0a541ff9b0d">&#9670;&#160;</a></span>BindInputParameter() <span class="overload">[1/4]</span></h2>
+<a id="ad862c70b8fd2d627b4e59c1320151650" name="ad862c70b8fd2d627b4e59c1320151650"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad862c70b8fd2d627b4e59c1320151650">&#9670;&#160;</a></span>BindInputParameter() <span class="overload">[1/4]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -730,7 +858,7 @@ template&lt;SqlInputParameterBinder Arg&gt; </div>
         <tr>
           <td class="memname">void Lightweight::SqlStatement::BindInputParameter </td>
           <td>(</td>
-          <td class="paramtype">SQLSMALLINT&#160;</td>
+          <td class="paramtype">std::int16_t&#160;</td>
           <td class="paramname"><em>columnIndex</em>, </td>
         </tr>
         <tr>
@@ -747,24 +875,24 @@ template&lt;SqlInputParameterBinder Arg&gt; </div>
       </table>
 </div><div class="memdoc">
 <p>Binds an input parameter to the prepared statement at the given column index.</p>
-<p>The value is bound by address: the driver reads it at every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> until the parameter is bound again or another query is prepared, so <code>arg</code> must stay alive as long as it is executed. Temporaries are therefore rejected at compile time. A copy the binder made of <code>arg</code> (e.g. a converted string) is kept by the statement for as long as the binding.</p>
-<p>Some binders bind a copy, made when binding, rather than <code>arg</code> itself: <code><a class="el" href="../../df/d7c/structLightweight_1_1SqlGuid.html">SqlGuid</a></code>, <code><a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html" title="A fixed-point decimal whose precision and scale are known only at run time.">SqlDynamicNumeric</a></code>, text that is converted (UTF-8 and UTF-32 strings everywhere, narrow strings on PostgreSQL or under the SQLite driver's code-page option), <code><a class="el" href="../../d6/dfa/structLightweight_1_1SqlDateTime.html">SqlDateTime</a></code> on the legacy SQL Server driver, and on SQLite <code>int8_t</code> and <code>uint32_t</code>. For those, a change to <code>arg</code> after binding is not seen by the next <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code>: bind the value again (or pass it to <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code>) after changing it.</p>
+<p>The value is bound by address: the driver reads it at every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> until the parameter is bound again or another query is prepared, so <code>arg</code> must stay alive as long as it is executed. Temporaries are therefore rejected at compile time. A copy the binder made of <code>arg</code> (e.g. a converted string) is kept by the statement for as long as the binding.</p>
+<p>Some binders bind a copy, made when binding, rather than <code>arg</code> itself: <code><a class="el" href="../../df/d7c/structLightweight_1_1SqlGuid.html">SqlGuid</a></code>, <code><a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html" title="A fixed-point decimal whose precision and scale are known only at run time.">SqlDynamicNumeric</a></code>, text that is converted (UTF-8 and UTF-32 strings everywhere, narrow strings on PostgreSQL or under the SQLite driver's code-page option), <code><a class="el" href="../../d6/dfa/structLightweight_1_1SqlDateTime.html">SqlDateTime</a></code> on the legacy SQL Server driver, and on SQLite <code>int8_t</code> and <code>uint32_t</code>. For those, a change to <code>arg</code> after binding is not seen by the next <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code>: bind the value again (or pass it to <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code>) after changing it.</p>
 <p>The indicator and staging storage a bind takes belongs to its parameter and is reused by that parameter's binding after next, so binding by hand and executing in a loop, prepared or direct, holds at most two bindings' storage per parameter; it is freed with the statement. A copy a binder made is released when its parameter is bound again after an execution, so it does not accumulate either.</p>
-<p>The values an execute with arguments or a batch bound need not outlive that call, so the first bind by hand after it resets those bindings: bind every parameter again before the next <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code>, or it fails with the driver's "parameter not bound" error.</p>
+<p>The values an execute with arguments or a batch bound need not outlive that call, so the first bind by hand after it resets those bindings: bind every parameter again before the next <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code>, or it fails with the driver's "parameter not bound" error.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">columnIndex</td><td>The 1-based parameter index. </td></tr>
-    <tr><td class="paramname">arg</td><td>The value to bind; it must outlive every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> of this binding. </td></tr>
+    <tr><td class="paramname">arg</td><td>The value to bind; it must outlive every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> of this binding. </td></tr>
   </table>
   </dd>
 </dl>
 
-<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02674">Lightweight::DataMapper::Delete()</a>, and <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02519">Lightweight::DataMapper::Update()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02682">Lightweight::DataMapper::Delete()</a>, and <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02527">Lightweight::DataMapper::Update()</a>.</p>
 
 </div>
 </div>
-<a id="a789b8fc2cdfe67697cd6720a167e5b78" name="a789b8fc2cdfe67697cd6720a167e5b78"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a789b8fc2cdfe67697cd6720a167e5b78">&#9670;&#160;</a></span>BindInputParameter() <span class="overload">[2/4]</span></h2>
+<a id="aefad7be0589436499173c402ce16d53a" name="aefad7be0589436499173c402ce16d53a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aefad7be0589436499173c402ce16d53a">&#9670;&#160;</a></span>BindInputParameter() <span class="overload">[2/4]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -774,7 +902,7 @@ template&lt;SqlInputParameterBinder Arg, typename ColumnName &gt; </div>
         <tr>
           <td class="memname">void Lightweight::SqlStatement::BindInputParameter </td>
           <td>(</td>
-          <td class="paramtype">SQLSMALLINT&#160;</td>
+          <td class="paramtype">std::int16_t&#160;</td>
           <td class="paramname"><em>columnIndex</em>, </td>
         </tr>
         <tr>
@@ -800,7 +928,7 @@ template&lt;SqlInputParameterBinder Arg, typename ColumnName &gt; </div>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">columnIndex</td><td>The 1-based parameter index. </td></tr>
-    <tr><td class="paramname">arg</td><td>The value to bind; it must outlive every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> of this binding. </td></tr>
+    <tr><td class="paramname">arg</td><td>The value to bind; it must outlive every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> of this binding. </td></tr>
     <tr><td class="paramname">columnNameHint</td><td>The column name, reported to the SQL logger. </td></tr>
   </table>
   </dd>
@@ -826,13 +954,13 @@ template&lt;SqlInputParameterBinder... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 <p>Binds the given arguments to the prepared statement and executes it.</p>
-<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> with one left unbound fails (07002 on SQL Server, HY000 on SQLite and PostgreSQL). </p>
+<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> with one left unbound fails (07002 on SQL Server and the native SQLite3 driver, HY000 through the SQLite and PostgreSQL ODBC drivers, measured on Windows). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01857">1857</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01833">1833</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1">Execute</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03890">Lightweight::DataMapper::ConfigureRelationAutoLoading()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02674">Lightweight::DataMapper::Delete()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02880">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02965">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02826">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02730">Lightweight::DataMapper::QuerySingle()</a>, and <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02519">Lightweight::DataMapper::Update()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03898">Lightweight::DataMapper::ConfigureRelationAutoLoading()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02682">Lightweight::DataMapper::Delete()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02888">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02973">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02834">Lightweight::DataMapper::Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02738">Lightweight::DataMapper::QuerySingle()</a>, and <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02527">Lightweight::DataMapper::Update()</a>.</p>
 
 </div>
 </div>
@@ -852,7 +980,7 @@ template&lt;SqlInputParameterBinder... Args&gt; </div>
       </table>
 </div><div class="memdoc">
 <p>Binds the given arguments to the prepared statement and executes it.</p>
-<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> with one left unbound fails (07002 on SQL Server, HY000 on SQLite and PostgreSQL). </p>
+<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> with one left unbound fails (07002 on SQL Server and the native SQLite3 driver, HY000 through the SQLite and PostgreSQL ODBC drivers, measured on Windows). </p>
 
 </div>
 </div>
@@ -885,10 +1013,16 @@ template&lt;SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::contiguo
 </div><div class="memdoc">
 <p>Executes the prepared statement on a batch of data.</p>
 <p>Each parameter represents a column, to be bound as input parameter. The element types of each column container must be explicitly supported.</p>
-<p>In order to support column value types, their underlying storage must be contiguous. Also the input range itself must be contiguous. If any of these conditions are not met, the function will not compile - use <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a22bf72f446ee535304bb79155891eb15" title="SQLExecute with a bound parameter array (batch insert/update).">ExecuteBatch()</a> instead.</p>
-<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> with one left unbound fails (07002 on SQL Server, HY000 on SQLite and PostgreSQL). </p>
+<p>In order to support column value types, their underlying storage must be contiguous. Also the input range itself must be contiguous. If any of these conditions are not met, the function will not compile - use <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a22bf72f446ee535304bb79155891eb15">ExecuteBatch()</a> instead.</p>
+<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> with one left unbound fails (07002 on SQL Server and the native SQLite3 driver, HY000 through the SQLite and PostgreSQL ODBC drivers, measured on Windows).</p>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">SqlException</td><td>with SQLSTATE IM001 on a driver without parameter arrays (every driver of a build without ODBC). </td></tr>
+  </table>
+  </dd>
+</dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l02035">2035</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l02029">2029</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a22bf72f446ee535304bb79155891eb15">ExecuteBatch</a>.</p>
 
@@ -924,9 +1058,11 @@ template&lt;SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range...
 <p>Executes the prepared statement on a batch of data.</p>
 <p>Each parameter represents a column, to be bound as input parameter, and the number of elements in these bound column containers will mandate how many executions will happen.</p>
 <p>This function will bind and execute each row separately, which is less efficient than <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#abf5a451e1dbe5fca332cb2cd30e95631">ExecuteBatchNative()</a>, but works non-contiguous input ranges.</p>
-<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> with one left unbound fails (07002 on SQL Server, HY000 on SQLite and PostgreSQL). </p>
+<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> with one left unbound fails (07002 on SQL Server and the native SQLite3 driver, HY000 through the SQLite and PostgreSQL ODBC drivers, measured on Windows). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l02102">2102</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l02132">2132</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a22bf72f446ee535304bb79155891eb15">ExecuteBatch</a>.</p>
 
 </div>
 </div>
@@ -959,7 +1095,7 @@ template&lt;SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range...
 </div><div class="memdoc">
 <p>Executes the prepared statement on a batch of data.</p>
 <p>Each parameter represents a column, to be bound as input parameter, and the number of elements in these bound column containers will mandate how many executions will happen.</p>
-<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> with one left unbound fails (07002 on SQL Server, HY000 on SQLite and PostgreSQL). </p>
+<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> with one left unbound fails (07002 on SQL Server and the native SQLite3 driver, HY000 through the SQLite and PostgreSQL ODBC drivers, measured on Windows). </p>
 
 </div>
 </div>
@@ -989,7 +1125,7 @@ template&lt;SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range...
       </table>
 </div><div class="memdoc">
 <p>Executes the prepared statement on a batch of SqlRawColumn-prepared data.</p>
-<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> with one left unbound fails (07002 on SQL Server, HY000 on SQLite and PostgreSQL).</p>
+<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> with one left unbound fails (07002 on SQL Server and the native SQLite3 driver, HY000 through the SQLite and PostgreSQL ODBC drivers, measured on Windows).</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">columns</td><td>The columns to bind as input parameters. </td></tr>
@@ -1000,8 +1136,8 @@ template&lt;SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range...
 
 </div>
 </div>
-<a id="abad0858c1d8904405879ee69b559742e" name="abad0858c1d8904405879ee69b559742e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#abad0858c1d8904405879ee69b559742e">&#9670;&#160;</a></span>ExecuteBatch() <span class="overload">[3/5]</span></h2>
+<a id="a3e5743b8bf30ce1e7c3c040e74468821" name="a3e5743b8bf30ce1e7c3c040e74468821"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3e5743b8bf30ce1e7c3c040e74468821">&#9670;&#160;</a></span>ExecuteBatch() <span class="overload">[3/5]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1021,13 +1157,13 @@ template&lt;SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range...
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">std::span&lt; SQLUSMALLINT &gt;&#160;</td>
+          <td class="paramtype">std::span&lt; <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a55b0019d0cef1a03834a6143b4a65113">Driver::Odbc::RowStatus</a> &gt;&#160;</td>
           <td class="paramname"><em>paramStatus</em>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">SQLULEN &amp;&#160;</td>
+          <td class="paramtype"><a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a331d7289f106e67758155c54dfb0ccfa">Driver::Odbc::ProcessedCount</a> &amp;&#160;</td>
           <td class="paramname"><em>paramsProcessed</em>&#160;</td>
         </tr>
         <tr>
@@ -1039,7 +1175,7 @@ template&lt;SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range...
 </div><div class="memdoc">
 <p>Executes the prepared statement on a batch of SqlRawColumn-prepared data, reporting the outcome of each row (parameter set).</p>
 <p>Unlike the overload without a status array, this one does not accept a partial success: a driver that continues past a failing parameter set (SQL Server does) returns <code>SQL_SUCCESS_WITH_INFO</code>, which only the status array tells apart from a full success. The status and processed pointers are bound for this execution only, and reset on every exit.</p>
-<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> with one left unbound fails (07002 on SQL Server, HY000 on SQLite and PostgreSQL).</p>
+<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> with one left unbound fails (07002 on SQL Server and the native SQLite3 driver, HY000 through the SQLite and PostgreSQL ODBC drivers, measured on Windows).</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">columns</td><td>The columns to bind as input parameters. </td></tr>
@@ -1057,6 +1193,8 @@ template&lt;SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range...
   </table>
   </dd>
 </dl>
+
+<p class="reference">References <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a22bf72f446ee535304bb79155891eb15">ExecuteBatch</a>.</p>
 
 </div>
 </div>
@@ -1090,8 +1228,8 @@ requires (sizeof...(ColumnAccessors) &gt;= 1 &amp;&amp; (std::invocable&lt;Colum
 </div><div class="memdoc">
 <p>Executes the prepared statement once per row of a <em>row-major</em> batch, preferring native ODBC row-wise array binding (a single zero-copy <code>SQLExecute</code>) and transparently falling back to a prepare-once + per-row execute when native binding is not possible.</p>
 <p>Unlike the column-major <code>ExecuteBatch</code> overloads, the data here is laid out as an array of row structs (e.g. records). Each <code>accessors</code> invocable maps a row to one bound column's value, returning a reference into the row (so the native path binds the value in place): </p><div class="fragment"><div class="line">stmt.ExecuteBatch(std::span { records }, [](Record <span class="keyword">const</span>&amp; r) -&gt; <span class="keyword">auto</span> <span class="keyword">const</span>&amp; { <span class="keywordflow">return</span> r.id.Value(); }, ...);</div>
-</div><!-- fragment --><p>The native row-wise path is taken when every column value type is row-bindable (<code>SqlNativeRowBindableValue</code>, or <code>std::optional</code> of such a non-numeric type), every accessor returns an lvalue reference, the row stride satisfies the indicator-alignment requirement, and the driver advertises parameter-array support (<a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#ac4ea8b83a43459581e2a52a568c595c5">SqlConnection::SupportsNativeRowBatch</a>). A per-row runtime stride check guards against accessors that are not constant-offset subobjects. Otherwise the soft path is used, which correctly binds every supported type (strings, binary, variant, <code>std::optional</code> of any type, …) one row at a time.</p>
-<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> with one left unbound fails (07002 on SQL Server, HY000 on SQLite and PostgreSQL).</p>
+</div><!-- fragment --><p>The native row-wise path is taken when every column value type is row-bindable (<code>SqlNativeRowBindableValue</code>, or <code>std::optional</code> of such a non-numeric type), every accessor returns an lvalue reference, the row stride satisfies the indicator-alignment requirement, and the driver advertises parameter-array support (<a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#ac4ea8b83a43459581e2a52a568c595c5">SqlConnection::SupportsNativeRowBatch</a>). A per-row runtime stride check guards against accessors that are not constant-offset subobjects. Otherwise the soft path is used, which correctly binds every supported type (strings, binary, variant, <code>std::optional</code> of any type, …) one row at a time. An accessor may also return its value by value (a computed or converted value): the soft path keeps that value alive until its row has executed. An accessor may be called more than once per row (a check of every row's values runs before the first row is bound), and the accessors of one row are called in an unspecified order, so they should be free of side effects.</p>
+<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> with one left unbound fails (07002 on SQL Server and the native SQLite3 driver, HY000 through the SQLite and PostgreSQL ODBC drivers, measured on Windows).</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">rows</td><td>Contiguous range of row structs (e.g. <code>std::span&lt;Record const&gt;</code>). </td></tr>
@@ -1101,7 +1239,7 @@ requires (sizeof...(ColumnAccessors) &gt;= 1 &amp;&amp; (std::invocable&lt;Colum
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>A result cursor for the executed batch (empty when <code>rows</code> is empty). </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l02146">2146</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l02179">2179</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -1141,9 +1279,7 @@ requires (sizeof...(ColumnAccessors) &gt;= 1 &amp;&amp; (std::invocable&lt;Colum
 
 <p>Executes the given query directly. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03183">3183</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93">ExecuteDirect</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03270">3270</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -1216,9 +1352,7 @@ requires std::invocable&lt;Callable, <a class="el" href="../../d8/d65/classLight
 
 <p>Executes an SQL migration query, as created b the callback. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03194">3194</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
-
-<p class="reference">References <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a5fc4cc43a9872a2f817213f630fd603b">Lightweight::SqlConnection::ClearPreparedStatementCache()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01682">Connection()</a>, <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93">ExecuteDirect</a>, and <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00874">Lightweight::SqlConnection::QueryFormatter()</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03281">3281</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -1261,11 +1395,9 @@ requires (!std::same_as&lt;T, <a class="el" href="../../df/d3f/structLightweight
 <p>Executes the given query, assuming that only one result row and column is affected, that one will be returned.</p>
 <dl class="section return"><dt>Returns</dt><dd>The first column of the first row, or <code>std::nullopt</code> when that value is NULL or the query returned no row. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03235">3235</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03322">3322</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93">ExecuteDirect</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04068">Lightweight::DataMapper::Execute()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04076">Lightweight::DataMapper::Execute()</a>.</p>
 
 </div>
 </div>
@@ -1314,9 +1446,9 @@ requires (std::same_as&lt;T, <a class="el" href="../../df/d3f/structLightweight_
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03252">3252</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03339">3339</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93">ExecuteDirect</a>, <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00036">Lightweight::SqlErrorInfo::nativeErrorCode</a>, and <a class="el" href="../../d3/de6/SqlNullValue_8hpp_source.html#l00022">Lightweight::SqlNullValue</a>.</p>
+<p class="reference">References <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00031">Lightweight::SqlErrorInfo::nativeErrorCode</a>, and <a class="el" href="../../d3/de6/SqlNullValue_8hpp_source.html#l00026">Lightweight::SqlNullValue</a>.</p>
 
 </div>
 </div>
@@ -1359,7 +1491,7 @@ requires (!std::same_as&lt;T, <a class="el" href="../../df/d3f/structLightweight
 <p>Executes the given query, assuming that only one result row and column is affected, that one will be returned.</p>
 <dl class="section return"><dt>Returns</dt><dd>The first column of the first row, or <code>std::nullopt</code> when that value is NULL or the query returned no row. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03269">3269</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03356">3356</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -1408,7 +1540,7 @@ requires (std::same_as&lt;T, <a class="el" href="../../df/d3f/structLightweight_
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03276">3276</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03363">3363</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -1445,6 +1577,102 @@ requires (std::same_as&lt;T, <a class="el" href="../../df/d3f/structLightweight_
 
 </div>
 </div>
+<a id="a5826872839a5c3bbd53d6985c61cb932" name="a5826872839a5c3bbd53d6985c61cb932"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5826872839a5c3bbd53d6985c61cb932">&#9670;&#160;</a></span>VisitDriver() <span class="overload">[3/4]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename F &gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_FORCE_INLINE decltype(auto) Lightweight::SqlStatement::VisitDriver </td>
+          <td>(</td>
+          <td class="paramtype">std::string_view&#160;</td>
+          <td class="paramname"><em>operation</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">F &amp;&amp;&#160;</td>
+          <td class="paramname"><em>f</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Visits the statement's real driver struct (see the declaration). </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">operation</td><td>The name of the operation <code>f</code> performs, for the error message. </td></tr>
+    <tr><td class="paramname">f</td><td>Called with the driver's statement struct by reference. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>What <code>f</code> returns. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01593">1593</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a2c26246da595f4800358e323105fe55b" name="a2c26246da595f4800358e323105fe55b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2c26246da595f4800358e323105fe55b">&#9670;&#160;</a></span>VisitDriver() <span class="overload">[4/4]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename F &gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_FORCE_INLINE decltype(auto) Lightweight::SqlStatement::VisitDriver </td>
+          <td>(</td>
+          <td class="paramtype">std::string_view&#160;</td>
+          <td class="paramname"><em>operation</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">F &amp;&amp;&#160;</td>
+          <td class="paramname"><em>f</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Visits the statement's driver struct read-only (see the declaration). </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">operation</td><td>The name of the operation <code>f</code> performs, for the error message. </td></tr>
+    <tr><td class="paramname">f</td><td>Called with the driver's statement struct by const reference. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>What <code>f</code> returns. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01603">1603</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+
+</div>
+</div>
 <a id="ac19f8c92550b34319f2f7b48ec32c149" name="ac19f8c92550b34319f2f7b48ec32c149"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac19f8c92550b34319f2f7b48ec32c149">&#9670;&#160;</a></span>BindOutputColumns()</h2>
 
@@ -1473,12 +1701,12 @@ template&lt;SqlOutputColumnBinder... Args&gt; </div>
 
 <p>Out-of-line definition of <code>SqlStatement::BindOutputColumns</code>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01736">1736</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01666">1666</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
-<a id="ac66639f5638350e2aeefa8270edbb7c3" name="ac66639f5638350e2aeefa8270edbb7c3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac66639f5638350e2aeefa8270edbb7c3">&#9670;&#160;</a></span>BindOutputColumnNow()</h2>
+<a id="a8b02b7af2f7b5c18f676f6fdcfcefa8b" name="a8b02b7af2f7b5c18f676f6fdcfcefa8b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8b02b7af2f7b5c18f676f6fdcfcefa8b">&#9670;&#160;</a></span>BindOutputColumnNow()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1491,7 +1719,7 @@ template&lt;SqlOutputColumnBinder T&gt; </div>
         <tr>
           <td class="memname">LIGHTWEIGHT_FORCE_INLINE void Lightweight::SqlStatement::BindOutputColumnNow </td>
           <td>(</td>
-          <td class="paramtype">SQLUSMALLINT&#160;</td>
+          <td class="paramtype">SqlColumnIndex&#160;</td>
           <td class="paramname"><em>column</em>, </td>
         </tr>
         <tr>
@@ -1528,12 +1756,12 @@ template&lt;SqlOutputColumnBinder T&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01765">1765</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01722">1722</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
-<a id="a29cec4857dff71c1d19a1c023fce84ed" name="a29cec4857dff71c1d19a1c023fce84ed"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a29cec4857dff71c1d19a1c023fce84ed">&#9670;&#160;</a></span>BindOutputColumn()</h2>
+<a id="ad37e3c49f977cb1a83ae6fa49a453ef5" name="ad37e3c49f977cb1a83ae6fa49a453ef5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad37e3c49f977cb1a83ae6fa49a453ef5">&#9670;&#160;</a></span>BindOutputColumn()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1546,7 +1774,7 @@ template&lt;SqlOutputColumnBinder T&gt; </div>
         <tr>
           <td class="memname">LIGHTWEIGHT_FORCE_INLINE void Lightweight::SqlStatement::BindOutputColumn </td>
           <td>(</td>
-          <td class="paramtype">SQLUSMALLINT&#160;</td>
+          <td class="paramtype">SqlColumnIndex&#160;</td>
           <td class="paramname"><em>columnIndex</em>, </td>
         </tr>
         <tr>
@@ -1570,12 +1798,12 @@ template&lt;SqlOutputColumnBinder T&gt; </div>
 
 <p>Out-of-line definition of <code>SqlStatement::BindOutputColumn</code>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01818">1818</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01789">1789</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
-<a id="a1c1302b59a4e88fae7cb709df44699ea" name="a1c1302b59a4e88fae7cb709df44699ea"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1c1302b59a4e88fae7cb709df44699ea">&#9670;&#160;</a></span>BindInputParameter() <span class="overload">[3/4]</span></h2>
+<a id="a0b8b2bd2cc26bbd562a193ff831a7f45" name="a0b8b2bd2cc26bbd562a193ff831a7f45"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0b8b2bd2cc26bbd562a193ff831a7f45">&#9670;&#160;</a></span>BindInputParameter() <span class="overload">[3/4]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1588,7 +1816,7 @@ template&lt;SqlInputParameterBinder Arg&gt; </div>
         <tr>
           <td class="memname">LIGHTWEIGHT_FORCE_INLINE void Lightweight::SqlStatement::BindInputParameter </td>
           <td>(</td>
-          <td class="paramtype">SQLSMALLINT&#160;</td>
+          <td class="paramtype">std::int16_t&#160;</td>
           <td class="paramname"><em>columnIndex</em>, </td>
         </tr>
         <tr>
@@ -1612,24 +1840,24 @@ template&lt;SqlInputParameterBinder Arg&gt; </div>
 
 <p></p>
 <p>Binds an input parameter to the prepared statement at the given column index.</p>
-<p>The value is bound by address: the driver reads it at every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> until the parameter is bound again or another query is prepared, so <code>arg</code> must stay alive as long as it is executed. Temporaries are therefore rejected at compile time. A copy the binder made of <code>arg</code> (e.g. a converted string) is kept by the statement for as long as the binding.</p>
-<p>Some binders bind a copy, made when binding, rather than <code>arg</code> itself: <code><a class="el" href="../../df/d7c/structLightweight_1_1SqlGuid.html">SqlGuid</a></code>, <code><a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html" title="A fixed-point decimal whose precision and scale are known only at run time.">SqlDynamicNumeric</a></code>, text that is converted (UTF-8 and UTF-32 strings everywhere, narrow strings on PostgreSQL or under the SQLite driver's code-page option), <code><a class="el" href="../../d6/dfa/structLightweight_1_1SqlDateTime.html">SqlDateTime</a></code> on the legacy SQL Server driver, and on SQLite <code>int8_t</code> and <code>uint32_t</code>. For those, a change to <code>arg</code> after binding is not seen by the next <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code>: bind the value again (or pass it to <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code>) after changing it.</p>
+<p>The value is bound by address: the driver reads it at every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> until the parameter is bound again or another query is prepared, so <code>arg</code> must stay alive as long as it is executed. Temporaries are therefore rejected at compile time. A copy the binder made of <code>arg</code> (e.g. a converted string) is kept by the statement for as long as the binding.</p>
+<p>Some binders bind a copy, made when binding, rather than <code>arg</code> itself: <code><a class="el" href="../../df/d7c/structLightweight_1_1SqlGuid.html">SqlGuid</a></code>, <code><a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html" title="A fixed-point decimal whose precision and scale are known only at run time.">SqlDynamicNumeric</a></code>, text that is converted (UTF-8 and UTF-32 strings everywhere, narrow strings on PostgreSQL or under the SQLite driver's code-page option), <code><a class="el" href="../../d6/dfa/structLightweight_1_1SqlDateTime.html">SqlDateTime</a></code> on the legacy SQL Server driver, and on SQLite <code>int8_t</code> and <code>uint32_t</code>. For those, a change to <code>arg</code> after binding is not seen by the next <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code>: bind the value again (or pass it to <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code>) after changing it.</p>
 <p>The indicator and staging storage a bind takes belongs to its parameter and is reused by that parameter's binding after next, so binding by hand and executing in a loop, prepared or direct, holds at most two bindings' storage per parameter; it is freed with the statement. A copy a binder made is released when its parameter is bound again after an execution, so it does not accumulate either.</p>
-<p>The values an execute with arguments or a batch bound need not outlive that call, so the first bind by hand after it resets those bindings: bind every parameter again before the next <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code>, or it fails with the driver's "parameter not bound" error.</p>
+<p>The values an execute with arguments or a batch bound need not outlive that call, so the first bind by hand after it resets those bindings: bind every parameter again before the next <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code>, or it fails with the driver's "parameter not bound" error.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">columnIndex</td><td>The 1-based parameter index. </td></tr>
-    <tr><td class="paramname">arg</td><td>The value to bind; it must outlive every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> of this binding.   </td></tr>
+    <tr><td class="paramname">arg</td><td>The value to bind; it must outlive every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> of this binding.   </td></tr>
   </table>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01836">1836</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01809">1809</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
-<a id="aca574aabad03fc30adc6f52bb935cf2c" name="aca574aabad03fc30adc6f52bb935cf2c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aca574aabad03fc30adc6f52bb935cf2c">&#9670;&#160;</a></span>BindInputParameter() <span class="overload">[4/4]</span></h2>
+<a id="ab76097096d4719a4acb8ca994e63990f" name="ab76097096d4719a4acb8ca994e63990f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab76097096d4719a4acb8ca994e63990f">&#9670;&#160;</a></span>BindInputParameter() <span class="overload">[4/4]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1642,7 +1870,7 @@ template&lt;SqlInputParameterBinder Arg, typename ColumnName &gt; </div>
         <tr>
           <td class="memname">LIGHTWEIGHT_FORCE_INLINE void Lightweight::SqlStatement::BindInputParameter </td>
           <td>(</td>
-          <td class="paramtype">SQLSMALLINT&#160;</td>
+          <td class="paramtype">std::int16_t&#160;</td>
           <td class="paramname"><em>columnIndex</em>, </td>
         </tr>
         <tr>
@@ -1675,13 +1903,13 @@ template&lt;SqlInputParameterBinder Arg, typename ColumnName &gt; </div>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">columnIndex</td><td>The 1-based parameter index. </td></tr>
-    <tr><td class="paramname">arg</td><td>The value to bind; it must outlive every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> of this binding. </td></tr>
+    <tr><td class="paramname">arg</td><td>The value to bind; it must outlive every <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> of this binding. </td></tr>
     <tr><td class="paramname">columnNameHint</td><td>The column name, reported to the SQL logger.   </td></tr>
   </table>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01848">1848</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01824">1824</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -1724,9 +1952,9 @@ template&lt;SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range...
 <p></p>
 <p>Executes the prepared statement on a batch of data.</p>
 <p>Each parameter represents a column, to be bound as input parameter, and the number of elements in these bound column containers will mandate how many executions will happen.</p>
-<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="SQLExecute of a prepared statement.">Execute()</a></code> with one left unbound fails (07002 on SQL Server, HY000 on SQLite and PostgreSQL).   </p>
+<p>A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must then be bound again: an <code><a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" title="The execution of a prepared statement (SqlStatement::Execute).">Execute()</a></code> with one left unbound fails (07002 on SQL Server and the native SQLite3 driver, HY000 through the SQLite and PostgreSQL ODBC drivers, measured on Windows).   </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l02090">2090</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l02116">2116</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>

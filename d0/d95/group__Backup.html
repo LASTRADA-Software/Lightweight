@@ -91,7 +91,8 @@ $(document).ready(function(){initNavTree('d0/d95/group__Backup.html','../../'); 
 
 <div class="header">
   <div class="summary">
-<a href="#nested-classes">Classes</a>  </div>
+<a href="#nested-classes">Classes</a> &#124;
+<a href="#enum-members">Enumerations</a>  </div>
   <div class="headertitle"><div class="title">Backup and Restore</div></div>
 </div><!--header-->
 <div class="contents">
@@ -121,10 +122,49 @@ Classes</h2></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/dfd/classLightweight_1_1SqlBackup_1_1TableFilter.html">Lightweight::SqlBackup::TableFilter</a></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="enum-members" name="enum-members"></a>
+Enumerations</h2></td></tr>
+<tr class="memitem:ga0ed2bbc63827e3c0acd7c2dff53c88f9" id="r_ga0ed2bbc63827e3c0acd7c2dff53c88f9"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d0/d95/group__Backup.html#ga0ed2bbc63827e3c0acd7c2dff53c88f9">Lightweight::SqlBackup::RefusedColumnDefault</a> : std::uint8_t { <a class="el" href="../../d0/d95/group__Backup.html#gga0ed2bbc63827e3c0acd7c2dff53c88f9ace1c88f78b3c4522d81409dd7f7f4261">RefusedColumnDefault::FailTable</a>
+, <a class="el" href="../../d0/d95/group__Backup.html#gga0ed2bbc63827e3c0acd7c2dff53c88f9a99acebff04a71d8bcf757fde1994b19a">RefusedColumnDefault::DropDefault</a>
+ }</td></tr>
+<tr class="separator:ga0ed2bbc63827e3c0acd7c2dff53c88f9"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <p>Parallel chunked database dump and restore, with archive diffing. </p>
 <p>Backups are taken online without a snapshot, so an archive carries no cross-table consistency guarantee. </p>
+<h2 class="groupheader">Enumeration Type Documentation</h2>
+<a id="ga0ed2bbc63827e3c0acd7c2dff53c88f9" name="ga0ed2bbc63827e3c0acd7c2dff53c88f9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga0ed2bbc63827e3c0acd7c2dff53c88f9">&#9670;&#160;</a></span>RefusedColumnDefault</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="../../d0/d95/group__Backup.html#ga0ed2bbc63827e3c0acd7c2dff53c88f9">Lightweight::SqlBackup::RefusedColumnDefault</a> : std::uint8_t</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>What restore does with a column default the target database's dialect does not accept from an archive (see <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a7508d4ff09f9c063c40334e02183300a" title="Tells why expression is not accepted as a column default from an untrusted source.">SqlQueryFormatter::ColumnDefaultProblem()</a>). </p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="gga0ed2bbc63827e3c0acd7c2dff53c88f9ace1c88f78b3c4522d81409dd7f7f4261" name="gga0ed2bbc63827e3c0acd7c2dff53c88f9ace1c88f78b3c4522d81409dd7f7f4261"></a>FailTable&#160;</td><td class="fielddoc"><p>The table is not restored: an error names the table and column; the other tables restore. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="gga0ed2bbc63827e3c0acd7c2dff53c88f9a99acebff04a71d8bcf757fde1994b19a" name="gga0ed2bbc63827e3c0acd7c2dff53c88f9a99acebff04a71d8bcf757fde1994b19a"></a>DropDefault&#160;</td><td class="fielddoc"><p>The column is created without the default: a warning names the table and column. </p>
+</td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00109">109</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+
+</div>
+</div>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <!-- start footer part -->

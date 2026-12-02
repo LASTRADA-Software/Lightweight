@@ -6,10 +6,14 @@ var searchData=
   ['blockfetches_3',['blockFetches',['../df/d4e/structLightweight_1_1SqlStatisticsSnapshot.html#ac2368297f19fc2e78636a129ac09909b',1,'Lightweight::SqlStatisticsSnapshot']]],
   ['blocksize_4',['BlockSize',['../d2/d43/classLightweight_1_1SqlBackup_1_1Sha256.html#a0b95549d0a226e34ee256fba54134374',1,'Lightweight::SqlBackup::Sha256']]],
   ['booleantruemaybeminusone_5',['booleanTrueMayBeMinusOne',['../dc/d1c/structLightweight_1_1SqlOutputColumnStaging.html#af04a65ea6a3f8f53060a663731b8aebe',1,'Lightweight::SqlOutputColumnStaging']]],
-  ['bounddata_6',['boundData',['../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a8297f2276b616a20d92930965b1939f0',1,'Lightweight::SqlOutputColumnPreFetch']]],
-  ['boundsize_7',['boundSize',['../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a2ae59b52d5be43c143956e147a1be016',1,'Lightweight::SqlOutputColumnPreFetch']]],
-  ['bucketcount_8',['BucketCount',['../df/d78/structLightweight_1_1SqlLatencyHistogram.html#a8761e5a3937cfc780372139a4cee5957',1,'Lightweight::SqlLatencyHistogram']]],
-  ['buckets_9',['buckets',['../df/d78/structLightweight_1_1SqlLatencyHistogram.html#a29f494ad59a3fdbe440e4dfe88c353ec',1,'Lightweight::SqlLatencyHistogram']]],
-  ['bufferlength_10',['bufferLength',['../da/d07/structLightweight_1_1SqlRawColumnMetadata.html#a7cc9f36813cfe7afbb318d8c0c99963e',1,'Lightweight::SqlRawColumnMetadata']]],
-  ['busytimeout_11',['busyTimeout',['../d9/d23/structLightweight_1_1SqliteConnectionSettings.html#a667752138a5c4017c8cfb614f545cd3e',1,'Lightweight::SqliteConnectionSettings']]]
+  ['boundcolumns_6',['boundColumns',['../d5/d02/structLightweight_1_1Driver_1_1Sqlite3_1_1StatementState.html#a0138a992b620631c569f1d01c1ee2c88',1,'Lightweight::Driver::Sqlite3::StatementState']]],
+  ['bounddata_7',['boundData',['../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a8297f2276b616a20d92930965b1939f0',1,'Lightweight::SqlOutputColumnPreFetch']]],
+  ['boundparametercount_8',['boundParameterCount',['../d5/d02/structLightweight_1_1Driver_1_1Sqlite3_1_1StatementState.html#a4cbd292e758318dba58e4f7e646cbca0',1,'Lightweight::Driver::Sqlite3::StatementState']]],
+  ['boundparameters_9',['boundParameters',['../d5/d02/structLightweight_1_1Driver_1_1Sqlite3_1_1StatementState.html#a85db39e3bfc7c4acca7e80de96f73744',1,'Lightweight::Driver::Sqlite3::StatementState']]],
+  ['boundsize_10',['boundSize',['../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a2ae59b52d5be43c143956e147a1be016',1,'Lightweight::SqlOutputColumnPreFetch']]],
+  ['bracketnames_11',['bracketNames',['../d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#aa4799e4381390993a7989d9644531224',1,'Lightweight::ColumnDefaultGrammar']]],
+  ['bucketcount_12',['BucketCount',['../df/d78/structLightweight_1_1SqlLatencyHistogram.html#a8761e5a3937cfc780372139a4cee5957',1,'Lightweight::SqlLatencyHistogram']]],
+  ['buckets_13',['buckets',['../df/d78/structLightweight_1_1SqlLatencyHistogram.html#a29f494ad59a3fdbe440e4dfe88c353ec',1,'Lightweight::SqlLatencyHistogram']]],
+  ['bufferlength_14',['bufferLength',['../da/d07/structLightweight_1_1SqlRawColumnMetadata.html#a7cc9f36813cfe7afbb318d8c0c99963e',1,'Lightweight::SqlRawColumnMetadata']]],
+  ['busytimeout_15',['busyTimeout',['../d9/d23/structLightweight_1_1SqliteConnectionSettings.html#a667752138a5c4017c8cfb614f545cd3e',1,'Lightweight::SqliteConnectionSettings']]]
 ];
