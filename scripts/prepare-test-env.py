@@ -28,6 +28,12 @@ Usage examples::
     python scripts/prepare-test-env.py --backend mssql2022
     python scripts/prepare-test-env.py --backend sqlite3 --skip-docker
     python scripts/prepare-test-env.py --backend postgres --dry-run
+    python scripts/prepare-test-env.py --backend sqlite3-native
+
+The ``sqlite3-native`` backend is the native SQLite3 driver (a build with
+``SQLITE3`` in ``LIGHTWEIGHT_DRIVERS``): it needs neither an ODBC driver nor a
+container, so preparing it installs nothing and only prints its
+``--test-env`` name.
 """
 
 from __future__ import annotations
@@ -54,7 +60,8 @@ class Backend:
     backend is considered ready if *any* of them is installed (the first
     entry is preferred for generated connection strings). This covers
     cross-platform naming differences such as "SQLite3" on Linux vs
-    "SQLite3 ODBC Driver" on Windows.
+    "SQLite3 ODBC Driver" on Windows. An empty tuple means the backend needs
+    no ODBC driver at all (the native SQLite3 driver).
     """
     name: str
     docker_db: str | None
@@ -63,6 +70,7 @@ class Backend:
 
 BACKENDS: dict[str, Backend] = {
     "sqlite3":   Backend("sqlite3",   None,         ("SQLite3", "SQLite3 ODBC Driver")),
+    "sqlite3-native": Backend("sqlite3-native", None, ()),
     "mssql2017": Backend("mssql2017", "mssql2017",  ("ODBC Driver 18 for SQL Server",)),
     "mssql2019": Backend("mssql2019", "mssql2019",  ("ODBC Driver 18 for SQL Server",)),
     "mssql2022": Backend("mssql2022", "mssql2022",  ("ODBC Driver 18 for SQL Server",)),
@@ -229,6 +237,9 @@ def first_installed_driver(backend: Backend) -> str | None:
 # --------------------------------------------------------------------------- #
 
 def install_drivers(backend: Backend) -> None:
+    if not backend.odbc_drivers:
+        say(f"  {Colors.green('OK')} no ODBC driver needed (the native SQLite3 driver is linked into the library)")
+        return
     # A backend is satisfied as long as any one of its driver alternatives
     # is present. Cross-platform naming differs (Linux: "SQLite3",
     # Windows: "SQLite3 ODBC Driver") — accept whichever is already there.

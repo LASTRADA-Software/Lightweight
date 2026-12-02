@@ -18,3 +18,8 @@ ODBC_CONNECTION_STRING:
   postgres: Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Uid=postgres;Pwd=Lightweight!Test42;Database=test;LFConversion=0;BoolsAsChar=0
   postgres_unicode: Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Uid=postgres;Pwd=Lightweight!Test42;Database=test;LFConversion=0;BoolsAsChar=0
   sqlite3: Driver={SQLite3 ODBC Driver};Database=test.db
+
+# Test environments that run on the native SQLite3 driver (a build with SQLITE3 in LIGHTWEIGHT_DRIVERS): the value
+# is the database file. A .test-env.local.yml replaces this file as a whole, so it must carry this key too.
+NATIVE_SQLITE3:
+  sqlite3-native: "test-native.db"
