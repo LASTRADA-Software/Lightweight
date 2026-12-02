@@ -14,9 +14,6 @@ set(LIGHTWEIGHT_POOL_MAX_LIFETIME_MS "0" CACHE STRING "Retire a pooled connectio
 set(LIGHTWEIGHT_POOL_PREPARED_STATEMENT_CACHE_CAPACITY "0" CACHE STRING "Prepared-statement cache capacity of each pooled connection (0 disables the cache)")
 
 if(NOT WIN32)
-    find_package(SQLite3 REQUIRED)
-    include_directories(${SQLITE3_INCLUDE_DIR})
-
     # find unixODBC via pkg-config
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(ODBC REQUIRED odbc)

@@ -17,7 +17,7 @@ if(MSVC)
         target_compile_options(Lightweight PRIVATE /MP)
     endif()
 else()
-    set(TEST_LIBRARIES ${TEST_LIBRARIES} odbc ${SQLITE3_LIBRARY}) # FIXME: should be PkgConfig::ODBC in Lightweight target already
+    set(TEST_LIBRARIES ${TEST_LIBRARIES} odbc) # FIXME: should be PkgConfig::ODBC in Lightweight target already
 endif()
 
 target_link_libraries(LightweightTest PRIVATE ${TEST_LIBRARIES})
