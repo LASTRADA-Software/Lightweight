@@ -289,10 +289,10 @@ list(APPEND SOURCE_FILES
 
 # The native SQLite3 driver's own tests, only when that driver is built.
 if("SQLITE3" IN_LIST LIGHTWEIGHT_DRIVERS)
-    list(APPEND SOURCE_FILES Sqlite3DriverTests.cpp)
+    list(APPEND SOURCE_FILES Sqlite3DriverTests.cpp Sqlite3SchemaTests.cpp)
     # The on-disk proof that both drivers store and read the same: needs the two of them.
     if(LIGHTWEIGHT_HAS_ODBC)
-        list(APPEND SOURCE_FILES CrossDriverTests.cpp ClassifierParityTests.cpp)
+        list(APPEND SOURCE_FILES CrossDriverTests.cpp CrossDriverSchemaTests.cpp ClassifierParityTests.cpp CoexistenceTests.cpp)
     endif()
     # One of them calls SQLite directly on the library's own connection, so it is compiled only where the test
     # provably shares the library's SQLite instance: a shared SQLite package (LIGHTWEIGHT_SQLITE3_SHARED, see
