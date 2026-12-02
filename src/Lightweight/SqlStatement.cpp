@@ -1460,6 +1460,7 @@ RowArrayCursor SqlStatement::ExecuteBatchFetch(std::string_view query, std::size
 
     m_preparedQuery.clear();
     m_reusedPreparedQuery = false;
+    m_data->describedParameterTypes.reset();
     m_numColumns.reset();
 
     // See the note in Prepare(): raw SQL must not inherit a previous query's column names.
