@@ -346,6 +346,8 @@ if(WIN32)
         message(STATUS "System/vcpkg libzip found via find_package")
         # vcpkg provides libzip::zip, create alias to match the CPM target name used elsewhere.
         add_library(zip ALIAS libzip::zip)
+        # The installed package's config finds it again where its link interface names it (a static library).
+        set(LIGHTWEIGHT_LIBZIP_FROM_PACKAGE ON)
     endif()
 endif()
 
@@ -366,6 +368,8 @@ if(NOT TARGET zip)
         target_include_directories(zip INTERFACE ${LIBZIP_INCLUDE_DIRS})
         target_link_libraries(zip INTERFACE ${LIBZIP_LINK_LIBRARIES})
         target_link_options(zip INTERFACE ${LIBZIP_LDFLAGS})
+        # The installed package's config creates the same `zip` target again where its link interface names it.
+        set(LIGHTWEIGHT_LIBZIP_FROM_PKGCONFIG ON)
     else()
         if(NOT WIN32)
             message(STATUS "System libzip not found, downloading via CPM...")

@@ -7,6 +7,27 @@ find_dependency(reflection-cpp)
 if(@LIGHTWEIGHT_ENABLE_TRACY@)
     find_dependency(Tracy CONFIG)
 endif()
+# libzip (the SqlBackup engine's archives) is linked privately. A static library still names it in its link
+# interface. It is found again the way the build found it, so that the name the link interface carries resolves: a
+# libzip CMake package (libzip::zip, vcpkg), or pkg-config's libzip as the target `zip`. Never the CMake package where
+# the build used pkg-config: Ubuntu's libzip config names programs of other packages and fails find_package outright.
+if(NOT "@LIGHTWEIGHT_BUILD_SHARED@")
+    if("@LIGHTWEIGHT_LIBZIP_FROM_PACKAGE@")
+        find_dependency(libzip CONFIG)
+    elseif("@LIGHTWEIGHT_LIBZIP_FROM_PKGCONFIG@" AND NOT TARGET zip)
+        # As the build: pkg-config if it is there; without it the exported name stays a plain library (-lzip).
+        find_package(PkgConfig QUIET)
+        if(PKG_CONFIG_FOUND)
+            pkg_check_modules(LIBZIP QUIET libzip)
+        endif()
+        if(LIBZIP_FOUND)
+            add_library(zip INTERFACE IMPORTED)
+            target_include_directories(zip INTERFACE ${LIBZIP_INCLUDE_DIRS})
+            target_link_libraries(zip INTERFACE ${LIBZIP_LINK_LIBRARIES})
+            target_link_options(zip INTERFACE ${LIBZIP_LDFLAGS})
+        endif()
+    endif()
+endif()
 
 # prevent repeatedly including the targets
 if(NOT TARGET Lightweight::Lightweight)
