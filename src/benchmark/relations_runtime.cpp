@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -107,7 +108,11 @@ void Report(char const* name, double ms, size_t rows)
 }
 } // namespace
 
-int main(int argc, char** argv)
+namespace
+{
+
+/// The benchmark itself; @p argc and @p argv as main's. @return The exit status.
+int Run(int argc, char** argv)
 {
     size_t const owners = argc > 1 ? std::stoul(argv[1]) : 500;
     size_t const childrenPerOwner = argc > 2 ? std::stoul(argv[2]) : 10;
@@ -300,4 +305,27 @@ int main(int argc, char** argv)
     }
 
     return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    // The counting logger is a static of this file, destroyed before the library's statics are. The connection pool,
+    // one of them, closes its idle connections (the relation loads borrowed them) at exit and reports that to the
+    // logger, which then no longer exists: the process aborted after printing every result. So the library gets its
+    // own logger back before main returns.
+    auto& libraryLogger = SqlLogger::GetLogger();
+    auto result = EXIT_FAILURE;
+    try
+    {
+        result = Run(argc, argv);
+    }
+    catch (std::exception const& e)
+    {
+        std::fflush(stdout);
+        std::fprintf(stderr, "LightweightRelationBenchmark failed: %s\n", e.what());
+    }
+    SqlLogger::SetLogger(libraryLogger);
+    return result;
 }
