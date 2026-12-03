@@ -231,7 +231,7 @@ namespace
         void OnConnectionOpened(SqlConnection const& connection) override
         {
             MarkIdle();
-            WriteMessage("Connection {} opened: {}", connection.ConnectionId(), connection.ConnectionString().Sanitized());
+            WriteMessage("Connection {} opened: {}", connection.ConnectionId(), Sanitized(connection.ConnectInfo()));
         }
 
         void OnConnectionClosed(SqlConnection const& connection) override

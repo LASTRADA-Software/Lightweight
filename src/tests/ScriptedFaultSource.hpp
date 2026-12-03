@@ -2,8 +2,8 @@
 
 #pragma once
 
+#include <Lightweight/Driver/Odbc/Diagnostics.hpp>
 #include <Lightweight/SqlError.hpp>
-#include <Lightweight/Utils.hpp>
 
 #include <map>
 #include <mutex>
@@ -30,7 +30,7 @@ namespace Lightweight::Tests
 /// This narrowing is a convenience, not a safety requirement: the seam itself skips injection while
 /// the handle is still null, so the half-constructed/half-destroyed-object hazard is closed in the
 /// library rather than by this filter.
-class ScriptedFaultSource: public SqlFaultSource
+class ScriptedFaultSource: public Driver::Odbc::SqlFaultSource
 {
   public:
     /// Scripts @p failureCount failures carrying @p error.
@@ -134,9 +134,9 @@ class ScopedFaultSource
   public:
     /// Installs @p source.
     /// @param source The source to install; it must outlive this object.
-    explicit ScopedFaultSource(SqlFaultSource* source) noexcept
+    explicit ScopedFaultSource(Driver::Odbc::SqlFaultSource* source) noexcept
     {
-        SetFaultSource(source);
+        Driver::Odbc::SetFaultSource(source);
     }
 
     ScopedFaultSource(ScopedFaultSource const&) = delete;
@@ -146,7 +146,7 @@ class ScopedFaultSource
 
     ~ScopedFaultSource()
     {
-        SetFaultSource(nullptr);
+        Driver::Odbc::SetFaultSource(nullptr);
     }
 };
 

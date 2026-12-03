@@ -3,7 +3,8 @@
 #pragma once
 
 // <sql.h> below needs a few symbols resolved first — see SqlOdbcPrelude.hpp's header comment.
-#include "DataBinder/UnicodeConverter.hpp"
+#include "../../DataBinder/UnicodeConverter.hpp"
+#include "../../SqlColumnText.hpp"
 #include "SqlOdbcPrelude.hpp"
 
 #include <concepts>
@@ -24,13 +25,13 @@ namespace Lightweight::detail
 // both 16-bit). Anything else and the reinterpret_casts below would silently corrupt.
 static_assert(sizeof(SQLWCHAR) == sizeof(char16_t), "ODBC W variants require a 16-bit code unit; SQLWCHAR shape mismatch");
 
-/// @brief Converts a UTF-8 string view into a `std::u16string` for ODBC W variants.
-/// Use this rather than `ToUtf16(std::string const&)` from `UnicodeConverter.hpp`:
-/// that overload treats its input as the platform narrow encoding (CP_ACP on
-/// Windows), which silently corrupts UTF-8 bytes >= 0x80.
+/// @brief Converts a UTF-8 string view into a `std::u16string` for ODBC W variants: @ref Utf8ToUtf16, which
+/// `SqlColumnText.hpp` holds for every driver, under the name the ODBC driver's own code uses.
+/// @param utf8 The text, UTF-8.
+/// @return The text, UTF-16.
 inline std::u16string OdbcUtf8ToUtf16(std::string_view utf8)
 {
-    return ToUtf16(std::u8string_view { reinterpret_cast<char8_t const*>(utf8.data()), utf8.size() });
+    return Utf8ToUtf16(utf8);
 }
 
 /// @brief Reinterprets a `char16_t*` buffer as the `SQLWCHAR*` ODBC W variants want.
@@ -94,33 +95,11 @@ struct OdbcNarrowArg
     }
 };
 
-/// @brief Reads the text column @p column of @p cursor as UTF-8.
-///
-/// Catalog and metadata text is fetched as UTF-16 and converted, because a narrow read hands back
-/// whatever the driver chooses for SQL_C_CHAR: the Microsoft SQL Server driver on Windows, for one,
-/// returns a non-ASCII identifier in the client code page rather than UTF-8.
-/// @param cursor A result cursor (or statement) positioned on a row.
-/// @param column The 1-based column.
-/// @return The text, or nothing for NULL.
-template <typename Cursor>
-std::optional<std::string> GetNullableTextColumn(Cursor const& cursor, SQLUSMALLINT column)
-{
-    auto const text = cursor.template GetNullableColumn<std::u16string>(column);
-    if (!text)
-        return std::nullopt;
-    auto const utf8 = ToUtf8(std::u16string_view { *text });
-    return std::string { reinterpret_cast<char const*>(utf8.data()), utf8.size() };
-}
-
-/// @brief Reads the text column @p column of @p cursor as UTF-8, a NULL as the empty string.
-template <typename Cursor>
-std::string GetTextColumn(Cursor const& cursor, SQLUSMALLINT column)
-{
-    return GetNullableTextColumn(cursor, column).value_or(std::string {});
-}
+// GetNullableTextColumn() and GetTextColumn(), which ODBC code here reads catalog text with, are in
+// SqlColumnText.hpp (included above): they serve every driver.
 
 /// @brief Records that @p handle belongs to the connection @p connection, whose driver takes text only
-/// through the ODBC ANSI entry points, so that SqlErrorInfo::FromHandle() reads the handle's diagnostics
+/// through the ODBC ANSI entry points, so that Driver::Odbc::Diagnose() reads the handle's diagnostics
 /// through those as well. Best effort: a handle that cannot be recorded is read wide.
 /// @param handle A connection handle, or a statement handle allocated on @p connection.
 /// @param connection The connection handle; @p handle itself for a connection.

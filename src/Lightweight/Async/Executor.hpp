@@ -70,7 +70,7 @@ class LIGHTWEIGHT_API IResumeScheduler
 /// An executor that runs work synchronously on the calling thread.
 ///
 /// Useful for tests and for degenerate single-threaded configurations where no thread
-/// hand-off is desired. Note that with synchronous ODBC drivers an @ref InlineExecutor
+/// hand-off is desired. Note that with a synchronous driver (every driver today) an @ref InlineExecutor
 /// used as the offload target will block the calling thread for the duration of the call.
 class InlineExecutor final: public IExecutor, public IResumeScheduler
 {

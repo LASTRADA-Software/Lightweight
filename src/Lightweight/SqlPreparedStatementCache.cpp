@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-#include "SqlOdbcWide.hpp"
+#include "Driver/Dispatch.hpp"
 #include "SqlPreparedStatementCache.hpp"
 
 #include <iterator>
@@ -8,21 +8,18 @@
 #include <string>
 #include <utility>
 
-#include <sql.h>
-#include <sqlext.h>
-
 namespace Lightweight
 {
 
 namespace
 {
-    void FreeHandle(SqlPreparedStatementCache::PreparedHandle const& handle) noexcept
+    void FreeHandle(SqlPreparedStatementCache::PreparedHandle& handle) noexcept
     {
-        if (handle.nativeHandle != SQL_NULL_HSTMT)
-        {
-            detail::UnregisterAnsiOnlyHandle(handle.nativeHandle);
-            SQLFreeHandle(SQL_HANDLE_STMT, handle.nativeHandle);
-        }
+        if (handle.statement.IsEmpty())
+            return;
+
+        Driver::Free(handle.statement);
+        handle.statement.Reset();
     }
 } // namespace
 
@@ -57,7 +54,7 @@ std::optional<SqlPreparedStatementCache::PreparedHandle> SqlPreparedStatementCac
     }
 
     auto const entry = indexed->second;
-    auto const handle = entry->handle;
+    auto handle = std::move(entry->handle);
     m_index.erase(indexed);
     m_entries.erase(entry);
     ++m_stats.hits;
@@ -66,7 +63,7 @@ std::optional<SqlPreparedStatementCache::PreparedHandle> SqlPreparedStatementCac
 
 void SqlPreparedStatementCache::Release(std::string_view query, PreparedHandle handle) noexcept
 {
-    if (handle.nativeHandle == SQL_NULL_HSTMT)
+    if (handle.statement.IsEmpty())
         return;
 
     if (!IsEnabled())
@@ -75,14 +72,14 @@ void SqlPreparedStatementCache::Release(std::string_view query, PreparedHandle h
         return;
     }
 
-    m_entries.emplace_front(Entry { .query = std::string(query), .handle = handle });
+    m_entries.emplace_front(Entry { .query = std::string(query), .handle = std::move(handle) });
     m_index.emplace(std::string_view { m_entries.front().query }, m_entries.begin());
     EvictSurplus();
 }
 
 void SqlPreparedStatementCache::Clear() noexcept
 {
-    for (auto const& entry: m_entries)
+    for (auto& entry: m_entries)
         FreeHandle(entry.handle);
     m_entries.clear();
     m_index.clear();

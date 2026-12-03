@@ -20,6 +20,7 @@ using Lightweight::SqlBackup::Tests::ScopedFileRemoved;
 
 TEST_CASE_METHOD(SqlTestFixture, "Backup writes and reads an archive whose path is not ASCII", "[SqlBackup][ArchivePath]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const directory = UniqueTempPath("archive-path");

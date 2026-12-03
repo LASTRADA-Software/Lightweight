@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "CapturingWarningLogger.hpp"
 #include "RecordingProgressTask.hpp"
 #include "Utils.hpp"
 
 #include <Lightweight/Lightweight.hpp>
 #include <Lightweight/QueryFormatter/SqlServerFormatter.hpp>
-#include <Lightweight/SqlBackup/Common.hpp>
-#include <Lightweight/SqlBackup/SqlBackup.hpp>
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include <Lightweight/SqlBackup/Common.hpp>
+    #include <Lightweight/SqlBackup/SqlBackup.hpp>
+#endif
 #include <Lightweight/SqlScopedLock.hpp>
 
 #include <catch2/catch_session.hpp>
@@ -20,8 +23,6 @@
 #include <fstream>
 #include <iterator>
 #include <streambuf>
-
-#include <CodeGen/SplitFileWriter.hpp>
 
 using namespace std::string_view_literals;
 
@@ -122,7 +123,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture,
     CHECK(migrationManager.GetDataMapper().Connection().ConnectionId() == connectionIdBefore);
 
     // Re-setting the default to itself changes its generation without switching the database.
-    SqlConnection::SetDefaultConnectionString(SqlConnection::DefaultConnectionString());
+    SqlConnection::SetDefaultConnectInfo(SqlConnection::DefaultConnectInfo());
 
     auto& after = migrationManager.GetDataMapper();
     CHECK(&after == &before); // reconnected in place: references handed out earlier stay valid
@@ -357,6 +358,163 @@ TEST_CASE_METHOD(SqlMigrationTestFixture,
     CHECK(storedValue() == 10);
     auto const applied = manager.GetAppliedMigrationIds();
     CHECK(std::ranges::find(applied, SqlMigration::MigrationTimestamp { 202610170102 }) == applied.end());
+}
+
+namespace
+{
+
+/// @return The SQLSTATEs @p logger captured through @c OnError, in order, comma-separated.
+std::string CapturedStates(CapturingWarningLogger const& logger)
+{
+    auto states = std::string {};
+    for (auto const& error: logger.Errors())
+        states += std::format("{}{}", states.empty() ? "" : ",", error.sqlState);
+    return states;
+}
+
+/// @return Whether a table named @p name exists, read through a connection of its own.
+bool TableExists(std::string const& name)
+{
+    auto stmt = SqlStatement {};
+    return SqlSchema::ReadTable(stmt, { .catalog = {}, .schema = {}, .table = name }).has_value();
+}
+
+/// What the manager's connection does next: a further migration, then one that fails after a step, then the close.
+/// @return The outcome as text.
+std::string NextMigrationsOutcome()
+{
+    auto& manager = SqlMigration::MigrationManager::GetInstance();
+    auto const next = SqlMigration::Migration<202611240004>(
+        "next", [](SqlMigrationQueryBuilder& plan) { plan.RawSql(R"(CREATE TABLE "NextRb"("x" INTEGER))"); });
+    auto const failing = SqlMigration::Migration<202611240005>("failing", [](SqlMigrationQueryBuilder& plan) {
+        plan.RawSql(R"(CREATE TABLE "PartialRb2"("x" INTEGER))");
+        plan.RawSql(R"(INSERT INTO "NoSuchTableRb" VALUES (1))");
+    });
+    auto const nextOutcome = OutcomeOf([&] { manager.ApplySingleMigration(next); });
+    auto const failingOutcome = [&] {
+        auto const _ = ScopedSqlNullLogger {}; // the failure is expected
+        return OutcomeOf([&] { manager.ApplySingleMigration(failing); });
+    }();
+    auto const closeErrors = [&] {
+        auto const logger = CapturingWarningLogger {};
+        manager.CloseDataMapper();
+        return CapturedStates(logger);
+    }();
+    return std::format("next {}, failing {}, its first step kept {}, close errors [{}]",
+                       nextOutcome,
+                       failingOutcome,
+                       TableExists("PartialRb2"),
+                       closeErrors);
+}
+
+/// What the manager's connection gives after SQLite rolled a migration's transaction back by itself.
+struct AutomaticRollbackOutcome
+{
+    /// Whether the connection still reports a transaction, and the SQLSTATEs logged while the migration failed.
+    std::string afterFailure;
+    /// What the next migrations and the close give (see @ref NextMigrationsOutcome).
+    std::string nextMigrations;
+};
+
+/// What the next migrations and the close give after SQLite's own rollback, on every driver, without the SQLSTATE the
+/// failing migration throws with: the next migration runs in a transaction of its own, the failing one after it leaves
+/// nothing behind, and the close logs nothing.
+constexpr auto CorrectNextMigrations =
+    std::string_view { "next ok, failing throws, its first step kept false, close errors []" };
+
+/// @param outcome What NextMigrationsOutcome gave.
+/// @return @p outcome without the SQLSTATE after "throws", which names the driver's own error for the failing step.
+std::string WithoutThrownState(std::string outcome)
+{
+    constexpr auto throws = std::string_view { "throws" };
+    constexpr auto stateWithSpace = std::size_t { 6 }; // " HY000"
+    if (auto const at = outcome.find(throws); at != std::string::npos)
+        outcome.erase(at + throws.size(), stateWithSpace);
+    return outcome;
+}
+
+/// Applies three migrations, the second of which SQLite rolls back by itself through @p rollingBack, and checks what
+/// holds on every driver: the step fails the migration, it is not recorded, its earlier steps are undone, the migration
+/// after it does not run, and the earlier migration stays.
+/// @param rollingBack The statement with which SQLite ends the step's transaction by itself.
+/// @return What the manager's connection gives afterwards.
+AutomaticRollbackOutcome ApplyMigrationsSqliteRollsBack(std::string const& rollingBack)
+{
+    auto& manager = SqlMigration::MigrationManager::GetInstance();
+    auto const first = SqlMigration::Migration<202611240001>("create AutoRb", [](SqlMigrationQueryBuilder& plan) {
+        plan.RawSql(R"(CREATE TABLE "AutoRb"("v" INTEGER UNIQUE))");
+        plan.RawSql(R"(CREATE TRIGGER "AutoRbRefuse" BEFORE INSERT ON "AutoRb" WHEN NEW."v" = 2 )"
+                    R"(BEGIN SELECT RAISE(ROLLBACK, 'refused'); END)");
+        plan.RawSql(R"(INSERT INTO "AutoRb" ("v") VALUES (1))");
+    });
+    auto const second =
+        SqlMigration::Migration<202611240002>("rolled back by SQLite", [&rollingBack](SqlMigrationQueryBuilder& plan) {
+            plan.RawSql(R"(CREATE TABLE "PartialRb"("x" INTEGER))");
+            plan.RawSql(rollingBack);
+        });
+    auto const third = SqlMigration::Migration<202611240003>(
+        "after", [](SqlMigrationQueryBuilder& plan) { plan.RawSql(R"(CREATE TABLE "AfterRb"("x" INTEGER))"); });
+    // Each migration registers itself with the manager on construction.
+    auto reported = std::string {};
+    {
+        // The migration's failure is expected; a failed rollback would be reported here too.
+        auto const logger = CapturingWarningLogger {};
+        CHECK_THROWS_AS(manager.ApplyPendingMigrations(), SqlMigration::MigrationException);
+        reported = CapturedStates(logger);
+    }
+    auto const applied = manager.GetAppliedMigrationIds();
+    CHECK(applied == std::vector { SqlMigration::MigrationTimestamp { 202611240001 } }); // 2 not recorded, 3 not run
+    CHECK_FALSE(TableExists("PartialRb")); // SQLite undid the failing migration's first step itself
+    CHECK_FALSE(TableExists("AfterRb"));
+    CHECK(SqlStatement {}.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "AutoRb")").value_or(-1) == 1);
+
+    auto afterFailure = std::format(
+        "transaction active {}, errors [{}]", manager.GetDataMapper().Connection().TransactionActive(), reported);
+    auto nextMigrations = NextMigrationsOutcome();
+    return { .afterFailure = std::move(afterFailure), .nextMigrations = std::move(nextMigrations) };
+}
+
+} // namespace
+
+// SQLite ends a transaction by itself on a conflict clause of ROLLBACK or a trigger's RAISE(ROLLBACK). The step that
+// did it fails the migration: it is not recorded, its earlier steps are undone, the migrations after it do not run, and
+// the earlier migration stays. The manager's connection then works on as before, through both SQLite drivers: no
+// transaction is left open, the next migration runs in a transaction of its own, and the close logs nothing.
+//
+// The one difference is what the failure logs. The SQLite ODBC driver still believes the transaction open and refuses
+// the runner's rollback ("cannot rollback - no transaction is active", HY000), which is reported; SqlTransaction then
+// brings the driver back in line (SqlQueryFormatter::ResyncEndedTransactionStatement). The native driver knows the
+// transaction ended, so its rollback succeeds and nothing is logged.
+TEST_CASE_METHOD(SqlMigrationTestFixture,
+                 "Migration: a step SQLite rolls back by itself fails the migration and records nothing",
+                 "[SqlMigration]")
+{
+    auto const connection = SqlConnection {};
+    if (connection.ServerType() != SqlServerType::SQLITE)
+        SKIP("INSERT OR ROLLBACK and RAISE(ROLLBACK) are SQLite syntax");
+    // How SQLite ends the step's transaction by itself: a conflict clause, or a trigger.
+    auto const rollingBack = GENERATE(as<std::string> {},
+                                      R"(INSERT OR ROLLBACK INTO "AutoRb" ("v") VALUES (1))",
+                                      R"(INSERT INTO "AutoRb" ("v") VALUES (2))");
+    CAPTURE(rollingBack);
+    auto const outcome = ApplyMigrationsSqliteRollsBack(rollingBack);
+    CHECK(outcome.afterFailure.starts_with("transaction active false, errors ["));
+    CHECK(WithoutThrownState(outcome.nextMigrations) == CorrectNextMigrations);
+    // The failing step's error is the driver's own: a missing table is 42S02 natively, HY000 through ODBC.
+    if (connection.DriverId() == SqlDriverId::Sqlite3)
+    {
+        CHECK(outcome.afterFailure == "transaction active false, errors []");
+        CHECK(outcome.nextMigrations == "next ok, failing throws 42S02, its first step kept false, close errors []");
+    }
+    else
+    {
+        CheckWindowsMeasuredOdbcOutcome("the errors logged while SQLite's own rollback failed a migration",
+                                        outcome.afterFailure,
+                                        "transaction active false, errors [HY000]");
+        CheckWindowsMeasuredOdbcOutcome("the next migrations through ODBC",
+                                        outcome.nextMigrations,
+                                        "next ok, failing throws HY000, its first step kept false, close errors []");
+    }
 }
 
 namespace
@@ -1154,6 +1312,26 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "DropIndexIfExists", "[SqlMigration]")
 
     // Second drop should not throw - IF EXISTS handles non-existent index
     CHECK_NOTHROW(manager.ApplyPendingMigrations());
+}
+
+// The column-exists check of a migration's SQLite guard puts the table and column names into string literals: a quote in
+// either is a character of the name, and a name crafted to close the literal runs no SQL of its own.
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SQLite: the column-exists check of a migration reads names holding a quote",
+                 "[SqlMigration]")
+{
+    auto stmt = SqlStatement {};
+    UNSUPPORTED_DATABASE(stmt, SqlServerType::MICROSOFT_SQL);
+    UNSUPPORTED_DATABASE(stmt, SqlServerType::POSTGRESQL);
+    UNSUPPORTED_DATABASE(stmt, SqlServerType::MYSQL);
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "it's" ("o'k" INTEGER))");
+
+    auto const columnsNamed = [&](std::string_view column) {
+        return stmt.ExecuteDirectScalar<int64_t>(SQLiteQueryFormatter::BuildColumnExistsQuery("it's", column)).value_or(-1);
+    };
+    CHECK(columnsNamed("o'k") == 1);
+    CHECK(columnsNamed("x') OR 1=1 --") == 0);
+    CHECK(stmt.ExecuteDirectScalar<int64_t>(R"(SELECT COUNT(*) FROM pragma_table_info('it''s'))").value_or(-1) == 1);
 }
 
 TEST_CASE_METHOD(SqlMigrationTestFixture, "AlterTable AddForeignKey rebuilds SQLite table", "[SqlMigration]")
@@ -2169,42 +2347,6 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "ApplyPendingMigrationsUpTo refuses de
 namespace
 {
 
-/// @brief Catches every `OnWarning` invocation made while it is the active logger,
-/// so tests can assert truncation diagnostics fired (or didn't).
-class CapturingWarningLogger: public Lightweight::SqlLogger::Null
-{
-  public:
-    CapturingWarningLogger():
-        _previous { &Lightweight::SqlLogger::GetLogger() }
-    {
-        Lightweight::SqlLogger::SetLogger(*this);
-    }
-
-    ~CapturingWarningLogger() override
-    {
-        Lightweight::SqlLogger::SetLogger(*_previous);
-    }
-
-    CapturingWarningLogger(CapturingWarningLogger const&) = delete;
-    CapturingWarningLogger(CapturingWarningLogger&&) = delete;
-    CapturingWarningLogger& operator=(CapturingWarningLogger const&) = delete;
-    CapturingWarningLogger& operator=(CapturingWarningLogger&&) = delete;
-
-    void OnWarning(std::string_view const& message) override
-    {
-        _warnings.emplace_back(message);
-    }
-
-    [[nodiscard]] std::vector<std::string> const& Warnings() const noexcept
-    {
-        return _warnings;
-    }
-
-  private:
-    Lightweight::SqlLogger* _previous;
-    std::vector<std::string> _warnings;
-};
-
 /// @brief Tiny synthetic stand-in for `MigrationBase` used by policy-composition tests.
 /// We only need `GetTimestamp` to be callable from a `CompatPolicy` lambda.
 ///
@@ -2868,6 +3010,7 @@ class RefuseAlterTableTrigger
     SqlConnection& _connection;
 };
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 /// Records the messages of the progress updates a restore helper reports.
 class RecordingProgressManager: public SqlBackup::ErrorTrackingProgressManager
 {
@@ -2881,6 +3024,7 @@ class RecordingProgressManager: public SqlBackup::ErrorTrackingProgressManager
 
     std::vector<std::string> messages;
 };
+#endif
 } // namespace
 
 TEST_CASE_METHOD(SqlMigrationTestFixture,
@@ -2919,6 +3063,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture,
     CHECK(message.contains("alter refused"));
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlMigrationTestFixture,
                  "SQL Server: a restore's table drop reports the error of a refused foreign-key drop",
                  "[SqlBackup]")
@@ -2941,6 +3086,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture,
     REQUIRE(progress.messages.size() == 1);
     CHECK(progress.messages[0].contains("alter refused"));
 }
+#endif
 
 // ============================================================================
 // UnicodeUpgradeTables — SQLite end-to-end
@@ -3060,70 +3206,6 @@ TEST_CASE_METHOD(SqlMigrationTestFixture,
         "WHERE c.object_id = OBJECT_ID('legacy_wide') AND c.name = 'note'");
     CHECK(type == "nvarchar");
     CHECK(stmt.ExecuteDirectScalar<int>("SELECT COUNT(*) FROM legacy_wide WHERE note = N'kept'") == 1);
-}
-
-// ============================================================================
-// SplitFileWriter unit tests
-// ============================================================================
-
-TEST_CASE("SplitFileWriter: bin-packs blocks within budget", "[CodeGen][SplitFileWriter]")
-{
-    using namespace Lightweight::CodeGen;
-
-    std::vector<CodeBlock> blocks {
-        { .content = "A\n", .lineCount = 1 },
-        { .content = "B\nB\n", .lineCount = 2 },
-        { .content = "C\n", .lineCount = 1 },
-        { .content = "D\nD\nD\n", .lineCount = 3 },
-    };
-    auto const chunks = GroupBlocksByLineBudget(blocks, 3);
-    REQUIRE(chunks.size() >= 2);
-    for (auto const& chunk: chunks)
-        CHECK_FALSE(chunk.empty());
-}
-
-TEST_CASE("SplitFileWriter: emits single chunk when total fits", "[CodeGen][SplitFileWriter]")
-{
-    using namespace Lightweight::CodeGen;
-    std::vector<CodeBlock> blocks {
-        { .content = "A\n", .lineCount = 1 },
-        { .content = "B\n", .lineCount = 1 },
-    };
-    auto const chunks = GroupBlocksByLineBudget(blocks, 100);
-    REQUIRE(chunks.size() == 1);
-    CHECK(chunks[0].size() == 2);
-}
-
-TEST_CASE("SplitFileWriter: maxLinesPerFile=0 keeps everything in one chunk", "[CodeGen][SplitFileWriter]")
-{
-    using namespace Lightweight::CodeGen;
-    std::vector<CodeBlock> blocks {
-        { .content = "x\n", .lineCount = 1 },
-        { .content = "y\n", .lineCount = 1 },
-        { .content = "z\n", .lineCount = 1 },
-    };
-    auto const chunks = GroupBlocksByLineBudget(blocks, 0);
-    REQUIRE(chunks.size() == 1);
-    CHECK(chunks[0].size() == 3);
-}
-
-TEST_CASE("SplitFileWriter: oversize block lands wholly in its own chunk", "[CodeGen][SplitFileWriter]")
-{
-    using namespace Lightweight::CodeGen;
-    std::vector<CodeBlock> blocks {
-        { .content = "small\n", .lineCount = 1 },
-        { .content = "huge\nhuge\nhuge\nhuge\nhuge\nhuge\nhuge\nhuge\nhuge\n", .lineCount = 9 },
-        { .content = "tail\n", .lineCount = 1 },
-    };
-    auto const chunks = GroupBlocksByLineBudget(blocks, 3);
-    // Since the huge block exceeds the budget but cannot be split, it must occupy
-    // its own chunk while small/tail can be elsewhere.
-    REQUIRE(chunks.size() >= 2);
-    bool foundSoloHuge = false;
-    for (auto const& chunk: chunks)
-        if (chunk.size() == 1 && chunk[0].lineCount == 9)
-            foundSoloHuge = true;
-    CHECK(foundSoloHuge);
 }
 
 TEST_CASE_METHOD(SqlMigrationTestFixture, "AdvisoryLockOps: returns the dialect-correct handler", "[SqlScopedLock]")
@@ -3271,7 +3353,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "SetDefaultSchema PostgreSQL search_pa
     mgr.SetDefaultSchema("lw_test_schema");
 
     // Force a fresh connection so the post-connect hook actually fires.
-    auto freshConn = SqlConnection { SqlConnection::DefaultConnectionString() };
+    auto freshConn = SqlConnection { SqlConnection::DefaultConnectInfo() };
     auto stmt = SqlStatement { freshConn };
     auto cursor = stmt.ExecuteDirect("SHOW search_path");
     REQUIRE(cursor.FetchRow());
@@ -5290,7 +5372,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "Insert IfNotExists stores bound value
         REQUIRE(cursor.FetchRow());
         // Fetched as UTF-16, so the driver decodes a narrow column from its code page.
         auto values = std::vector<std::optional<std::u16string>> {};
-        for (auto const column: std::views::iota(SQLUSMALLINT { 1 }, SQLUSMALLINT { 4 }))
+        for (auto const column: std::views::iota(SqlColumnIndex { 1 }, SqlColumnIndex { 4 }))
             values.push_back(cursor.GetNullableColumn<std::u16string>(column));
         return values;
     };

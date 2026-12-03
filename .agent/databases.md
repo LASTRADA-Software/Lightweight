@@ -14,6 +14,19 @@ Lightweight is exercised against three databases in CI (`.github/workflows/build
   - Limited migration support (no native `ALTER COLUMN` semantics; the migration layer emulates).
   - Valgrind is run *only* against SQLite3 in CI to catch driver-leaked allocations (`build.yml` adds `valgrind --leak-check=full ... --error-exitcode=1` for the sqlite3 matrix entry).
 
+### SQLite3 through the native driver
+
+- **Same `SqlServerType::SQLITE`**, test-env name `sqlite3-native`; `SqlConnection::DriverId()` is
+  `SqlDriverId::Sqlite3`. Needs a build with `SQLITE3` in `LIGHTWEIGHT_DRIVERS` (`-dual` or `-sqlite3` presets).
+- **Connect info**: `SqliteConnectInfo { .database = "<file>" }`, no ODBC driver involved. The test env maps
+  `sqlite3-native` to a file under the `NATIVE_SQLITE3` key of `.test-env.yml` (its own file, never `test.db`).
+- **Behaviour**: the same SQL (the formatter is `SQLiteFormatter` either way), different driver semantics: real
+  SQLSTATEs instead of `HY000`, `synchronous=FULL` instead of `NORMAL`, strict number reads of text, no block fetch
+  and no parameter arrays, `SqlSchema` through SQL instead of catalog functions. The full list is
+  `docs/drivers.md` ("The differences"). Add a row there when a new test pins a difference.
+- **Never open one file through both drivers at once** (two SQLite copies in one process defeat each other's locks
+  on POSIX); cross-driver tests close one side before the other opens the file.
+
 ## Microsoft SQL Server
 
 - **`SqlServerType::MICROSOFT_SQL`**, test-env names `mssql2017`, `mssql2019`, `mssql2022`, `mssql` (Windows LocalDB).

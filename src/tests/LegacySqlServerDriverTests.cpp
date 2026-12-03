@@ -635,6 +635,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Empty string batch insert", "[LegacySqlServerD
     }
     SECTION("SqlAnsiString (ExecuteBatchNative)")
     {
+        UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // ExecuteBatchNative is ODBC-only (no native parameter arrays)
         CreateTextTable(stmt, "EmptyTextBatch", narrowText);
         stmt.Prepare(R"(INSERT INTO "EmptyTextBatch" ("id", "name") VALUES (?, ?))");
         auto const ids = std::array { 1, 2, 3 };
@@ -819,6 +820,7 @@ void CheckEmptyRawTextBatch(SqlStatement& stmt, SQLSMALLINT cType, SQLSMALLINT s
 TEST_CASE_METHOD(SqlTestFixture, "Empty string through raw batch columns", "[LegacySqlServerDriver]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // SqlRawColumn batches are ODBC-only (raw ODBC C types)
 
     SECTION("VARCHAR")
     {

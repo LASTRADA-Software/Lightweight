@@ -2,56 +2,17 @@
 
 #pragma once
 
-// See SqlOdbcPrelude.hpp's header comment for why this replaces a direct <Windows.h> include.
+#include "SqlBindingTypes.hpp"
 #include "SqlConnection.hpp"
 #include "SqlError.hpp"
-#include "SqlOdbcPrelude.hpp"
 
 #include <format>
 #include <optional>
 #include <source_location>
 #include <stdexcept>
 
-#include <sql.h>
-#include <sqlext.h>
-#include <sqlspi.h>
-#include <sqltypes.h>
-
 namespace Lightweight
 {
-
-/// Represents the isolation level of a SQL transaction.
-///
-/// The isolation level determines the degree of isolation of data between concurrent transactions.
-/// The higher the isolation level, the less likely it is that two transactions will interfere with each other.
-///
-/// @see https://learn.microsoft.com/en-us/sql/odbc/reference/develop-app/transaction-isolation-levels
-enum class SqlIsolationMode : std::uint8_t
-{
-    /// The default isolation level of the SQL driver or DBMS
-    DriverDefault = 0,
-
-    /// Transactions are not isolated from each other, allowing to concurrently read uncommitted changes.
-    ReadUncommitted = SQL_TXN_READ_UNCOMMITTED,
-
-    /// The transaction waits until the locked writes are committed by other transactions.
-    ///
-    /// The transaction holds a read lock (if it only reads the row) or write lock (if it updates
-    /// or deletes the row) on the current row to prevent other transactions from updating or deleting it.
-    ReadCommitted = SQL_TXN_READ_COMMITTED,
-
-    /// The transaction waits until the locked writes are committed by other transactions.
-    ///
-    /// The transaction holds read locks on all rows it returns to the application and write locks
-    /// on all rows it inserts, updates, or deletes.
-    RepeatableRead = SQL_TXN_REPEATABLE_READ,
-
-    /// The transaction waits until the locked writes are committed by other transactions.
-    ///
-    /// The transaction holds a read lock (if it only reads rows) or write lock (if it can update
-    /// or delete rows) on the range of rows it affects.
-    Serializable = SQL_TXN_SERIALIZABLE,
-};
 
 /// Represents the mode of a SQL transaction to be applied, if not done so explicitly.
 enum class SqlTransactionMode : std::uint8_t
@@ -165,22 +126,16 @@ class SqlTransaction
     }
 
   private:
-    /// Retrieves the native handle.
-    [[nodiscard]] SQLHDBC NativeHandle() const noexcept
-    {
-        return m_connection->NativeHandle();
-    }
-
     /// Ends the transaction as the default mode says: commits (rolling back if that fails), rolls back,
     /// or, in @c NONE mode, leaves it open.
     void End() noexcept;
 
-    /// Checks @p result of a transaction call through the connection fault seam, recording the
-    /// diagnostic of a failure unless an earlier one of the same commit or rollback is recorded already.
-    /// @param result The ODBC return code.
+    /// Checks @p result of a transaction call through the driver's fault seam, recording the diagnostic of a
+    /// failure unless an earlier one of the same commit or rollback is recorded already.
+    /// @param result The driver's result.
     /// @param location The call site, for the fault seam.
     /// @return Whether the call succeeded.
-    bool Check(SQLRETURN result, std::source_location location) noexcept;
+    bool Check(SqlResult result, std::source_location location) noexcept;
 
     /// Turns autocommit back on, recording the driver's diagnostic if that fails.
     /// @return Whether autocommit is on again.

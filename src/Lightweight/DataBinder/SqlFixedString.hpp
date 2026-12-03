@@ -416,7 +416,7 @@ struct SqlBasicStringOperations<SqlFixedString<N, T, Mode>>
         return str->data();
     }
 
-    static SQLULEN Size(ValueType const* str) noexcept
+    static std::size_t Size(ValueType const* str) noexcept
     {
         return str->size();
     }
@@ -432,11 +432,12 @@ struct SqlBasicStringOperations<SqlFixedString<N, T, Mode>>
         str->resize((std::min) (N, capacity));
     }
 
-    static void Resize(ValueType* str, SQLLEN indicator) noexcept
+    static void Resize(ValueType* str, SqlIndicator indicator) noexcept
     {
         str->resize(static_cast<size_t>(indicator));
     }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     static void PostProcessOutputColumn(ValueType* result, SQLLEN indicator)
     {
         switch (indicator)
@@ -464,6 +465,7 @@ struct SqlBasicStringOperations<SqlFixedString<N, T, Mode>>
             }
         }
     }
+#endif
 
     LIGHTWEIGHT_FORCE_INLINE static void StripTrailingNulls(ValueType* str) noexcept
     {
@@ -497,7 +499,7 @@ struct SqlBasicStringOperations<SqlFixedString<N, T, Mode>>
     /// the caller set from it is the length (its former use as a character count was the defect).
     /// @param boundOutputString The value read; its size is the read length in characters.
     /// @param indicator Ignored.
-    LIGHTWEIGHT_FORCE_INLINE static void TrimRight(ValueType* boundOutputString, SQLLEN indicator) noexcept
+    LIGHTWEIGHT_FORCE_INLINE static void TrimRight(ValueType* boundOutputString, SqlIndicator indicator) noexcept
     {
         (void) indicator;
         TrimRight(boundOutputString);

@@ -9,8 +9,10 @@
 // header opens with the same include.
 #include "Api.hpp"
 #include "Description.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "Driver/Odbc/SqlOdbcPrelude.hpp"
+#endif
 #include "SqlError.hpp"
-#include "SqlOdbcPrelude.hpp"
 
 #include <reflection-cpp/reflection.hpp>
 
@@ -44,8 +46,6 @@
         #include <locale.h>
     #endif
 #endif
-
-#include <sql.h>
 
 #if defined(LIGHTWEIGHT_CXX26_REFLECTION)
     #include <experimental/meta>
@@ -556,224 +556,6 @@ namespace detail
     template <auto... ReferencedFields>
     constexpr inline auto FullyQualifiedNamesOf = FullyQualifiedNamesOfImpl<ReferencedFields...>::value;
 
-} // namespace detail
-
-// SqlFaultSource::NextFailure returns std::optional<SqlErrorInfo> by value, and instantiating
-// std::optional<T> with an incomplete T is undefined ([optional.optional]/3) - so a forward
-// declaration is not enough here and this header must carry the full definition.
-
-/// @brief How a failed ODBC return code should surface to the caller.
-///
-/// @see ClassifyOdbcResult
-enum class SqlFailureAction : uint8_t
-{
-    /// The call succeeded; the caller should carry on.
-    None,
-
-    /// Throw @c std::invalid_argument - a soft failure the caller is expected to recover from.
-    ThrowInvalidArgument,
-
-    /// Throw @c SqlException - a genuine SQL error.
-    ThrowSqlException,
-};
-
-/// @brief Decides how a failed ODBC return code should surface, given the diagnostics already
-///        retrieved from the driver.
-///
-/// This is the error-handling *policy* of the library, split out from @ref RequireSuccess so it can
-/// be exercised without a database: it performs no I/O and touches no ODBC handle, so a test drives
-/// it by constructing a @ref SqlErrorInfo - the approach `SqlErrorDetectionTests.cpp` already uses
-/// for the error-classification helpers.
-///
-/// @param result    The ODBC return code being classified.
-/// @param errorInfo The diagnostics corresponding to @p result.
-/// @return The action the caller should take.
-///
-/// @note Deliberately not @c constexpr: @ref SqlErrorInfo holds @c std::string members, so a call
-///       can never be a constant expression, and the keyword would only mislead.
-[[nodiscard]] LIGHTWEIGHT_API SqlFailureAction ClassifyOdbcResult(SQLRETURN result, SqlErrorInfo const& errorInfo) noexcept;
-
-LIGHTWEIGHT_API void LogIfFailed(SQLHSTMT hStmt, SQLRETURN error, std::source_location sourceLocation);
-
-/// @brief Substitutes a scripted failure for an ODBC call that actually succeeded.
-///
-/// Exists so error-recovery paths can be driven from a test. Some failures cannot be provoked
-/// through a real driver at all: a backup worker's transient-error retry arm needs a class-08 or
-/// HYT00 SQLSTATE, but every fault reachable from a test file (unreachable driver, unwritable path,
-/// dropped table) surfaces as HY000, which the retry policy classifies as non-transient. Without a
-/// seam those arms are unreachable rather than merely untested.
-///
-/// Production code never installs one: with no source configured, @c RequireSuccess consults
-/// nothing and returns on success exactly as before. This mirrors @c SqlDiagnosticSource and
-/// @c SqlLogger::SetLogger, injection mechanisms the project already uses.
-///
-/// @see SetFaultSource
-class SqlFaultSource
-{
-  public:
-    SqlFaultSource() = default;
-    SqlFaultSource(SqlFaultSource const&) = delete;
-    SqlFaultSource& operator=(SqlFaultSource const&) = delete;
-    SqlFaultSource(SqlFaultSource&&) = delete;
-    SqlFaultSource& operator=(SqlFaultSource&&) = delete;
-    virtual ~SqlFaultSource() = default;
-
-    /// @brief Decides whether the next statement-handle check should fail.
-    ///
-    /// Called by @c RequireSuccess for a call that the driver reported as successful. Returning
-    /// an engaged optional makes @c RequireSuccess throw @c SqlException carrying that
-    /// diagnostic, as though the driver had failed.
-    ///
-    /// @note Never called for a null statement handle. @c RequireSuccess also guards
-    ///       @c SQLAllocHandle during statement construction, where failing would leave a
-    ///       half-constructed @c SqlStatement whose destructor cannot release the handle; it
-    ///       therefore skips injection entirely while @p hStmt is still @c SQL_NULL_HSTMT. A fake
-    ///       may narrow further via @p sourceLocation — the function name of a real execution is
-    ///       @c ExecuteDirect / @c Execute / @c Prepare — but does not have to in order to be safe.
-    ///
-    /// @param hStmt The statement handle being checked, never @c SQL_NULL_HSTMT. A fake may ignore it.
-    /// @param sourceLocation Where in the library the check is happening.
-    /// @return The error to inject, or @c std::nullopt to let the successful call through.
-    [[nodiscard]] virtual std::optional<SqlErrorInfo> NextFailure(SQLHSTMT hStmt,
-                                                                  std::source_location const& sourceLocation) = 0;
-
-    /// @brief Decides whether the next connection-handle check should fail.
-    ///
-    /// The connection-side counterpart of @ref NextFailure, consulted by
-    /// @c detail::CheckOdbcConnectionCall for a call that the driver reported as successful on a
-    /// @c SQLHDBC rather than a @c SQLHSTMT (e.g. a pre-connect attribute set). Returning an engaged
-    /// optional makes the caller treat the call as failed, exactly as an injected @ref NextFailure
-    /// does for a statement check.
-    ///
-    /// Defaults to never injecting, so a fake that predates connection-handle support and overrides
-    /// only @ref NextFailure keeps compiling and behaving exactly as before.
-    ///
-    /// @note Never called for a null connection handle, for the same reason @ref NextFailure is never
-    ///       called for a null statement handle: a fault injected while a @c SqlConnection is still
-    ///       being constructed or is in the middle of tearing down its handle could leave the handle
-    ///       leaked or double-released.
-    ///
-    /// @param hDbc The connection handle being checked, never @c SQL_NULL_HDBC. A fake may ignore it.
-    /// @param sourceLocation Where in the library the check is happening.
-    /// @return The error to inject, or @c std::nullopt to let the successful call through.
-    [[nodiscard]] virtual std::optional<SqlErrorInfo> NextConnectionFailure(
-        [[maybe_unused]] SQLHDBC hDbc, [[maybe_unused]] std::source_location const& sourceLocation)
-    {
-        return std::nullopt;
-    }
-};
-
-/// @brief Installs a fault source process-wide.
-///
-/// Intended for tests. Ownership is not transferred and remains with the caller, which must keep
-/// @p source alive until it is cleared. Pass @c nullptr to disable fault injection.
-///
-/// @param source The source to install, or @c nullptr to disable.
-LIGHTWEIGHT_API void SetFaultSource(SqlFaultSource* source) noexcept;
-
-/// @brief Returns the currently installed fault source, or @c nullptr if none is installed.
-[[nodiscard]] LIGHTWEIGHT_API SqlFaultSource* GetFaultSource() noexcept;
-
-/// @brief Throws unless the given ODBC return code indicates success.
-///
-/// Retrieves the diagnostics for @p hStmt and applies @ref ClassifyOdbcResult to decide how the
-/// failure surfaces: @c std::invalid_argument for a soft failure the caller is expected to recover
-/// from, @c SqlException otherwise.
-///
-/// @param hStmt The statement handle @p error came from.
-/// @param error The ODBC return code to check.
-/// @param sourceLocation Where the check originated; reported in the exception message. Defaults to
-///                       the caller's location.
-LIGHTWEIGHT_API void RequireSuccess(SQLHSTMT hStmt,
-                                    SQLRETURN error,
-                                    std::source_location sourceLocation = std::source_location::current());
-
-namespace detail
-{
-    /// @brief Verdict of a non-throwing checked ODBC call, carrying the diagnostic that justifies a
-    ///        failure verdict whenever that failure was injected rather than real.
-    ///
-    /// A bare @c bool is not enough here. When an installed @ref SqlFaultSource overrides a real
-    /// success into a failure, the underlying ODBC call genuinely succeeded, so the handle holds no
-    /// diagnostic records at all: a caller that recovers by *inspecting* the error (rather than
-    /// merely branching on it) would read an empty or stale diagnostic off the handle and take the
-    /// wrong recovery arm. Carrying the injected error alongside the verdict is what makes such an
-    /// arm reachable from a test, which is the whole point of the seam.
-    ///
-    /// @see CheckOdbcCall, CheckOdbcConnectionCall
-    struct OdbcCallOutcome
-    {
-        /// Whether the checked call should be treated as having succeeded.
-        bool succeeded {};
-
-        /// The injected diagnostic, engaged only when a @ref SqlFaultSource turned a real success
-        /// into a failure. Never engaged for a genuine failure — that one's diagnostic is on the
-        /// handle, where the caller can read it. Prefer @ref EffectiveError over branching on this
-        /// directly.
-        std::optional<SqlErrorInfo> injectedError {};
-
-        /// @return @ref succeeded, so an outcome can be tested directly in an `if`.
-        [[nodiscard]] explicit constexpr operator bool() const noexcept
-        {
-            return succeeded;
-        }
-
-        /// @brief The diagnostic describing this failure, from whichever source actually has one.
-        ///
-        /// @param readFromHandle Invoked only when the failure was not injected, to read the real
-        ///                       handle's diagnostic (e.g. @c SqlErrorInfo::FromStatementHandle or
-        ///                       @c SqlConnection::LastError). Deliberately lazy: reading
-        ///                       diagnostics off a handle is an ODBC round-trip, and there is
-        ///                       nothing to read when the failure was injected.
-        /// @return The injected diagnostic when there is one, otherwise @p readFromHandle's result.
-        template <typename ReadFromHandle>
-            requires std::is_invocable_r_v<SqlErrorInfo, ReadFromHandle const&>
-        [[nodiscard]] SqlErrorInfo EffectiveError(ReadFromHandle const& readFromHandle) const
-        {
-            return injectedError.has_value() ? *injectedError : readFromHandle();
-        }
-    };
-
-    /// @brief Non-throwing checked-call helper for inline `SQL_SUCCEEDED` recovery checks against a
-    ///        statement handle.
-    ///
-    /// Some recovery arms cannot go through @ref RequireSuccess because they must not throw: the
-    /// caller recovers by branching (e.g. declining to retry, or declining to pool a handle), and
-    /// that recovery is the whole point of being able to drive the call to its failure branch from a
-    /// test. This helper gives such a call site the same fault-injection seam @ref RequireSuccess
-    /// already offers, without the throw: the returned outcome carries the @c SQL_SUCCEEDED verdict
-    /// for @p result, unless an installed @ref SqlFaultSource overrides a real success into an
-    /// injected failure via @ref SqlFaultSource::NextFailure — in which case it also carries that
-    /// injected diagnostic, since the handle has none to offer.
-    ///
-    /// Mirrors @ref RequireSuccess's safety property: never consults the fault source while @p hStmt
-    /// is @c SQL_NULL_HSTMT, so a call made before a statement handle is fully valid cannot be
-    /// disturbed by injection.
-    ///
-    /// @param result The ODBC return code to check.
-    /// @param hStmt The statement handle @p result came from.
-    /// @param sourceLocation Where the check originated; forwarded to the fault source. Defaults to
-    ///                       the caller's location.
-    /// @return The verdict for @p result, plus the injected diagnostic when one was injected.
-    [[nodiscard]] LIGHTWEIGHT_API OdbcCallOutcome
-    CheckOdbcCall(SQLRETURN result, SQLHSTMT hStmt, std::source_location sourceLocation = std::source_location::current());
-
-    /// @brief Non-throwing checked-call helper for inline `SQL_SUCCEEDED` recovery checks against a
-    ///        connection handle.
-    ///
-    /// The connection-handle counterpart of @ref CheckOdbcCall(SQLRETURN, SQLHSTMT,
-    /// std::source_location): same contract, keyed on a @c SQLHDBC via
-    /// @ref SqlFaultSource::NextConnectionFailure instead of @ref SqlFaultSource::NextFailure. Never
-    /// consults the fault source while @p hDbc is @c SQL_NULL_HDBC, for the same reason the
-    /// statement-handle overload skips a null @c SQLHSTMT.
-    ///
-    /// @param result The ODBC return code to check.
-    /// @param hDbc The connection handle @p result came from.
-    /// @param sourceLocation Where the check originated; forwarded to the fault source. Defaults to
-    ///                       the caller's location.
-    /// @return The verdict for @p result, plus the injected diagnostic when one was injected.
-    [[nodiscard]] LIGHTWEIGHT_API OdbcCallOutcome CheckOdbcConnectionCall(
-        SQLRETURN result, SQLHDBC hDbc, std::source_location sourceLocation = std::source_location::current());
 } // namespace detail
 
 /// Defines the naming convention for use (e.g. for C++ column names or table names in C++ struct names).

@@ -4,16 +4,25 @@
 
 #include <Lightweight/DataBinder/SqlDynamicNumeric.hpp>
 #include <Lightweight/DataBinder/SqlGuid.hpp>
-#include <Lightweight/DataBinder/SqlRawColumn.hpp>
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include <Lightweight/DataBinder/SqlRawColumn.hpp>
+#endif
 #include <Lightweight/Lightweight.hpp>
+
+// Only a build with the SQLite3 driver declares Driver::Sqlite3.
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    #include <Lightweight/Driver/Sqlite3/Statement.hpp>
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -51,6 +60,30 @@ struct IdRecord
 
 } // namespace
 
+namespace
+{
+
+/// The copy a @ref CopiedInteger binder makes: the integer, and its text, which the native SQLite3 binder binds.
+///
+/// SQLite copies an integer at bind time, but references the bytes of a text bound to a statement without result
+/// columns, as an ODBC driver references a bound integer: binding the text makes the copy's lifetime matter there.
+struct IntegerCopy
+{
+    int value {};
+    std::string text;
+};
+
+/// Makes the copy of @p value and reports it to @p observer.
+/// @return The copy, sharing ownership with the integer the observer watches.
+std::shared_ptr<IntegerCopy> MakeCopy(int value, std::weak_ptr<int const>& observer)
+{
+    auto copy = std::make_shared<IntegerCopy>(IntegerCopy { .value = value, .text = std::to_string(value) });
+    observer = std::shared_ptr<int const> { copy, &copy->value };
+    return copy;
+}
+
+} // namespace
+
 namespace Lightweight
 {
 
@@ -58,34 +91,57 @@ namespace Lightweight
 template <>
 struct SqlDataBinder<CopiedInteger>
 {
-    static SQLRETURN InputParameter(SQLHSTMT stmt,
-                                    SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                    SqlColumnIndex column,
                                     CopiedInteger const& value,
                                     SqlDataBinderCallback& cb) noexcept
     {
-        auto const copy = std::make_shared<int>(value.value);
-        *value.observer = copy;
+        auto const copy = MakeCopy(value.value, *value.observer);
         return detail::KeepAliveIfBound(
             cb,
             column,
             copy,
-            SQLBindParameter(stmt, column, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, copy.get(), 0, nullptr));
+            Driver::Odbc::ToResult(SQLBindParameter(
+                stmt.handle, column, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &copy->value, 0, nullptr)));
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    CopiedInteger const& value,
+                                    SqlDataBinderCallback& cb) noexcept
+    {
+        auto const copy = MakeCopy(value.value, *value.observer);
+        return detail::KeepAliveIfBound(cb, column, copy, Driver::Sqlite3::BindText(stmt, column, copy->text));
+    }
+#endif
 };
 
 /// Makes a copy of the value, then fails the bind the way a driver rejecting the parameter would.
 template <>
 struct SqlDataBinder<UnbindableInteger>
 {
-    static SQLRETURN InputParameter(SQLHSTMT /*stmt*/,
-                                    SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static SqlResult InputParameter(Driver::Odbc::Statement& /*stmt*/,
+                                    SqlColumnIndex column,
                                     UnbindableInteger const& value,
                                     SqlDataBinderCallback& cb) noexcept
     {
-        auto const copy = std::make_shared<int>(value.value);
-        *value.observer = copy;
-        return detail::KeepAliveIfBound(cb, column, copy, SQL_ERROR);
+        return detail::KeepAliveIfBound(cb, column, MakeCopy(value.value, *value.observer), SqlResult::Error);
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& /*stmt*/,
+                                    SqlColumnIndex column,
+                                    UnbindableInteger const& value,
+                                    SqlDataBinderCallback& cb) noexcept
+    {
+        return detail::KeepAliveIfBound(cb, column, MakeCopy(value.value, *value.observer), SqlResult::Error);
+    }
+#endif
 };
 
 } // namespace Lightweight
@@ -252,6 +308,9 @@ TEST_CASE_METHOD(SqlTestFixture,
     // Both binders bind a copy they made. The direct query must neither release it nor its indicator before the
     // driver has read the parameters.
     auto stmt = SqlStatement {};
+    // The native SQLite3 driver binds a parameter to a prepared statement: none exists before ExecuteDirect(), so the
+    // bind by hand itself fails there (HY010 "no statement is prepared", see data-binder.md).
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3);
     auto const id = 1;
     auto const text = std::u8string { u8"bound by hand for a direct query, \u00e4\u00f6\u00fc" };
     auto const guid = SqlGuid::UnsafeParse("1E772AED-3E73-4C72-8684-5DFFAA17330E");
@@ -268,6 +327,8 @@ TEST_CASE_METHOD(SqlTestFixture,
 TEST_CASE_METHOD(SqlTestFixture, "A parameter bound again after a direct query releases its previous copy", "[SqlStatement]")
 {
     auto stmt = SqlStatement {};
+    // Parameters bound by hand for a direct query: ODBC's (see "Parameters bound by hand are read by the direct query").
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3);
     auto firstCopy = std::weak_ptr<int const> {};
     auto const firstValue = CopiedInteger { .value = 7, .observer = &firstCopy };
     stmt.BindInputParameter(1, firstValue);
@@ -314,6 +375,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 TEST_CASE_METHOD(SqlTestFixture, "A prepared statement runs a native batch twice", "[SqlStatement]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // ExecuteBatchNative is ODBC's (parameter arrays)
     CreateTable(stmt, "BatchTwice", SqlColumnTypeDefinitions::Char { .size = 1 });
     stmt.Prepare(R"(INSERT INTO "BatchTwice" ("id", "value") VALUES (?, ?))");
 
@@ -515,6 +577,8 @@ TEST_CASE_METHOD(SqlTestFixture,
 TEST_CASE_METHOD(SqlTestFixture, "A bind by hand after a batch does not execute the batch's values again", "[SqlStatement]")
 {
     auto stmt = SqlStatement {};
+    // ExecuteBatchNative is ODBC's (parameter arrays); the native driver's batches are the soft and row-major ones below.
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3);
     CreateTable(stmt, "StaleBatch", SqlColumnTypeDefinitions::Integer {});
     stmt.Prepare(R"(INSERT INTO "StaleBatch" ("id", "value") VALUES (?, ?))");
     {
@@ -628,8 +692,9 @@ namespace Lightweight
 template <>
 struct SqlDataBinder<ThrowingValue>
 {
-    static SQLRETURN InputParameter(SQLHSTMT /*stmt*/,
-                                    SQLUSMALLINT /*column*/,
+    // Generic over the driver's statement: it throws before reaching any driver.
+    static SqlResult InputParameter(auto& /*stmt*/,
+                                    SqlColumnIndex /*column*/,
                                     ThrowingValue const& /*value*/,
                                     SqlDataBinderCallback& cb)
     {
@@ -673,6 +738,7 @@ TEST_CASE_METHOD(SqlTestFixture, "A binder that throws leaves no bind in progres
 namespace
 {
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 /// A non-nullable INTEGER raw batch column over @p values, with @p indicators sized alike.
 SqlRawColumn RawIntegerBatchColumn(std::span<std::int32_t const> values, std::span<SQLLEN const> indicators)
 {
@@ -734,9 +800,11 @@ void CheckRejectedRawBatchKeepsBindings(std::string_view tableName, RejectedBatc
     CHECK(cursor.GetColumn<int>(3) == 42);
     CHECK_FALSE(cursor.FetchRow());
 }
+#endif
 
 } // namespace
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "A raw column batch refused for its column count leaves the hand-bound parameters intact",
                  "[SqlStatement]")
@@ -745,6 +813,7 @@ TEST_CASE_METHOD(SqlTestFixture,
         (void) stmt.ExecuteBatch(columns, columns.front().indicators.size());
     });
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture,
                  "A parameter bound again after a failed execute releases its previous copy",
@@ -773,6 +842,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     }
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(
     SqlTestFixture,
     "A raw column batch with a status array refused for its column count leaves the hand-bound parameters intact",
@@ -784,4 +854,305 @@ TEST_CASE_METHOD(
             auto processed = SQLULEN {};
             (void) stmt.ExecuteBatch(columns, columns.front().indicators.size(), status, processed);
         });
+}
+#endif
+
+namespace
+{
+
+/// What the binder of one parameter took through @ref RecordingCallback over a loop of binds: the distinct indicator
+/// and staging slots, the copies it handed over, and the most of each that one bind took.
+struct BindRecord
+{
+    std::vector<SqlIndicator const*> indicators;
+    std::vector<std::byte const*> stagingBuffers;
+    std::vector<std::weak_ptr<void const>> copies;
+    std::size_t mostIndicatorsInOneBind = 0;
+    std::size_t mostStagingBuffersInOneBind = 0;
+    std::size_t mostCopiesInOneBind = 0;
+
+    /// @return The copies still alive.
+    [[nodiscard]] std::size_t LiveCopies() const
+    {
+        return static_cast<std::size_t>(std::ranges::count_if(copies, [](auto const& copy) { return !copy.expired(); }));
+    }
+};
+
+/// Forwards every call of one bind to the statement's callback, recording into a @ref BindRecord the indicator and
+/// staging slots and the copies the library's binder takes through it.
+class RecordingCallback final: public SqlDataBinderCallback
+{
+  public:
+    RecordingCallback(SqlDataBinderCallback& statement, BindRecord& record) noexcept:
+        m_statement { &statement },
+        m_record { &record }
+    {
+    }
+
+    /// Records the most slots and copies this bind took.
+    void Finish() const noexcept
+    {
+        m_record->mostIndicatorsInOneBind = (std::max) (m_record->mostIndicatorsInOneBind, m_indicators);
+        m_record->mostStagingBuffersInOneBind = (std::max) (m_record->mostStagingBuffersInOneBind, m_stagingBuffers);
+        m_record->mostCopiesInOneBind = (std::max) (m_record->mostCopiesInOneBind, m_copies);
+    }
+
+    void PlanPostExecuteCallback(std::function<void()>&& callback) override
+    {
+        m_statement->PlanPostExecuteCallback(std::move(callback));
+    }
+
+    void KeepInputParameterAlive(SqlColumnIndex column, std::shared_ptr<void const> buffer) override
+    {
+        m_record->copies.emplace_back(buffer);
+        ++m_copies;
+        m_statement->KeepInputParameterAlive(column, std::move(buffer));
+    }
+
+    void PlanPostProcessOutputColumn(std::function<void()>&& callback) override
+    {
+        m_statement->PlanPostProcessOutputColumn(std::move(callback));
+    }
+
+    void PlanPreFetchOutputColumn(SqlOutputColumnPreFetch const& step) override
+    {
+        m_statement->PlanPreFetchOutputColumn(step);
+    }
+
+    [[nodiscard]] std::size_t MinimumOutputColumnSize(SqlColumnIndex column, SqlOutputColumnLength length) override
+    {
+        return m_statement->MinimumOutputColumnSize(column, length);
+    }
+
+    SqlIndicator* ProvideInputIndicator() override
+    {
+        auto* const indicator = m_statement->ProvideInputIndicator();
+        if (!std::ranges::contains(m_record->indicators, indicator))
+            m_record->indicators.push_back(indicator);
+        ++m_indicators;
+        return indicator;
+    }
+
+    SqlIndicator* ProvideInputIndicators(size_t rowCount) override
+    {
+        return m_statement->ProvideInputIndicators(rowCount);
+    }
+
+    std::byte* ProvideBatchStagingBuffer(std::size_t byteCount) override
+    {
+        auto* const buffer = m_statement->ProvideBatchStagingBuffer(byteCount);
+        if (!std::ranges::contains(m_record->stagingBuffers, buffer))
+            m_record->stagingBuffers.push_back(buffer);
+        ++m_stagingBuffers;
+        return buffer;
+    }
+
+    [[nodiscard]] SqlServerType ServerType() const noexcept override
+    {
+        return m_statement->ServerType();
+    }
+
+    [[nodiscard]] std::string const& DriverName() const noexcept override
+    {
+        return m_statement->DriverName();
+    }
+
+    [[nodiscard]] detail::NarrowTextBinding NarrowTextBindingMode() const noexcept override
+    {
+        return m_statement->NarrowTextBindingMode();
+    }
+
+    [[nodiscard]] std::optional<std::int16_t> DescribeInputParameterType(SqlColumnIndex column) noexcept override
+    {
+        return m_statement->DescribeInputParameterType(column);
+    }
+
+    [[nodiscard]] std::optional<std::int16_t> DescribeResultColumnType(SqlColumnIndex column) const noexcept override
+    {
+        return m_statement->DescribeResultColumnType(column);
+    }
+
+    void ReportInputParameterError(SqlErrorInfo const& error) noexcept override
+    {
+        m_statement->ReportInputParameterError(error);
+    }
+
+    [[nodiscard]] bool ConvertsNarrowIntegerCTypes() const noexcept override
+    {
+        return m_statement->ConvertsNarrowIntegerCTypes();
+    }
+
+    [[nodiscard]] SqlOutputColumnStaging* ProvideOutputColumnStaging(SqlColumnIndex column) override
+    {
+        return m_statement->ProvideOutputColumnStaging(column);
+    }
+
+    [[nodiscard]] bool BooleanTrueMayBeMinusOne() const noexcept override
+    {
+        return m_statement->BooleanTrueMayBeMinusOne();
+    }
+
+  private:
+    SqlDataBinderCallback* m_statement;
+    BindRecord* m_record;
+    std::size_t m_indicators = 0;
+    std::size_t m_stagingBuffers = 0;
+    std::size_t m_copies = 0;
+};
+
+/// A value bound through the library's own binder, with what that binder takes recorded into @c record.
+template <typename T>
+struct Recorded
+{
+    T value {};
+    BindRecord* record {};
+};
+
+} // namespace
+
+template <typename T>
+struct Lightweight::SqlDataBinder<Recorded<T>>
+{
+    // Generic over the driver's statement: the library's binder of T binds through whichever driver it is.
+    static SqlResult InputParameter(auto& stmt,
+                                    SqlColumnIndex column,
+                                    Recorded<T> const& recorded,
+                                    SqlDataBinderCallback& cb)
+    {
+        auto recording = RecordingCallback { cb, *recorded.record };
+        auto const result = Driver::BindInputParameter(stmt, column, recorded.value, recording);
+        recording.Finish();
+        return result;
+    }
+
+    static std::string Inspect(Recorded<T> const& /*recorded*/) noexcept
+    {
+        return "recorded";
+    }
+};
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "The library's binders bound by hand in a loop hold at most two bindings' slots and one bind's copies",
+                 "[SqlStatement][ParameterSlots]")
+{
+    using namespace std::chrono_literals;
+
+    // The in-box SQL Server driver (SQLSRV32.DLL) implements no date or time parameter: it answers HYC00.
+    auto stmt = SqlStatement {};
+    auto const bindsDateAndTime =
+        stmt.Connection().ServerType() != SqlServerType::MICROSOFT_SQL || stmt.Connection().DriverName() != "SQLSRV32.DLL";
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("RecordedBinds")
+            .PrimaryKey("Id", SqlColumnTypeDefinitions::Integer {})
+            .Column("O", SqlColumnTypeDefinitions::Integer {})
+            .Column("S", SqlColumnTypeDefinitions::Varchar { .size = 40 })
+            .Column("W", SqlColumnTypeDefinitions::NVarchar { .size = 40 })
+            .Column("U8", SqlColumnTypeDefinitions::NVarchar { .size = 40 })
+            .Column("G", SqlColumnTypeDefinitions::Guid {})
+            .Column("N", SqlColumnTypeDefinitions::Decimal { .precision = 18, .scale = 4 })
+            .Column("DT", SqlColumnTypeDefinitions::DateTime {})
+            .Column("I8", SqlColumnTypeDefinitions::Bigint {})
+            .Column("U32", SqlColumnTypeDefinitions::Bigint {})
+            .Column("D", SqlColumnTypeDefinitions::Date {})
+            .Column("T", SqlColumnTypeDefinitions::Time {})
+            .Column("U32S", SqlColumnTypeDefinitions::NVarchar { .size = 40 });
+    });
+    auto const columns =
+        std::string { bindsDateAndTime ? R"("Id", "O", "S", "W", "U8", "G", "N", "DT", "I8", "U32", "U32S", "D", "T")"
+                                       : R"("Id", "O", "S", "W", "U8", "G", "N", "DT", "I8", "U32", "U32S")" };
+    auto const markers =
+        std::string { bindsDateAndTime ? "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?" : "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?" };
+    stmt.Prepare(std::format(R"(INSERT INTO "RecordedBinds" ({}) VALUES ({}))", columns, markers));
+
+    constexpr auto Rounds = 300;
+    auto records = std::array<BindRecord, 13> {};
+    for (auto const id: std::views::iota(1, Rounds + 1))
+    {
+        auto guid = SqlGuid {};
+        std::ranges::fill(guid.data, static_cast<std::uint8_t>(id % 251));
+        auto const idValue = Recorded<int> { .value = id, .record = records.data() };
+        auto const optional = Recorded<std::optional<int>> { .value = id % 2 == 0 ? std::optional { id } : std::nullopt,
+                                                             .record = &records[1] };
+        auto const text = Recorded<std::string> { .value = std::format("text {}", id), .record = &records[2] };
+        auto const wideText =
+            Recorded<std::u16string> { .value = std::u16string(static_cast<std::size_t>(1 + (id % 30)), u'ä'),
+                                       .record = &records[3] };
+        auto const utf8Text =
+            Recorded<std::u8string> { .value = std::u8string { u8"äöü " }
+                                               + std::u8string(static_cast<std::size_t>(1 + (id % 9)), u8'x'),
+                                      .record = &records[4] };
+        auto const guidValue = Recorded<SqlGuid> { .value = guid, .record = &records[5] };
+        auto const number = Recorded<SqlDynamicNumeric> {
+            .value = SqlDynamicNumeric { .unscaledValue = (id * 12'345) - 6'000'000, .precision = 18, .scale = 4 },
+            .record = &records[6]
+        };
+        auto const dateTime =
+            Recorded<SqlDateTime> { .value = SqlDateTime { 2026y / std::chrono::January / 1d,
+                                                           std::chrono::hh_mm_ss<SqlDateTime::duration_type> {
+                                                               std::chrono::seconds { id % 86'400 } } },
+                                    .record = &records[7] };
+        auto const small =
+            Recorded<std::int8_t> { .value = static_cast<std::int8_t>((id % 256) - 128), .record = &records[8] };
+        auto const large =
+            Recorded<std::uint32_t> { .value = 4'294'967'295U - static_cast<std::uint32_t>(id), .record = &records[9] };
+        auto const date = Recorded<SqlDate> { .value = SqlDate { std::chrono::year_month_day {
+                                                  std::chrono::sys_days { 2026y / std::chrono::May / 1d }
+                                                  + std::chrono::days { id % 28 } } },
+                                              .record = &records[11] };
+        auto const time = Recorded<SqlTime> { .value = SqlTime { std::chrono::hours { id % 24 },
+                                                                 std::chrono::minutes { id % 60 },
+                                                                 std::chrono::seconds { 0 } },
+                                              .record = &records[12] };
+        // UTF-32 text is converted on every driver: the binder hands its converted copy to the statement.
+        auto const utf32Text =
+            Recorded<std::u32string> { .value = std::u32string { U"äöü " }
+                                                + std::u32string(static_cast<std::size_t>(1 + (id % 9)), U'y'),
+                                       .record = &records[10] };
+        stmt.BindInputParameter(1, idValue);
+        stmt.BindInputParameter(2, optional);
+        stmt.BindInputParameter(3, text);
+        stmt.BindInputParameter(4, wideText);
+        stmt.BindInputParameter(5, utf8Text);
+        stmt.BindInputParameter(6, guidValue);
+        stmt.BindInputParameter(7, number);
+        stmt.BindInputParameter(8, dateTime);
+        stmt.BindInputParameter(9, small);
+        stmt.BindInputParameter(10, large);
+        stmt.BindInputParameter(11, utf32Text);
+        if (bindsDateAndTime)
+        {
+            stmt.BindInputParameter(12, date);
+            stmt.BindInputParameter(13, time);
+        }
+        (void) stmt.Execute();
+    }
+
+    // Each parameter alternates between the slots of its bound binding and those of its next one, and keeps only the
+    // copies of its last bind: what it holds does not grow with the rounds.
+    for (auto const index: std::views::iota(std::size_t { 0 }, records.size()))
+    {
+        auto const& record = records[index];
+        INFO("parameter " << (index + 1));
+        CHECK(record.indicators.size() <= 2 * record.mostIndicatorsInOneBind);
+        CHECK(record.stagingBuffers.size() <= 2 * record.mostStagingBuffersInOneBind);
+        CHECK(record.LiveCopies() <= record.mostCopiesInOneBind);
+    }
+    // The UTF-32 text hands a converted copy over on every driver, so the copy bound above is a real one: of the
+    // copies of all rounds, only the last bind's is kept.
+    auto const& utf32Record = records[10];
+    CHECK(utf32Record.mostCopiesInOneBind >= 1);
+    CHECK(utf32Record.copies.size() >= static_cast<std::size_t>(Rounds));
+    CHECK(utf32Record.LiveCopies() == utf32Record.mostCopiesInOneBind);
+
+    CHECK(stmt.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "RecordedBinds")") == std::optional { Rounds });
+    auto reader = SqlStatement {};
+    auto cursor =
+        reader.ExecuteDirect(std::format(R"(SELECT "S", "N", "U32S" FROM "RecordedBinds" WHERE "Id" = {})", Rounds));
+    REQUIRE(cursor.FetchRow());
+    auto const storedText = cursor.GetColumn<std::string>(1);
+    auto const storedNumber = cursor.GetColumn<SqlDynamicNumeric>(2);
+    auto const storedUtf32Text = cursor.GetColumn<std::u32string>(3);
+    CHECK(storedText == std::format("text {}", Rounds));
+    CHECK(storedNumber == SqlDynamicNumeric { .unscaledValue = (Rounds * 12'345) - 6'000'000, .precision = 18, .scale = 4 });
+    CHECK((storedUtf32Text == std::u32string { U"äöü yyyy" }));
 }

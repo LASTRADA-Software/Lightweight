@@ -20,8 +20,9 @@ namespace Lightweight::Async
 ///
 /// All work posted to a given strand runs one item at a time, in FIFO order, even though
 /// the items execute on the underlying executor's worker threads. This guarantees that a
-/// single ODBC connection — which is not safe for concurrent use — is touched by only one
-/// thread at a time. A strand does not own a thread; it borrows the underlying executor.
+/// single connection — which is not safe for concurrent use, with any driver — together with
+/// its statements and their destruction is used by one thread at a time. A strand does not own
+/// a thread; it borrows the underlying executor.
 ///
 /// The strand's mutable state lives in a heap @c State held by a @c std::shared_ptr. Each
 /// in-flight drain closure keeps a copy of that pointer, so the state outlives the

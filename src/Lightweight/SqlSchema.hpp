@@ -325,6 +325,11 @@ namespace SqlSchema
     /// @param eventHandler The SAX-style event handler to call for each table.
     ///
     /// @note The event handler is called for each table in the database and schema.
+    ///
+    /// On a driver without catalog functions (the native SQLite driver) every part of a table is read from one schema:
+    /// the one named (an attached database's name, @c main or @c temp), else @c main. A temporary table that shadows a
+    /// table of @c main is therefore not read under the main table's name, and a schema that does not exist holds no
+    /// table. (Through the SQLite ODBC driver a schema that does not exist makes the read throw.)
     LIGHTWEIGHT_API void ReadAllTables(SqlStatement& stmt,
                                        std::string_view database,
                                        std::string_view schema,
@@ -390,6 +395,11 @@ namespace SqlSchema
     /// @param tableFilter Optional predicate to filter tables before reading their full schema.
     ///                    If provided, only tables where the predicate returns true will have
     ///                    their columns, keys, and constraints read.
+    ///
+    /// On a driver without catalog functions (the native SQLite driver) every part of a table is read from one schema:
+    /// the one named (an attached database's name, @c main or @c temp), else @c main. A temporary table that shadows a
+    /// table of @c main is therefore not read under the main table's name, and a schema that does not exist holds no
+    /// table. (Through the SQLite ODBC driver a schema that does not exist makes the read throw.)
     LIGHTWEIGHT_API TableList ReadAllTables(SqlStatement& stmt,
                                             std::string_view database,
                                             std::string_view schema = {},
@@ -434,6 +444,11 @@ namespace SqlSchema
     /// connection, a catalog call the driver rejected — throws @ref SqlException, as everywhere else
     /// in @ref SqlSchema. So an empty result always means "absent", never "could not tell".
     ///
+    /// On a driver without catalog functions (the native SQLite driver) every part of a table is read from one schema:
+    /// the one named (an attached database's name, @c main or @c temp), else @c main. A temporary table that shadows a
+    /// table of @c main is therefore not read under the main table's name, and a schema that does not exist holds no
+    /// table. (Through the SQLite ODBC driver a schema that does not exist makes the read throw.)
+    ///
     /// @param stmt The SQL statement to use for reading.
     /// @param table The fully qualified name of the table to describe. An empty catalog or schema
     ///              means "the connection's default", exactly as in @ref ReadAllTables.
@@ -449,10 +464,21 @@ namespace SqlSchema
                                                                  TableReadScope scope = TableReadScope::Full);
 
     /// Retrieves all tables in the given database and schema that have a foreign key to the given table.
+    ///
+    /// @param stmt The statement to read the catalog through.
+    /// @param table The referenced table.
+    /// @return The foreign keys referencing @p table. A schema that does not exist gives an empty list on the native
+    ///         SQLite driver; through the SQLite ODBC driver the schema is ignored and the foreign keys of the
+    ///         table as the default schema holds it are returned.
     LIGHTWEIGHT_API std::vector<ForeignKeyConstraint> AllForeignKeysTo(SqlStatement& stmt,
                                                                        FullyQualifiedTableName const& table);
 
     /// Retrieves all tables in the given database and schema that have a foreign key from the given table.
+    ///
+    /// @param stmt The statement to read the catalog through.
+    /// @param table The referencing table.
+    /// @return The foreign keys of @p table. A schema that does not exist gives an empty list on the native SQLite
+    ///         driver; through the SQLite ODBC driver the read of that schema fails and @c SqlException is thrown.
     LIGHTWEIGHT_API std::vector<ForeignKeyConstraint> AllForeignKeysFrom(SqlStatement& stmt,
                                                                          FullyQualifiedTableName const& table);
 

@@ -12,7 +12,8 @@
 //     blocking sync_wait on main() never has to pump anything.
 //   * Adding a todo is idempotent: re-adding an existing title does not duplicate it, it just makes
 //     sure that item is unchecked again.
-//   * Default backend is a local SQLite3 file (todo.db); override with ODBC_CONNECTION_STRING.
+//   * Default backend is a local SQLite3 file (todo.db), opened by the native SQLite3 driver when the library has
+//     it, else through the SQLite ODBC driver; in a build with ODBC, override with ODBC_CONNECTION_STRING.
 
 #include <Lightweight/Async/Sender.hpp>
 #include <Lightweight/Async/ThreadPoolExecutor.hpp>
@@ -38,12 +39,13 @@ using namespace Lightweight::SqlColumnTypeDefinitions;
 namespace
 {
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 /// Reads an environment variable, returning an empty string when unset (portable across MSVC/POSIX).
 /// @param name The environment variable name.
 /// @return The value, or an empty string if unset.
 std::string GetEnvironmentVariable(std::string const& name)
 {
-#if defined(_MSC_VER)
+    #if defined(_MSC_VER)
     char* buffer = nullptr;
     size_t length = 0;
     if (_dupenv_s(&buffer, &length, name.c_str()) == 0 && buffer != nullptr)
@@ -53,10 +55,30 @@ std::string GetEnvironmentVariable(std::string const& name)
         return result;
     }
     return {};
-#else
+    #else
     if (auto const* value = std::getenv(name.c_str()); value != nullptr)
         return std::string { value };
     return {};
+    #endif
+}
+#endif
+
+/// Makes the TODO database the default connection: the ODBC connection string in ODBC_CONNECTION_STRING when that is
+/// set (builds with the ODBC driver), otherwise the local file todo.db, opened by the native SQLite3 driver when the
+/// library has it and through the SQLite ODBC driver when it has not.
+void SelectBackend()
+{
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    if (auto const connectionString = GetEnvironmentVariable("ODBC_CONNECTION_STRING"); !connectionString.empty())
+    {
+        SqlConnection::SetDefaultConnectionString(SqlConnectionString { connectionString });
+        return;
+    }
+#endif
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    SqlConnection::SetDefaultConnectInfo(SqliteConnectInfo { .database = "todo.db" });
+#else
+    SqlConnection::SetDefaultConnectionString(SqlConnectionString { "DRIVER=SQLite3;Database=todo.db" });
 #endif
 }
 
@@ -98,11 +120,8 @@ LIGHTWEIGHT_SQL_MIGRATION(20260616120000, "Create todos table")
 
 int main()
 {
-    // 1) Pick the backend: a local SQLite3 file by default, overridable via ODBC_CONNECTION_STRING.
-    if (auto const connectionString = GetEnvironmentVariable("ODBC_CONNECTION_STRING"); !connectionString.empty())
-        SqlConnection::SetDefaultConnectionString(SqlConnectionString { connectionString });
-    else
-        SqlConnection::SetDefaultConnectionString(SqlConnectionString { "DRIVER=SQLite3;Database=todo.db" });
+    // 1) Pick the backend: a local SQLite3 file (todo.db) by default, overridable via ODBC_CONNECTION_STRING.
+    SelectBackend();
 
     // 2) Ensure the schema is present and current via the migration runner. The MigrationManager opens
     //    its own DataMapper from the default connection string set above.

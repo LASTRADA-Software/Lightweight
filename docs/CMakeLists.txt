@@ -17,7 +17,11 @@ message(STATUS "Doxygen found: ${DOXYGEN_EXECUTABLE}")
   set(DOXYGEN_EXCLUDE bin
       "${PROJECT_SOURCE_DIR}/src/tests"
       "${PROJECT_SOURCE_DIR}/src/tools"
-      "${PROJECT_SOURCE_DIR}/src/Lightweight/tui")
+      "${PROJECT_SOURCE_DIR}/src/Lightweight/tui"
+      # Private headers: the state behind SqlStatement / SqlConnection, included only by the library's own
+      # sources and not installed.
+      "${PROJECT_SOURCE_DIR}/src/Lightweight/SqlStatementData.hpp"
+      "${PROJECT_SOURCE_DIR}/src/Lightweight/SqlConnectionData.hpp")
   set(DOXYGEN_EXTRACT_ALL NO)
   set(DOXYGEN_EXTRACT_LOCAL_CLASSES NO)
   set(DOXYGEN_FILE_PATTERNS *.hpp)
@@ -42,6 +46,10 @@ message(STATUS "Doxygen found: ${DOXYGEN_EXECUTABLE}")
   set(DOXYGEN_CASE_SENSE_NAMES YES)
   set(DOXYGEN_CREATE_SUBDIRS YES)
 
+  # Document the API of both drivers, whichever LIGHTWEIGHT_DRIVERS this build has: the driver-fenced
+  # declarations (#if defined(LIGHTWEIGHT_DRIVER_<NAME>)) are all visible to Doxygen.
+  set(DOXYGEN_PREDEFINED LIGHTWEIGHT_DRIVER_ODBC=1 LIGHTWEIGHT_DRIVER_SQLITE3=1)
+
   if(LIGHTWEIGHT_DOCS_WARN_AS_ERROR)
     set(DOXYGEN_WARN_AS_ERROR "FAIL_ON_WARNINGS")
   endif()
@@ -55,6 +63,7 @@ message(STATUS "Doxygen found: ${DOXYGEN_EXECUTABLE}")
     "${PROJECT_SOURCE_DIR}/README.md"
     "${PROJECT_SOURCE_DIR}/docs/how-to.md"
     "${PROJECT_SOURCE_DIR}/docs/usage.md"
+    "${PROJECT_SOURCE_DIR}/docs/drivers.md"
     "${PROJECT_SOURCE_DIR}/docs/sqlquery.md"
     "${PROJECT_SOURCE_DIR}/docs/sql-to-lightweight.md"
     "${PROJECT_SOURCE_DIR}/docs/best-practices.md"

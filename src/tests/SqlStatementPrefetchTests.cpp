@@ -47,25 +47,6 @@ struct PrefetchProbe: SqlLogger::Null
     }
 };
 
-// RAII swap of the active SqlLogger (restores the previous one on scope exit).
-struct LoggerSwap
-{
-    SqlLogger* previous;
-    explicit LoggerSwap(SqlLogger& replacement):
-        previous { &SqlLogger::GetLogger() }
-    {
-        SqlLogger::SetLogger(replacement);
-    }
-    ~LoggerSwap()
-    {
-        SqlLogger::SetLogger(*previous);
-    }
-    LoggerSwap(LoggerSwap const&) = delete;
-    LoggerSwap& operator=(LoggerSwap const&) = delete;
-    LoggerSwap(LoggerSwap&&) = delete;
-    LoggerSwap& operator=(LoggerSwap&&) = delete;
-};
-
 constexpr std::size_t TestPrefetchDepth = 64; // small so tests stay fast yet cross block boundaries
 
 void CreateNumericTable(SqlStatement& stmt)
@@ -130,6 +111,7 @@ SqlStatement MakePerRowStatement()
     return stmt;
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 // Strips the server's CHAR(N)/NCHAR(N) right-padding (trailing ASCII spaces) so a fixed-width
 // column's value compares equal regardless of how much padding the driver returned it with.
 std::optional<std::string> TrimRight(std::optional<std::string> value)
@@ -163,6 +145,7 @@ std::string RequireString(RowArrayCursor const& cursor, std::size_t row, SQLUSMA
         throw std::runtime_error("REQUIRE failed but flow continued"); // unreachable
     return std::move(*value);
 }
+#endif
 
 } // namespace
 
@@ -184,11 +167,13 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: raw GetColumn loop collapses round-t
     PrefetchProbe probe;
     std::vector<NumericRow> actual;
     {
-        LoggerSwap const swap { probe };
+        ScopedSqlLogger const swap { probe };
         actual = ReadNumeric(stmt);
     }
 
     CHECK(actual == expected);
+    if (!stmt.Connection().SupportsNativeRowArrayFetch())
+        return; // the driver reads row by row: there are no block fetches to count
     CHECK(probe.logicalRows == rowCount);
     // ceil(rowCount / depth) data blocks plus one terminating empty SQLFetchScroll.
     auto const expectedDataBlocks = (rowCount + TestPrefetchDepth - 1) / TestPrefetchDepth;
@@ -211,7 +196,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: numeric columns read as text render 
     PrefetchProbe probe;
     std::size_t seen = 0;
     {
-        LoggerSwap const swap { probe };
+        ScopedSqlLogger const swap { probe };
         auto cursor = stmt.ExecuteDirect(std::string { kNumericSelect });
         while (cursor.FetchRow())
         {
@@ -224,7 +209,8 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: numeric columns read as text render 
         }
     }
     REQUIRE(seen == rowCount);
-    CHECK(probe.blockFetches >= 1); // the all-numeric result set is prefetched
+    if (stmt.Connection().SupportsNativeRowArrayFetch())
+        CHECK(probe.blockFetches >= 1); // the all-numeric result set is prefetched
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "Prefetch: bound output columns with NULLs and optionals", "[prefetch]")
@@ -248,7 +234,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: bound output columns with NULLs and 
     PrefetchProbe probe;
     std::vector<std::pair<std::int64_t, std::optional<int>>> actual;
     {
-        LoggerSwap const swap { probe };
+        ScopedSqlLogger const swap { probe };
         auto cursor = stmt.ExecuteDirect(R"(SELECT "Id", "MaybeInt" FROM "PrefetchOpt" ORDER BY "Id")"sv);
 
         std::int64_t id = 0;
@@ -263,7 +249,8 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: bound output columns with NULLs and 
     }
 
     REQUIRE(actual.size() == rowCount);
-    CHECK(probe.blockFetches >= 2); // crossed at least one block boundary
+    if (stmt.Connection().SupportsNativeRowArrayFetch())
+        CHECK(probe.blockFetches >= 2); // crossed at least one block boundary
     for (auto const i: std::views::iota(std::size_t { 0 }, rowCount))
     {
         auto const rowNumber = static_cast<std::int64_t>(i) + 1;
@@ -319,7 +306,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: text + temporal result set stays cor
     PrefetchProbe probe;
     std::remove_const_t<decltype(expected)> actual;
     {
-        LoggerSwap const swap { probe };
+        ScopedSqlLogger const swap { probe };
         actual = readAll(stmt);
     }
 
@@ -364,7 +351,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: SqlRowIterator and SqlVariantRowCurs
         PrefetchProbe probe;
         std::vector<std::string> actual;
         {
-            LoggerSwap const swap { probe };
+            ScopedSqlLogger const swap { probe };
             actual = toStrings(stmt);
         }
         CHECK(actual == expected);
@@ -373,7 +360,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: SqlRowIterator and SqlVariantRowCurs
         // reads per row, so that cell can be read again as text.
         if (stmt.Connection().QueryFormatter().ReportsUnconvertibleCellsAsNull())
             CHECK(probe.blockFetches == 0);
-        else
+        else if (stmt.Connection().SupportsNativeRowArrayFetch())
             CHECK(probe.blockFetches >= 2);
     }
 }
@@ -386,7 +373,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: empty result set", "[prefetch]")
 
     PrefetchProbe probe;
     {
-        LoggerSwap const swap { probe };
+        ScopedSqlLogger const swap { probe };
         auto cursor = stmt.ExecuteDirect(std::string { kNumericSelect });
         CHECK_FALSE(cursor.FetchRow());
     }
@@ -405,7 +392,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: SetDefaultPrefetchDepth(1) disables 
     PrefetchProbe probe;
     std::vector<NumericRow> actual;
     {
-        LoggerSwap const swap { probe };
+        ScopedSqlLogger const swap { probe };
         actual = ReadNumeric(stmt);
     }
     REQUIRE(actual.size() == rowCount);
@@ -434,7 +421,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: ineligible column types fall back to
     PrefetchProbe probe;
     std::vector<std::int64_t> ids;
     {
-        LoggerSwap const swap { probe };
+        ScopedSqlLogger const swap { probe };
         auto cursor = stmt.ExecuteDirect(R"(SELECT "Id", "Payload" FROM "PrefetchBinary" ORDER BY "Id")"sv);
         while (cursor.FetchRow())
             ids.push_back(cursor.GetColumn<std::int64_t>(1));
@@ -536,7 +523,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: string, fixed-string, wide and nulla
     std::vector<Row> actual;
     {
         PrefetchProbe probe;
-        LoggerSwap const swap { probe };
+        ScopedSqlLogger const swap { probe };
         actual = readRows(stmt);
     }
     // Byte-identical to the trusted per-row path on every backend (prefetched where the driver allows,
@@ -584,13 +571,14 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: GUID column round-trips", "[prefetch
     std::vector<std::pair<std::int64_t, SqlGuid>> actual;
     {
         PrefetchProbe probe;
-        LoggerSwap const swap { probe };
+        ScopedSqlLogger const swap { probe };
         actual = readGuids(stmt);
     }
     CHECK(actual == expected);
     REQUIRE(actual.size() == rowCount);
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "Prefetch: RowArrayCursor bulk-reads fixed-width CHAR/NCHAR columns", "[prefetch]")
 {
     // Fixed-width text (CHAR(N)/NCHAR(N)) is excluded from the transparent automatic prefetch gate
@@ -600,6 +588,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: RowArrayCursor bulk-reads fixed-widt
     // CHAR(N)/NCHAR(N) columns, including NULLs and the server's right-padding, is byte-identical to
     // the trusted per-row reference.
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
 
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("PrefetchFixedWidth")
@@ -697,6 +686,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     // RowArrayCursor bulk path: a value with NO trailing padding — it fills CHAR(N)/NCHAR(N) exactly —
     // must not lose its last character to a buffer sized for the terminator alone.
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
 
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("PrefetchFixedFull")
@@ -762,6 +752,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     // NULL and "" are distinct SQL values; a bulk fetch must not collapse one into the other (e.g. by
     // treating an all-blank buffer as NULL, or a NULL indicator as an empty-but-non-null string).
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
 
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("PrefetchFixedEmptyVsNull")
@@ -832,6 +823,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     // for a result set that fits in a single FetchArray() call (arrayDepth > rowCount), so the
     // single-block code paths (no continuation, no second SQLGetData) are exercised too.
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
 
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("PrefetchFixedSingleBlock")
@@ -856,6 +848,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     }
     CHECK(cursor.FetchArray() == 0); // no more rows
 }
+#endif
 
 // Opt-in micro-benchmark: per-row SQLFetch vs transparent block-prefetch over a large result set.
 // Run with: LightweightTest "[prefetchbench]" (hidden by the leading '.').
@@ -989,22 +982,25 @@ struct Lightweight::SqlDataBinder<PrefetchTests::Celsius>
 
     static constexpr auto ColumnType = SqlDataBinder<double>::ColumnType;
 
-    static SQLRETURN InputParameter(SQLHSTMT stmt,
-                                    SQLUSMALLINT column,
+    static SqlResult InputParameter(auto& stmt,
+                                    SqlColumnIndex column,
                                     Celsius const& value,
                                     SqlDataBinderCallback& cb) noexcept
     {
         return SqlDataBinder<double>::InputParameter(stmt, column, value.degrees, cb);
     }
 
-    static SQLRETURN OutputColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, Celsius* result, SQLLEN* indicator, SqlDataBinderCallback& cb) noexcept
+    static SqlResult OutputColumn(
+        auto& stmt, SqlColumnIndex column, Celsius* result, SqlIndicator* indicator, SqlDataBinderCallback& cb) noexcept
     {
         return SqlDataBinder<double>::OutputColumn(stmt, column, &result->degrees, indicator, cb);
     }
 
-    static SQLRETURN GetColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, Celsius* result, SQLLEN* indicator, SqlDataBinderCallback const& cb) noexcept
+    static SqlResult GetColumn(auto& stmt,
+                               SqlColumnIndex column,
+                               Celsius* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& cb) noexcept
     {
         return SqlDataBinder<double>::GetColumn(stmt, column, &result->degrees, indicator, cb);
     }
@@ -1431,8 +1427,9 @@ TEST_CASE_METHOD(SqlTestFixture,
                 stmt.Connection().SetDefaultPrefetchDepth(TestPrefetchDepth);
                 auto const prefetched = DynamicNumericCell(stmt, path, name, id);
                 // A raw read of an already-fetched floating-point cell cannot take the driver's own text: it
-                // refuses. Every other read equals the per-row one, precision and scale included.
-                if (path == "raw" && (name == "V" || name == "R"))
+                // refuses. Every other read equals the per-row one, precision and scale included. (A driver without
+                // block prefetch, the native SQLite3 driver, reads per row at every depth.)
+                if (path == "raw" && (name == "V" || name == "R") && stmt.Connection().SupportsNativeRowArrayFetch())
                     CHECK(prefetched == "error 07006");
                 else
                     CHECK(prefetched == perRow);
@@ -1687,7 +1684,7 @@ NullRead ReadNullAfterValue(SqlStatement& stmt, std::string_view column, std::si
 {
     stmt.Connection().SetDefaultPrefetchDepth(prefetchDepth);
     auto probe = PrefetchProbe {};
-    auto const swap = LoggerSwap { probe };
+    auto const swap = ScopedSqlLogger { probe };
     auto cursor = stmt.ExecuteDirect(std::format(R"(SELECT "{}" FROM "NullSweep" ORDER BY "Id")", column));
     REQUIRE(cursor.FetchRow());
     (void) cursor.GetColumn<T>(1);
@@ -1772,8 +1769,10 @@ TEST_CASE_METHOD(SqlTestFixture, "GetColumn of a non-nullable type throws on a N
 
     // Which reads the block buffer serves depends on the driver, the column type and T (on SQLite, for
     // instance, none of the text columns); the others are read per row on both legs.
-    // At least some of the sweep must have gone through the buffer, or the second leg pins nothing.
-    CHECK(std::ranges::any_of(outcomes, &NullSweepOutcome::blockFetched));
+    // At least some of the sweep must have gone through the buffer, or the second leg pins nothing. A driver without
+    // block prefetch (the native SQLite3 driver) reads every leg per row, which the first check above already pins.
+    if (stmt.Connection().SupportsNativeRowArrayFetch())
+        CHECK(std::ranges::any_of(outcomes, &NullSweepOutcome::blockFetched));
 
     // The one nullable type of the set reads a NULL cell as a NULL variant on either path.
     auto const variant = SweepNull<SqlVariant>(stmt, "SqlVariant", "i");

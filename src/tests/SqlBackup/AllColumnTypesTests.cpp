@@ -42,6 +42,7 @@ SqlConnectionString const& GetConnectionString()
 // those serializer branches stay cold in coverage. This single test fixes that.
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: round-trip every supported column type", "[SqlBackup][AllTypes]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const backupFileCleaner = ScopedFileRemoved { BackupFile };
@@ -183,6 +184,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: round-trip every supported column t
 // the driver loosely reports for the declared type name (SQLite reported VARCHAR(0)).
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: a restored GUID column is still a GUID column", "[SqlBackup][SqlSchema][Guid]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const backupFileCleaner = ScopedFileRemoved { "guid_column_backup.zip" };
@@ -241,6 +243,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: a restored GUID column is still a G
 // "SqlBackup: round-trip every supported column type" and BatchManagerTests.cpp already pin.)
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: SQLite GUID column text is archived verbatim", "[SqlBackup][SqlSchema][Guid]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto stmt = SqlStatement {};

@@ -1804,9 +1804,11 @@ if(_pace_cache_chosen)
     # CMake's C++20 module support puts scanning flags on every compile line
     # (-fmodules-ts -fmodule-mapper=<per-object modmap> on GCC). A preprocess-only
     # run with those flags fails, so a launcher that derives its key by
-    # preprocessing falls back on *every* translation unit. This project has no
-    # module units, so the scan is pure overhead; turn it off while a launcher is
-    # in use.
+    # preprocessing falls back on *every* translation unit. A build without module
+    # units gains nothing from the scan, so it is off while a launcher is in use.
+    # Sources in a CXX_MODULES file set are scanned regardless, and a target
+    # that imports a module sets CXX_SCAN_FOR_MODULES itself; Lightweight also
+    # drops the launcher in a modules build (root CMakeLists.txt).
     set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
     # For the same reason none of them supports /Zi (shared PDB). Force MSVC to

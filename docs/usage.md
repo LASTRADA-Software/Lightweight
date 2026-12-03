@@ -2,7 +2,12 @@
 
 ## Configure default connection information to the database
 
-To connect to the database you need to provide connection string that library uses to establish connection and you can check if it is alive in the following way
+A connection is opened from a *connect info*. Through the ODBC driver that is an ODBC connection string
+(`SqlConnectionString`) or a data source (`SqlConnectionDataSource`); through the native SQLite3 driver it is a
+`SqliteConnectInfo`. Which drivers a build has is chosen when it is built (see [drivers.md](drivers.md)).
+
+Set the default connect info once, and every connection constructed without one uses it. With an ODBC
+connection string, and a check that the connection is alive:
 ```cpp
 SqlConnection::SetDefaultConnectionString(SqlConnectionString { 
     .value = std::format("DRIVER=SQLite3;Database=test.sqlite")
@@ -12,7 +17,7 @@ auto sqlConnection = SqlConnection {};
 if (!sqlConnection.IsAlive())
 {
     std::println("Failed to connect to the database: {}",
-                 SqlErrorInfo::fromConnectionHandle(sqlConnection.NativeHandle()));
+                 sqlConnection.LastError());
     std::abort();
 }
 ```
@@ -27,6 +32,14 @@ yourself, run each value through `FormatConnectionStringValue()` instead of spli
 `std::format`; it returns plain values unchanged and quotes only the ones that need it.
 `BuildConnectionString()` does this for every value of the map it is given, and `ParseConnectionString()`
 reads the quoting back.
+
+In a build with the native SQLite3 driver (`LIGHTWEIGHT_DRIVERS` contains `SQLITE3`),
+`SqlConnection::SetDefaultConnectInfo(SqliteConnectInfo { .database = "test.sqlite" })` (or a connection
+constructed from a `SqliteConnectInfo`) opens the file through SQLite itself, without ODBC. Such a connection
+and every statement on it are used by one thread at a time, destroying a statement included; different
+connections may be used on different threads at once. [drivers.md](drivers.md#opening-a-native-connection)
+describes the native connect info, in-memory databases, and a build without ODBC, where a default that was never
+set is refused.
 
 ## Connection encryption
 
@@ -98,6 +111,9 @@ The driver reads the attribute only when connecting, and offers no way to change
 - A connect through `SqlConnectionDataSource` (a DSN with user and password, no connection string) passes no
   attribute: the DSN's own `Timeout` applies. So does a connection made by `SqlConnection::Borrow()`; on both, `SetSqliteSettings()`
   returns `SqliteSettingsEffect::Applied`, since no later connect of theirs passes the attribute either.
+- The native SQLite3 driver (`SqliteConnectInfo`) has no connection attribute: its wait is `sqlite3_busy_timeout`,
+  which the `PRAGMA busy_timeout` sets, when connecting (60 s by default, as on the ODBC path) and at once on a
+  change, so `SetSqliteSettings()` returns `SqliteSettingsEffect::Applied`. A busy timeout of 0 means no wait there.
 
 Set the process-wide default once at start-up. Every connection constructed afterwards takes a copy,
 including those Lightweight creates on your behalf (a default-constructed `DataMapper`, the connection
@@ -131,6 +147,12 @@ the connect fails. Keep in mind:
   on the result.
 - **The settings are inert on other databases.** No statement is issued for them on SQL Server or
   PostgreSQL, so the same start-up code runs against every backend.
+
+## The two SQLite drivers
+
+A SQLite database can be opened through the SQLite ODBC driver (a `SqlConnectionString` naming it) or, in a
+build with the native SQLite3 driver, through `SqliteConnectInfo`. Where the two differ, including the durability
+setting `synchronous` and how to change it, is listed in [drivers.md](drivers.md#the-differences).
 
 ## Retrying a connect that failed transiently
 
@@ -304,6 +326,10 @@ while the block hands over the bits.
 
 To get the driver's own conversion for such a read, read the column as its natural type, bind it before
 the first `FetchRow()`, or disable prefetch with `SetDefaultPrefetchDepth(1)`.
+
+The native SQLite3 driver (`SqliteConnectInfo`) has no block prefetch: every read is per row, so none of the
+rules above apply to it, and reading a column as another type converts the stored value the way that driver
+documents per binder.
 
 ## Prepared Statements
 
@@ -888,7 +914,7 @@ The relation accessors report an unavailable relation as a value, not an excepti
 - `NotConfigured` - no loader is installed: the record was built by hand, or read with
   `DataMapperOptions { .loadRelations = false }`.
 - `NotFound` - there is nothing to load: the foreign key is NULL, or the referenced row does not exist.
-- `Outdated` - the default connection string changed since the record was read (see below). The
+- `Outdated` - the default connect info changed since the record was read (see below). The
   relation is marked outdated without a query being attempted.
 - `QueryFailed` - the load query failed; the driver's diagnostic goes to `SqlLogger`. It is the only
   error not remembered: the next access retries. The others stick until the relation is re-pointed,
@@ -918,10 +944,17 @@ query, from the place the record came from:
 
 - a record read through a pooled mapper borrows from **that pool**, so the load counts against the
   pool's capacity and uses its per-connection settings;
-- a record read through a plain `DataMapper` with the default connection string borrows from
-  `GlobalDataMapperPool()`;
-- a record read through a `DataMapper` with any other connection string reconnects with **that**
-  string, so a record from a second database resolves its relations in that database.
+- a record read through a plain `DataMapper` connected from the default connect info
+  (`SqlConnection::DefaultConnectInfo()`) borrows from `GlobalDataMapperPool()`;
+- a record read through a `DataMapper` connected from any other connect info - another connection
+  string, another ODBC data source, another SQLite database - reconnects from **that** connect info, so
+  a record from a second database resolves its relations in that database;
+- a record read from a private in-memory SQLite database (`":memory:"`, an empty name, or a `file:` URI opened
+  with `SqliteOpenFlags::Uri` that has `mode=memory` or the path `:memory:` and no `cache=shared`, or that has an
+  empty path) cannot load: every other connection would open a new, empty database. Such a load reports
+  `RelationError::QueryFailed` at once, connects nowhere, and says why through `SqlLogger`. Open the database as
+  `file::memory:?cache=shared` with `SqliteOpenFlags::Uri` to share it between connections, or load the relations
+  eagerly with `With<>()` or `LoadRelations()`.
 
 No two loads share a statement or a connection, so a relation touched from inside `HasMany::Each()` -
 which keeps its cursor open while calling back - works on every backend, including SQL Server without
@@ -933,12 +966,12 @@ Because the load runs on a connection of its own, it does **not** see rows the c
 uncommitted transaction, and on SQL Server it can block on that transaction's locks. Load the relations
 inside the transaction on the caller's own mapper instead - with `With<>()` or `LoadRelations()`.
 
-Records read through a pool or through a mapper on the default connection string belong to the database
-the default pointed at when they were read. After `SqlConnection::SetDefaultConnectionString()` switches
-databases, a relation of such a record that is not loaded yet is marked `RelationError::Outdated` - no
+Records read through a pool or through a mapper on the default connect info belong to the database
+the default pointed at when they were read. After `SqlConnection::SetDefaultConnectInfo()` (or
+`SetDefaultConnectionString()`) switches databases, a relation of such a record that is not loaded yet is marked `RelationError::Outdated` - no
 query is attempted - instead of being resolved in the new database. Load what you need before switching,
 or re-read the records afterwards. Once marked outdated, a relation stays so, even if the default is
-switched back. Records read through a mapper with a connection string of its own are not affected: they
+switched back. Records read through a mapper with a connect info of its own are not affected: they
 do not follow the default.
 
 ## Simple row retrieval via structs

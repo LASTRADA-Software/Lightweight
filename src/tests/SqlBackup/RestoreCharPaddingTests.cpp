@@ -106,6 +106,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: CHAR padding from a padding source is trimmed on a non-padding target",
                  "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     CreateTable("q    ");
     RestoreAsServer("Microsoft SQL Server");
 
@@ -117,6 +118,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: same-DBMS restore keeps CHAR trailing spaces", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     if (TargetPadsFixedChar())
         SKIP("the target pads CHAR(n) values itself");
 
@@ -136,6 +138,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: same-DBMS restore keeps CHAR traili
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: unknown archive server name disables CHAR trimming", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     if (TargetPadsFixedChar())
         SKIP("the target pads CHAR(n) values itself");
 

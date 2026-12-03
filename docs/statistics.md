@@ -69,10 +69,10 @@ collection is running, and toggling does not reset.
 
 | Field | Meaning |
 |-------|---------|
-| `operations[Execute]` | `SQLExecute` of a prepared statement |
-| `operations[ExecuteDirect]` | `SQLExecDirect` of a one-shot statement |
-| `operations[ExecuteBatch]` | batch execution (array-bound or per-row) |
-| `operations[Prepare]` | `SQLPrepare` |
+| `operations[Execute]` | the execution of a prepared statement (`SqlStatement::Execute`) |
+| `operations[ExecuteDirect]` | the execution of a one-shot statement (`SqlStatement::ExecuteDirect`) |
+| `operations[ExecuteBatch]` | a batch of column arrays: once per batch when the driver binds parameter arrays, once per row when it runs the rows one by one (the native SQLite driver). A batch of records (`DataMapper::CreateAll` / `UpdateAll`) counts here once when array-bound; when it runs row by row, each row counts as an `Execute` instead |
+| `operations[Prepare]` | the preparation of a statement (`SqlStatement::Prepare`) |
 | `operations[Fetch]` | *reserved* — the library does not time its fetch paths, so this slot stays at zero; use `rowsFetched` / `blockFetches` for row throughput |
 | `operations[PoolAcquire]` | every connection acquisition from a pool |
 | `pool` | acquire / release / reuse / discard counts, live occupancy, wait latency |
@@ -164,7 +164,7 @@ exception: its `SqlStatisticsScope` object still pays a `steady_clock::now()` an
 `uncaught_exceptions()` call at construction, because the constructor cannot know whether collection
 will still be enabled by the time its destructor runs — that check happens once, in the destructor's
 `RecordOperation` call. This is the honest price of a runtime toggle: those two calls are cheap
-relative to an ODBC round-trip, but they are not literally zero the way a compiled-out macro would be.
+relative to a database round-trip, but they are not literally zero the way a compiled-out macro would be.
 
 While enabled, an instrumented operation additionally costs a handful of relaxed atomic increments per
 sample — still negligible next to the round-trip itself.

@@ -291,6 +291,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: an archive that marks columns legacyLob restores on every database",
                  "[SqlBackup][LegacyLob]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const backupFileCleaner = ScopedFileRemoved { BackupFile };

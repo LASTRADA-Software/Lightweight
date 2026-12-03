@@ -121,7 +121,7 @@ class ScopedSqliteDataSource
 SqlConnection ConnectToDataSource(std::string const& name)
 {
     auto connection = SqlConnection { std::nullopt };
-    REQUIRE(connection.Connect(SqlConnectionDataSource { .datasource = name }));
+    REQUIRE(connection.Connect(SqlConnectionDataSource { .datasource = name, .username = {}, .password = {} }));
     return connection;
 }
 
@@ -142,6 +142,8 @@ TEST_CASE_METHOD(SqlTestFixture,
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         return;
+    // The SQLite ODBC driver's OEMCP option; the native driver exchanges narrow text as the UTF-8 it is.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     CHECK(ConnectWithDriverCodePage().NarrowTextBindingMode() == detail::NarrowTextBinding::WideFromProcessCodePage);
     CHECK(SqlConnection { WithOptions("OEMCP=yes") }.NarrowTextBindingMode()
@@ -156,6 +158,8 @@ TEST_CASE_METHOD(SqlTestFixture, "Without OEMCP narrow text stays UTF-8 verbatim
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         return;
+    // The SQLite ODBC driver's OEMCP option; the native driver exchanges narrow text as the UTF-8 it is.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     auto connection = SqlConnection { WithOptions("OEMCP=0") };
     REQUIRE(connection.NarrowTextBindingMode() == detail::NarrowTextBinding::Narrow);
@@ -183,6 +187,8 @@ TEST_CASE_METHOD(SqlTestFixture,
     // Only the SQLite driver converts narrow text with the thread code page.
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         return;
+    // The SQLite ODBC driver's OEMCP option; the native driver exchanges narrow text as the UTF-8 it is.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     auto connection = ConnectWithDriverCodePage();
     auto stmt = SqlStatement { connection };
@@ -311,6 +317,8 @@ TEST_CASE_METHOD(SqlTestFixture,
     // Only the SQLite driver converts narrow text with the thread code page.
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         return;
+    // The SQLite ODBC driver's OEMCP option; the native driver exchanges narrow text as the UTF-8 it is.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     auto dm = DataMapper { ConnectWithDriverCodePage() };
 
@@ -381,6 +389,8 @@ TEST_CASE_METHOD(SqlTestFixture,
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         return;
+    // The SQLite ODBC driver's OEMCP option; the native driver exchanges narrow text as the UTF-8 it is.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     using enum detail::NarrowTextBinding;
 
@@ -416,6 +426,8 @@ TEST_CASE_METHOD(SqlTestFixture,
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         return;
+    // The SQLite ODBC driver's OEMCP option; the native driver exchanges narrow text as the UTF-8 it is.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     auto const narrowText = ToProcessCodePage(UnicodeText);
     auto const threadLocale = ScopedForeignThreadLocale {};
@@ -453,6 +465,8 @@ TEST_CASE_METHOD(SqlTestFixture,
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         return;
+    // The SQLite ODBC driver's OEMCP option; the native driver exchanges narrow text as the UTF-8 it is.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     constexpr auto unicodeCharacter = std::u16string_view { u"\u00DF" };
     auto const narrowCharacter = ToProcessCodePage(unicodeCharacter);
@@ -540,6 +554,8 @@ TEST_CASE_METHOD(SqlTestFixture,
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         return;
+    // The SQLite ODBC driver's OEMCP option; the native driver exchanges narrow text as the UTF-8 it is.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     auto connection = ConnectWithDriverCodePage();
     REQUIRE(connection.NarrowTextBindingMode() == detail::NarrowTextBinding::WideFromProcessCodePage);
@@ -617,6 +633,8 @@ TEST_CASE_METHOD(SqlTestFixture,
 {
     if (SqlConnection {}.ServerType() != SqlServerType::SQLITE)
         return;
+    // The SQLite ODBC driver's OEMCP option; the native driver exchanges narrow text as the UTF-8 it is.
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3);
 
     auto connection = ConnectWithDriverCodePage();
     REQUIRE(connection.NarrowTextBindingMode() == detail::NarrowTextBinding::WideFromProcessCodePage);

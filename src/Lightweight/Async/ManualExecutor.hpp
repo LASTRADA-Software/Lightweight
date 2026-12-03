@@ -15,7 +15,7 @@ namespace Lightweight::Async
 /// An executor that runs work only when explicitly pumped by the owning thread.
 ///
 /// This is the "app thread" / event-loop resume target for the single-threaded model:
-/// blocking ODBC work is offloaded to a @ref ThreadPoolExecutor, and the coroutine's
+/// blocking database work is offloaded to a @ref ThreadPoolExecutor, and the coroutine's
 /// continuation is posted back here so that all user-visible coroutine logic resumes on the
 /// one thread that drives this executor (via @ref Run, @ref Drain, @ref RunOne or
 /// @ref RunUntil). All members are thread-safe to call; the pumping members

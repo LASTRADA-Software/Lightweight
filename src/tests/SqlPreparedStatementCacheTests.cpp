@@ -437,27 +437,32 @@ TEST_CASE_METHOD(SqlTestFixture, "PreparedStatementCache: releasing a null handl
     CHECK_FALSE(cache.Acquire("SELECT 1").has_value());
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "PreparedStatementCache: a disabled cache frees a released handle instead of pooling it",
                  "[SqlPreparedStatementCache]")
 {
     auto connection = SqlConnection {};
+    UNSUPPORTED_DRIVER(connection, SqlDriverId::Sqlite3); // allocates a raw ODBC statement handle
 
     // Allocated from the connection's own DBC so the handle the disabled cache frees is a real one:
     // the point of the test is that Release() takes ownership even when it keeps nothing.
     SQLHSTMT nativeHandle = SQL_NULL_HSTMT;
-    REQUIRE(SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, connection.NativeHandle(), &nativeHandle)));
+    REQUIRE(SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT, Driver::Odbc::NativeHandle(connection), &nativeHandle)));
 
     auto cache = SqlPreparedStatementCache { 0 };
     REQUIRE_FALSE(cache.IsEnabled());
 
-    cache.Release("SELECT 1", SqlPreparedStatementCache::PreparedHandle { .nativeHandle = nativeHandle });
+    cache.Release("SELECT 1",
+                  SqlPreparedStatementCache::PreparedHandle {
+                      .statement = Driver::StatementHandle { Driver::Odbc::Statement { .handle = nativeHandle } } });
 
     // Nothing pooled, and the handle is gone rather than leaked — a leak would otherwise accumulate
     // one statement handle per Release() on every connection whose cache is switched off.
     CHECK(cache.Size() == 0);
     CHECK_FALSE(cache.Acquire("SELECT 1").has_value());
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture,
                  "PreparedStatementCache: a BoundedWait pool configures the connection it creates on demand",
@@ -512,7 +517,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 
     // Closing frees every statement handle of the session; the connection object then connects anew.
     connection.Close();
-    REQUIRE(connection.Connect(SqlConnection::DefaultConnectionString()));
+    REQUIRE(connection.Connect(SqlConnection::DefaultConnectInfo()));
     connection.SetPreparedStatementCacheCapacity(8);
 
     // The handle stmt held is gone: assigning over it must neither free it again nor pool it.
@@ -532,7 +537,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     CHECK(SelectValue(stmt, 1) == 10);
 
     connection.Close();
-    REQUIRE(connection.Connect(SqlConnection::DefaultConnectionString()));
+    REQUIRE(connection.Connect(SqlConnection::DefaultConnectInfo()));
     connection.SetPreparedStatementCacheCapacity(8);
 
     SECTION("Preparing the same query again")

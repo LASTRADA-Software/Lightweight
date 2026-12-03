@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "Driver/Dispatch.hpp"
 #include "SqlConnection.hpp"
 #include "SqlQueryFormatter.hpp"
 #include "SqlStatement.hpp"
@@ -12,6 +13,7 @@
 #include <source_location>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 namespace Lightweight
@@ -19,19 +21,19 @@ namespace Lightweight
 
 namespace
 {
-    /// Checks the result of a transaction call through the connection fault seam, without letting
-    /// anything escape: the callers are noexcept, and an installed fault source is user code.
-    detail::OdbcCallOutcome CheckTransactionCall(SQLRETURN result,
-                                                 SQLHDBC connection,
-                                                 std::source_location location) noexcept
+    /// Checks the result of a transaction call through the driver's fault seam, without letting anything
+    /// escape: the callers are noexcept, and an installed fault source is user code.
+    Driver::CallOutcome CheckTransactionCall(SqlConnection const& connection,
+                                             SqlResult result,
+                                             std::source_location location) noexcept
     {
         try
         {
-            return detail::CheckOdbcConnectionCall(result, connection, location);
+            return Driver::CheckResult(connection.DriverHandle(), result, location);
         }
         catch (...)
         {
-            return detail::OdbcCallOutcome { .succeeded = SQL_SUCCEEDED(result), .injectedError = std::nullopt };
+            return Driver::CallOutcome { .succeeded = Succeeded(result), .injectedError = std::nullopt };
         }
     }
 
@@ -40,14 +42,14 @@ namespace
     /// allocates and the installed logger is user code free to throw. Read before any other call on the
     /// connection, which would clear it - and the SQLite ODBC driver hands a record out only once.
     /// @return The diagnostic; empty only if it could not be built.
-    std::optional<SqlErrorInfo> TakeTransactionError(detail::OdbcCallOutcome const& outcome,
-                                                     SQLHDBC connection,
+    std::optional<SqlErrorInfo> TakeTransactionError(Driver::CallOutcome const& outcome,
+                                                     SqlConnection const& connection,
                                                      std::source_location location) noexcept
     {
         auto error = std::optional<SqlErrorInfo> {};
         try
         {
-            error = outcome.EffectiveError([connection] { return SqlErrorInfo::FromConnectionHandle(connection); });
+            error = outcome.EffectiveError([&connection] { return connection.LastError(); });
             SqlLogger::GetLogger().OnError(*error, location);
         }
         catch (...)
@@ -76,23 +78,11 @@ SqlTransaction::SqlTransaction(SqlConnection& connection,
     m_defaultMode { defaultMode },
     m_location { location }
 {
+    // A driver rejecting the isolation level is not reported here, as it never was.
     if (isolationMode != SqlIsolationMode::DriverDefault)
-    {
-        auto const value = static_cast<SQLULEN>(isolationMode);
-#if defined(__GNUC__) || defined(__clang__)
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wint-to-pointer-cast"
-#endif
-        // NOLINTNEXTLINE(performance-no-int-to-ptr)
-        SQLSetConnectAttr(NativeHandle(), SQL_ATTR_TXN_ISOLATION, (SQLPOINTER) value, SQL_IS_UINTEGER);
-#if defined(__GNUC__) || defined(__clang__)
-    #pragma GCC diagnostic pop
-#endif
-    }
+        std::ignore = Driver::SetIsolation(connection.MutableDriverHandle(), isolationMode);
 
-    connection.RequireSuccess(
-        SQLSetConnectAttr(NativeHandle(), SQL_ATTR_AUTOCOMMIT, (SQLPOINTER) SQL_AUTOCOMMIT_OFF, SQL_IS_UINTEGER),
-        m_location);
+    connection.RequireSuccess(Driver::SetAutoCommit(connection.MutableDriverHandle(), false), m_location);
 }
 
 SqlTransaction::SqlTransaction(SqlTransaction&& other) noexcept:
@@ -143,7 +133,7 @@ bool SqlTransaction::TryRollback() noexcept
 {
     ZoneScopedN("SqlTransaction::TryRollback");
     m_lastError.reset();
-    auto const rolledBack = Check(SQLEndTran(SQL_HANDLE_DBC, NativeHandle(), SQL_ROLLBACK), std::source_location::current());
+    auto const rolledBack = Check(Driver::Rollback(m_connection->MutableDriverHandle()), std::source_location::current());
 
     // A failed rollback usually means that the database already ended the transaction on its own
     // (SQLite, after an INSERT OR ROLLBACK hit its constraint), while the driver still believes it
@@ -165,7 +155,7 @@ bool SqlTransaction::TryCommit() noexcept
 {
     ZoneScopedN("SqlTransaction::TryCommit");
     m_lastError.reset();
-    if (!Check(SQLEndTran(SQL_HANDLE_DBC, NativeHandle(), SQL_COMMIT), std::source_location::current()))
+    if (!Check(Driver::Commit(m_connection->MutableDriverHandle()), std::source_location::current()))
     {
         // The transaction stays with the caller, to retry the commit or roll back. Should it do
         // neither, the destructor rolls back instead of trying the failed commit again.
@@ -181,14 +171,14 @@ bool SqlTransaction::TryCommit() noexcept
     return true;
 }
 
-bool SqlTransaction::Check(SQLRETURN result, std::source_location location) noexcept
+bool SqlTransaction::Check(SqlResult result, std::source_location location) noexcept
 {
-    auto const outcome = CheckTransactionCall(result, NativeHandle(), location);
+    auto const outcome = CheckTransactionCall(*m_connection, result, location);
     if (outcome)
         return true;
 
     // The first failure of a commit or rollback is the one worth naming.
-    auto error = TakeTransactionError(outcome, NativeHandle(), m_location);
+    auto error = TakeTransactionError(outcome, *m_connection, m_location);
     if (!m_lastError)
         m_lastError = std::move(error);
     return false;
@@ -196,8 +186,7 @@ bool SqlTransaction::Check(SQLRETURN result, std::source_location location) noex
 
 bool SqlTransaction::RestoreAutoCommit() noexcept
 {
-    return Check(SQLSetConnectAttr(NativeHandle(), SQL_ATTR_AUTOCOMMIT, (SQLPOINTER) SQL_AUTOCOMMIT_ON, SQL_IS_UINTEGER),
-                 std::source_location::current());
+    return Check(Driver::SetAutoCommit(m_connection->MutableDriverHandle(), true), std::source_location::current());
 }
 
 bool SqlTransaction::ResyncEndedTransaction() noexcept
@@ -217,7 +206,7 @@ bool SqlTransaction::ResyncEndedTransaction() noexcept
         // connection is gone: either way the driver cannot be brought back in line.
         return false;
     }
-    return SQL_SUCCEEDED(SQLEndTran(SQL_HANDLE_DBC, NativeHandle(), SQL_ROLLBACK));
+    return Succeeded(Driver::Rollback(m_connection->MutableDriverHandle()));
 }
 
 void SqlTransaction::Rollback()

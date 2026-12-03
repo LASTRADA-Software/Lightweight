@@ -12,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -36,7 +37,7 @@ namespace
 /// the call site, which is what bugprone-easily-swappable-parameters objects to. The cases that do
 /// need a driver message spell out the aggregate with designated initializers, which names each
 /// field and cannot be transposed.
-SqlErrorInfo MakeError(std::string sqlState, SQLINTEGER nativeCode = 0)
+SqlErrorInfo MakeError(std::string sqlState, std::int32_t nativeCode = 0)
 {
     return SqlErrorInfo {
         .nativeErrorCode = nativeCode,
@@ -316,7 +317,7 @@ TEST_CASE("Decide consults the injected classifier, not a hardcoded predicate", 
 
 TEST_CASE("Execute retries a transient failure and returns the eventual result", "[SqlRetryPolicy]")
 {
-    auto sleeper = RecordingSleeper {};
+    auto sleeper = RecordingRetrySleeper {};
     auto const policy = SqlRetryPolicy {
         SqlRetrySettings { .maxRetries = 3, .initialDelay = 100ms, .backoffMultiplier = 2.0, .maxDelay = 10'000ms },
         &GenericRetryOps(),
@@ -328,26 +329,26 @@ TEST_CASE("Execute retries a transient failure and returns the eventual result",
 
     CHECK(result == 42);
     CHECK(operation.Calls() == 3); // two failures plus the successful attempt
-    REQUIRE(sleeper.slept.size() == 2);
-    CHECK(sleeper.slept[0] == 100ms);
-    CHECK(sleeper.slept[1] == 200ms);
+    REQUIRE(sleeper.Slept().size() == 2);
+    CHECK(sleeper.Slept()[0] == 100ms);
+    CHECK(sleeper.Slept()[1] == 200ms);
 }
 
 TEST_CASE("Execute does not retry a permanent failure", "[SqlRetryPolicy]")
 {
-    auto sleeper = RecordingSleeper {};
+    auto sleeper = RecordingRetrySleeper {};
     auto const policy = SqlRetryPolicy { FastSettings, &GenericRetryOps(), &sleeper };
 
     auto operation = FlakyOperation { 1, MakeError("23505") };
     CHECK_THROWS_AS(policy.Execute(std::ref(operation)), SqlException);
 
     CHECK(operation.Calls() == 1);
-    CHECK(sleeper.slept.empty());
+    CHECK(sleeper.Slept().empty());
 }
 
 TEST_CASE("Execute rethrows the original error once the budget is spent", "[SqlRetryPolicy]")
 {
-    auto sleeper = RecordingSleeper {};
+    auto sleeper = RecordingRetrySleeper {};
     auto const policy = SqlRetryPolicy { FastSettings, &GenericRetryOps(), &sleeper };
 
     // Always fails: 1 initial attempt + 3 retries, then the last SqlException escapes unwrapped.
@@ -365,21 +366,21 @@ TEST_CASE("Execute rethrows the original error once the budget is spent", "[SqlR
     }
 
     CHECK(operation.Calls() == 4);
-    CHECK(sleeper.slept.size() == 3);
+    CHECK(sleeper.Slept().size() == 3);
 }
 
 TEST_CASE("Execute lets a non-SQL exception through untouched", "[SqlRetryPolicy]")
 {
-    auto sleeper = RecordingSleeper {};
+    auto sleeper = RecordingRetrySleeper {};
     auto const policy = SqlRetryPolicy { FastSettings, &GenericRetryOps(), &sleeper };
 
     CHECK_THROWS_AS(policy.Execute([] -> int { throw std::runtime_error { "not a SQL error" }; }), std::runtime_error);
-    CHECK(sleeper.slept.empty());
+    CHECK(sleeper.Slept().empty());
 }
 
 TEST_CASE("Execute supports a void-returning operation", "[SqlRetryPolicy]")
 {
-    auto sleeper = RecordingSleeper {};
+    auto sleeper = RecordingRetrySleeper {};
     auto const policy = SqlRetryPolicy { FastSettings, &GenericRetryOps(), &sleeper };
 
     unsigned calls = 0;
@@ -394,7 +395,7 @@ TEST_CASE("Execute supports a void-returning operation", "[SqlRetryPolicy]")
 
 TEST_CASE("TryExecute reports a final failure as unexpected", "[SqlRetryPolicy]")
 {
-    auto sleeper = RecordingSleeper {};
+    auto sleeper = RecordingRetrySleeper {};
     auto const policy = SqlRetryPolicy { FastSettings, &GenericRetryOps(), &sleeper };
 
     SECTION("success carries the value")
@@ -424,7 +425,7 @@ TEST_CASE("TryExecute reports a final failure as unexpected", "[SqlRetryPolicy]"
 
 TEST_CASE("The retry observer sees every retry before the wait", "[SqlRetryPolicy]")
 {
-    auto sleeper = RecordingSleeper {};
+    auto sleeper = RecordingRetrySleeper {};
     auto policy = SqlRetryPolicy {
         SqlRetrySettings { .maxRetries = 3, .initialDelay = 100ms, .backoffMultiplier = 2.0, .maxDelay = 10'000ms },
         &GenericRetryOps(),

@@ -149,6 +149,7 @@ void BackupTo(std::filesystem::path const& archive, std::size_t rowsPerChunk = 0
 
 TEST_CASE_METHOD(SqlTestFixture, "duplicate primary keys fail only the duplicate rows", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_duplicates_backup.zip";
     std::filesystem::path const brokenFile = "rfi_duplicates_broken.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
@@ -200,6 +201,7 @@ TEST_CASE_METHOD(SqlTestFixture, "duplicate primary keys fail only the duplicate
 
 TEST_CASE_METHOD(SqlTestFixture, "nullable unconvertible value is restored as NULL", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     // Only SQLite stores 300 in a TINYINT column (SQL Server refuses it; PostgreSQL has no TINYINT).
@@ -231,6 +233,7 @@ TEST_CASE_METHOD(SqlTestFixture, "nullable unconvertible value is restored as NU
 
 TEST_CASE_METHOD(SqlTestFixture, "NOT NULL unconvertible value fails only its row", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto stmt = SqlStatement {};
@@ -265,6 +268,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "bind-class error fails the table and the restore continues",
                  "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_bind_backup.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -305,6 +309,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "transient error in the chunk transaction does not duplicate rows",
                  "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_transient_backup.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -344,6 +349,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "a row error in the chunk transaction rolls the chunk back and replays it exactly once",
                  "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_replay_backup.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -386,6 +392,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "a row error after an intermediate commit replays only the rows since that commit",
                  "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_bounded_backup.zip";
     std::filesystem::path const brokenFile = "rfi_bounded_broken.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
@@ -439,6 +446,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "transient error while replaying a chunk resumes after its committed batches",
                  "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_replay_transient_backup.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -484,6 +492,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "transient error after an intermediate commit resumes after it across the chunk's batches",
                  "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_resume_batches_backup.zip";
     std::filesystem::path const splitFile = "rfi_resume_batches_split.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
@@ -536,6 +545,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "transient error late in a replayed chunk neither repeats nor loses its failure reports",
                  "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_many_backup.zip";
     std::filesystem::path const brokenFile = "rfi_many_broken.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
@@ -597,6 +607,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 
 TEST_CASE_METHOD(SqlTestFixture, "concurrent workers aggregate failures exactly", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_concurrent_backup.zip";
     std::filesystem::path const brokenFile = "rfi_concurrent_broken.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
@@ -634,6 +645,7 @@ TEST_CASE_METHOD(SqlTestFixture, "concurrent workers aggregate failures exactly"
 
 TEST_CASE_METHOD(SqlTestFixture, "corrupt chunk is skipped and the restore continues", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_corrupt_backup.zip";
     std::filesystem::path const brokenFile = "rfi_corrupt_broken.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
@@ -671,6 +683,7 @@ TEST_CASE_METHOD(SqlTestFixture, "corrupt chunk is skipped and the restore conti
 
 TEST_CASE_METHOD(SqlTestFixture, "undecodable chunk content is reported, not a worker stop", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_undecodable_backup.zip";
     std::filesystem::path const brokenFile = "rfi_undecodable_broken.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
@@ -744,6 +757,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 
 TEST_CASE_METHOD(SqlTestFixture, "a table failed by several workers counts its rows once", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_bind_concurrent_backup.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -780,6 +794,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "a table failing after a committed chunk counts only its missing rows",
                  "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_late_failure_backup.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -879,6 +894,7 @@ constexpr auto ConstraintsSkipped = "foreign key constraints and indexes were no
 
 TEST_CASE_METHOD(SqlTestFixture, "a failed table leaves the restore incomplete", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_gate_failed_backup.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -910,6 +926,7 @@ TEST_CASE_METHOD(SqlTestFixture, "a failed table leaves the restore incomplete",
 
 TEST_CASE_METHOD(SqlTestFixture, "a stopped worker leaves the restore incomplete", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_gate_stopped_backup.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -946,6 +963,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "a table that cannot be created leaves the restore incomplete",
                  "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_gate_schema_backup.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
 
@@ -982,6 +1000,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 
 TEST_CASE_METHOD(SqlTestFixture, "rows left out one by one still get the indexes applied", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_gate_rows_backup.zip";
     std::filesystem::path const brokenFile = "rfi_gate_rows_broken.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };
@@ -1013,6 +1032,7 @@ TEST_CASE_METHOD(SqlTestFixture, "rows left out one by one still get the indexes
 
 TEST_CASE_METHOD(SqlTestFixture, "a chunk of a failed table is neither read nor hashed", "[SqlBackup][RestoreFailures]")
 {
+    REQUIRES_ODBC_DRIVER();
     std::filesystem::path const backupFile = "rfi_gate_skip_backup.zip";
     std::filesystem::path const brokenFile = "rfi_gate_skip_broken.zip";
     auto const backupFileCleaner = ScopedFileRemoved { backupFile };

@@ -14,19 +14,24 @@
     #include <Windows.h>
 #endif
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include <Lightweight/Driver/Odbc/SqlOdbcWide.hpp>
+#endif
 #include <Lightweight/Lightweight.hpp>
-#include <Lightweight/SqlOdbcWide.hpp>
 
 #include <catch2/catch_session.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <concepts>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <ostream>
@@ -35,8 +40,10 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -47,10 +54,12 @@
     #include <stacktrace>
 #endif
 
-#include <sql.h>
-#include <sqlext.h>
-#include <sqlspi.h>
-#include <sqltypes.h>
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include <sql.h>
+    #include <sqlext.h>
+    #include <sqlspi.h>
+    #include <sqltypes.h>
+#endif
 
 // NOTE: I've done this preprocessor stuff only to have a single test for UTF-16 (UCS-2) regardless of platform.
 using WideChar = std::conditional_t<sizeof(wchar_t) == 2, wchar_t, char16_t>;
@@ -79,6 +88,35 @@ using WideStringView = std::basic_string_view<WideChar>;
     {                                                                                                \
         WARN(std::format("TODO({}): This database is currently unsupported on this test.", dbType)); \
         return;                                                                                      \
+    }
+
+/// Skips the test (or the SECTION, or the generated value) when @p stmt runs on driver @p driverId, so that it is
+/// reported as skipped. For an intrinsic limit of that driver only (e.g. a test about ODBC connection strings or ODBC
+/// handles); for something the driver cannot do yet, use @ref PENDING_ON_DRIVER.
+#define UNSUPPORTED_DRIVER(stmt, driverId)                                            \
+    if ((stmt).DriverId() == (driverId))                                              \
+    {                                                                                 \
+        SKIP(std::format("UNSUPPORTED({}): this test does not apply to this driver.", \
+                         Lightweight::Driver::NameOf(driverId)));                     \
+        return;                                                                       \
+    }
+
+/// Skips the test when @p stmt runs on driver @p driverId, which does not support it yet; @p reason names the
+/// task or phase that brings it.
+#define PENDING_ON_DRIVER(stmt, driverId, reason)                                            \
+    if ((stmt).DriverId() == (driverId))                                                     \
+    {                                                                                        \
+        SKIP(std::format("PENDING({}): {}", Lightweight::Driver::NameOf(driverId), reason)); \
+    }
+
+/// Skips the test, so that it is reported as skipped, when the default connection is the native SQLite3 driver:
+/// SqlBackup, the dbtool backup commands and profiles connect through ODBC only, by design (driver-seam design,
+/// Non-goals). Probes the default connect info (std::holds_alternative<SqliteConnectInfo>); opens no connection.
+#define REQUIRES_ODBC_DRIVER()                                                                                        \
+    if (std::holds_alternative<::Lightweight::SqliteConnectInfo>(::Lightweight::SqlConnection::DefaultConnectInfo())) \
+    {                                                                                                                 \
+        SKIP("UNSUPPORTED(SQLite3): SqlBackup, dbtool and profiles connect through ODBC only.");                      \
+        return;                                                                                                       \
     }
 
 template <>
@@ -117,6 +155,11 @@ ostream& operator<<(ostream& os, WideStringT const& str)
 inline ostream& operator<<(ostream& os, Lightweight::SqlGuid const& guid)
 {
     return os << format("SqlGuid({})", guid);
+}
+
+inline ostream& operator<<(ostream& os, Lightweight::SqlDynamicNumeric const& value)
+{
+    return os << format("SqlDynamicNumeric({}, precision {}, scale {})", value.ToString(), value.precision, value.scale);
 }
 
 /// Unwraps an optional that a preceding REQUIRE has already established to be engaged.
@@ -173,6 +216,7 @@ std::ostream& operator<<(std::ostream& os, Lightweight::SqlNumeric<Precision, Sc
 }
 } // namespace std
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 // Refer to an in-memory SQLite database (and assuming the sqliteodbc driver is installed)
 // See:
 // - https://www.sqlite.org/inmemorydb.html
@@ -184,13 +228,18 @@ std::ostream& operator<<(std::ostream& os, Lightweight::SqlNumeric<Precision, Sc
 auto inline const DefaultTestConnectionString = Lightweight::SqlConnectionString {
     // clang-format on
     .value = std::format("DRIVER={};Database={}",
-#if defined(_WIN32) || defined(_WIN64)
+    #if defined(_WIN32) || defined(_WIN64)
                          "SQLite3 ODBC Driver",
-#else
+    #else
                          "SQLite3",
-#endif
+    #endif
                          "test.db"),
 };
+#else
+/// The database a build without ODBC tests by default: a file opened by the native SQLite3 driver (driver-seam
+/// design, phase 4).
+inline Lightweight::SqliteConnectInfo const DefaultTestConnectInfo { .database = "test-native.db" };
+#endif
 
 class TestSuiteSqlLogger: public Lightweight::SqlLogger::Null
 {
@@ -319,23 +368,132 @@ class TestSuiteSqlLogger: public Lightweight::SqlLogger::Null
     }
 };
 
-// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
+/// Installs a logger for the lifetime of the scope and puts the previous one back when the scope ends, also when an
+/// assertion fails, so that no later test logs to a logger that no longer exists. Declare it after the logger.
+class ScopedSqlLogger
+{
+  public:
+    /// @param replacement The logger to install; it must outlive this object.
+    explicit ScopedSqlLogger(Lightweight::SqlLogger& replacement):
+        m_previous { &Lightweight::SqlLogger::GetLogger() }
+    {
+        Lightweight::SqlLogger::SetLogger(replacement);
+    }
+
+    ScopedSqlLogger(ScopedSqlLogger const&) = delete;
+    ScopedSqlLogger(ScopedSqlLogger&&) = delete;
+    ScopedSqlLogger& operator=(ScopedSqlLogger const&) = delete;
+    ScopedSqlLogger& operator=(ScopedSqlLogger&&) = delete;
+
+    ~ScopedSqlLogger()
+    {
+        Lightweight::SqlLogger::SetLogger(*m_previous);
+    }
+
+  private:
+    Lightweight::SqlLogger* m_previous;
+};
+
+/// Discards everything logged for the lifetime of the scope, and puts the previous logger back when it ends: a
+/// ScopedSqlLogger of a null logger that is the object itself, so that a test can derive from it to observe what is logged
+/// (and still have nothing reach the log).
 class ScopedSqlNullLogger: public Lightweight::SqlLogger::Null
 {
   private:
-    SqlLogger& m_previousLogger = SqlLogger::GetLogger();
-
-  public:
-    ScopedSqlNullLogger()
-    {
-        SqlLogger::SetLogger(*this);
-    }
-
-    ~ScopedSqlNullLogger() override
-    {
-        SqlLogger::SetLogger(m_previousLogger);
-    }
+    ScopedSqlLogger m_scope { *this };
 };
+
+/// Saves the process-wide default connect info (`SqlConnection::DefaultConnectInfo()`) when constructed and puts it
+/// back when the scope ends, also when an assertion fails: for a test that changes the default (connect info or
+/// connection string) and must not leave it changed for the tests after it.
+class ScopedDefaultConnectInfo
+{
+  public:
+    ScopedDefaultConnectInfo() = default;
+    ScopedDefaultConnectInfo(ScopedDefaultConnectInfo const&) = delete;
+    ScopedDefaultConnectInfo(ScopedDefaultConnectInfo&&) = delete;
+    ScopedDefaultConnectInfo& operator=(ScopedDefaultConnectInfo const&) = delete;
+    ScopedDefaultConnectInfo& operator=(ScopedDefaultConnectInfo&&) = delete;
+
+    ~ScopedDefaultConnectInfo()
+    {
+        Restore();
+    }
+
+    /// Puts the saved default back now (it is put back again when the scope ends).
+    void Restore() const
+    {
+        Lightweight::SqlConnection::SetDefaultConnectInfo(m_saved);
+    }
+
+  private:
+    Lightweight::SqlConnectInfo m_saved { Lightweight::SqlConnection::DefaultConnectInfo() };
+};
+
+/// Removes a SQLite database file and its journal, WAL and shared-memory files (`-journal`, `-wal`, `-shm`) when
+/// constructed and again when the scope ends, on every exit path. Declare it before the connections and pools that use
+/// the file, so that they are closed before it is removed. Driver-neutral: it only removes files.
+class ScopedDatabaseFile
+{
+  public:
+    /// @param path The database file.
+    explicit ScopedDatabaseFile(std::filesystem::path path):
+        m_path { std::move(path) }
+    {
+        Remove();
+    }
+
+    ScopedDatabaseFile(ScopedDatabaseFile const&) = delete;
+    ScopedDatabaseFile(ScopedDatabaseFile&&) = delete;
+    ScopedDatabaseFile& operator=(ScopedDatabaseFile const&) = delete;
+    ScopedDatabaseFile& operator=(ScopedDatabaseFile&&) = delete;
+
+    ~ScopedDatabaseFile()
+    {
+        Remove();
+    }
+
+    /// @return The database file.
+    [[nodiscard]] std::filesystem::path const& Path() const noexcept
+    {
+        return m_path;
+    }
+
+    /// Removes the file and its side files, ignoring those that do not exist.
+    void Remove() const noexcept
+    {
+        for (auto const* suffix: { "", "-journal", "-wal", "-shm" })
+        {
+            auto ec = std::error_code {};
+            std::filesystem::remove(std::filesystem::path { m_path } += suffix, ec);
+        }
+    }
+
+  private:
+    std::filesystem::path m_path;
+};
+
+/// Another connect info for the database @p info names: for a native connect info the same file with other settings,
+/// otherwise the connection string it is (or flattens to) with a trailing ';'.
+/// @param info The connect info to derive from.
+/// @return A connect info that differs from @p info but opens the same database.
+inline Lightweight::SqlConnectInfo AnotherConnectInfoForTheSameDatabase(Lightweight::SqlConnectInfo const& info)
+{
+    if (auto const* sqlite = std::get_if<Lightweight::SqliteConnectInfo>(&info))
+    {
+        auto other = *sqlite;
+        other.settings = Lightweight::SqliteConnectionSettings { .busyTimeout = std::chrono::milliseconds { 1234 } };
+        return other;
+    }
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    if (auto const* odbc = std::get_if<Lightweight::SqlConnectionString>(&info))
+        return Lightweight::SqlConnectionString { odbc->value + ";" };
+    return Lightweight::SqlConnectionString { std::get<Lightweight::SqlConnectionDataSource>(info).ToConnectionString().value
+                                              + ";" };
+#else
+    std::unreachable(); // without ODBC, a SqliteConnectInfo is the only connect info
+#endif
+}
 
 /// Enables `Lightweight::SqlStatistics` collection for the lifetime of the scope, restoring whatever
 /// state was in effect beforehand. Statistics collection is off by default and process-wide, so a
@@ -374,6 +532,86 @@ constexpr void FixedPointIterate(Getter const& getter, Callable const& callable)
             break;
         a = std::move(b);
     }
+}
+
+/// The UTF-8 spelling of @p path, as SQLite and the SQLite ODBC driver take file names.
+/// @param path The file path.
+/// @return Its UTF-8 bytes (@c path.string() would be the ANSI code page on Windows).
+inline std::string Utf8Path(std::filesystem::path const& path)
+{
+    auto const utf8 = path.u8string();
+    return { utf8.begin(), utf8.end() };
+}
+
+/// A connect info whose connect fails before any session exists: with ODBC a connection string naming a driver no
+/// driver manager has; without ODBC a native SQLite database file in a directory that does not exist (SQLite creates
+/// a missing file, never a missing directory, so the attempt creates nothing).
+/// @return The connect info.
+inline Lightweight::SqlConnectInfo UnconnectableConnectInfo()
+{
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    return Lightweight::SqlConnectionString { "DRIVER={Lightweight No Such Driver}" };
+#else
+    return Lightweight::SqliteConnectInfo {
+        .database = Utf8Path(std::filesystem::temp_directory_path() / "lightweight-no-such-directory" / "unconnectable.db"),
+    };
+#endif
+}
+
+/// Whether the default connection reports SQLite text as wide: always on the native driver (one mapping on every
+/// platform, Decision 1); through ODBC as the driver build does (wide on Windows, narrow with unixODBC).
+/// Reads SqlConnection::DefaultConnectInfo() (a SqliteConnectInfo means native); opens no connection.
+/// @return Whether SQLite text columns are reported as wide text (SQL_WCHAR / SQL_WVARCHAR and their C++ types).
+[[nodiscard]] inline bool SqliteDriverReportsTextAsUnicode()
+{
+#if defined(_WIN32)
+    constexpr auto odbcReportsTextAsUnicode = true;
+#else
+    constexpr auto odbcReportsTextAsUnicode = false;
+#endif
+    return odbcReportsTextAsUnicode
+           || std::holds_alternative<Lightweight::SqliteConnectInfo>(Lightweight::SqlConnection::DefaultConnectInfo());
+}
+
+/// @param narrow The text (a C++ type name) where the default connection reports SQLite text as narrow.
+/// @param wide The text where it reports it as wide.
+/// @return @p wide where SqliteDriverReportsTextAsUnicode(), else @p narrow.
+[[nodiscard]] inline std::string_view SqliteText(std::string_view narrow, std::string_view wide)
+{
+    return SqliteDriverReportsTextAsUnicode() ? wide : narrow;
+}
+
+/// Whether @p info is what a driver reports when no error is kept: a default-constructed SqlErrorInfo.
+/// @param info The error a driver reported, e.g. @c SqlStatement::LastError().
+/// @return @c true when it carries no native code, no SQLSTATE and no message.
+inline bool IsNoError(Lightweight::SqlErrorInfo const& info)
+{
+    return info.nativeErrorCode == 0 && info.sqlState == Lightweight::SqlErrorInfo {}.sqlState && info.message.empty();
+}
+
+/// Whether the ODBC outcomes measured on the Windows build of the SQLite ODBC driver only apply to this build: the
+/// outcomes of the driver's own conversions of text (to a number, a @c bool, a date), which another build may make
+/// differently. Pinned exactly on Windows; elsewhere a different outcome is reported (WARN), not failed.
+#if defined(_WIN32)
+inline constexpr bool OdbcSqliteWindowsMeasurementsApply = true;
+#else
+inline constexpr bool OdbcSqliteWindowsMeasurementsApply = false;
+#endif
+
+/// Checks an ODBC outcome measured on the Windows build of the SQLite ODBC driver only (see
+/// @ref OdbcSqliteWindowsMeasurementsApply): exactly on Windows, elsewhere reported when it differs.
+/// @param what What was read, for the report.
+/// @param actual What the read gave.
+/// @param windows What the Windows build of the driver gives.
+inline void CheckWindowsMeasuredOdbcOutcome(std::string_view what, std::string_view actual, std::string_view windows)
+{
+    if constexpr (OdbcSqliteWindowsMeasurementsApply)
+    {
+        INFO(what);
+        CHECK(actual == windows);
+    }
+    else if (actual != windows)
+        WARN(std::format("{}: this build of the SQLite ODBC driver gives {}, the Windows build {}", what, actual, windows));
 }
 
 // Searches upward from current working directory for .test-env.local.yml then .test-env.yml
@@ -442,18 +680,92 @@ inline std::optional<std::filesystem::path> FindTestEnvFile()
     return std::nullopt;
 }
 
-/// Records what it was asked to wait for instead of actually waiting, so a full retry loop
-/// finishes in microseconds and the backoff schedule is directly assertable.
-class RecordingSleeper final: public Lightweight::SqlRetrySleeper
+/// The retry sleeper of the tests: it never waits, it records the delays it is asked for, so a full retry loop finishes
+/// at once and the backoff schedule is directly assertable. It can also run a callback on call number N, to change the
+/// world between two attempts (release a lock the next attempt would meet, for instance).
+class RecordingRetrySleeper final: public Lightweight::SqlRetrySleeper
 {
   public:
-    void Sleep(std::chrono::milliseconds duration) override
+    /// A sleeper that only records.
+    RecordingRetrySleeper() noexcept = default;
+
+    /// A sleeper that records and runs @p callback in place of waiting on call number @p callbackOnCall.
+    /// @param callbackOnCall The call (counting from 1) that runs the callback.
+    /// @param callback What to run on that call, with no argument.
+    RecordingRetrySleeper(int callbackOnCall, std::function<void()> callback):
+        m_callbackOnCall { callbackOnCall },
+        m_callback { std::move(callback) }
     {
-        slept.emplace_back(duration);
     }
 
-    std::vector<std::chrono::milliseconds> slept;
+    /// Records the call; on call number @c callbackOnCall runs the callback.
+    /// @param duration The requested delay, recorded: a test never sleeps.
+    void Sleep(std::chrono::milliseconds duration) override
+    {
+        m_slept.push_back(duration);
+        if (m_callback && std::cmp_equal(m_slept.size(), m_callbackOnCall))
+            m_callback();
+    }
+
+    /// @return How often Sleep was called.
+    [[nodiscard]] int Calls() const noexcept
+    {
+        return static_cast<int>(m_slept.size());
+    }
+
+    /// @return The delays Sleep was asked for, in order.
+    [[nodiscard]] std::vector<std::chrono::milliseconds> const& Slept() const noexcept
+    {
+        return m_slept;
+    }
+
+  private:
+    int m_callbackOnCall = 0;
+    std::function<void()> m_callback;
+    std::vector<std::chrono::milliseconds> m_slept;
 };
+
+/// How much of an exception OutcomeOf puts into the text it returns.
+enum class OutcomeDetail : std::uint8_t
+{
+    /// Only the SQLSTATE of an SqlException: "throws 08001"; "throws" for any other exception.
+    StateOnly,
+    /// The state as above, then the message the exception carries: "throws 08001: the message".
+    WithMessage,
+};
+
+/// What @p action did, as a text a test can compare between drivers: the text it returns (an action that returns nothing
+/// gives "ok"), or "throws <SQLSTATE>" for an SqlException and "throws" for any other exception, followed by ": <what()>"
+/// when @p detail asks for the message.
+/// @param action What to run: it returns nothing, or a text that is the outcome of a run that did not throw.
+/// @param detail How much of a thrown exception to report.
+/// @return The outcome as text.
+template <typename F>
+std::string OutcomeOf(F&& action, OutcomeDetail detail = OutcomeDetail::StateOnly)
+{
+    auto const thrown = [&](std::string state, std::exception const& e) {
+        return detail == OutcomeDetail::WithMessage ? std::format("throws{}: {}", state, e.what())
+                                                    : std::format("throws{}", state);
+    };
+    try
+    {
+        if constexpr (std::is_void_v<std::invoke_result_t<F>>)
+        {
+            std::forward<F>(action)();
+            return "ok";
+        }
+        else
+            return std::string { std::forward<F>(action)() };
+    }
+    catch (Lightweight::SqlException const& e)
+    {
+        return thrown(std::format(" {}", e.info().sqlState), e);
+    }
+    catch (std::exception const& e)
+    {
+        return thrown({}, e);
+    }
+}
 
 // NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
 class SqlTestFixture
@@ -478,7 +790,11 @@ class SqlTestFixture
             if (argv[i] == "--trace-sql"sv)
                 Lightweight::SqlLogger::SetLogger(Lightweight::SqlLogger::TraceLogger());
             else if (argv[i] == "--trace-odbc"sv)
+            {
                 odbcTrace = true;
+                if (!Lightweight::Driver::IsEnabled(Lightweight::SqlDriverId::Odbc))
+                    std::println("Note: --trace-odbc does nothing in a build without ODBC in LIGHTWEIGHT_DRIVERS");
+            }
             else if (std::string_view(argv[i]).starts_with("--test-env="))
                 testEnvName = std::string_view(argv[i]).substr(11);
             else if (argv[i] == "--help"sv || argv[i] == "-h"sv)
@@ -505,8 +821,8 @@ class SqlTestFixture
 
         // Connection string priority:
         // 1. --test-env=NAME (must find valid entry, error if not found)
-        // 2. Environment variable ODBC_CONNECTION_STRING
-        // 3. Default SQLite3
+        // 2. Environment variable ODBC_CONNECTION_STRING (an error in a build without ODBC)
+        // 3. Default SQLite3: through the SQLite ODBC driver, or without ODBC natively (DefaultTestConnectInfo)
 
         if (testEnvName)
         {
@@ -519,37 +835,8 @@ class SqlTestFixture
                 return { EXIT_FAILURE };
             }
 
-            try
-            {
-                YAML::Node config = YAML::LoadFile(configPath->string());
-                auto connectionStrings = config["ODBC_CONNECTION_STRING"];
-                if (!connectionStrings || !connectionStrings[*testEnvName])
-                {
-                    std::println(stderr, "Error: Key '{}' not found in ODBC_CONNECTION_STRING", *testEnvName);
-                    if (connectionStrings && connectionStrings.IsMap())
-                    {
-                        std::print(stderr, "Available environments:");
-                        for (auto const& entry: connectionStrings)
-                            std::print(stderr, " {}", entry.first.as<std::string>());
-                        std::println(stderr, "");
-                    }
-                    return { EXIT_FAILURE };
-                }
-                auto connStr = connectionStrings[*testEnvName].as<std::string>();
-                if (connStr.empty())
-                {
-                    std::println(stderr, "Error: Connection string for '{}' is empty", *testEnvName);
-                    return { EXIT_FAILURE };
-                }
-                std::println("Using test environment '{}' from: {}", *testEnvName, configPath->string());
-                std::println("Using ODBC connection string: '{}'", Lightweight::SqlConnectionString::SanitizePwd(connStr));
-                Lightweight::SqlConnection::SetDefaultConnectionString(Lightweight::SqlConnectionString { connStr });
-            }
-            catch (YAML::Exception const& e)
-            {
-                std::println(stderr, "Error parsing {}: {}", configPath->string(), e.what());
+            if (!SelectTestEnvironment(*testEnvName, *configPath))
                 return { EXIT_FAILURE };
-            }
         }
         else
         {
@@ -563,14 +850,25 @@ class SqlTestFixture
 #endif
 
             {
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
                 std::println("Using ODBC connection string: '{}'", Lightweight::SqlConnectionString::SanitizePwd(s));
                 Lightweight::SqlConnection::SetDefaultConnectionString(Lightweight::SqlConnectionString { s });
+#else
+                std::println(stderr,
+                             "Error: ODBC_CONNECTION_STRING is set; it needs a build with ODBC in LIGHTWEIGHT_DRIVERS");
+                return { EXIT_FAILURE };
+#endif
             }
             else
             {
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
                 // Use an in-memory SQLite3 database by default (for testing purposes)
                 std::println("Using default ODBC connection string: '{}'", DefaultTestConnectionString.value);
                 Lightweight::SqlConnection::SetDefaultConnectionString(DefaultTestConnectionString);
+#else
+                std::println("Using default native SQLite3 database: '{}'", DefaultTestConnectInfo.database);
+                Lightweight::SqlConnection::SetDefaultConnectInfo(DefaultTestConnectInfo);
+#endif
             }
         }
 
@@ -602,22 +900,155 @@ class SqlTestFixture
         return MainProgramArgs { argc - (i - 1), argv + (i - 1) };
     }
 
+    /// Makes test environment @p name of the environment file @p configPath the default connection.
+    ///
+    /// The name is looked up in @c ODBC_CONNECTION_STRING (an ODBC connection string) and then in
+    /// @c NATIVE_SQLITE3 (a database file opened by the native SQLite3 driver).
+    ///
+    /// @param name The environment's name, as given by @c --test-env=.
+    /// @param configPath The environment file found by @ref FindTestEnvFile.
+    /// @return Whether the default was set; on @c false the reason has been printed to @c stderr.
+    static bool SelectTestEnvironment(std::string const& name, std::filesystem::path const& configPath)
+    {
+        try
+        {
+            auto const config = YAML::LoadFile(configPath.string());
+            auto const connectionStrings = config["ODBC_CONNECTION_STRING"];
+            auto const nativeDatabases = config["NATIVE_SQLITE3"];
+            if (connectionStrings && connectionStrings[name])
+            {
+                auto const connStr = connectionStrings[name].as<std::string>();
+                if (connStr.empty())
+                {
+                    std::println(stderr, "Error: Connection string for '{}' is empty", name);
+                    return false;
+                }
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+                std::println("Using test environment '{}' from: {}", name, configPath.string());
+                std::println("Using ODBC connection string: '{}'", Lightweight::SqlConnectionString::SanitizePwd(connStr));
+                Lightweight::SqlConnection::SetDefaultConnectionString(Lightweight::SqlConnectionString { connStr });
+                return true;
+#else
+                std::println(stderr, "Error: test environment '{}' needs a build with ODBC in LIGHTWEIGHT_DRIVERS", name);
+                return false;
+#endif
+            }
+            if (nativeDatabases && nativeDatabases[name])
+            {
+                if (!Lightweight::Driver::IsEnabled(Lightweight::SqlDriverId::Sqlite3))
+                {
+                    std::println(
+                        stderr, "Error: test environment '{}' needs a build with SQLITE3 in LIGHTWEIGHT_DRIVERS", name);
+                    return false;
+                }
+                auto database = nativeDatabases[name].as<std::string>();
+                if (database.empty())
+                {
+                    std::println(stderr, "Error: Database for '{}' is empty", name);
+                    return false;
+                }
+                std::println("Using test environment '{}' from: {}", name, configPath.string());
+                std::println("Using native SQLite3 database: '{}'", database);
+                Lightweight::SqlConnection::SetDefaultConnectInfo(
+                    Lightweight::SqliteConnectInfo { .database = std::move(database) });
+                return true;
+            }
+
+            std::println(stderr,
+                         "Error: Key '{}' not found in ODBC_CONNECTION_STRING or NATIVE_SQLITE3 of {}",
+                         name,
+                         configPath.string());
+            std::print(stderr, "Available environments:");
+            for (auto const& section: { connectionStrings, nativeDatabases })
+                if (section && section.IsMap())
+                    for (auto const& entry: section)
+                        std::print(stderr, " {}", entry.first.as<std::string>());
+            std::println(stderr, "");
+            if (configPath.filename() == ".test-env.local.yml")
+                std::println(stderr,
+                             "Note: {} replaces .test-env.yml as a whole, so it must carry every key the run needs "
+                             "(NATIVE_SQLITE3 included).",
+                             configPath.string());
+            return false;
+        }
+        catch (YAML::Exception const& e)
+        {
+            std::println(stderr, "Error parsing {}: {}", configPath.string(), e.what());
+            return false;
+        }
+    }
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    /// An ODBC connection string to the SQLite database file @p database: the @c sqlite3 entry of the test
+    /// environment file with its @c Database= replaced.
+    /// @param database The database file.
+    /// @return The connection string; @c std::nullopt when there is no environment file or it has no @c sqlite3 entry.
+    static std::optional<Lightweight::SqlConnectionString> OdbcSqliteConnectionString(std::filesystem::path const& database)
+    {
+        auto const configPath = FindTestEnvFile();
+        if (!configPath)
+            return std::nullopt;
+        try
+        {
+            auto const entry = YAML::LoadFile(configPath->string())["ODBC_CONNECTION_STRING"]["sqlite3"];
+            if (!entry)
+                return std::nullopt;
+            auto map = Lightweight::ParseConnectionString(Lightweight::SqlConnectionString { entry.as<std::string>() });
+            map.insert_or_assign("DATABASE", Utf8Path(database));
+            return Lightweight::BuildConnectionString(map);
+        }
+        catch (YAML::Exception const&)
+        {
+            return std::nullopt;
+        }
+    }
+#endif
+
+    /// The default connect info pointed at another SQLite database file: for a native default a SqliteConnectInfo with
+    /// @p database (UTF-8, flags and settings kept), for an ODBC connection-string default the string with its DATABASE
+    /// replaced. Decided by SqlConnection {}.ServerType() == SqlServerType::SQLITE.
+    /// @param database The other database file.
+    /// @return std::nullopt when the default is not SQLite, or is an ODBC data source.
+    static std::optional<Lightweight::SqlConnectInfo> DefaultConnectInfoOnDatabase(std::filesystem::path const& database)
+    {
+        if (Lightweight::SqlConnection {}.ServerType() != Lightweight::SqlServerType::SQLITE)
+            return std::nullopt;
+        auto const& info = Lightweight::SqlConnection::DefaultConnectInfo();
+        if (auto const* sqlite = std::get_if<Lightweight::SqliteConnectInfo>(&info))
+            return Lightweight::SqliteConnectInfo {
+                .database = Utf8Path(database),
+                .flags = sqlite->flags,
+                .settings = sqlite->settings,
+            };
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+        if (auto const* odbc = std::get_if<Lightweight::SqlConnectionString>(&info))
+        {
+            auto map = Lightweight::ParseConnectionString(*odbc);
+            map.insert_or_assign("DATABASE", Utf8Path(database));
+            return Lightweight::BuildConnectionString(map);
+        }
+#endif
+        return std::nullopt;
+    }
+
     static void PostConnectedHook(Lightweight::SqlConnection& connection)
     {
-        if (odbcTrace)
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+        if (odbcTrace && connection.DriverId() == Lightweight::SqlDriverId::Odbc)
         {
             // Stay on the W path so we don't mix variants on a Unicode-mode handle. The
             // file path here is ASCII so the conversion is trivial; we hold the buffer in
             // a local std::u16string so SQL_NTS sees it NUL-terminated.
-#if !defined(_WIN32) && !defined(_WIN64)
+    #if !defined(_WIN32) && !defined(_WIN64)
             auto wTraceFile = std::u16string { u"/dev/stdout" };
-#else
+    #else
             auto wTraceFile = std::u16string { u"CONOUT$" };
-#endif
-            SQLHDBC handle = connection.NativeHandle();
+    #endif
+            SQLHDBC handle = Lightweight::Driver::Odbc::NativeHandle(connection);
             SQLSetConnectAttrW(handle, SQL_ATTR_TRACEFILE, Lightweight::detail::AsSqlWChar(wTraceFile.data()), SQL_NTS);
             SQLSetConnectAttrW(handle, SQL_ATTR_TRACE, (SQLPOINTER) SQL_OPT_TRACE_ON, SQL_IS_UINTEGER);
         }
+#endif
 
         using Lightweight::SqlServerType;
         switch (connection.ServerType())
@@ -882,6 +1313,11 @@ class SqlTestFixture
     static void DropAllTablesInDatabase(Lightweight::SqlStatement& stmt)
     {
         using Lightweight::SqlServerType;
+        // On the native driver the recursive drop through SqlSchema below runs with foreign-key enforcement
+        // suspended; through ODBC it runs as it always did.
+        auto foreignKeysGuard = std::optional<SqliteForeignKeysGuard> {};
+        if (stmt.DriverId() == Lightweight::SqlDriverId::Sqlite3)
+            foreignKeysGuard.emplace(stmt.Connection());
         switch (stmt.Connection().ServerType())
         {
             case SqlServerType::MICROSOFT_SQL:
@@ -938,7 +1374,11 @@ class SqlTestFixture
     /// @return The table names, as reported by @c SQLTables.
     static std::vector<std::string> GetAllTableNames(Lightweight::SqlStatement& stmt)
     {
-        using namespace std::string_literals;
+#if !defined(LIGHTWEIGHT_DRIVER_ODBC)
+        return NativeTableNames(stmt); // without ODBC, every statement is on the native SQLite3 driver
+#else
+        if (stmt.DriverId() == Lightweight::SqlDriverId::Sqlite3)
+            return NativeTableNames(stmt);
         auto result = std::vector<std::string>();
         auto const schemaName = GetDefaultSchemaName(stmt.Connection());
         // Use the W variant to stay on the same Unicode-app path the library uses; the
@@ -946,7 +1386,7 @@ class SqlTestFixture
         auto wDatabase = Lightweight::detail::OdbcWideArg { testDatabaseName };
         auto wSchema = Lightweight::detail::OdbcWideArg { schemaName };
         auto wTableType = Lightweight::detail::OdbcWideArg { std::u16string { u"TABLE" } };
-        auto const sqlResult = SQLTablesW(stmt.NativeHandle(),
+        auto const sqlResult = SQLTablesW(Lightweight::Driver::Odbc::NativeHandle(stmt),
                                           wDatabase.data(),
                                           wDatabase.length(),
                                           wSchema.data(),
@@ -966,10 +1406,48 @@ class SqlTestFixture
             }
         }
         return result;
+#endif
+    }
+
+    /// Lists the tables of a native SQLite connection from @c sqlite_master, without SQLite's own tables.
+    ///
+    /// @param stmt A statement on a native SQLite connection.
+    /// @return The table names.
+    static std::vector<std::string> NativeTableNames(Lightweight::SqlStatement& stmt)
+    {
+        auto result = std::vector<std::string> {};
+        auto cursor =
+            stmt.ExecuteDirect("SELECT name FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) <> 'sqlite_'");
+        while (cursor.FetchRow())
+            result.emplace_back(cursor.GetColumn<std::string>(1));
+        return result;
     }
 
   private:
     static inline std::vector<std::string> m_createdTables;
+};
+
+/// Installs a post-connected hook for the lifetime of the scope and puts the fixture's hook
+/// (@ref SqlTestFixture::PostConnectedHook) back when the scope ends, also when an assertion fails: the hook is one
+/// process-wide slot, and every later test relies on the fixture's.
+class ScopedPostConnectedHook
+{
+  public:
+    /// @param hook The hook to install.
+    explicit ScopedPostConnectedHook(std::function<void(Lightweight::SqlConnection&)> hook)
+    {
+        Lightweight::SqlConnection::SetPostConnectedHook(std::move(hook));
+    }
+
+    ScopedPostConnectedHook(ScopedPostConnectedHook const&) = delete;
+    ScopedPostConnectedHook(ScopedPostConnectedHook&&) = delete;
+    ScopedPostConnectedHook& operator=(ScopedPostConnectedHook const&) = delete;
+    ScopedPostConnectedHook& operator=(ScopedPostConnectedHook&&) = delete;
+
+    ~ScopedPostConnectedHook()
+    {
+        Lightweight::SqlConnection::SetPostConnectedHook(&SqlTestFixture::PostConnectedHook);
+    }
 };
 
 // {{{ ostream support for Lightweight, for debugging purposes
@@ -978,6 +1456,9 @@ inline std::ostream& operator<<(std::ostream& os, Lightweight::SqlText const& va
     return os << std::format("SqlText({})", value.value);
 }
 
+// In namespace Lightweight, so that argument-dependent lookup finds them from the optional printer below (in std).
+namespace Lightweight
+{
 inline std::ostream& operator<<(std::ostream& os, Lightweight::SqlDate const& date)
 {
     auto const ymd = date.value();
@@ -1010,6 +1491,7 @@ inline std::ostream& operator<<(std::ostream& os, Lightweight::SqlDateTime const
                              hms.seconds().count(),
                              hms.subseconds().count());
 }
+} // namespace Lightweight
 
 template <std::size_t N, typename T, Lightweight::SqlFixedStringMode Mode>
 inline std::ostream& operator<<(std::ostream& os, Lightweight::SqlFixedString<N, T, Mode> const& value)
@@ -1237,6 +1719,40 @@ ostream& operator<<(ostream& os, optional<T> const& opt)
 }
 
 } // namespace std
+
+namespace Lightweight::SqlColumnTypeDefinitions
+{
+
+/// @return @p type as text: its alternative's name and its size, precision, scale and legacyLob fields.
+inline std::string ColumnTypeText(SqlColumnTypeDefinition const& type)
+{
+    static constexpr auto names = std::array<std::string_view, std::variant_size_v<SqlColumnTypeDefinition>> {
+        "Bigint",   "Binary", "Bool",    "Char",     "Date", "DateTime", "Decimal",   "Guid",      "Integer", "NChar",
+        "NVarchar", "Real",   "Tinyint", "Smallint", "Text", "Time",     "Timestamp", "VarBinary", "Varchar",
+    };
+    auto text = std::string { names.at(type.index()) };
+    std::visit(
+        [&text](auto const& alternative) {
+            if constexpr (requires { alternative.size; })
+                text += std::format(" size={}", alternative.size);
+            if constexpr (requires { alternative.precision; })
+                text += std::format(" precision={}", alternative.precision);
+            if constexpr (requires { alternative.scale; })
+                text += std::format(" scale={}", alternative.scale);
+            if constexpr (requires { alternative.legacyLob; })
+                text += std::format(" legacyLob={}", alternative.legacyLob);
+        },
+        type);
+    return text;
+}
+
+/// Streams @p type as @ref ColumnTypeText does (Catch2's output of a failed comparison; found by ADL).
+inline std::ostream& operator<<(std::ostream& os, SqlColumnTypeDefinition const& type)
+{
+    return os << ColumnTypeText(type);
+}
+
+} // namespace Lightweight::SqlColumnTypeDefinitions
 
 template <typename T, auto P1, auto P2>
 std::ostream& operator<<(std::ostream& os, Lightweight::Field<std::optional<T>, P1, P2> const& field)

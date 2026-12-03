@@ -2,10 +2,18 @@
 
 #pragma once
 
-// See SqlOdbcPrelude.hpp's header comment for why this replaces a direct <Windows.h> include.
 #include "../Api.hpp"
+#include "../Driver/DriverSet.hpp"
+
+// The ODBC overloads of the leaf binders reach the driver's API through these.
+// See SqlOdbcPrelude.hpp's header comment for why this replaces a direct <Windows.h> include.
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "../Driver/Odbc/Diagnostics.hpp"
+    #include "../Driver/Odbc/SqlOdbcPrelude.hpp"
+#endif
+
+#include "../SqlBindingTypes.hpp"
 #include "../SqlError.hpp"
-#include "../SqlOdbcPrelude.hpp"
 #include "../SqlServerType.hpp"
 
 #include <algorithm>
@@ -20,11 +28,8 @@
 #include <ranges>
 #include <string_view>
 #include <type_traits>
+#include <typeinfo>
 #include <utility>
-
-#include <sql.h>
-#include <sqlext.h>
-#include <sqltypes.h>
 
 namespace Lightweight
 {
@@ -37,30 +42,25 @@ namespace Lightweight
 ///
 /// Plain data rather than a type-erased callable, so planning one never allocates, not even when a
 /// column is bound anew for every row. @ref run receives the step itself (so it can update
-/// @ref boundData and @ref boundSize) and the statement handle the column is bound on.
+/// @ref boundData and @ref boundSize) and the statement the column is bound on. Only a driver whose bound
+/// columns are filled by the driver itself plans one (the ODBC driver's binders); the native SQLite3 driver
+/// reads every bound column afresh for each row and plans none.
 struct SqlOutputColumnPreFetch
 {
-    /// Runs the step. Returns @c SQL_SUCCESS, or the failing ODBC return code (the fetch then fails with it).
-    SQLRETURN (*run)(SqlOutputColumnPreFetch& step, SQLHSTMT stmt) = nullptr;
+    /// Runs the step. Returns @c SqlResult::Success, or the failing result (the fetch then fails with it).
+    SqlResult (*run)(SqlOutputColumnPreFetch& step, Driver::StatementHandle& statement) = nullptr;
     /// The bound object the step works on.
     void* target = nullptr;
     /// The column's length/indicator buffer.
-    SQLLEN* indicator = nullptr;
+    SqlIndicator* indicator = nullptr;
     /// The storage the column is currently bound to.
     void const* boundData = nullptr;
     /// The element count the column is currently bound with.
     std::size_t boundSize = 0;
     /// The 1-based column index.
-    SQLUSMALLINT column = 0;
-    /// The C type the column is bound as.
-    SQLSMALLINT cType = 0;
-};
-
-/// @brief Which declared length of a result column sizes a buffer bound to it.
-enum class SqlOutputColumnLength : std::uint8_t
-{
-    Octets,     //!< @c SQL_DESC_OCTET_LENGTH: for a buffer of bytes (narrow text, binary)
-    Characters, //!< @c SQL_DESC_LENGTH: for a buffer of characters (UTF-16 text)
+    SqlColumnIndex column = 0;
+    /// The driver's C type code the column is bound as.
+    std::int16_t cType = 0;
 };
 
 namespace detail
@@ -76,7 +76,7 @@ namespace detail
     /// @param lowest The smallest value the variable accepts.
     /// @param highest The largest value the variable accepts.
     template <typename Value, typename Bound>
-    [[noreturn]] void ThrowNumericValueOutOfRange(SQLUSMALLINT column, Value value, Bound lowest, Bound highest)
+    [[noreturn]] void ThrowNumericValueOutOfRange(SqlColumnIndex column, Value value, Bound lowest, Bound highest)
     {
         throw SqlException(SqlErrorInfo {
             .nativeErrorCode = 0,
@@ -99,7 +99,7 @@ namespace detail
     /// @param minusOneIsTrue Whether -1 is the dialect's form of a boolean true.
     /// @return The @c bool.
     /// @throws SqlException 22003 for any other number, as SQL Server's driver fails it.
-    [[nodiscard]] inline bool BoolFromInteger(std::int64_t value, SQLUSMALLINT column, bool minusOneIsTrue)
+    [[nodiscard]] inline bool BoolFromInteger(std::int64_t value, SqlColumnIndex column, bool minusOneIsTrue)
     {
         if (value == 1 || (value == -1 && minusOneIsTrue))
             return true;
@@ -114,7 +114,7 @@ namespace detail
     /// @param column The 1-based column index, for the error.
     /// @return The @c bool.
     /// @throws SqlException 22003 for a number outside [0, 2) or NaN.
-    [[nodiscard]] inline bool BoolFromFloatingPoint(double value, SQLUSMALLINT column)
+    [[nodiscard]] inline bool BoolFromFloatingPoint(double value, SqlColumnIndex column)
     {
         if (!(value >= 0.0 && value < 2.0))
             ThrowNumericValueOutOfRange(column, value, 0, 1);
@@ -141,8 +141,8 @@ struct SqlOutputColumnStaging
 {
     alignas(std::int64_t) std::array<std::byte, sizeof(std::int64_t)> value {}; //!< The value the driver writes.
     void* target = nullptr;                                                     //!< The bound variable.
-    SQLLEN* indicator = nullptr;                                                //!< The column's indicator.
-    SQLUSMALLINT column = 0;                                                    //!< The 1-based column index.
+    SqlIndicator* indicator = nullptr;                                          //!< The column's indicator.
+    SqlColumnIndex column = 0;                                                  //!< The 1-based column index.
     std::uint8_t kind = 0;                 //!< Which C type the binder bound, in the binder's own terms.
     bool booleanTrueMayBeMinusOne = false; //!< The dialect's form of a boolean true, for the @c bool binder.
 };
@@ -189,7 +189,7 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
     ///
     /// @param column The 1-based index of the input parameter bound to @p buffer.
     /// @param buffer The storage the parameter is bound to.
-    virtual void KeepInputParameterAlive(SQLUSMALLINT column, std::shared_ptr<void const> buffer)
+    virtual void KeepInputParameterAlive(SqlColumnIndex column, std::shared_ptr<void const> buffer)
     {
         (void) column;
         PlanPostExecuteCallback([buffer = std::move(buffer)] {});
@@ -217,16 +217,16 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
 
     /// The size a growable container bound to output column @p column has at least, without terminator.
     ///
-    /// A value longer than the bound buffer is read again with @c SQLGetData. Where the driver can do
-    /// that for a bound column (@c SQL_GD_BOUND) this is @c detail::DefaultBoundColumnSize. Where it
-    /// cannot (MS SQL Server), it is the column's declared length, so every value the column can hold
-    /// fits, asked of the driver once per result set and column; a column too long for that (a MAX
-    /// column) gets @c detail::DefaultBoundColumnSize, and a longer value fails the fetch.
+    /// A value longer than the bound buffer is read again by the binder's post-processing. Where the driver can
+    /// do that for a bound column (see @c SqlConnection::ReadsBoundColumnsAgain) this is
+    /// @c detail::DefaultBoundColumnSize. Where it cannot (MS SQL Server), it is the column's declared length, so
+    /// every value the column can hold fits, asked of the driver once per result set and column; a column too
+    /// long for that (a MAX column) gets @c detail::DefaultBoundColumnSize, and a longer value fails the fetch.
     ///
     /// @param column The 1-based column index.
     /// @param length Which declared length counts the container's elements.
     /// @return The minimum number of elements to bind.
-    [[nodiscard]] virtual std::size_t MinimumOutputColumnSize(SQLUSMALLINT column, SqlOutputColumnLength length)
+    [[nodiscard]] virtual std::size_t MinimumOutputColumnSize(SqlColumnIndex column, SqlOutputColumnLength length)
     {
         (void) column;
         (void) length;
@@ -242,7 +242,7 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
     /// @ref ProvideBatchStagingBuffer() is.
     ///
     /// @return A pointer to the indicator.
-    virtual SQLLEN* ProvideInputIndicator() = 0;
+    virtual SqlIndicator* ProvideInputIndicator() = 0;
 
     /// Provides a pointer to a contiguous array of indicators for a batch of input parameters.
     ///
@@ -252,7 +252,7 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
     ///
     /// @param rowCount The number of rows in the batch.
     /// @return A pointer to the first element of the indicator array.
-    virtual SQLLEN* ProvideInputIndicators(size_t rowCount) = 0;
+    virtual SqlIndicator* ProvideInputIndicators(size_t rowCount) = 0;
 
     /// Provides a pointer to a contiguous, suitably aligned scratch byte buffer that stays valid for as
     /// long as the parameter bound to it can be executed.
@@ -295,19 +295,20 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
     ///
     /// @param column The 1-based parameter index.
     /// @return The declared SQL type, or @c std::nullopt when it cannot be determined.
-    [[nodiscard]] virtual std::optional<SQLSMALLINT> DescribeInputParameterType(SQLUSMALLINT column) noexcept
+    [[nodiscard]] virtual std::optional<std::int16_t> DescribeInputParameterType(SqlColumnIndex column) noexcept
     {
         (void) column;
         return std::nullopt;
     }
 
-    /// The SQL type the driver describes for result column @p column (see detail::DescribeResultColumnSqlType()),
-    /// asked of the driver once per result set and column, so a binder that picks its read by the column's type
-    /// for every row's cell (SqlVariant) asks nothing after the first row.
+    /// The SQL type code the driver describes for result column @p column (for ODBC the concise type
+    /// @c SQLDescribeCol reports, see @c Driver::Odbc::DescribeResultColumnSqlType()), asked of the driver once per
+    /// result set and column, so a binder that picks its read by the column's type for every row's cell
+    /// (SqlVariant) asks nothing after the first row. A driver without such codes keeps none.
     /// @param column The 1-based column index.
-    /// @return The SQL type, or @c std::nullopt when the callback keeps none or the driver cannot describe the
+    /// @return The SQL type code, or @c std::nullopt when the callback keeps none or the driver cannot describe the
     ///         column (the binder then asks the driver itself, and reports its error).
-    [[nodiscard]] virtual std::optional<SQLSMALLINT> DescribeResultColumnType(SQLUSMALLINT column) const noexcept
+    [[nodiscard]] virtual std::optional<std::int16_t> DescribeResultColumnType(SqlColumnIndex column) const noexcept
     {
         (void) column;
         return std::nullopt;
@@ -338,7 +339,7 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
     /// again reuses it.
     /// @param column The 1-based column index.
     /// @return The staging, or @c nullptr when the callback keeps none (the binder then allocates its own).
-    [[nodiscard]] virtual SqlOutputColumnStaging* ProvideOutputColumnStaging(SQLUSMALLINT column)
+    [[nodiscard]] virtual SqlOutputColumnStaging* ProvideOutputColumnStaging(SqlColumnIndex column)
     {
         (void) column;
         return nullptr;
@@ -355,48 +356,6 @@ class LIGHTWEIGHT_API SqlDataBinderCallback
 
 namespace detail
 {
-    /// Asks the driver for the concise SQL type of result column @p column with @c SQLDescribeColW.
-    ///
-    /// SQLDescribeCol reports the concise SQL type code (e.g. SQL_TYPE_DATE, SQL_TYPE_TIME, SQL_TYPE_TIMESTAMP). It
-    /// is asked rather than SQLColAttribute(SQL_DESC_CONCISE_TYPE), which the SQLite driver answers with SQL_WCHAR
-    /// for a BLOB column. The W variant keeps the ODBC call surface on the Unicode-app path the rest of the library
-    /// uses. The column name is not needed, but a real buffer with its true length is passed: psqlODBC under
-    /// unixODBC fails a null or zero-length name buffer with HY001 ("Could not allocate memory for column name").
-    /// On the stack, and a name longer than it is only truncated (01004, a success).
-    /// @param stmt The statement handle.
-    /// @param column The 1-based column index.
-    /// @param columnType Receives the SQL type.
-    /// @return The driver's return code.
-    inline SQLRETURN DescribeResultColumnSqlType(SQLHSTMT stmt, SQLUSMALLINT column, SQLSMALLINT* columnType) noexcept
-    {
-        SQLULEN columnSize {};
-        SQLSMALLINT decimalDigits {};
-        SQLSMALLINT nullable {};
-        auto columnName = std::array<SQLWCHAR, 64> {};
-        SQLSMALLINT columnNameLength {};
-        return SQLDescribeColW(stmt,
-                               column,
-                               columnName.data(),
-                               static_cast<SQLSMALLINT>(columnName.size()),
-                               &columnNameLength,
-                               columnType,
-                               &columnSize,
-                               &decimalDigits,
-                               &nullable);
-    }
-
-    /// Asks the driver for the concise SQL type of result column @p column (see the overload above).
-    /// @param stmt The statement handle.
-    /// @param column The 1-based column index.
-    /// @return The SQL type, or @c std::nullopt when the driver cannot describe the column.
-    inline std::optional<SQLSMALLINT> DescribeResultColumnSqlType(SQLHSTMT stmt, SQLUSMALLINT column) noexcept
-    {
-        SQLSMALLINT columnType {};
-        if (!SQL_SUCCEEDED(DescribeResultColumnSqlType(stmt, column, &columnType)))
-            return std::nullopt;
-        return columnType;
-    }
-
     /// Prepares the staging of output column @p fields.column for a binder that binds its value there and converts
     /// it into @p fields.target after every fetch with @p Convert: the statement's staging of the column, else one
     /// the planned step owns. With the statement's staging the step captures one pointer, so it fits
@@ -436,42 +395,12 @@ namespace detail
 
 namespace detail
 {
-    /// The layout of the parameter array that is being bound.
-    struct SqlParameterArrayLayout
-    {
-        /// The byte distance from one row's value to the next.
-        std::size_t rowStride {};
-        /// The number of rows.
-        std::size_t rowCount {};
-    };
-
-    /// Reads the layout of the parameter array the statement is bound with.
-    ///
-    /// @param stmt The statement whose parameters are being bound.
-    /// @param valueSize The size of one value, which is the stride of a column-wise array.
-    /// @param columnWiseRowCount The row count of a column-wise (or single-row) binding.
-    /// @return The row size and parameter set size of a row-wise binding, otherwise the column-wise layout.
-    [[nodiscard]] inline SqlParameterArrayLayout CurrentParameterArrayLayout(SQLHSTMT stmt,
-                                                                             std::size_t valueSize,
-                                                                             std::size_t columnWiseRowCount) noexcept
-    {
-        auto bindType = SQLULEN { SQL_PARAM_BIND_BY_COLUMN };
-        if (!SQL_SUCCEEDED(SQLGetStmtAttr(stmt, SQL_ATTR_PARAM_BIND_TYPE, &bindType, 0, nullptr))
-            || bindType == SQL_PARAM_BIND_BY_COLUMN)
-            return { .rowStride = valueSize, .rowCount = columnWiseRowCount };
-
-        auto parameterSetSize = SQLULEN { 1 };
-        if (!SQL_SUCCEEDED(SQLGetStmtAttr(stmt, SQL_ATTR_PARAMSET_SIZE, &parameterSetSize, 0, nullptr)))
-            parameterSetSize = 1;
-        return { .rowStride = static_cast<std::size_t>(bindType), .rowCount = static_cast<std::size_t>(parameterSetSize) };
-    }
-
     /// @brief Whether a date or timestamp with year @p year can be written so that it reads back: a negative
     /// year cannot (SQLite stores text no reader accepts, SQL Server rejects it, PostgreSQL makes it a BC date
     /// its driver reads back without the sign). Years 0 to 9999 are written as before.
     /// @param year The year to write.
     /// @return @c true if it can be written.
-    [[nodiscard]] constexpr bool IsWritableYear(SQLSMALLINT year) noexcept
+    [[nodiscard]] constexpr bool IsWritableYear(std::int16_t year) noexcept
     {
         return year >= 0;
     }
@@ -479,7 +408,7 @@ namespace detail
     /// @brief The error of writing a date or timestamp with year @p year, which IsWritableYear() refuses.
     /// @param year The refused year.
     /// @return SQLSTATE 22008 (datetime field overflow) and a message naming the year.
-    [[nodiscard]] inline SqlErrorInfo UnwritableYearError(SQLSMALLINT year)
+    [[nodiscard]] inline SqlErrorInfo UnwritableYearError(std::int16_t year)
     {
         return SqlErrorInfo {
             .nativeErrorCode = 0,
@@ -493,7 +422,7 @@ namespace detail
     /// @brief Refuses a date or timestamp of year @p year that cannot be written (see IsWritableYear()),
     /// reporting why to @p cb.
     /// @return @c true if the value was refused: the binder then answers @c SQL_ERROR.
-    [[nodiscard]] inline bool RefuseUnwritableYear(SQLSMALLINT year, SqlDataBinderCallback& cb) noexcept
+    [[nodiscard]] inline bool RefuseUnwritableYear(std::int16_t year, SqlDataBinderCallback& cb) noexcept
     {
         if (IsWritableYear(year))
             return false;
@@ -515,15 +444,15 @@ namespace detail
     [[nodiscard]] bool RefuseUnwritableYears(Value const* first,
                                              std::size_t stride,
                                              std::size_t rowCount,
-                                             SQLLEN const* indicators,
+                                             SqlIndicator const* indicators,
                                              SqlDataBinderCallback& cb) noexcept
     {
         auto const* const bytes = reinterpret_cast<std::byte const*>(first);
         for (auto const row: std::views::iota(std::size_t { 0 }, rowCount))
         {
             if (indicators != nullptr
-                && *reinterpret_cast<SQLLEN const*>(reinterpret_cast<std::byte const*>(indicators) + (row * stride))
-                       == SQL_NULL_DATA)
+                && *reinterpret_cast<SqlIndicator const*>(reinterpret_cast<std::byte const*>(indicators) + (row * stride))
+                       == SqlNullData)
                 continue;
             if (RefuseUnwritableYear(reinterpret_cast<Value const*>(bytes + (row * stride))->sqlValue.year, cb))
                 return true;
@@ -534,7 +463,7 @@ namespace detail
     /// @brief The year @p year if a date or timestamp of that year cannot be written (see IsWritableYear()).
     /// @param year The year to write.
     /// @return @p year if it is refused, otherwise @c std::nullopt.
-    [[nodiscard]] constexpr std::optional<SQLSMALLINT> UnwritableYearOf(SQLSMALLINT year) noexcept
+    [[nodiscard]] constexpr std::optional<std::int16_t> UnwritableYearOf(std::int16_t year) noexcept
     {
         if (IsWritableYear(year))
             return std::nullopt;
@@ -556,7 +485,7 @@ namespace detail
     /// @c noexcept included.
     template <typename T>
     concept SqlBinderHasUnwritableYearHook = requires(T const& value) {
-        { SqlDataBinder<T>::UnwritableYear(value) } noexcept -> std::same_as<std::optional<SQLSMALLINT>>;
+        { SqlDataBinder<T>::UnwritableYear(value) } noexcept -> std::same_as<std::optional<std::int16_t>>;
     };
 
     /// @brief Whether @c SqlDataBinder<T> has the @c UnwritableYear hook; a member of that name with another
@@ -567,7 +496,7 @@ namespace detail
     {
         static_assert(SqlBinderHasUnwritableYearHook<T> || !SqlBinderDeclaresUnwritableYear<T>,
                       "SqlDataBinder<T>::UnwritableYear must be declared as "
-                      "static std::optional<SQLSMALLINT> UnwritableYear(T const& value) noexcept "
+                      "static std::optional<std::int16_t> UnwritableYear(T const& value) noexcept "
                       "(see docs/data-binder.md)");
         return SqlBinderHasUnwritableYearHook<T>;
     }
@@ -578,12 +507,11 @@ namespace detail
 /// wrappers that bind through them. A batch that executes row by row checks every row through it first, so
 /// that no row is stored when one would be refused; a type without it costs nothing.
 ///
-/// The hook is @c static @c std::optional<SQLSMALLINT> @c UnwritableYear(T const& value) @c noexcept. A binder
+/// The hook is @c static @c std::optional<std::int16_t> @c UnwritableYear(T const& value) @c noexcept. A binder
 /// that declares a member of that name with another signature (another return type, or one that is not
 /// @c noexcept) fails to compile.
 template <typename T>
 concept SqlBinderChecksYear = detail::CheckedUnwritableYearHook<T>();
-
 // Default traits for output string parameters
 // This needs to be implemented for each string type that should be used as output parameter via
 // SqlDataBinder<>. An std::string specialization is provided below. Feel free to add more specializations for
@@ -604,14 +532,14 @@ namespace detail
     /// @param cb The data binder callback that keeps the buffer alive.
     /// @param column The 1-based parameter index.
     /// @param buffer The storage the parameter was bound to.
-    /// @param bindResult The return code of the bind.
+    /// @param bindResult The result of the bind.
     /// @return @p bindResult.
-    inline SQLRETURN KeepAliveIfBound(SqlDataBinderCallback& cb,
-                                      SQLUSMALLINT column,
+    inline SqlResult KeepAliveIfBound(SqlDataBinderCallback& cb,
+                                      SqlColumnIndex column,
                                       std::shared_ptr<void const> buffer,
-                                      SQLRETURN bindResult)
+                                      SqlResult bindResult)
     {
-        if (SQL_SUCCEEDED(bindResult))
+        if (Succeeded(bindResult))
             cb.KeepInputParameterAlive(column, std::move(buffer));
         return bindResult;
     }
@@ -620,9 +548,9 @@ namespace detail
     ///
     /// ODBC defines a column size of 0 as invalid; strict drivers reject it with HY104 when an empty
     /// string or binary is bound, so the declared size never drops below 1. The bound data length is unaffected.
-    [[nodiscard]] constexpr SQLULEN NonZeroColumnSize(std::size_t length) noexcept
+    [[nodiscard]] constexpr std::size_t NonZeroColumnSize(std::size_t length) noexcept
     {
-        return std::max<SQLULEN>(static_cast<SQLULEN>(length), 1);
+        return std::max<std::size_t>(length, 1);
     }
 
     /// @brief Satisfied when @p T is the same type as at least one of @p Us.
@@ -652,106 +580,16 @@ namespace detail
 
         /// Resizes the container to @p size elements.
         template <typename Container>
-        static void Resize(Container* container, SQLLEN size)
+        static void Resize(Container* container, SqlIndicator size)
         {
             container->resize(static_cast<std::size_t>(size));
         }
     };
 
-    /// @brief The pre-fetch step of @ref PlanBoundBufferRestore: grows the container back to the bound size
-    /// and re-binds the column if its storage moved.
-    /// @tparam Ops @c SqlBasicStringOperations-shaped buffer operations of @p Container.
-    /// @tparam UnitBytes Bytes per element of the bound buffer.
-    /// @tparam TerminatorUnits Elements the bound buffer has beyond its size for the driver's terminator.
-    /// @param step The planned step.
-    /// @param stmt The statement handle the column is bound on.
-    /// @return @c SQL_SUCCESS, or the result of re-binding the column.
-    /// @throws std::bad_alloc When growing the container back allocates (its storage was moved out); the
-    ///         fetch reports that as HY001.
-    template <typename Ops, typename Container, std::size_t UnitBytes, std::size_t TerminatorUnits>
-    SQLRETURN RestoreBoundBuffer(SqlOutputColumnPreFetch& step, SQLHSTMT stmt)
-    {
-        auto* const result = static_cast<Container*>(step.target);
-        auto const size = static_cast<std::size_t>(Ops::Size(result));
-        if (static_cast<void const*>(Ops::Data(result)) != step.boundData)
-            step.boundSize = (std::max) (step.boundSize, size);
-        if (size != step.boundSize)
-        {
-            // The driver overwrites the regrown part, so where the container can skip initializing it
-            // (std::basic_string), it does: a long value grows the bound size, and every later row would
-            // otherwise zero-fill up to it. A vector (binary) zero-fills up to the bound size.
-            if constexpr (requires { Ops::ResizeForOverwrite(result, step.boundSize); })
-                Ops::ResizeForOverwrite(result, step.boundSize);
-            else
-                Ops::Resize(result, static_cast<SQLLEN>(step.boundSize));
-        }
-        auto* const data = Ops::Data(result);
-        if (static_cast<void const*>(data) == step.boundData)
-            return SQL_SUCCESS;
-        auto const rc = SQLBindCol(stmt,
-                                   step.column,
-                                   step.cType,
-                                   static_cast<SQLPOINTER>(data),
-                                   static_cast<SQLLEN>((step.boundSize + TerminatorUnits) * UnitBytes),
-                                   step.indicator);
-        // Recorded only once bound: after a failed bind the next fetch must try again, not fetch through the
-        // binding of the storage that moved away.
-        if (SQL_SUCCEEDED(rc))
-            step.boundData = data;
-        return rc;
-    }
-
     /// @brief The largest declared column length a growable container is grown to when bound: SQL
     /// Server's largest VARCHAR / VARBINARY short of MAX. A longer or MAX column starts at
     /// @ref DefaultBoundColumnSize.
     inline constexpr std::size_t MaxDeclaredBoundColumnSize = 8000;
-
-    /// @brief The declared length of output column @p column as a bound buffer size: between
-    /// @ref DefaultBoundColumnSize and @ref MaxDeclaredBoundColumnSize, and @ref DefaultBoundColumnSize
-    /// for a length the driver does not report or one above the maximum (a MAX or LONG column). One
-    /// @c SQLColAttribute call.
-    ///
-    /// @param stmt The statement holding the result set.
-    /// @param column The 1-based column index.
-    /// @param length Which declared length to ask for.
-    /// @return The number of elements to bind, without a terminator.
-    inline std::size_t DeclaredBoundColumnSize(SQLHSTMT stmt, SQLUSMALLINT column, SqlOutputColumnLength length) noexcept
-    {
-        auto const field =
-            static_cast<SQLUSMALLINT>(length == SqlOutputColumnLength::Octets ? SQL_DESC_OCTET_LENGTH : SQL_DESC_LENGTH);
-        SQLLEN declared {};
-        if (!SQL_SUCCEEDED(SQLColAttribute(stmt, column, field, nullptr, 0, nullptr, &declared)) || declared <= 0
-            || std::cmp_greater(declared, MaxDeclaredBoundColumnSize))
-            return DefaultBoundColumnSize;
-        return (std::max) (DefaultBoundColumnSize, static_cast<std::size_t>(declared));
-    }
-
-    /// @brief Fails the fetch of a bound value longer than its buffer that the driver cannot read again.
-    ///
-    /// The binders' post-processing reads such a value with @c SQLGetData; a driver without
-    /// @c SQL_GD_BOUND (MS SQL Server) refuses that for a bound column. Rather than return the value
-    /// truncated to the buffer, the fetch fails with this error (SQLSTATE 22001).
-    ///
-    /// @param stmt The statement the column is bound on (its diagnostic names the driver's reason).
-    /// @param column The 1-based column index.
-    /// @param totalLength The value's length as the driver reported it, in bytes, or @c SQL_NO_TOTAL.
-    [[noreturn]] inline void ThrowBoundValueNotReadable(SQLHSTMT stmt, SQLUSMALLINT column, SQLLEN totalLength)
-    {
-        auto info = SqlErrorInfo::FromStatementHandle(stmt);
-        // 22001 (string data, right truncation) names what happened to the value; the driver's own
-        // state for the refused re-read (e.g. 07009 on SQL Server) only says why it could not be avoided.
-        info.sqlState = "22001";
-        info.nativeErrorCode = 0;
-        auto const length =
-            totalLength == SQL_NO_TOTAL ? std::string { "length unknown" } : std::format("{} bytes", totalLength);
-        info.message = std::format("Column {}: the value ({}) is longer than its bound buffer, and the driver cannot "
-                                   "read a bound column again (no SQL_GD_BOUND). Read the column with GetColumn(), or "
-                                   "size the bound variable to the longest value before binding it. ({})",
-                                   column,
-                                   length,
-                                   info.message);
-        throw SqlException(std::move(info));
-    }
 
     /// @brief Fails the fetch of a bound value whose re-read the driver reported inconsistently, or that grew
     /// beyond @ref MaxUnknownLengthValueBytes.
@@ -759,7 +597,9 @@ namespace detail
     /// @param column The 1-based column index.
     /// @param sqlState 22001 for a value too long to read, HY000 for a driver report that contradicts itself.
     /// @param reason What went wrong, for the message.
-    [[noreturn]] inline void ThrowBoundValueMisread(SQLUSMALLINT column, std::string_view sqlState, std::string_view reason)
+    [[noreturn]] inline void ThrowBoundValueMisread(SqlColumnIndex column,
+                                                    std::string_view sqlState,
+                                                    std::string_view reason)
     {
         throw SqlException(SqlErrorInfo {
             .nativeErrorCode = 0,
@@ -768,128 +608,9 @@ namespace detail
         });
     }
 
-    /// @brief The most bytes a bound value of unknown length (@c SQL_NO_TOTAL) is grown to while it is read
-    /// again; a longer value fails the fetch with 22001 instead of exhausting memory.
+    /// @brief The most bytes a bound value of unknown length is grown to while it is read again; a longer value
+    /// fails the fetch with 22001 instead of exhausting memory.
     inline constexpr std::size_t MaxUnknownLengthValueBytes = std::size_t { 1 } << 30;
-
-    /// @brief Reads a bound value again in full that the driver reported longer than its buffer without
-    /// saying how long (@c SQL_NO_TOTAL), in chunks through @p getData, doubling @p result as it goes.
-    ///
-    /// Only a row whose value overflowed its bound buffer gets here. The container keeps its grown size, so
-    /// the caller decides what the value's length means for it, and re-binds the column if the container's
-    /// storage moved (see @ref PlanBoundBufferRestore), also when this throws.
-    ///
-    /// @tparam Ops @c SqlBasicStringOperations-shaped buffer operations of @p Container.
-    /// @tparam UnitBytes Bytes per element of the buffer.
-    /// @tparam TerminatorUnits Elements the bound buffer has beyond its size for the driver's terminator.
-    /// @param stmt The statement the column is bound on (for the driver's diagnostic).
-    /// @param column The 1-based column index.
-    /// @param cType The C data type the column is bound as; a character type takes one element of each
-    ///              chunk for its terminator.
-    /// @param result The bound container.
-    /// @param indicator The column's length/indicator buffer; set to the value's length in bytes.
-    /// @param getData Reads the next chunk: @c SQLGetData of the column as @p cType, given the target, its
-    ///                length in bytes and the indicator.
-    /// @param maxBytes The most bytes the container grows to.
-    /// @return The value's length in elements; 0 for a NULL, which leaves @p indicator at @c SQL_NULL_DATA (a
-    ///         column unbound after a failed re-bind is read through here, NULL rows included).
-    /// @throws SqlException 22001 when the driver cannot read the bound column again (see
-    ///         @ref ThrowBoundValueNotReadable) or the value exceeds @p maxBytes; HY000 when the driver reports
-    ///         a length that contradicts the call.
-    template <typename Ops, std::size_t UnitBytes, std::size_t TerminatorUnits, typename Container, typename GetData>
-    std::size_t ReadBoundValueOfUnknownLength(SQLHSTMT stmt,
-                                              SQLUSMALLINT column,
-                                              SQLSMALLINT cType,
-                                              Container* result,
-                                              SQLLEN* indicator,
-                                              GetData const& getData,
-                                              std::size_t maxBytes = MaxUnknownLengthValueBytes)
-    {
-        auto const terminatorUnits = std::size_t { cType == SQL_C_BINARY ? 0U : 1U };
-        if (Ops::Size(result) < DefaultBoundColumnSize)
-            Ops::Resize(result, static_cast<SQLLEN>(DefaultBoundColumnSize));
-        auto read = std::size_t { 0 };
-        auto first = true;
-        while (true)
-        {
-            auto const units = Ops::Size(result) - read + TerminatorUnits;
-            auto const rv = getData(
-                static_cast<SQLPOINTER>(Ops::Data(result) + read), static_cast<SQLLEN>(units * UnitBytes), indicator);
-            if (rv == SQL_NO_DATA)
-            {
-                // All of it was delivered by the previous chunk. On the first call nothing was: the driver
-                // does not read the bound column again.
-                if (first)
-                    ThrowBoundValueNotReadable(stmt, column, SQL_NO_TOTAL);
-                break;
-            }
-            if (!SQL_SUCCEEDED(rv))
-                ThrowBoundValueNotReadable(stmt, column, SQL_NO_TOTAL);
-            if (first && *indicator == SQL_NULL_DATA)
-                return 0; // a NULL: nothing to read, the indicator says so
-            first = false;
-            if (rv == SQL_SUCCESS)
-            {
-                // The last chunk: its indicator is its length, which fits what was offered.
-                if (*indicator < 0 || std::cmp_greater(*indicator, (units - terminatorUnits) * UnitBytes))
-                    ThrowBoundValueMisread(column, "HY000", std::format("the driver reported {} bytes", *indicator));
-                read += static_cast<std::size_t>(*indicator) / UnitBytes;
-                break;
-            }
-            read += units - terminatorUnits; // a full chunk: there is more
-            if (Ops::Size(result) * 2 * UnitBytes > maxBytes)
-                ThrowBoundValueMisread(column, "22001", std::format("it is longer than {} bytes", maxBytes));
-            Ops::Resize(result, static_cast<SQLLEN>(Ops::Size(result) * 2));
-        }
-        *indicator = static_cast<SQLLEN>(read * UnitBytes);
-        return read;
-    }
-
-    /// @brief @ref ReadBoundValueOfUnknownLength reading through @c SQLGetData.
-    /// @return The value's length in elements.
-    template <typename Ops, std::size_t UnitBytes, std::size_t TerminatorUnits, typename Container>
-    std::size_t ReadBoundValueOfUnknownLength(
-        SQLHSTMT stmt, SQLUSMALLINT column, SQLSMALLINT cType, Container* result, SQLLEN* indicator)
-    {
-        return ReadBoundValueOfUnknownLength<Ops, UnitBytes, TerminatorUnits>(
-            stmt, column, cType, result, indicator, [&](SQLPOINTER target, SQLLEN length, SQLLEN* lengthIndicator) {
-                return SQLGetData(stmt, column, cType, target, length, lengthIndicator);
-            });
-    }
-
-    /// @brief Keeps an output column that is bound straight into a growable container bound for every
-    /// fetch of the result set.
-    ///
-    /// The binder's post-processing shrinks the container to each row's length, so before the next
-    /// fetch it is grown back to the bound size. When its storage moved — a truncation re-fetch grew it,
-    /// or the caller moved the value out — the column is re-bound to the new storage, at the larger of
-    /// the old bound size and the container's current size. Per row this is a size compare and a pointer
-    /// compare when nothing changed; growing back within the retained capacity allocates nothing, and
-    /// planning the step allocates nothing either (see @ref SqlOutputColumnPreFetch).
-    ///
-    /// @tparam Ops @c SqlBasicStringOperations-shaped buffer operations of @p Container.
-    /// @tparam UnitBytes Bytes per element of the bound buffer.
-    /// @tparam TerminatorUnits Elements the bound buffer has beyond its size for the driver's terminator.
-    /// @param column The 1-based column index.
-    /// @param cType The C data type the column is bound as.
-    /// @param result The bound container.
-    /// @param indicator The column's length/indicator buffer.
-    /// @param cb The binder callback the step is planned on.
-    template <typename Ops, std::size_t UnitBytes, std::size_t TerminatorUnits, typename Container>
-    void PlanBoundBufferRestore(
-        SQLUSMALLINT column, SQLSMALLINT cType, Container* result, SQLLEN* indicator, SqlDataBinderCallback& cb)
-    {
-        auto step = SqlOutputColumnPreFetch {
-            .run = &RestoreBoundBuffer<Ops, Container, UnitBytes, TerminatorUnits>,
-            .target = result,
-            .boundData = static_cast<void const*>(Ops::Data(result)),
-            .boundSize = static_cast<std::size_t>(Ops::Size(result)),
-            .column = column,
-            .cType = cType,
-        };
-        step.indicator = indicator; // the driver writes through it: the step re-binds the column with it
-        cb.PlanPreFetchOutputColumn(step);
-    }
 
     /// @brief Byte offset of the contained value within a @c std::optional<T>.
     ///
@@ -962,25 +683,116 @@ concept HasGetStringAndLength = requires(T const& t)
 
 // -----------------------------------------------------------------------------------------------
 
-template <typename T>
-concept SqlInputParameterBinder = requires(SQLHSTMT hStmt, SQLUSMALLINT column, T const& value, SqlDataBinderCallback& cb) {
-    { SqlDataBinder<T>::InputParameter(hStmt, column, value, cb) } -> std::same_as<SQLRETURN>;
-};
-
-template <typename T>
-concept SqlOutputColumnBinder =
-    requires(SQLHSTMT hStmt, SQLUSMALLINT column, T* result, SQLLEN* indicator, SqlDataBinderCallback& cb) {
-        { SqlDataBinder<T>::OutputColumn(hStmt, column, result, indicator, cb) } -> std::same_as<SQLRETURN>;
+namespace Driver::detail
+{
+    /// @brief Whether @c SqlDataBinder<T> provides @c InputParameter for statement handle struct @p Stmt.
+    template <typename T>
+    struct InputParameterBinderFor
+    {
+        /// The trait over a statement handle struct, for @ref AnyEnabledStatement.
+        template <typename Stmt>
+        struct Trait
+        {
+            /// Whether the binder function exists for @p Stmt.
+            static constexpr bool value =
+                requires(Stmt& stmt, SqlColumnIndex column, T const& input, SqlDataBinderCallback& cb) {
+                    { SqlDataBinder<T>::InputParameter(stmt, column, input, cb) } -> std::same_as<SqlResult>;
+                };
+        };
     };
 
+    /// @brief Whether @c SqlDataBinder<T> provides @c OutputColumn for statement handle struct @p Stmt.
+    template <typename T>
+    struct OutputColumnBinderFor
+    {
+        /// The trait over a statement handle struct, for @ref AnyEnabledStatement.
+        template <typename Stmt>
+        struct Trait
+        {
+            /// Whether the binder function exists for @p Stmt.
+            static constexpr bool value =
+                requires(Stmt& stmt, SqlColumnIndex column, T* result, SqlIndicator* indicator, SqlDataBinderCallback& cb) {
+                    { SqlDataBinder<T>::OutputColumn(stmt, column, result, indicator, cb) } -> std::same_as<SqlResult>;
+                };
+        };
+    };
+
+    /// @brief Whether @c SqlDataBinder<T> provides @c GetColumn for statement handle struct @p Stmt.
+    template <typename T>
+    struct GetColumnBinderFor
+    {
+        /// The trait over a statement handle struct, for @ref AnyEnabledStatement.
+        template <typename Stmt>
+        struct Trait
+        {
+            /// Whether the binder function exists for @p Stmt.
+            static constexpr bool value = requires(
+                Stmt& stmt, SqlColumnIndex column, T* result, SqlIndicator* indicator, SqlDataBinderCallback const& cb) {
+                { SqlDataBinder<T>::GetColumn(stmt, column, result, indicator, cb) } -> std::same_as<SqlResult>;
+            };
+        };
+    };
+
+    /// @brief Whether the binder of range @p T's elements provides @c InputParameter for statement handle
+    /// struct @p Stmt.
+    template <typename T>
+    struct InputParameterBatchBinderFor
+    {
+        /// The trait over a statement handle struct, for @ref AnyEnabledStatement.
+        template <typename Stmt>
+        struct Trait
+        {
+            /// Whether the binder function exists for @p Stmt.
+            static constexpr bool value = requires(Stmt& stmt, SqlColumnIndex column, SqlDataBinderCallback& cb) {
+                {
+                    SqlDataBinder<std::ranges::range_value_t<T>>::InputParameter(
+                        stmt, column, std::declval<std::ranges::range_value_t<T>>(), cb)
+                } -> std::same_as<SqlResult>;
+            };
+        };
+    };
+
+    /// Whether @c SqlDataBinder<T>::InputParameter exists for @p Stmt and does not throw.
+    template <typename Stmt, typename T>
+    inline constexpr bool NothrowInputParameter =
+        requires(Stmt& stmt, SqlColumnIndex column, T const& input, SqlDataBinderCallback& cb) {
+            { SqlDataBinder<T>::InputParameter(stmt, column, input, cb) } noexcept;
+        };
+
+    /// Whether @c SqlDataBinder<T>::OutputColumn exists for @p Stmt and does not throw.
+    template <typename Stmt, typename T>
+    inline constexpr bool NothrowOutputColumn =
+        requires(Stmt& stmt, SqlColumnIndex column, T* result, SqlIndicator* indicator, SqlDataBinderCallback& cb) {
+            { SqlDataBinder<T>::OutputColumn(stmt, column, result, indicator, cb) } noexcept;
+        };
+
+    /// Whether @c SqlDataBinder<T>::GetColumn exists for @p Stmt and does not throw.
+    template <typename Stmt, typename T>
+    inline constexpr bool NothrowGetColumn =
+        requires(Stmt& stmt, SqlColumnIndex column, T* result, SqlIndicator* indicator, SqlDataBinderCallback const& cb) {
+            { SqlDataBinder<T>::GetColumn(stmt, column, result, indicator, cb) } noexcept;
+        };
+
+    /// @brief Throws SqlException(NotSupportedByDriver(driver, "binding a value of type <typeName>")).
+    ///
+    /// Out of line, so the binder dispatch functions carry no throw code on the path a driver supports.
+    /// @param driver The driver whose statement lacks the binder function.
+    /// @param typeName The name of the C++ type, as @c typeid reports it.
+    [[noreturn]] LIGHTWEIGHT_API void ThrowBindingNotSupported(SqlDriverId driver, char const* typeName);
+} // namespace Driver::detail
+
+/// @brief Whether @c SqlDataBinder<T> can bind @p T as an input parameter on at least one enabled driver.
+template <typename T>
+concept SqlInputParameterBinder = Driver::AnyEnabledStatement<Driver::detail::InputParameterBinderFor<T>::template Trait>;
+
+/// @brief Whether @c SqlDataBinder<T> can bind @p T as an output column on at least one enabled driver.
+template <typename T>
+concept SqlOutputColumnBinder = Driver::AnyEnabledStatement<Driver::detail::OutputColumnBinderFor<T>::template Trait>;
+
+/// @brief Whether the elements of range @p T can be bound as input parameters on at least one enabled driver.
 template <typename T>
 concept SqlInputParameterBatchBinder =
-    requires(SQLHSTMT hStmt, SQLUSMALLINT column, std::ranges::range_value_t<T>* result, SqlDataBinderCallback& cb) {
-        {
-            SqlDataBinder<std::ranges::range_value_t<T>>::InputParameter(
-                hStmt, column, std::declval<std::ranges::range_value_t<T>>(), cb)
-        } -> std::same_as<SQLRETURN>;
-    };
+    Driver::AnyEnabledStatement<Driver::detail::InputParameterBatchBinderFor<T>::template Trait>;
 
 /// @brief Opt-in trait marking a value type as bindable in a native ODBC row-wise parameter array.
 ///
@@ -1013,11 +825,9 @@ inline constexpr bool SqlIsStdOptional = false;
 template <typename T>
 inline constexpr bool SqlIsStdOptional<std::optional<T>> = true;
 
+/// @brief Whether @c SqlDataBinder<T> can read @p T from a result column on at least one enabled driver.
 template <typename T>
-concept SqlGetColumnNativeType =
-    requires(SQLHSTMT hStmt, SQLUSMALLINT column, T* result, SQLLEN* indicator, SqlDataBinderCallback const& cb) {
-        { SqlDataBinder<T>::GetColumn(hStmt, column, result, indicator, cb) } -> std::same_as<SQLRETURN>;
-    };
+concept SqlGetColumnNativeType = Driver::AnyEnabledStatement<Driver::detail::GetColumnBinderFor<T>::template Trait>;
 
 template <typename T>
 concept SqlDataBinderSupportsInspect = requires(T const& value) {
@@ -1028,11 +838,104 @@ concept SqlDataBinderSupportsInspect = requires(T const& value) {
 template <typename StringType, typename CharType>
 concept SqlBasicStringBinderConcept = requires(StringType* str) {
     { SqlBasicStringOperations<StringType>::Data(str) } -> std::same_as<CharType*>;
-    { SqlBasicStringOperations<StringType>::Size(str) } -> std::same_as<SQLULEN>;
+    { SqlBasicStringOperations<StringType>::Size(str) } -> std::same_as<std::size_t>;
     { SqlBasicStringOperations<StringType>::Reserve(str, size_t {}) } -> std::same_as<void>;
-    { SqlBasicStringOperations<StringType>::Resize(str, SQLLEN {}) } -> std::same_as<void>;
+    { SqlBasicStringOperations<StringType>::Resize(str, SqlIndicator {}) } -> std::same_as<void>;
     { SqlBasicStringOperations<StringType>::Clear(str) } -> std::same_as<void>;
 };
 // clang-format on
 
 } // namespace Lightweight
+
+// {{{ The binder half of the driver dispatch
+namespace Lightweight::Driver
+{
+
+/// @brief Binds @p value as input parameter @p column through @c SqlDataBinder<T>::InputParameter.
+///
+/// Compiles to exactly that call when the binder provides it for @p stmt's driver; otherwise throws
+/// SqlException(NotSupportedByDriver(<driver>, "binding a value of type <T>")).
+/// @param stmt The driver's statement handle struct.
+/// @param column The 1-based parameter index.
+/// @param value The value; it must stay alive as long as the binding is executed.
+/// @param cb The binder callback.
+/// @return The binder's result.
+template <typename Stmt, typename T>
+    requires detail::EnabledStatementStruct<Stmt>
+inline LIGHTWEIGHT_FORCE_INLINE SqlResult
+BindInputParameter(Stmt& stmt,
+                   SqlColumnIndex column,
+                   T const& value,
+                   SqlDataBinderCallback& cb) noexcept(detail::NothrowInputParameter<Stmt, T>)
+{
+    if constexpr (detail::InputParameterBinderFor<T>::template Trait<Stmt>::value)
+        return SqlDataBinder<T>::InputParameter(stmt, column, value, cb);
+    else
+    {
+        // Only "another enabled driver binds T, this one does not" is a run-time error; a type no enabled
+        // driver can bind stays a compile error.
+        static_assert(AnyEnabledStatement<detail::InputParameterBinderFor<T>::template Trait>,
+                      "No enabled driver can bind this type.");
+        detail::ThrowBindingNotSupported(detail::DriverOfStatementT<Stmt>::Id, typeid(T).name());
+    }
+}
+
+/// @brief Binds @p result as output column @p column through @c SqlDataBinder<T>::OutputColumn.
+///
+/// Compiles to exactly that call when the binder provides it for @p stmt's driver; otherwise throws
+/// SqlException(NotSupportedByDriver(<driver>, "binding a value of type <T>")).
+/// @param stmt The driver's statement handle struct.
+/// @param column The 1-based result column.
+/// @param result Where fetched values are stored.
+/// @param indicator The column's indicator.
+/// @param cb The binder callback.
+/// @return The binder's result.
+template <typename Stmt, typename T>
+    requires detail::EnabledStatementStruct<Stmt>
+inline LIGHTWEIGHT_FORCE_INLINE SqlResult
+BindOutputColumn(Stmt& stmt, SqlColumnIndex column, T* result, SqlIndicator* indicator, SqlDataBinderCallback& cb) noexcept(
+    detail::NothrowOutputColumn<Stmt, T>)
+{
+    if constexpr (detail::OutputColumnBinderFor<T>::template Trait<Stmt>::value)
+        return SqlDataBinder<T>::OutputColumn(stmt, column, result, indicator, cb);
+    else
+    {
+        // Only "another enabled driver binds T, this one does not" is a run-time error; a type no enabled
+        // driver can bind stays a compile error.
+        static_assert(AnyEnabledStatement<detail::OutputColumnBinderFor<T>::template Trait>,
+                      "No enabled driver can bind this type.");
+        detail::ThrowBindingNotSupported(detail::DriverOfStatementT<Stmt>::Id, typeid(T).name());
+    }
+}
+
+/// @brief Reads result column @p column of the current row into @p result through
+/// @c SqlDataBinder<T>::GetColumn.
+///
+/// Compiles to exactly that call when the binder provides it for @p stmt's driver; otherwise throws
+/// SqlException(NotSupportedByDriver(<driver>, "binding a value of type <T>")).
+/// @param stmt The driver's statement handle struct.
+/// @param column The 1-based result column.
+/// @param result Receives the value.
+/// @param indicator Receives the column's indicator.
+/// @param cb The binder callback.
+/// @return The binder's result.
+template <typename Stmt, typename T>
+    requires detail::EnabledStatementStruct<Stmt>
+inline LIGHTWEIGHT_FORCE_INLINE SqlResult
+ReadColumn(Stmt& stmt, SqlColumnIndex column, T* result, SqlIndicator* indicator, SqlDataBinderCallback const& cb) noexcept(
+    detail::NothrowGetColumn<Stmt, T>)
+{
+    if constexpr (detail::GetColumnBinderFor<T>::template Trait<Stmt>::value)
+        return SqlDataBinder<T>::GetColumn(stmt, column, result, indicator, cb);
+    else
+    {
+        // Only "another enabled driver binds T, this one does not" is a run-time error; a type no enabled
+        // driver can bind stays a compile error.
+        static_assert(AnyEnabledStatement<detail::GetColumnBinderFor<T>::template Trait>,
+                      "No enabled driver can bind this type.");
+        detail::ThrowBindingNotSupported(detail::DriverOfStatementT<Stmt>::Id, typeid(T).name());
+    }
+}
+
+} // namespace Lightweight::Driver
+// }}}

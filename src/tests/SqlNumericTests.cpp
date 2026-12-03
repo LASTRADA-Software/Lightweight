@@ -30,10 +30,10 @@ namespace
 template <std::size_t Precision, std::size_t Scale>
 SqlNumeric<Precision, Scale> ExactNumeric(std::uint64_t unscaled, bool positive = true)
 {
-    auto raw = SQL_NUMERIC_STRUCT {};
-    raw.precision = static_cast<SQLCHAR>(Precision);
-    raw.scale = static_cast<SQLSCHAR>(Scale);
-    raw.sign = static_cast<SQLCHAR>(positive ? 1 : 0);
+    auto raw = SqlNumericStorage {};
+    raw.precision = static_cast<decltype(raw.precision)>(Precision);
+    raw.scale = static_cast<decltype(raw.scale)>(Scale);
+    raw.sign = static_cast<decltype(raw.sign)>(positive ? 1 : 0);
     std::memcpy(static_cast<void*>(raw.val), &unscaled, sizeof(unscaled));
     return SqlNumeric<Precision, Scale> { raw };
 }
@@ -181,10 +181,10 @@ TEST_CASE("SqlNumeric carries money's full range on every toolchain", "[SqlNumer
     // rendering the value sign-flipped. With a 128-bit carrier on every toolchain both endpoints
     // round-trip.
     //
-    // Injected through the SQL_NUMERIC_STRUCT constructor because that is the state a native
+    // Injected through the SqlNumericStorage constructor because that is the state a native
     // SQL_C_NUMERIC fetch leaves behind: mantissa verbatim, nativeValue still zero. Note that the
     // mantissa is a *magnitude* — SQL_NUMERIC_STRUCT carries the sign in its own field.
-    auto raw = SQL_NUMERIC_STRUCT {};
+    auto raw = SqlNumericStorage {};
     raw.precision = 19;
     raw.scale = 4;
 
@@ -245,7 +245,7 @@ TEST_CASE("SqlNumeric carries every digit up to SqlMaxNumericPrecision", "[SqlNu
     // The bound's whole purpose: at SqlMaxNumericPrecision the worst case — an all-nines mantissa,
     // the largest value the precision admits — must still survive the unscaled carrier. One digit
     // more and it does not, which is why the bound is where it is. Values are injected through the
-    // SQL_NUMERIC_STRUCT constructor because that is the state a native SQL_C_NUMERIC fetch leaves
+    // SqlNumericStorage constructor because that is the state a native SQL_C_NUMERIC fetch leaves
     // behind (nativeValue == 0, mantissa verbatim); going through `assign()` would measure the
     // `double` argument instead.
     constexpr auto precision = SqlMaxNumericPrecision;

@@ -113,6 +113,26 @@ struct LoggerSwap
 };
 ```
 
+### Hand the previous logger back before `main` returns
+
+Connections and statements that statics own report to the current logger when they are destroyed, during static
+destruction. The connection pool that relation loads borrow from is one of them: at exit it closes its idle
+connections and reports each close. When Lightweight is a Windows DLL, the statics of the executable are destroyed
+before the library's, so a logger that is a static object of the executable no longer exists when the pool reports,
+and the process aborts at exit. Keep the previous logger and set it again before `main` returns:
+
+<!-- snippet: doc-logger-hand-back -->
+```cpp
+auto& previousLogger = SqlLogger::GetLogger();
+SqlLogger::SetLogger(appLogger); // for example a static object of the executable
+auto const status = runApplication();
+SqlLogger::SetLogger(previousLogger); // before main returns
+```
+
+Here `appLogger` is the application's logger and `runApplication` stands for everything the application does with
+the library. The built-in loggers (`NullLogger()`, `StandardLogger()`, `TraceLogger()`) are never destroyed, so
+handing one of them back is always safe.
+
 ## See also
 
 - [statistics.md](statistics.md) — aggregated counters, latency histograms and pool metrics. These

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "Utils.hpp"
+
 #include <Lightweight/SqlConnectInfo.hpp>
 #include <Lightweight/SqlConnection.hpp>
 
@@ -7,8 +9,11 @@
 
 #include <array>
 #include <chrono>
+#include <concepts>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 
 using namespace Lightweight;
 
@@ -19,6 +24,7 @@ using namespace Lightweight;
 // The quoting and key-matching rules are pinned exhaustively in SqlBackup/MetadataRedactionTests.cpp
 // through the delegating RedactConnectionStringSecrets(); only what that file does not cover lives here.
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("SanitizePwd: replaces every PWD= occurrence", "[SqlConnectInfo]")
 {
     CHECK(SqlConnectionString::SanitizePwd("PWD=a;X=1;PWD=b;") == "PWD=***;X=1;PWD=***;");
@@ -28,11 +34,13 @@ TEST_CASE("SanitizePwd: empty password value still gets masked", "[SqlConnectInf
 {
     CHECK(SqlConnectionString::SanitizePwd("DSN=test;PWD=;X=1;") == "DSN=test;PWD=***;X=1;");
 }
+#endif
 
 // ================================================================================================
 // SqlConnectionDataSource <-> SqlConnectionString round-trip
 // ================================================================================================
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("SqlConnectionDataSource::ToConnectionString preserves all fields", "[SqlConnectInfo]")
 {
     SqlConnectionDataSource const ds {
@@ -82,14 +90,18 @@ TEST_CASE("SqlConnectionDataSource: equality and ordering are well-defined", "[S
     CHECK(a != c);
     CHECK(a < c);
 }
+#endif
 
 // ================================================================================================
 // SqlConnection::SetDefaultDataSource encodes the data source as the default connection string
 // ================================================================================================
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("SqlConnection::SetDefaultDataSource updates the default connection string", "[SqlConnectInfo]")
 {
-    auto const previous = SqlConnectionString { SqlConnection::DefaultConnectionString() };
+    // Puts the default back as it was, also when it is a native connect info (DefaultConnectionString() is empty
+    // then), so that later tests still find a working default.
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
 
     SqlConnectionDataSource const probe {
         .datasource = "ProbeDSN",
@@ -104,15 +116,14 @@ TEST_CASE("SqlConnection::SetDefaultDataSource updates the default connection st
     CHECK(current.value.contains("ProbeUser"));
     CHECK(current.value.contains("TIMEOUT=7"));
     CHECK(ParseConnectionString(current).at("PWD") == "Probe;Pass");
-
-    // Restore the previous default so subsequent tests still find a working DSN.
-    SqlConnection::SetDefaultConnectionString(previous);
 }
+#endif
 
 // ================================================================================================
 // SqlConnectionString equality + ordering
 // ================================================================================================
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("SqlConnectionString: defaulted three-way comparison", "[SqlConnectInfo]")
 {
     SqlConnectionString const a { .value = "Driver=A;DB=x;" };
@@ -122,11 +133,13 @@ TEST_CASE("SqlConnectionString: defaulted three-way comparison", "[SqlConnectInf
     CHECK(a != c);
     CHECK(a < c);
 }
+#endif
 
 // ================================================================================================
 // SqlEncryptionMode (SQL_COPT_SS_ENCRYPT) — parsing, rendering, and round-tripping
 // ================================================================================================
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("ParseEncryptionMode: recognizes every documented spelling, case-insensitively", "[SqlConnectInfo]")
 {
     for (auto const& value: { "yes", "YES", "Yes", "true", "TRUE", "1", "mandatory", "MANDATORY" })
@@ -257,7 +270,7 @@ TEST_CASE("SqlConnectionDataSource: encryption participates in comparison", "[Sq
 
 TEST_CASE("SqlConnection::SetDefaultDataSource carries the encryption setting over", "[SqlConnectInfo]")
 {
-    auto const previous = SqlConnectionString { SqlConnection::DefaultConnectionString() };
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
 
     SqlConnection::SetDefaultDataSource(SqlConnectionDataSource {
         .datasource = "ProbeDSN",
@@ -267,9 +280,8 @@ TEST_CASE("SqlConnection::SetDefaultDataSource carries the encryption setting ov
         .encryption = SqlEncryptionMode::Enabled,
     });
     CHECK(SqlConnection::DefaultConnectionString().value.contains("Encrypt=yes"));
-
-    SqlConnection::SetDefaultConnectionString(previous);
 }
+#endif
 
 // ================================================================================================
 // ODBC attribute-value quoting (issue #635)
@@ -279,6 +291,7 @@ TEST_CASE("SqlConnection::SetDefaultDataSource carries the encryption setting ov
 // (unixODBC's __get_attr, and the Microsoft driver manager). Nothing here needs a database.
 // ================================================================================================
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("FormatConnectionStringValue quotes only what the connection-string syntax would misread", "[SqlConnectInfo]")
 {
     // Plain values keep their spelling, so existing renderings stay byte-for-byte unchanged.
@@ -385,3 +398,68 @@ TEST_CASE("SqlConnectionDataSource: credentials with separators survive the roun
         CHECK(SqlConnectionDataSource::FromConnectionString(original.ToConnectionString()) == original);
     }
 }
+#endif
+
+// ================================================================================================
+// SqlConnectInfo as the core connect API
+// ================================================================================================
+
+// Every way a connection is constructed today keeps compiling, through the one constructor.
+static_assert(std::constructible_from<SqlConnection, std::nullopt_t>);
+static_assert(std::constructible_from<SqlConnection, SqlConnectInfo>);
+static_assert(std::constructible_from<SqlConnection, SqliteConnectInfo>);
+// The ODBC alternatives exist only with the ODBC driver (spec "Calls made").
+static_assert(std::variant_size_v<SqlConnectInfo> == (Driver::IsEnabled(SqlDriverId::Odbc) ? 3 : 1));
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+static_assert(std::constructible_from<SqlConnection, SqlConnectionString>);
+static_assert(std::constructible_from<SqlConnection, std::optional<SqlConnectionString>>);
+static_assert(std::constructible_from<SqlConnection, SqlConnectionDataSource>);
+static_assert(std::constructible_from<SqlConnection, std::optional<SqlConnectionString>, SqliteConnectionSettings>);
+static_assert(std::same_as<std::variant_alternative_t<1, SqlConnectInfo>, SqlConnectionString>); // ODBC indices unchanged
+#else
+static_assert(std::same_as<std::variant_alternative_t<0, SqlConnectInfo>, SqliteConnectInfo>);
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+TEST_CASE("SetDefaultConnectInfo and SetDefaultConnectionString are one default", "[SqlConnectInfo]")
+{
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+    auto const generation = SqlConnection::DefaultConnectInfoGeneration();
+    SqlConnection::SetDefaultConnectInfo(SqlConnectionString { "DRIVER=x;PWD=secret" });
+    CHECK(SqlConnection::DefaultConnectInfoGeneration() == generation + 1);
+    CHECK(SqlConnection::DefaultConnectionString().value == "DRIVER=x;PWD=secret");
+    CHECK(std::get<SqlConnectionString>(SqlConnection::DefaultConnectInfo()).value == "DRIVER=x;PWD=secret");
+    CHECK(Sanitized(SqlConnection::DefaultConnectInfo()) == "DRIVER=x;PWD=***");
+}
+#endif
+
+TEST_CASE_METHOD(SqlTestFixture, "A connection reports the connect info it was opened from", "[SqlConnectInfo]")
+{
+    auto connection = SqlConnection {};
+    CHECK(connection.ConnectInfo() == SqlConnection::DefaultConnectInfo());
+}
+
+TEST_CASE("SqlConnection: DefaultConnectInfoGeneration and the old name agree, and a native default bumps it",
+          "[SqlConnectInfo]")
+{
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+    auto const generation = SqlConnection::DefaultConnectInfoGeneration();
+    CHECK(SqlConnection::DefaultConnectionStringGeneration() == generation);
+    SqlConnection::SetDefaultConnectInfo(SqliteConnectInfo { .database = "generation.db" });
+    CHECK(SqlConnection::DefaultConnectInfoGeneration() == generation + 1);
+    CHECK(SqlConnection::DefaultConnectionStringGeneration() == SqlConnection::DefaultConnectInfoGeneration());
+}
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+TEST_CASE("SqlConnection: every ODBC default setter bumps DefaultConnectInfoGeneration", "[SqlConnectInfo]")
+{
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+    auto const generation = SqlConnection::DefaultConnectInfoGeneration();
+    SqlConnection::SetDefaultConnectionString(SqlConnectionString { "DRIVER=x;Database=a.db" });
+    CHECK(SqlConnection::DefaultConnectInfoGeneration() == generation + 1);
+    SqlConnection::SetDefaultDataSource(SqlConnectionDataSource { .datasource = "Dsn", .username = {}, .password = {} });
+    CHECK(SqlConnection::DefaultConnectInfoGeneration() == generation + 2);
+    SqlConnection::SetDefaultConnectInfo(SqlConnectionString { "DRIVER=x;Database=b.db" });
+    CHECK(SqlConnection::DefaultConnectInfoGeneration() == generation + 3);
+}
+#endif

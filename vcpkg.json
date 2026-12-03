@@ -11,6 +11,12 @@
       "dependencies": [
         { "name": "tracy" }
       ]
+    },
+    "sqlite3-driver": {
+      "description": "SQLite for the native SQLite3 driver (LIGHTWEIGHT_DRIVERS contains SQLITE3)",
+      "dependencies": [
+        { "name": "sqlite3" }
+      ]
     }
   }
 }

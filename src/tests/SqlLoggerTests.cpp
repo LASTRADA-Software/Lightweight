@@ -2,9 +2,15 @@
 
 #include "Utils.hpp"
 
+#include <Lightweight/Driver/Dispatch.hpp>
 #include <Lightweight/SqlColumnTypeDefinitions.hpp>
 #include <Lightweight/SqlError.hpp>
 #include <Lightweight/SqlLogger.hpp>
+#include <Lightweight/SqlStatement.hpp>
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    #include <Lightweight/Driver/Sqlite3/Statement.hpp>
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -21,8 +27,10 @@
 #include <variant>
 #include <vector>
 
-#include <sql.h>
-#include <sqlext.h>
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include <sql.h>
+    #include <sqlext.h>
+#endif
 
 using namespace Lightweight;
 
@@ -125,30 +133,12 @@ class CapturingLogger: public SqlLogger::Null
     }
 };
 
-struct LoggerSwap
-{
-    SqlLogger* previous;
-    explicit LoggerSwap(SqlLogger& replacement):
-        previous { &SqlLogger::GetLogger() }
-    {
-        SqlLogger::SetLogger(replacement);
-    }
-    ~LoggerSwap()
-    {
-        SqlLogger::SetLogger(*previous);
-    }
-    LoggerSwap(LoggerSwap const&) = delete;
-    LoggerSwap& operator=(LoggerSwap const&) = delete;
-    LoggerSwap(LoggerSwap&&) = delete;
-    LoggerSwap& operator=(LoggerSwap&&) = delete;
-};
-
 } // namespace
 
 TEST_CASE("SqlLogger::SetLogger / GetLogger swap", "[SqlLogger]")
 {
     CapturingLogger capture;
-    LoggerSwap const swap { capture };
+    ScopedSqlLogger const swap { capture };
 
     REQUIRE(&SqlLogger::GetLogger() == &capture);
     SqlLogger::GetLogger().OnWarning("hello");
@@ -167,7 +157,7 @@ TEST_CASE("SqlLogger::SetLogger / GetLogger swap", "[SqlLogger]")
 TEST_CASE("SqlScopedTimeLogger pairs start / stop on the current logger", "[SqlLogger]")
 {
     CapturingLogger capture;
-    LoggerSwap const swap { capture };
+    ScopedSqlLogger const swap { capture };
 
     {
         SqlScopedTimeLogger const timer { "compute" };
@@ -397,6 +387,7 @@ bool HoldsAlternative(SqlColumnTypeDefinition const& def)
     return std::holds_alternative<Expected>(def);
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 // Local helper: invoke `MakeColumnTypeFromNative` and `REQUIRE` the optional has a value,
 // returning the contained `SqlColumnTypeDefinition`. The explicit `if`-with-throw wrapper
 // is what clang-tidy's `bugprone-unchecked-optional-access` analysis recognizes as a check —
@@ -409,9 +400,11 @@ SqlColumnTypeDefinition RequireMakeColumnTypeFromNative(int value, std::size_t s
         throw std::runtime_error("REQUIRE failed but flow continued"); // unreachable
     return *def;
 }
+#endif
 
 } // namespace
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("MakeColumnTypeFromNative maps integer-family ODBC types", "[SqlColumnTypeDefinitions]")
 {
     using namespace SqlColumnTypeDefinitions;
@@ -491,6 +484,7 @@ TEST_CASE("MakeColumnTypeFromNative maps GUID and yields nullopt for unsupported
     CHECK_FALSE(MakeColumnTypeFromNative(SQL_UNKNOWN_TYPE, 0, 0).has_value());
     CHECK_FALSE(MakeColumnTypeFromNative(0xDEAD, 0, 0).has_value());
 }
+#endif
 
 // ================================================================================================
 // SqlNullable enum (just verify it has both states usable in code)
@@ -504,6 +498,28 @@ TEST_CASE("SqlNullable enumerators", "[SqlColumnTypeDefinitions]")
 // ================================================================================================
 // Which query the trace logger names (#81)
 // ================================================================================================
+
+namespace
+{
+
+/// Closes the cursor of @p statement through its driver, behind the wrapper's back.
+/// @param statement The statement whose cursor to close.
+void CloseCursorBehindTheWrappersBack(SqlStatement& statement)
+{
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    if (statement.DriverId() == SqlDriverId::Odbc)
+    {
+        REQUIRE(SQL_SUCCEEDED(SQLFreeStmt(Driver::Odbc::NativeHandle(statement), SQL_CLOSE)));
+        return;
+    }
+#endif
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    statement.VisitDriver("closing the cursor",
+                          [](Driver::Sqlite3::Statement& native) { Driver::Sqlite3::CloseCursor(native); });
+#endif
+}
+
+} // namespace
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlLogger::TraceLogger names the query of the statement concerned", "[SqlLogger]")
 {
@@ -535,9 +551,10 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlLogger::TraceLogger names the query of the 
         auto cursor = select.Execute();
         bystander.Prepare(BystanderQuery);
 
-        // Closing the cursor behind the wrapper's back makes the driver manager reject the fetch with
-        // HY010 on every driver, which is a real failure at the point this is about.
-        REQUIRE(SQL_SUCCEEDED(SQLFreeStmt(select.NativeHandle(), SQL_CLOSE)));
+        // Closing the cursor behind the wrapper's back makes the fetch fail, which is a real failure at the point
+        // this is about: the driver manager rejects it with HY010 on every ODBC driver, the native SQLite3 driver
+        // with 24000.
+        CloseCursorBehindTheWrappersBack(select);
         CHECK_THROWS((void) cursor.FetchRow());
 
         CHECK(logged(R"(Query: SELECT "id" FROM "TraceQueryNames")"));
@@ -557,14 +574,18 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlLogger::TraceLogger names the query of the 
         auto const rows = std::vector<Row> { { .id = 1 }, { .id = 1 } };
         CHECK_THROWS((void) insert.ExecuteBatch(std::span { rows }, [](Row const& row) -> auto const& { return row.id; }));
 
-        CHECK(logged(R"(ExecuteBatch: INSERT INTO "TraceQueryNames")"));
+        // A parameter-array batch announces itself. The native SQLite3 driver has no parameter arrays: it executes
+        // the rows one by one, unannounced, as the ODBC path does for a type it cannot batch; what holds there too is
+        // that the bystander's query is never named.
+        if (Driver::SupportsParameterArrays(insert.DriverId()))
+            CHECK(logged(R"(ExecuteBatch: INSERT INTO "TraceQueryNames")"));
         CHECK_FALSE(logged("DELETE"));
     }
 
     SECTION("an error no statement can be blamed for does not pass the last query off as the failed one")
     {
         bystander.Prepare(BystanderQuery);
-        CHECK_THROWS(bystander.Connection().RequireSuccess(SQL_ERROR));
+        CHECK_THROWS(bystander.Connection().RequireSuccess(SqlResult::Error));
 
         CHECK_FALSE(logged("Query: DELETE"));
         CHECK(logged("Last logged query (not necessarily the failed one): DELETE"));
@@ -701,7 +722,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlLogger::TraceLogger serves statements on se
     auto& trace = SqlLogger::TraceLogger();
     trace.SetLoggingSink([&](std::string message) { captured.push_back(std::move(message)); });
     auto const restoreSink = detail::Finally([&] { trace.SetLoggingSink({}); });
-    LoggerSwap const swap { trace };
+    ScopedSqlLogger const swap { trace };
 
     {
         auto threads = std::vector<std::jthread> {};

@@ -101,6 +101,7 @@ std::vector<Row> ReadViaSingleRow(SqlStatement& stmt)
 TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor matches the single-row path", "[batchfetch]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
     CreateBatchFetchTable(stmt);
     FillBatchFetchTable(stmt);
 
@@ -148,6 +149,7 @@ TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor matches the single-row path", "
 TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor handles arrayDepth larger than the row count", "[batchfetch]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
     CreateBatchFetchTable(stmt);
     FillBatchFetchTable(stmt);
 
@@ -155,6 +157,29 @@ TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor handles arrayDepth larger than 
     auto const first = cursor.FetchArray();
     CHECK(first == 10);
     CHECK(cursor.FetchArray() == 0);
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor reports each column's driver-neutral type", "[batchfetch]")
+{
+    auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
+    CreateBatchFetchTable(stmt);
+    FillBatchFetchTable(stmt);
+
+    auto cursor = stmt.ExecuteBatchFetch(kSelectQuery, 4);
+    CHECK(cursor.ColumnResultType(1) == SqlResultColumnType::BigInt);
+    // A REAL column is described as one of the floating-point types; which one varies by driver.
+    auto const ratioType = cursor.ColumnResultType(2);
+    CHECK((ratioType == SqlResultColumnType::Real || ratioType == SqlResultColumnType::Float
+           || ratioType == SqlResultColumnType::Double));
+    // A VARCHAR column is narrow, except through psqlODBC's Unicode driver, which describes it as wide.
+    auto const nameType = cursor.ColumnResultType(3);
+    CHECK((nameType == SqlResultColumnType::VarChar || nameType == SqlResultColumnType::WVarChar));
+    for (auto const column: std::views::iota(SqlColumnIndex { 1 }, SqlColumnIndex { 4 }))
+    {
+        INFO("column " << column);
+        CHECK(cursor.ColumnResultType(column) == Driver::Odbc::ToResultColumnType(cursor.ColumnSqlType(column)));
+    }
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor rejects arrayDepth of zero", "[batchfetch]")
@@ -169,6 +194,7 @@ TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor rejects arrayDepth of zero", "[
 TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor leaves the statement reusable", "[batchfetch]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
     CreateBatchFetchTable(stmt);
     FillBatchFetchTable(stmt);
 
@@ -197,6 +223,7 @@ static_assert(!std::is_copy_assignable_v<RowArrayCursor>);
 TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor bounds-checks rowInBatch against the fetched count", "[batchfetch]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
     CreateBatchFetchTable(stmt);
     FillBatchFetchTable(stmt);
 
@@ -219,6 +246,7 @@ TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor bounds-checks rowInBatch agains
 TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor reads NVARCHAR cells as UTF-8 text", "[batchfetch]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("BatchFetchN")
             .PrimaryKey("Id", SqlColumnTypeDefinitions::Bigint {})
@@ -288,6 +316,7 @@ TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor reads NVARCHAR cells as UTF-8 t
 TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor reads DATE and TIMESTAMP cells natively", "[batchfetch]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("BatchFetchTemporal")
             .PrimaryKey("Id", SqlColumnTypeDefinitions::Bigint {})
@@ -453,6 +482,7 @@ TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor GUID cells match the text the d
 TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor adapts its depth to the per-cursor memory budget", "[batchfetch]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("BatchFetchWide")
             .PrimaryKey("Id", SqlColumnTypeDefinitions::Bigint {})
@@ -498,6 +528,7 @@ TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor adapts its depth to the per-cur
 TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor round-trips multibyte UTF-8 strings", "[batchfetch]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
 
     // The BatchFetch "Name" column is VARCHAR (see CreateBatchFetchTable). MSSQL VARCHAR uses byte
     // semantics over the server codepage (CP1252), so arbitrary UTF-8 multibyte input is lossily
@@ -567,6 +598,7 @@ TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor round-trips multibyte UTF-8 str
 TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor throws on a value truncated to the bound buffer", "[batchfetch]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
     // MSSQL/PostgreSQL enforce the declared width (the over-long INSERT would itself fail), so the
     // truncation-on-read scenario can only arise on SQLite's non-enforcing dynamic typing.
     if (stmt.Connection().ServerType() != SqlServerType::SQLITE)
@@ -593,10 +625,12 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "ExecuteBatchFetch forgets the parameter types described for the prepared query",
                  "[batchfetch]")
 {
+    auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // no block fetch: RowArrayCursor binds ODBC row arrays
+
     // A NULL bound by hand takes the type of its parameter from the statement (SQL Server refuses a NULL of the
     // wrong type). The types described for a prepared query must not outlive it: here the first parameter was a
     // VARBINARY of the INSERT, and is a DATE of the SELECT that ExecuteBatchFetch runs afterwards.
-    auto stmt = SqlStatement {};
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("DescribedTypes")
             .Column("Id", SqlColumnTypeDefinitions::Integer {})

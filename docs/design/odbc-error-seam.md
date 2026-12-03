@@ -1,6 +1,17 @@
 # Design: a dependency-injection seam at the ODBC error boundary
 
-Status: **proposal**
+Status: **implemented**; since the driver seam (phase 1) its API lives in `Lightweight::Driver::Odbc`
+and `SqlDataBinder<T>` no longer names ODBC types (see below)
+
+All names below live in `Lightweight::Driver::Odbc` (`src/Lightweight/Driver/Odbc/Diagnostics.hpp`):
+`Diagnose`, `ClassifyResult`, `RequireSuccess`, `LogIfFailed`, `SqlDiagnosticSource` /
+`SetDiagnosticSource`, and the fault seam `SqlFaultSource` / `SetFaultSource` with its non-throwing
+`detail::CheckOdbcCall` helpers. `ClassifyResult` and the outcome type `CallOutcome` (ODBC's
+`detail::OdbcCallOutcome` is an alias of it) are driver-neutral and live in `Lightweight::Driver`
+(`Driver/Concept.hpp`); `Driver::Odbc::ClassifyResult` names the same function through a
+using-declaration. `SqlErrorInfo` and `SqlFailureAction` stay driver-neutral in
+`Lightweight` (`SqlError.hpp`), which no longer names any ODBC type. Return codes are the neutral
+`SqlResult`; `Driver::Odbc::ToResult` converts a raw `SQLRETURN` for free.
 
 ## Goal
 
@@ -11,15 +22,15 @@ runtime cost to the success path, and without changing the public `SqlDataBinder
 
 Today, everything interesting about error handling is unreachable from a unit test.
 
-`Utils.cpp` holds the single classification chokepoint that ~81 call sites funnel through:
+`Driver/Odbc/Diagnostics.cpp` holds the single classification chokepoint that ~81 call sites funnel through:
 
 ```cpp
-void RequireSuccess(SQLHSTMT hStmt, SQLRETURN error, std::source_location sourceLocation)
+void RequireSuccess(Statement const& stmt, SqlResult result, std::source_location location)
 {
-    if (SQL_SUCCEEDED(error))
+    if (Succeeded(result))
         return;
 
-    auto const errorInfo = SqlErrorInfo::FromStatementHandle(hStmt);   // <-- impure: reads a driver handle
+    auto const errorInfo = Diagnose(stmt);                              // <-- impure: reads a driver handle
     if (errorInfo.sqlState == "07009")
         throw std::invalid_argument(...);                              // <-- pure policy, worth testing
     else
@@ -45,7 +56,9 @@ This proposal deliberately does *not*:
 - Change `SqlDataBinder<T>`'s signature. `docs/data-binder.md` documents
   `InputParameter(SQLHSTMT, SQLUSMALLINT, ...) -> SQLRETURN` as a public extension point; every
   third-party binder implements it. Changing it is an ABI and source break that belongs in a major
-  version, not in a testability change.
+  version, not in a testability change. (The later driver seam did make that break; the contract is
+  now `InputParameter(Driver::Odbc::Statement& | auto&, SqlColumnIndex, ...) -> SqlResult`, see
+  `docs/data-binder.md`.)
 - Enable testing of handle *lifecycle* paths — e.g. `SQLFetchScroll` failing mid-block and
   `RowArrayCursor` unwinding correctly. Those stay integration-only. See "Known limits".
 
@@ -81,23 +94,23 @@ enum class SqlFailureAction : uint8_t
 ///
 /// @note Not marked constexpr: SqlErrorInfo holds std::string members, so a call can never be a
 /// constant expression. Marking it constexpr would compile but would be misleading.
-[[nodiscard]] SqlFailureAction ClassifyOdbcResult(SQLRETURN result, SqlErrorInfo const& errorInfo) noexcept;
+[[nodiscard]] SqlFailureAction ClassifyResult(SqlResult result, SqlErrorInfo const& errorInfo) noexcept;
 ```
 
 `RequireSuccess` becomes a thin, still-inlineable wrapper:
 
 ```cpp
-void RequireSuccess(SQLHSTMT hStmt, SQLRETURN error, std::source_location sourceLocation)
+void RequireSuccess(Statement const& stmt, SqlResult result, std::source_location location)
 {
-    if (SQL_SUCCEEDED(error))
+    if (Succeeded(result))
         return;                                    // success path unchanged - no added work
 
-    auto const errorInfo = SqlErrorInfo::FromStatementHandle(hStmt);
-    switch (ClassifyOdbcResult(error, errorInfo))
+    auto const errorInfo = Diagnose(stmt);
+    switch (ClassifyResult(result, errorInfo))
     {
         case SqlFailureAction::ThrowInvalidArgument:
             throw std::invalid_argument(std::format(
-                "SQL error: {} in {}:{}", errorInfo, sourceLocation.file_name(), sourceLocation.line()));
+                "SQL error: {} in {}:{}", errorInfo, location.file_name(), location.line()));
         case SqlFailureAction::ThrowSqlException:
             throw SqlException(errorInfo);
         case SqlFailureAction::None:
@@ -109,13 +122,13 @@ void RequireSuccess(SQLHSTMT hStmt, SQLRETURN error, std::source_location source
 This alone makes the policy testable with zero infrastructure:
 
 ```cpp
-CHECK(ClassifyOdbcResult(SQL_ERROR, MakeError("07009")) == SqlFailureAction::ThrowInvalidArgument);
-CHECK(ClassifyOdbcResult(SQL_ERROR, MakeError("23000")) == SqlFailureAction::ThrowSqlException);
+CHECK(ClassifyResult(SqlResult::Error, MakeError("07009")) == SqlFailureAction::ThrowInvalidArgument);
+CHECK(ClassifyResult(SqlResult::Error, MakeError("23000")) == SqlFailureAction::ThrowSqlException);
 ```
 
 ### 2. Make the diagnostic source injectable
 
-`SqlErrorInfo::FromHandle(SQLSMALLINT, SQLHANDLE)` is already `private` and is the *only* place the
+The internal `FromHandle(SQLSMALLINT, SQLHANDLE)` behind `Driver::Odbc::Diagnose` is the *only* place the
 library reads diagnostics from a handle. Add a test-only override:
 
 ```cpp
@@ -139,9 +152,9 @@ LIGHTWEIGHT_API void SetDiagnosticSource(SqlDiagnosticSource* source);
 `FromHandle` consults it only when a failure has already occurred:
 
 ```cpp
-SqlErrorInfo SqlErrorInfo::FromHandle(SQLSMALLINT handleType, SQLHANDLE handle)
+SqlErrorInfo FromHandle(SQLSMALLINT handleType, SQLHANDLE handle)
 {
-    if (auto* source = detail::CurrentDiagnosticSource())   // null in production
+    if (auto* source = GetDiagnosticSource())               // null in production
         return source->Diagnose(handleType, handle);
 
     // ... existing SQLGetDiagRecW loop, unchanged ...
@@ -158,23 +171,24 @@ logging path the same way.
 The success path is untouched:
 
 ```cpp
-if (SQL_SUCCEEDED(error))
+if (Succeeded(result))
     return;
 ```
 
 No pointer is added to `SqlStatement` or `SqlConnection`, no vtable, no per-object state. The
-injection check sits *after* `SQL_SUCCEEDED` returns false — i.e. on a path that is already about to
+injection check sits *after* `Succeeded` returns false — i.e. on a path that is already about to
 read diagnostics from the driver and throw. One null-pointer test against the cost of an ODBC
 diagnostic round-trip plus an exception is not measurable.
 
-Critically, `SqlDataBinder<T>`'s `SQLHSTMT` signature is unchanged, so the inline
-`SQLBindParameter`/`SQLGetData` calls in `DataBinder/BasicStringBinder.hpp` and friends compile
-byte-identically.
+This design itself left `SqlDataBinder<T>`'s signature unchanged. The driver seam later replaced
+`SQLHSTMT` with `Driver::Odbc::Statement&` (a struct holding only the handle) and `SQLRETURN` with the
+bit-identical `SqlResult`, so the inline `SQLBindParameter`/`SQLGetData` calls in
+`DataBinder/BasicStringBinder.hpp` and friends still compile to the same calls.
 
 ## What becomes testable
 
 - The `07009` demotion, and that every other SQLSTATE throws `SqlException` — directly, via
-  `ClassifyOdbcResult`.
+  `ClassifyResult`.
 - That callers which are *supposed* to recover from a soft failure actually do (the optional-column
   paths that catch `std::invalid_argument`).
 - Error *propagation*: with an injected source returning a scripted SQLSTATE, any call that reaches
@@ -204,12 +218,16 @@ not completeness.
 
 | File | Change |
 |---|---|
-| `src/Lightweight/Utils.hpp` / `.cpp` | Add `SqlFailureAction` + `ClassifyOdbcResult`; `RequireSuccess` delegates |
-| `src/Lightweight/SqlError.hpp` / `.cpp` | Add `SqlDiagnosticSource` + `SetDiagnosticSource`; `FromHandle` consults it |
+| `src/Lightweight/Driver/Odbc/Diagnostics.hpp` / `.cpp` | `ClassifyResult`; `RequireSuccess` delegates; `SqlDiagnosticSource` + `SetDiagnosticSource`, consulted by `Diagnose` |
+| `src/Lightweight/SqlError.hpp` | `SqlFailureAction`, driver-neutral `SqlErrorInfo` |
 | `src/tests/SqlErrorDetectionTests.cpp` | Extend with classification tests (existing DB-free pattern) |
 | new `src/tests/SqlErrorPropagationTests.cpp` | Scripted-SQLSTATE propagation tests |
 
-No public signature changes. No ABI break. Four files touched, two of them tests.
+As landed, this design changed no public signature and broke no ABI: four files touched, two of them
+tests. That no longer holds for the current tree: the driver seam (phase 1) moved every name above from
+`Lightweight` into `Lightweight::Driver::Odbc` (`Driver/Odbc/Diagnostics.hpp`), made `SqlErrorInfo`
+driver-neutral, and changed the `SqlDataBinder<T>` contract to driver-neutral types — a source and ABI
+break for code that used the old names or signatures.
 
 ## Open question for review
 

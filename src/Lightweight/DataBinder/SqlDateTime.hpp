@@ -2,14 +2,19 @@
 
 #pragma once
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "../Driver/Odbc/ValueStorageLayout.hpp"
+#endif
 #include "../SqlColumnTypeDefinitions.hpp"
 #include "Core.hpp"
 #include "SqlDate.hpp"
 #include "SqlTime.hpp"
+#include "SqlValueStorage.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <format>
 #include <memory>
@@ -18,9 +23,11 @@
 #include <tuple>
 #include <vector>
 
-#include <sql.h>
-#include <sqlext.h>
-#include <sqltypes.h>
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include <sql.h>
+    #include <sqlext.h>
+    #include <sqltypes.h>
+#endif
 
 namespace Lightweight
 {
@@ -79,7 +86,7 @@ struct SqlDateTime
     /// about 1678..2262 where it counts nanoseconds (libstdc++, libc++).
     constexpr std::weak_ordering operator<=>(SqlDateTime const& other) const noexcept
     {
-        auto const fields = [](SQL_TIMESTAMP_STRUCT const& v) noexcept {
+        auto const fields = [](SqlTimestampStorage const& v) noexcept {
             return std::tuple { v.year, v.month, v.day, v.hour, v.minute, v.second, v.fraction };
         };
         return fields(sqlValue) <=> fields(other.sqlValue);
@@ -100,14 +107,15 @@ struct SqlDateTime
     LIGHTWEIGHT_FORCE_INLINE constexpr SqlDateTime(std::chrono::year_month_day ymd,
                                                    std::chrono::hh_mm_ss<duration_type> time) noexcept:
         sqlValue {
-            .year = (SQLSMALLINT) (int) ymd.year(),
-            .month = (SQLUSMALLINT) (unsigned) ymd.month(),
-            .day = (SQLUSMALLINT) (unsigned) ymd.day(),
-            .hour = (SQLUSMALLINT) time.hours().count(),
-            .minute = (SQLUSMALLINT) time.minutes().count(),
-            .second = (SQLUSMALLINT) time.seconds().count(),
+            .year = (std::int16_t) (int) ymd.year(),
+            .month = (std::uint16_t) (unsigned) ymd.month(),
+            .day = (std::uint16_t) (unsigned) ymd.day(),
+            .hour = (std::uint16_t) time.hours().count(),
+            .minute = (std::uint16_t) time.minutes().count(),
+            .second = (std::uint16_t) time.seconds().count(),
             .fraction =
-                (SQLUINTEGER) (std::chrono::duration_cast<std::chrono::nanoseconds>(time.subseconds()).count() / 100) * 100,
+                (std::uint32_t) (std::chrono::duration_cast<std::chrono::nanoseconds>(time.subseconds()).count() / 100)
+                * 100,
         }
     {
     }
@@ -122,13 +130,13 @@ struct SqlDateTime
         std::chrono::seconds second,
         std::chrono::nanoseconds nanosecond = std::chrono::nanoseconds(0)) noexcept:
         sqlValue {
-            .year = (SQLSMALLINT) (int) year,
-            .month = (SQLUSMALLINT) (unsigned) month,
-            .day = (SQLUSMALLINT) (unsigned) day,
-            .hour = (SQLUSMALLINT) hour.count(),
-            .minute = (SQLUSMALLINT) minute.count(),
-            .second = (SQLUSMALLINT) second.count(),
-            .fraction = (SQLUINTEGER) (nanosecond.count() / 100) * 100,
+            .year = (std::int16_t) (int) year,
+            .month = (std::uint16_t) (unsigned) month,
+            .day = (std::uint16_t) (unsigned) day,
+            .hour = (std::uint16_t) hour.count(),
+            .minute = (std::uint16_t) minute.count(),
+            .second = (std::uint16_t) second.count(),
+            .fraction = (std::uint32_t) (nanosecond.count() / 100) * 100,
         }
     {
     }
@@ -207,7 +215,7 @@ struct SqlDateTime
     }
 
     /// Converts a native time_point to the underlying SQL timestamp structure.
-    static LIGHTWEIGHT_FORCE_INLINE SQL_TIMESTAMP_STRUCT constexpr ConvertToSqlValue(native_type value) noexcept
+    static LIGHTWEIGHT_FORCE_INLINE SqlTimestampStorage constexpr ConvertToSqlValue(native_type value) noexcept
     {
         using namespace std::chrono;
         auto const totalDays = floor<days>(value);
@@ -218,25 +226,25 @@ struct SqlDateTime
     }
 
     /// Converts year_month_day and hh_mm_ss components to the underlying SQL timestamp structure.
-    static LIGHTWEIGHT_FORCE_INLINE SQL_TIMESTAMP_STRUCT constexpr ConvertToSqlValue(
+    static LIGHTWEIGHT_FORCE_INLINE SqlTimestampStorage constexpr ConvertToSqlValue(
         std::chrono::year_month_day ymd, std::chrono::hh_mm_ss<duration_type> hms) noexcept
     {
         // clang-format off
         // NB: The fraction field is in 100ns units.
-        return SQL_TIMESTAMP_STRUCT {
-            .year = (SQLSMALLINT) (int) ymd.year(),
-            .month = (SQLUSMALLINT) (unsigned) ymd.month(),
-            .day = (SQLUSMALLINT) (unsigned) ymd.day(),
-            .hour = (SQLUSMALLINT) hms.hours().count(),
-            .minute = (SQLUSMALLINT) hms.minutes().count(),
-            .second = (SQLUSMALLINT) hms.seconds().count(),
-            .fraction = (SQLUINTEGER) (((static_cast<unsigned long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(hms.to_duration()).count()) % 1'000'000'000LLU) / 100) * 100)
+        return SqlTimestampStorage {
+            .year = (std::int16_t) (int) ymd.year(),
+            .month = (std::uint16_t) (unsigned) ymd.month(),
+            .day = (std::uint16_t) (unsigned) ymd.day(),
+            .hour = (std::uint16_t) hms.hours().count(),
+            .minute = (std::uint16_t) hms.minutes().count(),
+            .second = (std::uint16_t) hms.seconds().count(),
+            .fraction = (std::uint32_t) (((static_cast<unsigned long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(hms.to_duration()).count()) % 1'000'000'000LLU) / 100) * 100)
         };
         // clang-format on
     }
 
     /// Converts a SQL timestamp structure to the native time_point representation.
-    static LIGHTWEIGHT_FORCE_INLINE native_type constexpr ConvertToNative(SQL_TIMESTAMP_STRUCT const& time) noexcept
+    static LIGHTWEIGHT_FORCE_INLINE native_type constexpr ConvertToNative(SqlTimestampStorage const& time) noexcept
     {
         // clang-format off
         using namespace std::chrono;
@@ -293,7 +301,7 @@ struct SqlDateTime
     }
 
     /// Holds the underlying SQL timestamp structure.
-    SQL_TIMESTAMP_STRUCT sqlValue {};
+    SqlTimestampStorage sqlValue {};
 
   private:
     /// The stored date and time as a time point counted in @ref arithmetic_duration.
@@ -316,14 +324,14 @@ struct SqlDateTime
         auto const ymd = year_month_day { date };
         auto const timeOfDay = hh_mm_ss<arithmetic_duration> { time - date };
         auto result = SqlDateTime {};
-        result.sqlValue = SQL_TIMESTAMP_STRUCT {
-            .year = (SQLSMALLINT) (int) ymd.year(),
-            .month = (SQLUSMALLINT) (unsigned) ymd.month(),
-            .day = (SQLUSMALLINT) (unsigned) ymd.day(),
-            .hour = (SQLUSMALLINT) timeOfDay.hours().count(),
-            .minute = (SQLUSMALLINT) timeOfDay.minutes().count(),
-            .second = (SQLUSMALLINT) timeOfDay.seconds().count(),
-            .fraction = (SQLUINTEGER) ((duration_cast<nanoseconds>(timeOfDay.subseconds()).count() / 100) * 100),
+        result.sqlValue = SqlTimestampStorage {
+            .year = static_cast<std::int16_t>(static_cast<int>(ymd.year())),
+            .month = static_cast<std::uint16_t>(static_cast<unsigned>(ymd.month())),
+            .day = static_cast<std::uint16_t>(static_cast<unsigned>(ymd.day())),
+            .hour = static_cast<std::uint16_t>(timeOfDay.hours().count()),
+            .minute = static_cast<std::uint16_t>(timeOfDay.minutes().count()),
+            .second = static_cast<std::uint16_t>(timeOfDay.seconds().count()),
+            .fraction = static_cast<std::uint32_t>((duration_cast<nanoseconds>(timeOfDay.subseconds()).count() / 100) * 100),
         };
         return result;
     }
@@ -369,21 +377,115 @@ struct std::formatter<std::optional<Lightweight::SqlDateTime>>: std::formatter<s
 namespace Lightweight
 {
 
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+namespace detail
+{
+    /// The longest timestamp text a valid timestamp formats to: a five-digit year, @c -MM-DD HH:MM:SS.fff.
+    inline constexpr std::size_t Sqlite3TimestampTextCapacity = 24;
+
+    /// @brief Parses the stored timestamp spelling: @c YYYY-MM-DD, optionally followed by @c ' ' or @c 'T' and a time
+    /// (see @ref Sqlite3ParseTime); a date alone is midnight.
+    /// @param text The stored text.
+    /// @return The timestamp (the fraction in units of 100 ns), or no value for any other spelling.
+    [[nodiscard]] inline std::optional<SqlTimestampStorage> Sqlite3ParseDateTime(std::string_view text) noexcept
+    {
+        auto const separator = text.find_first_of(" T");
+        auto const date = Sqlite3ParseDate(text.substr(0, separator));
+        if (!date)
+            return std::nullopt;
+        auto time = Sqlite3ParsedTime {};
+        if (separator != std::string_view::npos)
+        {
+            auto const parsed = Sqlite3ParseTime(text.substr(separator + 1));
+            if (!parsed)
+                return std::nullopt;
+            time = *parsed;
+        }
+        return SqlTimestampStorage {
+            .year = static_cast<std::int16_t>(static_cast<int>(date->year())),
+            .month = static_cast<std::uint16_t>(static_cast<unsigned>(date->month())),
+            .day = static_cast<std::uint16_t>(static_cast<unsigned>(date->day())),
+            .hour = static_cast<std::uint16_t>(time.hour),
+            .minute = static_cast<std::uint16_t>(time.minute),
+            .second = static_cast<std::uint16_t>(time.second),
+            .fraction = (time.nanosecond / 100) * 100,
+        };
+    }
+
+    /// @brief Binds a timestamp as text @c YYYY-MM-DD HH:MM:SS.fff, the spelling the ODBC SQLite driver stores.
+    ///
+    /// A negative year, a date that is no day of the calendar, a time field outside its range or a fraction of a
+    /// second or more is @c 22008.
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param value The timestamp.
+    /// @param cb Provides the parameter's staging slot the text lives in, as long as the binding.
+    /// @return The result of the bind.
+    [[nodiscard]] inline SqlResult Sqlite3BindTimestamp(Driver::Sqlite3::Statement& stmt,
+                                                        SqlColumnIndex column,
+                                                        SqlTimestampStorage const& value,
+                                                        SqlDataBinderCallback& cb) noexcept
+    {
+        if (value.year < 0)
+            return Driver::Sqlite3::Fail(stmt, "22008", Sqlite3YearOutOfRange);
+        if (!Sqlite3IsWritableDate(value.year, value.month, value.day)
+            || !Sqlite3IsWritableTime(value.hour, value.minute, value.second) || value.fraction >= 1'000'000'000U)
+            return Driver::Sqlite3::Fail(stmt, "22008", Sqlite3FieldOutOfRange);
+        return Sqlite3BindFormatted<Sqlite3TimestampTextCapacity>(stmt,
+                                                                  column,
+                                                                  cb,
+                                                                  "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
+                                                                  value.year,
+                                                                  value.month,
+                                                                  value.day,
+                                                                  value.hour,
+                                                                  value.minute,
+                                                                  value.second,
+                                                                  value.fraction / 1'000'000);
+    }
+} // namespace detail
+#endif
+
 template <>
 struct SqlDataBinder<SqlDateTime::native_type>
 {
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN GetColumn(SQLHSTMT stmt,
-                                                        SQLUSMALLINT column,
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Reads column @p column of the current row as a stored timestamp text (see @c detail::Sqlite3ParseDateTime).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the time point; left untouched on NULL.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return @c Success, or @c Error (@c 22007 for a cell that is not a timestamp).
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               SqlDateTime::native_type* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& /*cb*/) noexcept
+    {
+        return detail::Sqlite3ReadTemporal(stmt, column, indicator, [result](std::string_view text) noexcept {
+            auto const timestamp = detail::Sqlite3ParseDateTime(text);
+            if (timestamp)
+                *result = SqlDateTime::ConvertToNative(*timestamp);
+            return timestamp.has_value();
+        });
+    }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult GetColumn(Driver::Odbc::Statement& stmt,
+                                                        SqlColumnIndex column,
                                                         SqlDateTime::native_type* result,
-                                                        SQLLEN* indicator,
+                                                        SqlIndicator* indicator,
                                                         SqlDataBinderCallback const& /*cb*/) noexcept
     {
-        SQL_TIMESTAMP_STRUCT sqlValue {};
-        auto const rc = SQLGetData(stmt, column, SQL_C_TYPE_TIMESTAMP, &sqlValue, sizeof(sqlValue), indicator);
+        SqlTimestampStorage sqlValue {};
+        auto const rc = SQLGetData(stmt.handle, column, SQL_C_TYPE_TIMESTAMP, &sqlValue, sizeof(sqlValue), indicator);
         if (SQL_SUCCEEDED(rc))
             *result = SqlDateTime::ConvertToNative(sqlValue);
-        return rc;
+        return Driver::Odbc::ToResult(rc);
     }
+#endif
 };
 
 namespace detail
@@ -398,6 +500,7 @@ namespace detail
         return cb.ServerType() == SqlServerType::MICROSOFT_SQL && cb.DriverName() == "SQLSRV32.DLL"sv;
     }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// Binds the timestamps at @p first as `datetime` (23/3) for the legacy in-box SQL Server ODBC driver.
     ///
     /// The driver rejects fractions finer than the bound scale, so this binds a copy truncated to whole
@@ -410,41 +513,39 @@ namespace detail
     /// @param cb The data binder callback that keeps the copy alive.
     /// @param indicators The NULL indicators, or @c nullptr when no value is NULL.
     /// @return The ODBC return code of the bind.
-    [[nodiscard]] inline SQLRETURN BindLegacySqlServerDateTimes(SQLHSTMT stmt,
-                                                                SQLUSMALLINT column,
-                                                                SQL_TIMESTAMP_STRUCT const* first,
-                                                                SqlParameterArrayLayout const& layout,
+    [[nodiscard]] inline SQLRETURN BindLegacySqlServerDateTimes(Driver::Odbc::Statement& stmt,
+                                                                SqlColumnIndex column,
+                                                                SqlTimestampStorage const* first,
+                                                                Driver::Odbc::ParameterArrayLayout const& layout,
                                                                 SqlDataBinderCallback& cb,
-                                                                SQLLEN* indicators) noexcept
+                                                                SqlIndicator* indicators) noexcept
     {
         constexpr auto NanosecondsPerMillisecond = SQLUINTEGER { 1'000'000 };
         auto const rowCount = (std::max) (layout.rowCount, std::size_t { 1 });
-        auto const staged =
-            std::make_shared<std::vector<std::byte>>(((rowCount - 1) * layout.rowStride) + sizeof(SQL_TIMESTAMP_STRUCT));
+        // A statement slot, reused by the next execute rather than allocated anew for each one.
+        auto* const staged = cb.ProvideBatchStagingBuffer(((rowCount - 1) * layout.rowStride) + sizeof(SqlTimestampStorage));
         auto const* sourceBytes = reinterpret_cast<std::byte const*>(first);
         for (auto const row: std::views::iota(std::size_t { 0 }, rowCount))
         {
             // Copied bytewise, since the NULL row of an optional holds no value to read through.
-            auto value = SQL_TIMESTAMP_STRUCT {};
+            auto value = SqlTimestampStorage {};
             std::memcpy(&value, sourceBytes + (row * layout.rowStride), sizeof(value));
             value.fraction -= value.fraction % NanosecondsPerMillisecond;
-            std::memcpy(staged->data() + (row * layout.rowStride), &value, sizeof(value));
+            std::memcpy(staged + (row * layout.rowStride), &value, sizeof(value));
         }
 
-        return detail::KeepAliveIfBound(cb,
-                                        column,
-                                        staged,
-                                        SQLBindParameter(stmt,
-                                                         column,
-                                                         SQL_PARAM_INPUT,
-                                                         SQL_C_TIMESTAMP,
-                                                         SQL_TYPE_TIMESTAMP,
-                                                         23,
-                                                         3,
-                                                         static_cast<SQLPOINTER>(staged->data()),
-                                                         sizeof(SQL_TIMESTAMP_STRUCT),
-                                                         indicators));
+        return SQLBindParameter(stmt.handle,
+                                column,
+                                SQL_PARAM_INPUT,
+                                SQL_C_TIMESTAMP,
+                                SQL_TYPE_TIMESTAMP,
+                                23,
+                                3,
+                                static_cast<SQLPOINTER>(staged),
+                                sizeof(SqlTimestampStorage),
+                                indicators);
     }
+#endif
 } // namespace detail
 
 template <>
@@ -455,90 +556,163 @@ struct LIGHTWEIGHT_API SqlDataBinder<SqlDateTime>
     /// The year of @p value if it cannot be written (see detail::IsWritableYear()).
     /// @param value The value to write.
     /// @return Its year if the value is refused, otherwise @c std::nullopt.
-    [[nodiscard]] static constexpr std::optional<SQLSMALLINT> UnwritableYear(SqlDateTime const& value) noexcept
+    [[nodiscard]] static constexpr std::optional<std::int16_t> UnwritableYear(SqlDateTime const& value) noexcept
     {
         return detail::UnwritableYearOf(value.sqlValue.year);
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN InputParameter(SQLHSTMT stmt,
-                                                             SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                                             SqlColumnIndex column,
                                                              SqlDateTime const& value,
                                                              SqlDataBinderCallback& cb) noexcept
     {
         if (detail::RefuseUnwritableYear(value.sqlValue.year, cb))
-            return SQL_ERROR;
+            return SqlResult::Error;
         // A row-wise batch binds row 0 through here, so the layout comes from the statement.
         if (detail::IsLegacySqlServerDriver(cb))
-            return detail::BindLegacySqlServerDateTimes(
-                stmt, column, &value.sqlValue, detail::CurrentParameterArrayLayout(stmt, sizeof(value), 1), cb, nullptr);
+            return Driver::Odbc::ToResult(
+                detail::BindLegacySqlServerDateTimes(stmt,
+                                                     column,
+                                                     &value.sqlValue,
+                                                     Driver::Odbc::CurrentParameterArrayLayout(stmt, sizeof(value), 1),
+                                                     cb,
+                                                     nullptr));
 
-        return SQLBindParameter(stmt,
-                                column,
-                                SQL_PARAM_INPUT,
-                                SQL_C_TIMESTAMP,
-                                SQL_TYPE_TIMESTAMP,
-                                27,
-                                7,
-                                (SQLPOINTER) &value.sqlValue,
-                                sizeof(value),
-                                nullptr);
+        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                       column,
+                                                       SQL_PARAM_INPUT,
+                                                       SQL_C_TIMESTAMP,
+                                                       SQL_TYPE_TIMESTAMP,
+                                                       27,
+                                                       7,
+                                                       (SQLPOINTER) &value.sqlValue,
+                                                       sizeof(value),
+                                                       nullptr));
     }
 
     /// Binds an array of timestamps as an input parameter for native (row-wise or column-wise) batch
     /// execution. @p values points at the first element; the driver strides by the statement's
     /// SQL_ATTR_PARAM_BIND_TYPE. @p indicators optionally supplies per-row NULL flags.
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN BatchInputParameter(SQLHSTMT stmt,
-                                                                  SQLUSMALLINT column,
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult BatchInputParameter(Driver::Odbc::Statement& stmt,
+                                                                  SqlColumnIndex column,
                                                                   SqlDateTime const* values,
                                                                   size_t rowCount,
                                                                   SqlDataBinderCallback& cb,
-                                                                  SQLLEN* indicators = nullptr) noexcept
+                                                                  SqlIndicator* indicators = nullptr) noexcept
     {
         // Once per batch: the layout (column- or row-wise) comes from the statement.
-        if (detail::RefuseUnwritableYears(values,
-                                          detail::CurrentParameterArrayLayout(stmt, sizeof(*values), rowCount).rowStride,
-                                          rowCount,
-                                          indicators,
-                                          cb))
-            return SQL_ERROR;
+        if (detail::RefuseUnwritableYears(
+                values,
+                Driver::Odbc::CurrentParameterArrayLayout(stmt, sizeof(*values), rowCount).rowStride,
+                rowCount,
+                indicators,
+                cb))
+            return SqlResult::Error;
         if (detail::IsLegacySqlServerDriver(cb))
         {
-            auto const layout = detail::SqlParameterArrayLayout {
-                .rowStride = detail::CurrentParameterArrayLayout(stmt, sizeof(*values), rowCount).rowStride,
+            auto const layout = Driver::Odbc::ParameterArrayLayout {
+                .rowStride = Driver::Odbc::CurrentParameterArrayLayout(stmt, sizeof(*values), rowCount).rowStride,
                 .rowCount = rowCount,
             };
-            return detail::BindLegacySqlServerDateTimes(stmt, column, &values->sqlValue, layout, cb, indicators);
+            return Driver::Odbc::ToResult(
+                detail::BindLegacySqlServerDateTimes(stmt, column, &values->sqlValue, layout, cb, indicators));
         }
 
-        return SQLBindParameter(stmt,
-                                column,
-                                SQL_PARAM_INPUT,
-                                SQL_C_TIMESTAMP,
-                                SQL_TYPE_TIMESTAMP,
-                                27,
-                                7,
-                                (SQLPOINTER) &values->sqlValue,
-                                sizeof(*values),
-                                indicators);
+        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                       column,
+                                                       SQL_PARAM_INPUT,
+                                                       SQL_C_TIMESTAMP,
+                                                       SQL_TYPE_TIMESTAMP,
+                                                       27,
+                                                       7,
+                                                       (SQLPOINTER) &values->sqlValue,
+                                                       sizeof(*values),
+                                                       indicators));
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN OutputColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, SqlDateTime* result, SQLLEN* indicator, SqlDataBinderCallback& /*cb*/) noexcept
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult OutputColumn(Driver::Odbc::Statement& stmt,
+                                                           SqlColumnIndex column,
+                                                           SqlDateTime* result,
+                                                           SqlIndicator* indicator,
+                                                           SqlDataBinderCallback& /*cb*/) noexcept
     {
         // The driver leaves the value untouched on a NULL row; a bound variable is reset to SqlDateTime{} there by the
         // statement (see detail::ResetsBoundValueOnNull), as every value bound in place.
         *indicator = sizeof(result->sqlValue);
-        return SQLBindCol(stmt, column, SQL_C_TYPE_TIMESTAMP, &result->sqlValue, 0, indicator);
+        return Driver::Odbc::ToResult(
+            SQLBindCol(stmt.handle, column, SQL_C_TYPE_TIMESTAMP, &result->sqlValue, 0, indicator));
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN GetColumn(SQLHSTMT stmt,
-                                                        SQLUSMALLINT column,
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult GetColumn(Driver::Odbc::Statement& stmt,
+                                                        SqlColumnIndex column,
                                                         SqlDateTime* result,
-                                                        SQLLEN* indicator,
+                                                        SqlIndicator* indicator,
                                                         SqlDataBinderCallback const& /*cb*/) noexcept
     {
-        return SQLGetData(stmt, column, SQL_C_TYPE_TIMESTAMP, &result->sqlValue, sizeof(result->sqlValue), indicator);
+        return Driver::Odbc::ToResult(
+            SQLGetData(stmt.handle, column, SQL_C_TYPE_TIMESTAMP, &result->sqlValue, sizeof(result->sqlValue), indicator));
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds the timestamp as text @c YYYY-MM-DD HH:MM:SS.fff, the spelling the ODBC SQLite driver stores.
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param value The timestamp.
+    /// @param cb Provides the parameter's staging slot the text lives in, as long as the binding.
+    /// @return The result of the bind.
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    SqlDateTime const& value,
+                                    SqlDataBinderCallback& cb) noexcept
+    {
+        return detail::Sqlite3BindTimestamp(stmt, column, value.sqlValue, cb);
+    }
+
+    /// Registers the reader of @p column, filling @p result on every fetch.
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the timestamp; it must outlive the fetches.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the registration.
+    static SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  SqlDateTime* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::RegisterOutputColumn(stmt, column, result, indicator);
+    }
+
+    /// Reads column @p column of the current row as a stored timestamp text (see @c detail::Sqlite3ParseDateTime).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the timestamp; left untouched on NULL.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return @c Success, or @c Error (@c 22007 for a cell that is not a timestamp).
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               SqlDateTime* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& /*cb*/) noexcept
+    {
+        return detail::Sqlite3ReadTemporal(
+            stmt, column, indicator, [result](std::string_view text) noexcept { return Sqlite3FromText(text, *result); });
+    }
+
+    /// Stores the timestamp stored text @p text spells (see @c detail::Sqlite3ParseDateTime) in @p result.
+    /// @param text The stored text.
+    /// @param result Receives the timestamp; left untouched when @p text is no timestamp.
+    /// @return Whether @p text is a timestamp.
+    [[nodiscard]] static bool Sqlite3FromText(std::string_view text, SqlDateTime& result) noexcept
+    {
+        auto const timestamp = detail::Sqlite3ParseDateTime(text);
+        if (timestamp)
+            result.sqlValue = *timestamp;
+        return timestamp.has_value();
+    }
+#endif
 
     static LIGHTWEIGHT_FORCE_INLINE std::string Inspect(SqlDateTime const& value) noexcept
     {

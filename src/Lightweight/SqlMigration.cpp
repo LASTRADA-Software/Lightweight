@@ -6,11 +6,11 @@
 #include "QueryFormatter/SQLiteFormatter.hpp"
 #include "SqlAdvisoryLock.hpp"
 #include "SqlBackup/Sha256.hpp"
+#include "SqlColumnText.hpp"
 #include "SqlConnection.hpp"
 #include "SqlErrorDetection.hpp"
 #include "SqlLogger.hpp"
 #include "SqlMigration.hpp"
-#include "SqlOdbcWide.hpp"
 #include "SqlSchema.hpp"
 #include "SqlServerDependentObjects.hpp"
 #include "SqlTransaction.hpp"
@@ -157,7 +157,7 @@ DataMapper& MigrationManager::GetDataMapper()
 {
     // Read before connecting, as for the pool: a default replaced meanwhile can only make the mapper
     // look stale early (one reconnect too many), never current late.
-    auto const generation = SqlConnection::DefaultConnectionStringGeneration();
+    auto const generation = SqlConnection::DefaultConnectInfoGeneration();
     if (!_dataMapper)
     {
         _dataMapper = std::make_unique<DataMapper>();

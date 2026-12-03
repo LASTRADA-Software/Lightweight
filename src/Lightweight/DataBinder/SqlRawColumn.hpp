@@ -2,12 +2,13 @@
 
 #pragma once
 
-#include "Core.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "Core.hpp"
 
-#include <cstddef>
-#include <span>
+    #include <cstddef>
+    #include <span>
 
-#include <sql.h>
+    #include <sql.h>
 
 namespace Lightweight
 {
@@ -34,8 +35,8 @@ struct SqlRawColumn
 template <>
 struct SqlDataBinder<SqlRawColumn>
 {
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN InputParameter(SQLHSTMT stmt,
-                                                             SQLUSMALLINT column,
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                                             SqlColumnIndex column,
                                                              SqlRawColumn const& value,
                                                              SqlDataBinderCallback& /*cb*/) noexcept
     {
@@ -56,17 +57,19 @@ struct SqlDataBinder<SqlRawColumn>
         }
         columnSize = detail::NonZeroColumnSize(columnSize);
 
-        return SQLBindParameter(stmt,
-                                column,
-                                SQL_PARAM_INPUT,
-                                value.metadata.cType,
-                                value.metadata.sqlType,
-                                columnSize,
-                                value.metadata.decimalDigits,
-                                const_cast<SQLPOINTER>(static_cast<void const*>(value.data.data())),
-                                static_cast<SQLLEN>(value.metadata.bufferLength), // element size for variable length types
-                                const_cast<SQLLEN*>(value.indicators.data()));
+        return Driver::Odbc::ToResult(
+            SQLBindParameter(stmt.handle,
+                             column,
+                             SQL_PARAM_INPUT,
+                             value.metadata.cType,
+                             value.metadata.sqlType,
+                             columnSize,
+                             value.metadata.decimalDigits,
+                             const_cast<SQLPOINTER>(static_cast<void const*>(value.data.data())),
+                             static_cast<SQLLEN>(value.metadata.bufferLength), // element size for variable length types
+                             const_cast<SQLLEN*>(value.indicators.data())));
     }
 };
 
 } // namespace Lightweight
+#endif

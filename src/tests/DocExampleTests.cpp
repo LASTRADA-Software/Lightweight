@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Tests backing the code examples in docs/sql-to-lightweight.md.
+// Tests backing the code examples in docs/sql-to-lightweight.md, docs/data-binder.md, docs/usage.md, docs/drivers.md
+// and docs/logging.md.
 //
 // Every fenced ```cpp block in that document is tagged with an
 // `<!-- snippet: <id> -->` marker and mirrored here by a matching
@@ -23,9 +24,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <chrono>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <format>
 #include <optional>
 #include <print>
+#include <string>
 #include <string_view>
 #include <tuple>
 #include <vector>
@@ -906,3 +912,388 @@ TEST_CASE_METHOD(SqlTestFixture, "Doc.CustomResult", "[DocExample]")
 
     CHECK(dm.Query<DepartmentHeadcount>(query).size() == 2);
 }
+
+// {{{ docs/data-binder.md: a composing binder
+
+//! [doc-binder-composite]
+struct Celsius
+{
+    double value {};
+};
+
+template <>
+struct Lightweight::SqlDataBinder<Celsius>
+{
+    static constexpr auto ColumnType = SqlDataBinder<double>::ColumnType;
+
+    // Each member is offered for exactly the statements SqlDataBinder<double> takes (the requires-clauses): in a build
+    // with several drivers the library asks every binder about every driver's statement type.
+    static SqlResult InputParameter(auto& stmt, SqlColumnIndex column, Celsius const& v, SqlDataBinderCallback& cb) noexcept
+        requires requires { SqlDataBinder<double>::InputParameter(stmt, column, v.value, cb); }
+    {
+        return SqlDataBinder<double>::InputParameter(stmt, column, v.value, cb);
+    }
+
+    static SqlResult OutputColumn(
+        auto& stmt, SqlColumnIndex column, Celsius* r, SqlIndicator* ind, SqlDataBinderCallback& cb) noexcept
+        requires requires { SqlDataBinder<double>::OutputColumn(stmt, column, &r->value, ind, cb); }
+    {
+        return SqlDataBinder<double>::OutputColumn(stmt, column, &r->value, ind, cb);
+    }
+
+    static SqlResult GetColumn(
+        auto& stmt, SqlColumnIndex column, Celsius* r, SqlIndicator* ind, SqlDataBinderCallback const& cb) noexcept
+        requires requires { SqlDataBinder<double>::GetColumn(stmt, column, &r->value, ind, cb); }
+    {
+        return SqlDataBinder<double>::GetColumn(stmt, column, &r->value, ind, cb);
+    }
+
+    static std::string Inspect(Celsius const& v)
+    {
+        return std::format("{}", v.value);
+    }
+};
+//! [doc-binder-composite]
+
+TEST_CASE_METHOD(SqlTestFixture, "Doc.Binder.Composite", "[DocExample]")
+{
+    auto stmt = SqlStatement {};
+    (void) stmt.ExecuteDirect("CREATE TABLE Temps (t DOUBLE PRECISION)");
+    stmt.Prepare("INSERT INTO Temps (t) VALUES (?)");
+    (void) stmt.Execute(Celsius { 21.5 });
+
+    auto out = Celsius {};
+    stmt.Prepare("SELECT t FROM Temps");
+    auto cursor = stmt.Execute();
+    cursor.BindOutputColumns(&out);
+    REQUIRE(cursor.FetchRow());
+    CHECK(out.value == 21.5);
+    CHECK_FALSE(cursor.FetchRow());
+
+    CHECK(stmt.ExecuteDirectScalar<Celsius>("SELECT t FROM Temps").value_or(Celsius {}).value == 21.5);
+}
+
+// }}}
+
+// {{{ docs/data-binder.md: a leaf binder's SQLite3 overload
+
+//! [doc-binder-sqlite3-overload]
+struct RgbColor
+{
+    std::uint8_t red {};
+    std::uint8_t green {};
+    std::uint8_t blue {};
+
+    bool operator==(RgbColor const&) const = default;
+};
+
+// Only a build with the SQLite3 driver declares Driver::Sqlite3.
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    #include <Lightweight/Driver/Sqlite3/Statement.hpp>
+
+template <>
+struct Lightweight::SqlDataBinder<RgbColor>
+{
+    static constexpr auto ColumnType = SqlColumnTypeDefinitions::Integer {};
+
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    RgbColor const& value,
+                                    SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::BindInt64(stmt, column, (value.red * 65536) + (value.green * 256) + value.blue);
+    }
+
+    static SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  RgbColor* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        // Every fetched row runs GetColumn below for this column.
+        return Driver::Sqlite3::RegisterOutputColumn(stmt, column, result, indicator);
+    }
+
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               RgbColor* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& /*cb*/) noexcept
+    {
+        auto packed = std::int64_t {};
+        auto const read = Driver::Sqlite3::ReadInt64(stmt, column, packed, indicator);
+        if (!Succeeded(read) || (indicator && *indicator == SqlNullData))
+            return read; // NULL leaves *result untouched
+        if (packed < 0 || packed > 0xFFFFFF)
+            return Driver::Sqlite3::Fail(stmt, "22003", "not an RGB color");
+        *result = RgbColor { .red = static_cast<std::uint8_t>(packed / 65536),
+                             .green = static_cast<std::uint8_t>((packed / 256) % 256),
+                             .blue = static_cast<std::uint8_t>(packed % 256) };
+        return read;
+    }
+};
+#endif
+//! [doc-binder-sqlite3-overload]
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+
+TEST_CASE_METHOD(SqlTestFixture, "Doc.Binder.Sqlite3Overload", "[DocExample]")
+{
+    auto connection = SqlConnection { SqliteConnectInfo { .database = ":memory:" } };
+    auto stmt = SqlStatement { connection };
+    (void) stmt.ExecuteDirect("CREATE TABLE colors (c INTEGER)");
+    stmt.Prepare("INSERT INTO colors VALUES (?)");
+    (void) stmt.Execute(RgbColor { .red = 0x12, .green = 0x34, .blue = 0x56 });
+    (void) stmt.ExecuteDirect("INSERT INTO colors VALUES (NULL)");
+    CHECK(stmt.ExecuteDirectScalar<std::int64_t>("SELECT c FROM colors WHERE c IS NOT NULL") == 0x123456);
+    CHECK(stmt.ExecuteDirectScalar<RgbColor>("SELECT c FROM colors WHERE c IS NOT NULL").value_or(RgbColor {})
+          == RgbColor { .red = 0x12, .green = 0x34, .blue = 0x56 });
+
+    // A bound output column is read on every fetch; a NULL makes the target its empty value, RgbColor {}, as a bound
+    // column reads NULL through ODBC (GetColumn itself leaves it untouched; RegisterOutputColumn's reader resets it).
+    auto cursor = stmt.ExecuteDirect("SELECT c FROM colors ORDER BY c IS NULL");
+    auto color = RgbColor { .red = 1, .green = 2, .blue = 3 };
+    cursor.BindOutputColumns(&color);
+    REQUIRE(cursor.FetchRow());
+    CHECK(color == RgbColor { .red = 0x12, .green = 0x34, .blue = 0x56 });
+    REQUIRE(cursor.FetchRow());
+    CHECK(color == RgbColor {});
+    CHECK_FALSE(cursor.FetchRow());
+
+    CHECK_THROWS_AS(stmt.ExecuteDirectScalar<RgbColor>("SELECT 16777216"), SqlException);
+    CHECK(stmt.LastError().sqlState == "22003");
+
+    // A statement of the ODBC driver has no overload to call: binding the type there is the one error, IM001.
+    auto odbc = SqlConnection {};
+    if (odbc.DriverId() != SqlDriverId::Odbc)
+        return;
+    auto odbcStmt = SqlStatement { odbc };
+    odbcStmt.Prepare("SELECT ?");
+    try
+    {
+        (void) odbcStmt.Execute(RgbColor {});
+        FAIL("binding a type without an ODBC overload through ODBC did not throw");
+    }
+    catch (SqlException const& e)
+    {
+        CHECK(e.info().sqlState == "IM001");
+    }
+}
+
+#endif
+
+// The native SQLite3 driver keeps SQLite's default `synchronous` (FULL, 2); the post-connected hook of docs/drivers.md
+// ("Durability: `synchronous`") lowers it to NORMAL (1) on every connection of that driver.
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+
+TEST_CASE_METHOD(SqlTestFixture, "Doc.Sqlite3.Synchronous", "[DocExample]")
+{
+    auto const synchronousOfNewConnection = [] {
+        auto connection = SqlConnection { SqliteConnectInfo { .database = ":memory:" } };
+        auto stmt = SqlStatement { connection };
+        return stmt.ExecuteDirectScalar<int>("PRAGMA synchronous").value_or(-1);
+    };
+    CHECK(synchronousOfNewConnection() == 2);
+
+    auto const connectInfo = SqliteConnectInfo { .database = ":memory:" };
+    {
+        //! [doc-sqlite-synchronous-connection]
+        auto connection = SqlConnection { connectInfo }; // a SqliteConnectInfo
+        auto stmt = SqlStatement { connection };
+        (void) stmt.ExecuteDirect("PRAGMA synchronous = NORMAL");
+        //! [doc-sqlite-synchronous-connection]
+        CHECK(stmt.ExecuteDirectScalar<int>("PRAGMA synchronous").value_or(-1) == 1);
+    }
+
+    // Puts the fixture's hook back when the test ends, also when an assertion fails.
+    auto const restoreHook = ScopedPostConnectedHook { &SqlTestFixture::PostConnectedHook };
+
+    //! [doc-sqlite-synchronous]
+    SqlConnection::SetPostConnectedHook([](SqlConnection& connection) {
+        if (connection.DriverId() != SqlDriverId::Sqlite3)
+            return;
+        auto stmt = SqlStatement { connection };
+        (void) stmt.ExecuteDirect("PRAGMA synchronous = NORMAL");
+    });
+    //! [doc-sqlite-synchronous]
+
+    CHECK(synchronousOfNewConnection() == 1);
+}
+
+// MigrationManager::SetDefaultSchema installs a hook of its own, which a later SetPostConnectedHook replaces; the hook
+// of docs/drivers.md then issues the default-schema statement itself, the way SetDefaultSchema's hook does.
+TEST_CASE_METHOD(SqlTestFixture, "Doc.Sqlite3.SynchronousWithDefaultSchema", "[DocExample]")
+{
+    // Puts the fixture's hook back when the test ends, also when an assertion fails.
+    auto const restoreHook = ScopedPostConnectedHook { &SqlTestFixture::PostConnectedHook };
+
+    //! [doc-sqlite-synchronous-default-schema]
+    SqlConnection::SetPostConnectedHook([](SqlConnection& connection) {
+        // What MigrationManager::SetDefaultSchema("app") installs, which this hook replaces:
+        auto const* formatter = SqlQueryFormatter::Get(connection.ServerType());
+        auto const schemaStatement = formatter != nullptr ? formatter->SetDefaultSchemaStatement("app") : std::string {};
+        if (!schemaStatement.empty())
+            (void) SqlStatement { connection }.ExecuteDirect(schemaStatement);
+
+        if (connection.DriverId() == SqlDriverId::Sqlite3)
+            (void) SqlStatement { connection }.ExecuteDirect("PRAGMA synchronous = NORMAL");
+    });
+    //! [doc-sqlite-synchronous-default-schema]
+
+    auto native = SqlConnection { SqliteConnectInfo { .database = ":memory:" } };
+    CHECK(SqlStatement { native }.ExecuteDirectScalar<int>("PRAGMA synchronous").value_or(-1) == 1);
+
+    auto connection = SqlConnection {};
+    if (connection.ServerType() == SqlServerType::POSTGRESQL)
+        CHECK(SqlStatement { connection }
+                  .ExecuteDirectScalar<std::string>("SHOW search_path")
+                  .value_or("")
+                  .starts_with("app"));
+}
+
+#endif
+
+// }}}
+
+// {{{ docs/drivers.md: opening a native connection, the default connect info, both drivers in one process
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+
+TEST_CASE_METHOD(SqlTestFixture, "Doc.Drivers.OpenNative", "[DocExample]")
+{
+    // Removes the files before the example creates them and once the connections below are closed.
+    auto const inventoryFile = ScopedDatabaseFile { "inventory.sqlite" };
+    {
+        //! [doc-drivers-open-native]
+        auto connection = SqlConnection { SqliteConnectInfo {
+            .database = "inventory.sqlite", // a UTF-8 path; created when missing (the default flags)
+            .settings = SqliteConnectionSettings { .busyTimeout = std::chrono::seconds { 5 } },
+        } };
+        auto stmt = SqlStatement { connection };
+        (void) stmt.ExecuteDirect("CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, name TEXT)");
+        stmt.Prepare("INSERT INTO items (name) VALUES (?)");
+        (void) stmt.Execute("bolt");
+        //! [doc-drivers-open-native]
+        CHECK(connection.DriverId() == SqlDriverId::Sqlite3);
+        CHECK(connection.ServerType() == SqlServerType::SQLITE);
+        CHECK(connection.SqliteSettings().busyTimeout == std::chrono::seconds { 5 });
+        CHECK(stmt.ExecuteDirectScalar<std::string>("SELECT name FROM items").value_or("") == "bolt");
+    }
+
+    //! [doc-drivers-shared-memory]
+    auto const shared = SqliteConnectInfo {
+        .database = "file:inventory?mode=memory&cache=shared",
+        .flags = SqliteOpenFlags::ReadWrite | SqliteOpenFlags::Create | SqliteOpenFlags::Uri,
+    };
+    auto first = SqlConnection { shared };
+    auto second = SqlConnection { shared }; // the same database: it lives while one of them is open
+    (void) SqlStatement { first }.ExecuteDirect("CREATE TABLE seen (id INTEGER)");
+    (void) SqlStatement { second }.ExecuteDirect("INSERT INTO seen VALUES (1)");
+    //! [doc-drivers-shared-memory]
+    CHECK(SqlStatement { first }.ExecuteDirectScalar<int>("SELECT count(*) FROM seen").value_or(-1) == 1);
+    CHECK_FALSE(std::filesystem::exists("inventory"));
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "Doc.Drivers.DefaultNative", "[DocExample]")
+{
+    // The files are removed, and the fixture's default connect info put back, when the test ends, also when an
+    // assertion fails; the default is restored first, the files removed after every connection to them is closed.
+    auto const inventoryFile = ScopedDatabaseFile { "inventory.sqlite" };
+    auto const archiveFile = ScopedDatabaseFile { "archive.sqlite" };
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+
+    //! [doc-drivers-default-native]
+    SqlConnection::SetDefaultConnectInfo(SqliteConnectInfo { .database = "inventory.sqlite" });
+
+    auto dm = DataMapper {};                                                          // the default: inventory.sqlite
+    auto archive = DataMapper { SqliteConnectInfo { .database = "archive.sqlite" } }; // its own database
+    //! [doc-drivers-default-native]
+
+    CHECK(dm.Connection().DriverId() == SqlDriverId::Sqlite3);
+    CHECK(archive.Connection().DriverId() == SqlDriverId::Sqlite3);
+    (void) SqlStatement { dm.Connection() }.ExecuteDirect("CREATE TABLE only_in_inventory (id INTEGER)");
+    auto fromDefault = SqlConnection {};
+    CHECK(SqlStatement { fromDefault }
+              .ExecuteDirectScalar<int>("SELECT count(*) FROM sqlite_schema WHERE name = 'only_in_inventory'")
+              .value_or(-1)
+          == 1);
+    CHECK(SqlStatement { archive.Connection() }
+              .ExecuteDirectScalar<int>("SELECT count(*) FROM sqlite_schema WHERE name = 'only_in_inventory'")
+              .value_or(-1)
+          == 0);
+}
+
+#endif
+
+namespace docex
+{
+
+/// A record of the both-drivers example of docs/drivers.md.
+struct Note
+{
+    Field<int64_t, PrimaryKey::ServerSideAutoIncrement> id;
+    Field<SqlAnsiString<40>> text;
+};
+
+} // namespace docex
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+
+// The default connect info is the test environment's: an ODBC database in an ODBC environment (the example's case),
+// native SQLite in sqlite3-native and in a build without ODBC, where both mappers are native.
+TEST_CASE_METHOD(SqlTestFixture, "Doc.Drivers.Coexistence", "[DocExample]")
+{
+    auto const offlineFile = ScopedDatabaseFile { "offline.sqlite" };
+    {
+        auto setup = DataMapper {};
+        setup.CreateTables<Note>();
+    }
+
+    //! [doc-drivers-coexistence]
+    auto server = DataMapper {}; // the default connect info, for example an ODBC connection string
+    auto offline = DataMapper { SqliteConnectInfo { .database = "offline.sqlite" } };
+    offline.CreateTables<Note>();
+
+    auto note = Note { .id = {}, .text = "written offline" };
+    offline.Create(note);
+
+    // Back online: what was read through one driver is written through the other.
+    for (auto const& offlineNote: offline.Query<Note>().All())
+    {
+        auto copy = Note { .id = {}, .text = offlineNote.text.Value() };
+        server.Create(copy);
+    }
+    //! [doc-drivers-coexistence]
+
+    CHECK(offline.Connection().DriverId() == SqlDriverId::Sqlite3);
+    CHECK(server.Query<Note>().Count() == 1);
+    CHECK(server.Query<Note>().All().at(0).text.Value() == "written offline");
+}
+
+#endif
+
+// }}}
+
+// {{{ docs/logging.md: handing the previous logger back before main returns
+
+TEST_CASE_METHOD(SqlTestFixture, "Doc.Logger.HandBack", "[DocExample]")
+{
+    auto& fixtureLogger = SqlLogger::GetLogger();
+    auto appLogger = SqlLogger::Null {};
+    auto const runApplication = [] {
+        auto connection = SqlConnection {};
+        return connection.IsAlive() ? EXIT_SUCCESS : EXIT_FAILURE;
+    };
+
+    //! [doc-logger-hand-back]
+    auto& previousLogger = SqlLogger::GetLogger();
+    SqlLogger::SetLogger(appLogger); // for example a static object of the executable
+    auto const status = runApplication();
+    SqlLogger::SetLogger(previousLogger); // before main returns
+    //! [doc-logger-hand-back]
+
+    CHECK(status == EXIT_SUCCESS);
+    CHECK(&SqlLogger::GetLogger() == &fixtureLogger);
+}
+
+// }}}

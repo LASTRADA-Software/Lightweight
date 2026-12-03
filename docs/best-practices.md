@@ -66,6 +66,8 @@ coming back truncated. On SQL Server, read a `MAX` column with `GetColumn()` or 
 value before binding it. For this reason the `DataMapper` does not bind a record with a growable member (any string or
 binary type whose size is not fixed, `SqlText`, or a `std::optional` of one) on a driver that cannot read a bound
 column again: it reads that record per row with `GetColumn()`, which sizes every value to itself.
+The native SQLite3 driver (`SqliteConnectInfo`) has no bound buffer to outgrow: it reads every bound column into
+its variable on each fetch, so a value of any length arrives whole and `ReadsBoundColumnsAgain()` holds.
 
 ```cpp
 struct MixedNullRow

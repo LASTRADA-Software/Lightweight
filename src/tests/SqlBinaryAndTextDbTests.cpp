@@ -259,11 +259,11 @@ std::size_t CountNullPayloads(SqlStatement& stmt)
 
 /// Whether @c SqlStatement::BindInputParameter() accepts a temporary of type @p T.
 template <typename T>
-concept BindsTemporary = requires(SqlStatement& stmt) { stmt.BindInputParameter(SQLSMALLINT { 1 }, T {}); };
+concept BindsTemporary = requires(SqlStatement& stmt) { stmt.BindInputParameter(std::int16_t { 1 }, T {}); };
 
 /// Whether @c SqlStatement::BindInputParameter() accepts an lvalue of type @p T.
 template <typename T>
-concept BindsLvalue = requires(SqlStatement& stmt, T const& value) { stmt.BindInputParameter(SQLSMALLINT { 1 }, value); };
+concept BindsLvalue = requires(SqlStatement& stmt, T const& value) { stmt.BindInputParameter(std::int16_t { 1 }, value); };
 
 // The driver reads a bound parameter at Execute() time, after a temporary would already be gone.
 static_assert(!BindsTemporary<int>);

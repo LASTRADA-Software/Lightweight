@@ -7,6 +7,40 @@ find_dependency(reflection-cpp)
 if(@LIGHTWEIGHT_ENABLE_TRACY@)
     find_dependency(Tracy CONFIG)
 endif()
+# libzip (the SqlBackup engine's archives) is linked privately. A static library still names it in its link
+# interface, and so does a library built with modules (its consumers build Lightweight.cppm, which includes the Zip/
+# headers). It is found again the way the build found it, so that the name the link interface carries resolves: a
+# libzip CMake package (libzip::zip, vcpkg), or pkg-config's libzip as the target `zip`. Never the CMake package where
+# the build used pkg-config: Ubuntu's libzip config names programs of other packages and fails find_package outright.
+if(NOT "@LIGHTWEIGHT_BUILD_SHARED@" OR "@LIGHTWEIGHT_BUILD_MODULES@")
+    if("@LIGHTWEIGHT_LIBZIP_FROM_PACKAGE@")
+        find_dependency(libzip CONFIG)
+    elseif("@LIGHTWEIGHT_LIBZIP_FROM_PKGCONFIG@" AND NOT TARGET zip)
+        # As the build: pkg-config if it is there; without it the exported name stays a plain library (-lzip).
+        find_package(PkgConfig QUIET)
+        if(PKG_CONFIG_FOUND)
+            pkg_check_modules(LIBZIP QUIET libzip)
+        endif()
+        if(LIBZIP_FOUND)
+            add_library(zip INTERFACE IMPORTED)
+            target_include_directories(zip INTERFACE ${LIBZIP_INCLUDE_DIRS})
+            target_link_libraries(zip INTERFACE ${LIBZIP_LINK_LIBRARIES})
+            target_link_options(zip INTERFACE ${LIBZIP_LDFLAGS})
+        endif()
+    endif()
+endif()
+# A static library built with the SQLite3 driver names its SQLite in its link interface, and a library built with
+# modules names it among the link libraries of its module (its consumers build Lightweight.cppm): the found package,
+# or the bundled fallback (installed with this package), which needs the thread library.
+set(_lightweight_drivers "@LIGHTWEIGHT_DRIVERS@")
+if((NOT "@LIGHTWEIGHT_BUILD_SHARED@" OR "@LIGHTWEIGHT_BUILD_MODULES@") AND "SQLITE3" IN_LIST _lightweight_drivers)
+    if("@LIGHTWEIGHT_SQLITE3_FROM_PACKAGE@")
+        find_dependency(SQLite3)
+    elseif(NOT WIN32)
+        find_dependency(Threads)
+    endif()
+endif()
+unset(_lightweight_drivers)
 
 # prevent repeatedly including the targets
 if(NOT TARGET Lightweight::Lightweight)
@@ -14,9 +48,24 @@ if(NOT TARGET Lightweight::Lightweight)
 endif()
 
 # Lightweight::Profiles exists only when the package was installed from a build with
-# LIGHTWEIGHT_BUILD_TOOLS=ON; without it this file is absent and the package is still valid.
+# LIGHTWEIGHT_BUILD_TOOLS=ON and ODBC in LIGHTWEIGHT_DRIVERS (the tools need it); without it this file is absent
+# and the package is still valid.
 if(NOT TARGET Lightweight::Profiles)
     include("${CMAKE_CURRENT_LIST_DIR}/LightweightProfiles-targets.cmake" OPTIONAL)
+endif()
+
+# Drivers this package was built with (e.g. "ODBC", "SQLITE3" or "ODBC;SQLITE3"); the matching
+# LIGHTWEIGHT_DRIVER_<NAME>=1 definitions travel with the Lightweight::Lightweight target.
+set(Lightweight_DRIVERS "@LIGHTWEIGHT_DRIVERS@")
+
+# TRUE when the SQLite3 driver's SQLite is a shared library the application can link and share (a system
+# libsqlite3, or sqlite3.dll of a dynamic vcpkg triplet): only then may the handle Driver::Sqlite3::NativeHandle
+# returns be passed to the application's own sqlite3_* calls. FALSE when that SQLite is a private copy (the bundled
+# fallback, or a static package) or is not known to be shared, and without the SQLite3 driver.
+if("@LIGHTWEIGHT_SQLITE3_SHARED@")
+    set(Lightweight_SQLITE3_SHARED TRUE)
+else()
+    set(Lightweight_SQLITE3_SHARED FALSE)
 endif()
 
 message(STATUS "Found @PROJECT_NAME@, with version: ${@PROJECT_NAME@_VERSION}")

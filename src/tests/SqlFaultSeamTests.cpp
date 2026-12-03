@@ -12,9 +12,11 @@
 // as successful, so a test can make any SQLSTATE appear at the point the library checks a
 // statement handle.
 
+#include "CapturingWarningLogger.hpp"
 #include "ScriptedFaultSource.hpp"
 #include "Utils.hpp"
 
+#include <Lightweight/Driver/Odbc/Diagnostics.hpp>
 #include <Lightweight/SqlBackup/Common.hpp>
 #include <Lightweight/SqlConnection.hpp>
 #include <Lightweight/SqlError.hpp>
@@ -37,6 +39,10 @@
 #include <vector>
 
 using namespace Lightweight;
+using Lightweight::Driver::Odbc::GetFaultSource;
+using Lightweight::Driver::Odbc::RequireSuccess;
+using Lightweight::Driver::Odbc::SqlFaultSource;
+using Lightweight::Driver::Odbc::ToResult;
 using Lightweight::Tests::ScopedFaultSource;
 using Lightweight::Tests::ScriptedFaultSource;
 
@@ -66,60 +72,6 @@ class StatementOnlyFaultSource: public SqlFaultSource
     }
 };
 
-/// Catches every `OnWarning` made while it is the active logger, restoring the previous logger on
-/// scope exit. `RetryStalePreparedStatement` announces a re-prepare through exactly one warning, so
-/// this is how a test observes that the recovery arm really ran rather than merely that the gate
-/// was passed.
-class CapturingWarningLogger: public SqlLogger::Null
-{
-  public:
-    CapturingWarningLogger():
-        _previous { &SqlLogger::GetLogger() }
-    {
-        SqlLogger::SetLogger(*this);
-    }
-
-    ~CapturingWarningLogger() override
-    {
-        SqlLogger::SetLogger(*_previous);
-    }
-
-    CapturingWarningLogger(CapturingWarningLogger const&) = delete;
-    CapturingWarningLogger(CapturingWarningLogger&&) = delete;
-    CapturingWarningLogger& operator=(CapturingWarningLogger const&) = delete;
-    CapturingWarningLogger& operator=(CapturingWarningLogger&&) = delete;
-
-    void OnWarning(std::string_view const& message) override
-    {
-        _warnings.emplace_back(message);
-    }
-
-    void OnError(SqlErrorInfo const& errorInfo, std::source_location /*sourceLocation*/) override
-    {
-        _errors.emplace_back(errorInfo);
-    }
-
-    /// @param needle Substring to look for.
-    /// @return Whether any captured warning contains @p needle.
-    [[nodiscard]] bool AnyWarningContains(std::string_view needle) const
-    {
-        return std::ranges::any_of(_warnings, [needle](std::string const& w) { return w.contains(needle); });
-    }
-
-    /// @param sqlState The five-character SQLSTATE to look for.
-    /// @return Whether any diagnostic reported through @c OnError carries @p sqlState.
-    [[nodiscard]] bool AnyErrorHasState(std::string_view sqlState) const
-    {
-        return std::ranges::any_of(
-            _errors, [sqlState](SqlErrorInfo const& e) { return std::string_view { e.sqlState } == sqlState; });
-    }
-
-  private:
-    SqlLogger* _previous;
-    std::vector<std::string> _warnings;
-    std::vector<SqlErrorInfo> _errors;
-};
-
 } // namespace
 
 TEST_CASE("SqlFaultSource install and clear round-trips", "[SqlFaultSeam]")
@@ -139,6 +91,8 @@ TEST_CASE("SqlFaultSource install and clear round-trips", "[SqlFaultSeam]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlFaultSource is never consulted for a null statement handle", "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {},
+                       SqlDriverId::Sqlite3); // the ODBC driver's fault seam; its handles are null natively
     // RequireSuccess guards SQLAllocHandle during SqlStatement construction, where the handle is
     // not yet valid. Injecting there would unwind out of the constructor with the handle allocated
     // but unowned, leaking it. The library skips injection while hStmt is SQL_NULL_HSTMT, so
@@ -149,11 +103,12 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlFaultSource is never consulted for a null s
     CHECK_NOTHROW(SqlStatement {});
 
     // Directly, too: a null handle is skipped before the source is ever asked.
-    CHECK_NOTHROW(RequireSuccess(SQL_NULL_HSTMT, SQL_SUCCESS));
+    CHECK_NOTHROW(RequireSuccess(Driver::Odbc::Statement { SQL_NULL_HSTMT }, ToResult(SQL_SUCCESS)));
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlFaultSource turns a successful statement into a SqlException", "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam
     ScriptedFaultSource source { MakeError("08S01", "connection dropped"), 1 };
     ScopedFaultSource const installed { &source };
 
@@ -166,6 +121,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlFaultSource turns a successful statement in
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlFaultSource injects a SQLSTATE the retry policy treats as transient", "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam
     // This is the point of the seam: HY000 is what every externally-provokable fault reports, and
     // it is NOT transient. Only an injected class-08 error reaches the retry arms.
     CHECK_FALSE(SqlBackup::detail::IsTransientError(MakeError("HY000", "no such table")));
@@ -188,6 +144,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlFaultSource injects a SQLSTATE the retry po
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlFaultSource stops failing once its script is exhausted", "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam
     ScriptedFaultSource source { MakeError("08S01"), 1 };
     ScopedFaultSource const installed { &source };
 
@@ -274,9 +231,10 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlFaultSource drives RetryStalePreparedStatement through an actual re-prepare",
                  "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam
     // The point of routing this gate through the seam is not that the seam gets consulted - it is
     // that the recovery arm behind the gate becomes reachable. That needs the injected diagnostic
-    // to survive: the real SQLExecute succeeded, so SqlErrorInfo::FromStatementHandle would report
+    // to survive: the real SQLExecute succeeded, so Driver::Odbc::Diagnose would report
     // an empty SQLSTATE, match no stale-plan state, and return before re-preparing.
     auto stmt = SqlStatement {};
     auto const query = CreateRetryProbeTable(stmt, "FaultSeamRetry");
@@ -309,6 +267,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlFaultSource's injected non-stale diagnostic leaves the prepared statement alone",
                  "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam
     // The complement of the test above, and the reason the injected diagnostic has to be the real
     // one rather than a stand-in for "something failed": only the stale-plan SQLSTATEs earn a
     // re-prepare, and 08S01 is not one of them.
@@ -333,7 +292,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 TEST_CASE_METHOD(SqlTestFixture, "SqlFaultSource forces the SQL_COPT_SS_ENCRYPT connection check to fail", "[SqlFaultSeam]")
 {
     // SqlConnection::Connect(SqlConnectionDataSource const&) checks the pre-connect encryption
-    // attribute via detail::CheckOdbcConnectionCall(sqlReturn, m_hDbc) instead of a bare
+    // attribute (in Driver::Odbc::Connect) via detail::CheckOdbcConnectionCall() instead of a bare
     // SQL_SUCCEEDED(sqlReturn). No driver in the test matrix rejects SQL_COPT_SS_ENCRYPT at set
     // time (see the comment at the call site), so a fault source is the only way to exercise the
     // "fail the connection rather than silently downgrade" branch at all.
@@ -376,7 +335,7 @@ TEST_CASE("detail::CheckOdbcCall is never consulted for a null statement handle"
     ScriptedFaultSource source { MakeError("08S01"), 1000 };
     ScopedFaultSource const installed { &source };
 
-    CHECK(detail::CheckOdbcCall(SQL_SUCCESS, SQL_NULL_HSTMT));
+    CHECK(Driver::Odbc::detail::CheckOdbcCall(SQL_SUCCESS, SQL_NULL_HSTMT));
     CHECK(source.ConsultCount() == 0);
 }
 
@@ -385,7 +344,7 @@ TEST_CASE("detail::CheckOdbcConnectionCall is never consulted for a null connect
     ScriptedFaultSource source { MakeError("HYC00"), 1000 };
     ScopedFaultSource const installed { &source };
 
-    CHECK(detail::CheckOdbcConnectionCall(SQL_SUCCESS, SQL_NULL_HDBC));
+    CHECK(Driver::Odbc::detail::CheckOdbcConnectionCall(SQL_SUCCESS, SQL_NULL_HDBC));
     CHECK(source.ConsultCount() == 0);
 }
 
@@ -398,7 +357,7 @@ TEST_CASE("detail::CheckOdbcConnectionCall returns false for a genuine failure w
     ScriptedFaultSource source { MakeError("HYC00"), 1000 };
     ScopedFaultSource const installed { &source };
 
-    CHECK_FALSE(detail::CheckOdbcConnectionCall(SQL_ERROR, SQL_NULL_HDBC));
+    CHECK_FALSE(Driver::Odbc::detail::CheckOdbcConnectionCall(SQL_ERROR, SQL_NULL_HDBC));
     CHECK(source.ConsultCount() == 0);
 }
 
@@ -407,11 +366,13 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "connection-handle support",
                  "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {},
+                       SqlDriverId::Sqlite3); // the ODBC driver's fault seam; its handles are null natively
     // A live (if unrelated) connection handle, obtained before the fault source is installed below -
     // StatementOnlyFaultSource::NextFailure injects unconditionally, so constructing this under it
     // would fail on the statement's own setup calls, which is not what this test is about.
     auto stmt = SqlStatement {};
-    auto* const hDbc = stmt.Connection().NativeHandle();
+    auto* const hDbc = Driver::Odbc::NativeHandle(stmt.Connection());
 
     // A fake that overrides only NextFailure (the pre-#585 seam surface) must leave connection
     // checks completely unaffected: SqlFaultSource::NextConnectionFailure's default body always
@@ -419,7 +380,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     StatementOnlyFaultSource source;
     ScopedFaultSource const installed { &source };
 
-    CHECK(detail::CheckOdbcConnectionCall(SQL_SUCCESS, hDbc));
+    CHECK(Driver::Odbc::detail::CheckOdbcConnectionCall(SQL_SUCCESS, hDbc));
 }
 
 // ================================================================================================
@@ -430,7 +391,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 namespace
 {
 
-/// Backoff used by the connect-retry tests: short, doubling delays a RecordingSleeper captures.
+/// Backoff used by the connect-retry tests: short, doubling delays a RecordingRetrySleeper captures.
 [[nodiscard]] SqlRetrySettings ConnectRetry(unsigned maxRetries)
 {
     return SqlRetrySettings {
@@ -446,18 +407,20 @@ namespace
 
 TEST_CASE_METHOD(SqlTestFixture, "Connect retries a transient connect failure until it succeeds", "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam (the native
+                                                                // retry is pinned by Sqlite3DriverTests)
     // Two refused connects (08001: unable to establish the connection), then the server is back.
     ScriptedFaultSource source { MakeError("08001", "server is restarting"), 2, "ConnectOnce" };
     ScopedFaultSource const installed { &source };
     CapturingWarningLogger const diagnostics;
-    RecordingSleeper sleeper;
+    RecordingRetrySleeper sleeper;
 
     auto connection = SqlConnection { std::nullopt };
     connection.SetConnectRetrySettings(ConnectRetry(3), &sleeper);
 
     REQUIRE(connection.Connect(SqlConnection::DefaultConnectionString()));
     CHECK(source.ConsultCount() == 3);
-    CHECK(sleeper.slept == std::vector { std::chrono::milliseconds { 10 }, std::chrono::milliseconds { 20 } });
+    CHECK(sleeper.Slept() == std::vector { std::chrono::milliseconds { 10 }, std::chrono::milliseconds { 20 } });
     CHECK(diagnostics.AnyWarningContains("retrying in 10 ms (1/3)"));
     CHECK(diagnostics.AnyWarningContains("retrying in 20 ms (2/3)"));
 
@@ -468,36 +431,42 @@ TEST_CASE_METHOD(SqlTestFixture, "Connect retries a transient connect failure un
 
 TEST_CASE_METHOD(SqlTestFixture, "Connect gives up once the connect retries are spent", "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam (the native
+                                                                // retry is pinned by Sqlite3DriverTests)
     ScriptedFaultSource source { MakeError("08001", "server is down"), 100, "ConnectOnce" };
     ScopedFaultSource const installed { &source };
     CapturingWarningLogger const diagnostics;
-    RecordingSleeper sleeper;
+    RecordingRetrySleeper sleeper;
 
     auto connection = SqlConnection { std::nullopt };
     connection.SetConnectRetrySettings(ConnectRetry(2), &sleeper);
 
     CHECK_FALSE(connection.Connect(SqlConnection::DefaultConnectionString()));
     CHECK(source.ConsultCount() == 3); // the first attempt and two retries
-    CHECK(sleeper.slept.size() == 2);
+    CHECK(sleeper.Slept().size() == 2);
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "Connect does not retry a permanent connect failure", "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam (the native
+                                                                // retry is pinned by Sqlite3DriverTests)
     // Rejected credentials (28000) fail identically on every attempt, so retrying only delays the error.
     ScriptedFaultSource source { MakeError("28000", "login failed"), 100, "ConnectOnce" };
     ScopedFaultSource const installed { &source };
-    RecordingSleeper sleeper;
+    RecordingRetrySleeper sleeper;
 
     auto connection = SqlConnection { std::nullopt };
     connection.SetConnectRetrySettings(ConnectRetry(3), &sleeper);
 
     CHECK_FALSE(connection.Connect(SqlConnection::DefaultConnectionString()));
     CHECK(source.ConsultCount() == 1);
-    CHECK(sleeper.slept.empty());
+    CHECK(sleeper.Slept().empty());
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "Connect does not retry unless asked to", "[SqlFaultSeam]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the ODBC driver's fault seam; no native seam (the native
+                                                                // retry is pinned by Sqlite3DriverTests)
     REQUIRE(SqlConnection::DefaultConnectRetrySettings().maxRetries == 0);
 
     ScriptedFaultSource source { MakeError("08001", "server is restarting"), 1, "ConnectOnce" };
@@ -599,7 +568,7 @@ TEST_CASE_METHOD(SqlTestFixture,
         auto const hook = ScopedPostConnectedHook { [](SqlConnection& /*connection*/) {
             throw std::runtime_error { "the application's setup failed" };
         } };
-        CHECK_FALSE(connection.Connect(SqlConnection::DefaultConnectionString()));
+        CHECK_FALSE(connection.Connect(SqlConnection::DefaultConnectInfo()));
     }
     CHECK(connection.LastError().message.contains("the application's setup failed"));
     CHECK_FALSE(connection.IsAlive());
@@ -612,7 +581,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     CHECK(after.connectionsClosed - before.connectionsClosed == 1);
 
     // The failed attempt left nothing behind that stops the next one.
-    REQUIRE(connection.Connect(SqlConnection::DefaultConnectionString()));
+    REQUIRE(connection.Connect(SqlConnection::DefaultConnectInfo()));
     auto stmt = SqlStatement { connection };
     CHECK(stmt.ExecuteDirectScalar<int>("SELECT 42").value_or(0) == 42);
 }

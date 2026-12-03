@@ -11,3 +11,10 @@ ODBC_CONNECTION_STRING:
   postgres: Driver={PostgreSQL};Server=localhost;Port=5432;Uid=postgres;Pwd=Lightweight!Test42;Database=test
   postgres_unicode: Driver={PostgreSQL};Server=localhost;Port=5432;Uid=postgres;Pwd=Lightweight!Test42;Database=test
   sqlite3: Driver=SQLite3;Database=test.db
+
+# Environments run by the native SQLite3 driver, for a build with SQLITE3 in LIGHTWEIGHT_DRIVERS: the value is the
+# database file, and --test-env=sqlite3-native runs the suite on it with no ODBC connection involved.
+# This file replaces .test-env.yml as a whole, so keep the ODBC entries above too: the cross-driver tests open ODBC
+# connections through the sqlite3 entry.
+NATIVE_SQLITE3:
+  sqlite3-native: test-native.db

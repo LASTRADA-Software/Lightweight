@@ -827,12 +827,14 @@ DROP INDEX {1} ON {2};)",
         return {};
     }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     /// SQL Server has no SQLite settings: undoes the driver attribute inherited from the SQLite formatter.
     [[nodiscard]] SqlConnectionStringMap DriverConnectionAttributes(
         SqliteConnectionSettings const& /*settings*/) const override
     {
         return {};
     }
+#endif
 
     /// Microsoft SQL Server uses `sp_getapplock` / `sp_releaseapplock`. Inline
     /// delegation keeps the vtable weak — see `SQLiteQueryFormatter::AdvisoryLockOps()`

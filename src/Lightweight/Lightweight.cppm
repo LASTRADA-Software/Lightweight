@@ -12,27 +12,44 @@ module;
 #include "Async/Task.hpp"
 #include "Async/ThreadOffloadBackend.hpp"
 #include "Async/ThreadPoolExecutor.hpp"
-#include "DataBinder/SqlRawColumn.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "DataBinder/SqlRawColumn.hpp"
+#endif
 #include "DataMapper/QueryBuilders.hpp"
+#include "Driver/Dispatch.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    #include "Driver/Sqlite3/Connection.hpp"
+    #include "Driver/Sqlite3/Diagnostics.hpp"
+    #include "Driver/Sqlite3/Handles.hpp"
+    #include "Driver/Sqlite3/Statement.hpp"
+#endif
 #include "Lightweight.hpp"
 #include "ProgressTask.hpp"
 #include "QueryFormatter/PostgreSqlFormatter.hpp"
 #include "QueryFormatter/SQLiteFormatter.hpp"
 #include "QueryFormatter/SqlServerFormatter.hpp"
 #include "SqlAdvisoryLock.hpp"
-#include "SqlBackup/MsgPackChunkFormats.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "SqlBackup/MsgPackChunkFormats.hpp"
+#endif
 #include "SqlBackup/Sha256.hpp"
-#include "SqlBackup/SqlBackup.hpp"
-#include "SqlBackup/TableFilter.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "SqlBackup/SqlBackup.hpp"
+    #include "SqlBackup/TableFilter.hpp"
+#endif
+#include "SqlBindingTypes.hpp"
 #include "SqlErrorDetection.hpp"
 #include "SqlPreparedStatementCache.hpp"
 #include "SqlRetryPolicy.hpp"
 #include "SqlScopedLock.hpp"
+#include "SqliteDeclaredTypes.hpp"
 #include "ThreadSafeQueue.hpp"
 #include "Tools/CxxModelPrinter.hpp"
-#include "Zip/ZipArchive.hpp"
-#include "Zip/ZipError.hpp"
-#include "Zip/ZipPath.hpp"
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include "Zip/ZipArchive.hpp"
+    #include "Zip/ZipError.hpp"
+    #include "Zip/ZipPath.hpp"
+#endif
 
 #include <reflection-cpp/reflection.hpp>
 
@@ -44,9 +61,11 @@ using Lightweight::AliasedTableName;
 using Lightweight::AutoDetectRelation;
 using Lightweight::BelongsTo;
 using Lightweight::BracketIdentifiers;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::BuildConnectionString;
-using Lightweight::ClassifyOdbcResult;
+#endif
 using Lightweight::ColumnDefaultGrammar;
+using Lightweight::ColumnTypeDefinitionOf;
 using Lightweight::CompositeForeignKey;
 using Lightweight::Connection;
 using Lightweight::ConnectionType;
@@ -56,21 +75,23 @@ using Lightweight::DataMapperOptions;
 using Lightweight::DataMapperRecord;
 using Lightweight::DataMapperRecords;
 using Lightweight::DifferenceView;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::EnsureSqliteDatabaseFileExists;
+#endif
 using Lightweight::Field;
 using Lightweight::FieldNameAt;
 using Lightweight::FieldNameOf;
 using Lightweight::FieldTimestamp;
 using Lightweight::FieldTimestampOf;
 using Lightweight::FieldWithStorage;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::FormatConnectionStringValue;
 using Lightweight::FormatEncryptionMode;
+#endif
 using Lightweight::FormatName;
 using Lightweight::FormatType;
 using Lightweight::FullyQualifiedNameOf;
 using Lightweight::GenericRetryOps;
-using Lightweight::GetDiagnosticSource;
-using Lightweight::GetFaultSource;
 using Lightweight::GetPrimaryKeyField;
 using Lightweight::GetPrimaryKeyFields;
 using Lightweight::HasAutoIncrementPrimaryKey;
@@ -94,8 +115,11 @@ using Lightweight::IsForeignKeyViolation;
 using Lightweight::IsHasMany;
 using Lightweight::IsHasManyThrough;
 using Lightweight::IsHasOneThrough;
+using Lightweight::IsLongDataType;
+using Lightweight::IsNotSupportedByDriverError;
 using Lightweight::IsOptionalBelongsTo;
 using Lightweight::IsPrimaryKey;
+using Lightweight::IsPrivateInMemoryDatabase;
 using Lightweight::IsQueryTimeoutError;
 using Lightweight::IsSpecializationOf;
 using Lightweight::IsSqlDynamicBinary;
@@ -106,15 +130,18 @@ using Lightweight::IsTableNotFoundError;
 using Lightweight::IsThrough;
 using Lightweight::IsTransientError;
 using Lightweight::IsUniqueConstraintViolation;
-using Lightweight::LogIfFailed;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::MakeColumnTypeFromNative;
+#endif
 using Lightweight::MapFromRecordFields;
 using Lightweight::MemberClassType;
 using Lightweight::MemberIndexOf;
 using Lightweight::NotSqlElements;
 using Lightweight::NullProgressTask;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::ParseConnectionString;
 using Lightweight::ParseEncryptionMode;
+#endif
 using Lightweight::PostgreSqlFormatter;
 using Lightweight::PostgreSqlRetryOps;
 using Lightweight::PreparedStatementCacheCapacityDefault;
@@ -136,12 +163,10 @@ using Lightweight::ReferencedFieldTypeOf;
 using Lightweight::RelationError;
 using Lightweight::RelationResult;
 using Lightweight::RelationSelector;
-using Lightweight::RequireSuccess;
 using Lightweight::RestoreSession;
+using Lightweight::Sanitized;
 using Lightweight::ServerTypeFromDriverName;
 using Lightweight::ServerTypeFromServerName;
-using Lightweight::SetDiagnosticSource;
-using Lightweight::SetFaultSource;
 using Lightweight::SqlAdvisoryLockHandler;
 using Lightweight::SqlAllFieldsQueryBuilder;
 using Lightweight::SqlAlterTableCommand;
@@ -154,16 +179,21 @@ using Lightweight::SqlBasicStringOperations;
 using Lightweight::SqlBinary;
 using Lightweight::SqlBinderChecksYear;
 using Lightweight::SqlBoundStatement;
+using Lightweight::SqlCatalogColumnType;
+using Lightweight::SqlCatalogQueries;
 using Lightweight::SqlColumnDeclaration;
+using Lightweight::SqlColumnIndex;
 using Lightweight::SqlColumnMayStage;
 using Lightweight::SqlColumnTypeDefinition;
 using Lightweight::SqlColumnTypeDefinitionOf;
 using Lightweight::SqlCompositeForeignKeyConstraint;
 using Lightweight::SqlConnectInfo;
 using Lightweight::SqlConnection;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::SqlConnectionDataSource;
 using Lightweight::SqlConnectionString;
 using Lightweight::SqlConnectionStringMap;
+#endif
 using Lightweight::SqlCoreDataMapperQueryBuilder;
 using Lightweight::SqlCreateIndexOptions;
 using Lightweight::SqlCreateIndexPlan;
@@ -173,10 +203,11 @@ using Lightweight::SqlDataBinder;
 using Lightweight::SqlDataBinderCallback;
 using Lightweight::SqlDataBinderSupportsInspect;
 using Lightweight::SqlDate;
+using Lightweight::SqlDateStorage;
 using Lightweight::SqlDateTime;
 using Lightweight::SqlDeleteDataPlan;
 using Lightweight::SqlDeleteQueryBuilder;
-using Lightweight::SqlDiagnosticSource;
+using Lightweight::SqlDriverId;
 using Lightweight::SqlDropTablePlan;
 using Lightweight::SqlDynamicAnsiString;
 using Lightweight::SqlDynamicBinary;
@@ -186,14 +217,15 @@ using Lightweight::SqlDynamicUtf16String;
 using Lightweight::SqlDynamicUtf32String;
 using Lightweight::SqlDynamicWideString;
 using Lightweight::SqlElements;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::SqlEncryptionMode;
+#endif
 using Lightweight::SqlError;
 using Lightweight::SqlErrorCategory;
 using Lightweight::SqlErrorInfo;
 using Lightweight::SqlErrorTransience;
 using Lightweight::SqlException;
 using Lightweight::SqlFailureAction;
-using Lightweight::SqlFaultSource;
 using Lightweight::SqlFieldExpression;
 using Lightweight::SqlFixedString;
 using Lightweight::SqlFixedStringMode;
@@ -201,14 +233,17 @@ using Lightweight::SqlForeignKeyReferenceDefinition;
 using Lightweight::SqlGetColumnNativeType;
 using Lightweight::SqlGuid;
 using Lightweight::SqlHandleOwnership;
+using Lightweight::SqlIndicator;
 using Lightweight::SqlInputParameterBatchBinder;
 using Lightweight::SqlInputParameterBinder;
 using Lightweight::SqlInsertDataPlan;
 using Lightweight::SqlInsertQueryBuilder;
 using Lightweight::SqlIsolationMode;
 using Lightweight::SqliteBusyTimeoutDefault;
+using Lightweight::SqliteConnectInfo;
 using Lightweight::SqliteConnectionSettings;
 using Lightweight::SqliteJournalMode;
+using Lightweight::SqliteOpenFlags;
 using Lightweight::SQLiteQueryFormatter;
 using Lightweight::SqliteRetryOps;
 using Lightweight::SqliteSettingsEffect;
@@ -230,9 +265,11 @@ using Lightweight::SqlMigrationPlanElement;
 using Lightweight::SqlMigrationQueryBuilder;
 using Lightweight::SqlMigrationUpdateBuilder;
 using Lightweight::SqlNullable;
+using Lightweight::SqlNullData;
 using Lightweight::SqlNullType;
 using Lightweight::SqlNullValue;
 using Lightweight::SqlNumeric;
+using Lightweight::SqlNumericStorage;
 using Lightweight::SqlNumericType;
 using Lightweight::SqlOperationStatistics;
 using Lightweight::SqlOptimalMaxColumnSize;
@@ -249,11 +286,15 @@ using Lightweight::SqlQueryBuilder;
 using Lightweight::SqlQueryExecutionMode;
 using Lightweight::SqlQueryFormatter;
 using Lightweight::SqlQueryObject;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::SqlRawColumn;
 using Lightweight::SqlRawColumnMetadata;
+#endif
 using Lightweight::SqlRawSqlPlan;
 using Lightweight::SqlRealName;
 using Lightweight::SqlRequireLoadedError;
+using Lightweight::SqlResult;
+using Lightweight::SqlResultColumnType;
 using Lightweight::SqlResultCursor;
 using Lightweight::SqlResultOrdering;
 using Lightweight::SqlRetryAction;
@@ -268,7 +309,12 @@ using Lightweight::SqlRetryState;
 using Lightweight::SqlRowIterator;
 using Lightweight::SqlScopedLock;
 using Lightweight::SqlScopedTimeLogger;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::SqlScopedTraceLogger;
+#endif
+using Lightweight::SqliteCatalogDeclaredType;
+using Lightweight::SqliteDeclaredType;
+using Lightweight::SqliteListedDeclaredType;
 using Lightweight::SqlSearchCondition;
 using Lightweight::SqlSelectQueryBuilder;
 using Lightweight::SqlSentinelIterator;
@@ -278,6 +324,7 @@ using Lightweight::SqlServerType;
 using Lightweight::SqlSimpleDataBinder;
 using Lightweight::SqlStagedIntegerDataBinder;
 using Lightweight::SqlStatement;
+using Lightweight::SqlStateNotSupportedByDriver;
 using Lightweight::SqlStatistics;
 using Lightweight::SqlStatisticsOperation;
 using Lightweight::SqlStatisticsScope;
@@ -285,11 +332,14 @@ using Lightweight::SqlStatisticsSnapshot;
 using Lightweight::SqlString;
 using Lightweight::SqlText;
 using Lightweight::SqlTime;
+using Lightweight::SqlTime2Storage;
+using Lightweight::SqlTimestampStorage;
 using Lightweight::SqlTransaction;
 using Lightweight::SqlTransactionException;
 using Lightweight::SqlTransactionMode;
 using Lightweight::SqlTrimmedFixedString;
 using Lightweight::SqlTrimmedWideFixedString;
+using Lightweight::SqlUnknownParameterType;
 using Lightweight::SqlUpdateDataPlan;
 using Lightweight::SqlUpdateQueryBuilder;
 using Lightweight::SqlUtf16String;
@@ -301,6 +351,7 @@ using Lightweight::SqlVariantRowIterator;
 using Lightweight::SqlWhereClauseBuilder;
 using Lightweight::SqlWideString;
 using Lightweight::SqlWildcardType;
+using Lightweight::Succeeded;
 using Lightweight::TableName;
 using Lightweight::ThreadSafeQueue;
 using Lightweight::ThreadSleeper;
@@ -319,7 +370,9 @@ using Lightweight::Unwrap;
 
 using Lightweight::is_belongs_to;
 
+using Lightweight::operator&;
 using Lightweight::operator<<;
+using Lightweight::operator|;
 
 namespace Async
 {
@@ -340,6 +393,251 @@ namespace Async
     using Lightweight::Async::ThreadOffloadBackend;
     using Lightweight::Async::ThreadPoolExecutor;
 } // namespace Async
+
+namespace Driver
+{
+    // The compile-time driver seam: tagged driver handles and their dispatch.
+    using Lightweight::Driver::AcceptsWideQueryText;
+    using Lightweight::Driver::Allocate;
+    using Lightweight::Driver::AllocateStatement;
+    using Lightweight::Driver::AnyEnabledStatement;
+    using Lightweight::Driver::BindDriverFor;
+    using Lightweight::Driver::BindInputParameter;
+    using Lightweight::Driver::BindOutputColumn;
+    using Lightweight::Driver::BoundParameterCount;
+    using Lightweight::Driver::CallOutcome;
+    using Lightweight::Driver::CatalogColumnType;
+    using Lightweight::Driver::CheckResult;
+    using Lightweight::Driver::ClassifyResult;
+    using Lightweight::Driver::Close;
+    using Lightweight::Driver::CloseCursor;
+    using Lightweight::Driver::CloseDiagnostic;
+    using Lightweight::Driver::ColumnType;
+    using Lightweight::Driver::Commit;
+    using Lightweight::Driver::Connect;
+    using Lightweight::Driver::ConnectionHandle;
+    using Lightweight::Driver::DatabaseName;
+    using Lightweight::Driver::DeclaredBoundColumnSize;
+    using Lightweight::Driver::DescribeColumn;
+    using Lightweight::Driver::DescribeParameterTypes;
+    using Lightweight::Driver::DescribeResultColumnSqlType;
+    using Lightweight::Driver::Diagnose;
+    using Lightweight::Driver::DiscardResults;
+    using Lightweight::Driver::DriverName;
+    using Lightweight::Driver::Execute;
+    using Lightweight::Driver::ExecuteDirect;
+    using Lightweight::Driver::Fetch;
+    using Lightweight::Driver::Free;
+    using Lightweight::Driver::HasCatalogFunctions;
+    using Lightweight::Driver::IsAlive;
+    using Lightweight::Driver::IsAllocated;
+    using Lightweight::Driver::IsEnabled;
+    using Lightweight::Driver::LastError;
+    using Lightweight::Driver::MoreResults;
+    using Lightweight::Driver::NameOf;
+    using Lightweight::Driver::NotSupportedByDriver;
+    using Lightweight::Driver::NumParameters;
+    using Lightweight::Driver::NumResultColumns;
+    using Lightweight::Driver::NumRowsAffected;
+    using Lightweight::Driver::OpenCatalog;
+    using Lightweight::Driver::Prepare;
+    using Lightweight::Driver::QueryTimeout;
+    using Lightweight::Driver::ReadColumn;
+    using Lightweight::Driver::RefusesUnsetDefaultConnectInfo;
+    using Lightweight::Driver::RegisterAnsiOnly;
+    using Lightweight::Driver::RegisterTextEntry;
+    using Lightweight::Driver::RequireSuccess;
+    using Lightweight::Driver::ResetParameterArrays;
+    using Lightweight::Driver::ResetParameters;
+    using Lightweight::Driver::ResetRowArrayAttributes;
+    using Lightweight::Driver::Rollback;
+    using Lightweight::Driver::RollbackOpenTransaction;
+    using Lightweight::Driver::SearchPatternEscape;
+    using Lightweight::Driver::ServerName;
+    using Lightweight::Driver::ServerVersion;
+    using Lightweight::Driver::SetAutoCommit;
+    using Lightweight::Driver::SetIsolation;
+    using Lightweight::Driver::SetQueryTimeout;
+    using Lightweight::Driver::SqlCatalogRequest;
+    using Lightweight::Driver::SqlColumnDescription;
+    using Lightweight::Driver::SqlDriver;
+    using Lightweight::Driver::SqlDriverConnectionOperations;
+    using Lightweight::Driver::SqlDriverHandleStruct;
+    using Lightweight::Driver::SqlDriverStatementOperations;
+    using Lightweight::Driver::StatementHandle;
+    using Lightweight::Driver::StatementsDieWithConnection;
+    using Lightweight::Driver::SupportsParameterArrays;
+    using Lightweight::Driver::SupportsRowArrayFetch;
+    using Lightweight::Driver::TransactionActive;
+    using Lightweight::Driver::TransactionsAllowed;
+    using Lightweight::Driver::TranscodesNarrowText;
+    using Lightweight::Driver::UnbindColumns;
+    using Lightweight::Driver::UserName;
+    using Lightweight::Driver::Visit;
+    using Lightweight::Driver::VisitIfSupported;
+    using Lightweight::Driver::VisitRequired;
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    namespace Odbc
+    {
+        using Lightweight::Driver::Odbc::AcceptsWideQueryText;
+        using Lightweight::Driver::Odbc::Allocate;
+        using Lightweight::Driver::Odbc::BindUtf16TextParameter;
+        using Lightweight::Driver::Odbc::CatalogColumnType;
+        using Lightweight::Driver::Odbc::ClassifyResult;
+        using Lightweight::Driver::Odbc::Close;
+        using Lightweight::Driver::Odbc::CloseCursor;
+        using Lightweight::Driver::Odbc::ColumnDescription;
+        using Lightweight::Driver::Odbc::ColumnName;
+        using Lightweight::Driver::Odbc::ColumnType;
+        using Lightweight::Driver::Odbc::Commit;
+        using Lightweight::Driver::Odbc::Connect;
+        using Lightweight::Driver::Odbc::Connection;
+        using Lightweight::Driver::Odbc::DatabaseName;
+        using Lightweight::Driver::Odbc::DeclaredBoundColumnSize;
+        using Lightweight::Driver::Odbc::DescribeColumn;
+        using Lightweight::Driver::Odbc::DescribeResultColumnSqlType;
+        using Lightweight::Driver::Odbc::Diagnose;
+        using Lightweight::Driver::Odbc::DiscardResults;
+        using Lightweight::Driver::Odbc::Driver;
+        using Lightweight::Driver::Odbc::DriverName;
+        using Lightweight::Driver::Odbc::Execute;
+        using Lightweight::Driver::Odbc::ExecuteDirect;
+        using Lightweight::Driver::Odbc::Fetch;
+        using Lightweight::Driver::Odbc::Free;
+        using Lightweight::Driver::Odbc::GetDiagnosticSource;
+        using Lightweight::Driver::Odbc::GetFaultSource;
+        using Lightweight::Driver::Odbc::IsAlive;
+        using Lightweight::Driver::Odbc::IsAllocated;
+        using Lightweight::Driver::Odbc::LastError;
+        using Lightweight::Driver::Odbc::LogIfFailed;
+        using Lightweight::Driver::Odbc::MoreResults;
+        using Lightweight::Driver::Odbc::NativeConnectionHandle;
+        using Lightweight::Driver::Odbc::NativeHandle;
+        using Lightweight::Driver::Odbc::NativeResult;
+        using Lightweight::Driver::Odbc::NativeStatementHandle;
+        using Lightweight::Driver::Odbc::NumParameters;
+        using Lightweight::Driver::Odbc::NumResultColumns;
+        using Lightweight::Driver::Odbc::NumRowsAffected;
+        using Lightweight::Driver::Odbc::OpenCatalog;
+        using Lightweight::Driver::Odbc::ParamStatusError;
+        using Lightweight::Driver::Odbc::ParamStatusUnused;
+        using Lightweight::Driver::Odbc::Prepare;
+        using Lightweight::Driver::Odbc::ProcessedCount;
+        using Lightweight::Driver::Odbc::QueryTimeout;
+        using Lightweight::Driver::Odbc::RegisterTextEntry;
+        using Lightweight::Driver::Odbc::ReleaseCursor;
+        using Lightweight::Driver::Odbc::RememberTextEntry;
+        using Lightweight::Driver::Odbc::RequireSuccess;
+        using Lightweight::Driver::Odbc::ResetParameterArrays;
+        using Lightweight::Driver::Odbc::ResetParameters;
+        using Lightweight::Driver::Odbc::ResetRowArrayAttributes;
+        using Lightweight::Driver::Odbc::RestoreAutoCommitAfterRollback;
+        using Lightweight::Driver::Odbc::Rollback;
+        using Lightweight::Driver::Odbc::RollbackOpenTransaction;
+        using Lightweight::Driver::Odbc::RowStatus;
+        using Lightweight::Driver::Odbc::SearchPatternEscape;
+        using Lightweight::Driver::Odbc::ServerName;
+        using Lightweight::Driver::Odbc::ServerVersion;
+        using Lightweight::Driver::Odbc::SetAutoCommit;
+        using Lightweight::Driver::Odbc::SetDiagnosticSource;
+        using Lightweight::Driver::Odbc::SetFaultSource;
+        using Lightweight::Driver::Odbc::SetIsolation;
+        using Lightweight::Driver::Odbc::SetQueryTimeout;
+        using Lightweight::Driver::Odbc::SqlDiagnosticSource;
+        using Lightweight::Driver::Odbc::SqlFaultSource;
+        using Lightweight::Driver::Odbc::Statement;
+        using Lightweight::Driver::Odbc::ToResult;
+        using Lightweight::Driver::Odbc::TransactionActive;
+        using Lightweight::Driver::Odbc::TransactionsAllowed;
+        using Lightweight::Driver::Odbc::UnbindColumns;
+        using Lightweight::Driver::Odbc::UserName;
+    } // namespace Odbc
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    namespace Sqlite3
+    {
+        using Lightweight::Driver::Sqlite3::Allocate;
+        using Lightweight::Driver::Sqlite3::BindBlob;
+        using Lightweight::Driver::Sqlite3::BindDouble;
+        using Lightweight::Driver::Sqlite3::BindInt64;
+        using Lightweight::Driver::Sqlite3::BindNull;
+        using Lightweight::Driver::Sqlite3::BindText;
+        using Lightweight::Driver::Sqlite3::BindText16;
+        using Lightweight::Driver::Sqlite3::BindUtf16TextParameter;
+        using Lightweight::Driver::Sqlite3::CatalogColumnType;
+        using Lightweight::Driver::Sqlite3::CheckResult;
+        using Lightweight::Driver::Sqlite3::Close;
+        using Lightweight::Driver::Sqlite3::CloseCursor;
+        using Lightweight::Driver::Sqlite3::ColumnDeclaredType;
+        using Lightweight::Driver::Sqlite3::ColumnStorageClass;
+        using Lightweight::Driver::Sqlite3::ColumnType;
+        using Lightweight::Driver::Sqlite3::Commit;
+        using Lightweight::Driver::Sqlite3::Connect;
+        using Lightweight::Driver::Sqlite3::Connection;
+        using Lightweight::Driver::Sqlite3::ConnectionState;
+        using Lightweight::Driver::Sqlite3::DatabaseName;
+        using Lightweight::Driver::Sqlite3::DeclaredBoundColumnSize;
+        using Lightweight::Driver::Sqlite3::DescribeColumn;
+        using Lightweight::Driver::Sqlite3::DescribeResultColumnSqlType;
+        using Lightweight::Driver::Sqlite3::Diagnose;
+        using Lightweight::Driver::Sqlite3::DiscardResults;
+        using Lightweight::Driver::Sqlite3::Driver;
+        using Lightweight::Driver::Sqlite3::DriverName;
+        using Lightweight::Driver::Sqlite3::Execute;
+        using Lightweight::Driver::Sqlite3::ExecuteDirect;
+        using Lightweight::Driver::Sqlite3::Fail;
+        using Lightweight::Driver::Sqlite3::Fetch;
+        using Lightweight::Driver::Sqlite3::Free;
+        using Lightweight::Driver::Sqlite3::IsAlive;
+        using Lightweight::Driver::Sqlite3::IsAllocated;
+        using Lightweight::Driver::Sqlite3::LastError;
+        using Lightweight::Driver::Sqlite3::LibraryVersion;
+        using Lightweight::Driver::Sqlite3::LibraryVersionNumber;
+        using Lightweight::Driver::Sqlite3::MakeErrorInfo;
+        using Lightweight::Driver::Sqlite3::MinimumLibraryVersionNumber;
+        using Lightweight::Driver::Sqlite3::MoreResults;
+        using Lightweight::Driver::Sqlite3::NativeHandle;
+        using Lightweight::Driver::Sqlite3::NumParameters;
+        using Lightweight::Driver::Sqlite3::NumResultColumns;
+        using Lightweight::Driver::Sqlite3::NumRowsAffected;
+        using Lightweight::Driver::Sqlite3::OpenCatalog;
+        using Lightweight::Driver::Sqlite3::OutputReader;
+        using Lightweight::Driver::Sqlite3::OutputReaderCallback;
+        using Lightweight::Driver::Sqlite3::Prepare;
+        using Lightweight::Driver::Sqlite3::QueryTimeout;
+        using Lightweight::Driver::Sqlite3::ReadBlob;
+        using Lightweight::Driver::Sqlite3::ReadDouble;
+        using Lightweight::Driver::Sqlite3::ReadInt64;
+        using Lightweight::Driver::Sqlite3::ReadText;
+        using Lightweight::Driver::Sqlite3::ReadText16;
+        using Lightweight::Driver::Sqlite3::RegisterOutputColumn;
+        using Lightweight::Driver::Sqlite3::RegisterOutputReader;
+        using Lightweight::Driver::Sqlite3::RequireSuccess;
+        using Lightweight::Driver::Sqlite3::ResetParameterArrays;
+        using Lightweight::Driver::Sqlite3::ResetParameters;
+        using Lightweight::Driver::Sqlite3::ResetRowArrayAttributes;
+        using Lightweight::Driver::Sqlite3::Rollback;
+        using Lightweight::Driver::Sqlite3::RollbackOpenTransaction;
+        using Lightweight::Driver::Sqlite3::SearchPatternEscape;
+        using Lightweight::Driver::Sqlite3::ServerName;
+        using Lightweight::Driver::Sqlite3::ServerVersion;
+        using Lightweight::Driver::Sqlite3::SetAutoCommit;
+        using Lightweight::Driver::Sqlite3::SetIsolation;
+        using Lightweight::Driver::Sqlite3::SetQueryTimeout;
+        using Lightweight::Driver::Sqlite3::SqlStateFromResultCode;
+        using Lightweight::Driver::Sqlite3::Statement;
+        using Lightweight::Driver::Sqlite3::StatementState;
+        using Lightweight::Driver::Sqlite3::StorageClass;
+        using Lightweight::Driver::Sqlite3::TransactionActive;
+        using Lightweight::Driver::Sqlite3::TransactionsAllowed;
+        using Lightweight::Driver::Sqlite3::TypeOfStorageClass;
+        using Lightweight::Driver::Sqlite3::UnbindColumns;
+        using Lightweight::Driver::Sqlite3::UserName;
+    } // namespace Sqlite3
+#endif
+} // namespace Driver
 
 namespace Aggregate
 {
@@ -369,6 +667,8 @@ namespace SqlAlterTableColumn
 
 namespace SqlBackup
 {
+    // The SqlBackup engine runs on ODBC alone; only Sha256, which migrations use, exists in every build.
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     using Lightweight::SqlBackup::ArchiveSourceServerType;
     using Lightweight::SqlBackup::ArchiveVerification;
     using Lightweight::SqlBackup::Backup;
@@ -410,11 +710,14 @@ namespace SqlBackup
     using Lightweight::SqlBackup::RestoreReport;
     using Lightweight::SqlBackup::RestoreSettings;
     using Lightweight::SqlBackup::RetrySettings;
+#endif
     using Lightweight::SqlBackup::Sha256;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
     using Lightweight::SqlBackup::TableFilter;
     using Lightweight::SqlBackup::TableInfo;
     using Lightweight::SqlBackup::TableRestoreReport;
     using Lightweight::SqlBackup::VerifyArchive;
+#endif
 } // namespace SqlBackup
 
 namespace SqlColumnTypeDefinitions
@@ -503,6 +806,7 @@ namespace Tools
     using Lightweight::Tools::CxxModelPrinter;
 } // namespace Tools
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 namespace Zip
 {
     using Lightweight::Zip::CompressionMethod;
@@ -515,6 +819,7 @@ namespace Zip
     using Lightweight::Zip::ZipErrorCode;
     using Lightweight::Zip::ZipPathUtf8;
 } // namespace Zip
+#endif
 } // namespace Lightweight
 
 export namespace std

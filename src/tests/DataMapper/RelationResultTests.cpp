@@ -90,9 +90,8 @@ TEST_CASE_METHOD(SqlTestFixture,
     if (!loadedUser.has_value() || !loadedPhysician.has_value() || !loadedSupplier.has_value())
         return;
 
-    auto const previous = SqlConnectionString { .value = SqlConnection::DefaultConnectionString().value };
-    auto const restore = detail::Finally([&] { SqlConnection::SetDefaultConnectionString(previous); });
-    SqlConnection::SetDefaultConnectionString(SqlConnectionString { previous.value + ";" });
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+    SqlConnection::SetDefaultConnectInfo(AnotherConnectInfoForTheSameDatabase(SqlConnection::DefaultConnectInfo()));
 
     // Each accessor is asked twice: the first answer comes from the loader, the second from what the
     // relation remembered of it.

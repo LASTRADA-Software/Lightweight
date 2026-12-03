@@ -77,6 +77,7 @@ struct LambdaProgressManager: SqlBackup::ProgressManager
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Composite Foreign Keys", "[SqlBackup][ForeignKeys]")
 {
+    REQUIRES_ODBC_DRIVER();
     auto const testDir = std::filesystem::current_path() / "test_output" / "CompositeFK";
     if (std::filesystem::exists(testDir))
         std::filesystem::remove_all(testDir);

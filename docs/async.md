@@ -15,19 +15,22 @@ The supporting runtime (`Task`, `SyncWait`, executors, backends) lives under
 
 ODBC's asynchronous execution is **not portable**: the PostgreSQL ODBC driver reports no async
 support at all, the SQLite ODBC driver is synchronous, and SQL Server's event-based async is
-effectively Windows-only. So Lightweight's portable model **offloads each blocking ODBC call to a
-worker thread and resumes your coroutine on a scheduler you choose**. With synchronous drivers
-there is no way to avoid blocking *some* thread — but it never has to be your app thread.
+effectively Windows-only; the native SQLite3 driver is synchronous too. So Lightweight's portable
+model **offloads each blocking database call to a worker thread and resumes your coroutine on a
+scheduler you choose**, whichever driver the connection uses. With synchronous drivers there is no
+way to avoid blocking *some* thread — but it never has to be your app thread.
 
-> A native event-based fast-path for SQL Server on Windows is planned behind the same API; until
-> then every database uses the portable thread-offload backend.
+> `SqlConnection::EnableAsync(dbWorkers, resume)` always installs the thread-offload backend, whatever the
+> driver: no driver has a backend of its own yet, neither the ODBC driver nor the native SQLite3 driver. A native
+> event-based fast-path for SQL Server on Windows is planned behind the same API. To use a different backend today,
+> pass your own `Async::IAsyncBackend` to the `EnableAsync` overload that takes one.
 
 ## Concepts
 
 | Type | Role |
 |------|------|
 | `Async::Task<T>` | A lazy coroutine result. `co_await` it, or drive it with `SyncWait`. |
-| `Async::ThreadPoolExecutor` | The **DB worker pool** — blocking ODBC calls run here. |
+| `Async::ThreadPoolExecutor` | The **DB worker pool** — blocking database calls run here. |
 | `Async::ManualExecutor` | An **app run-loop** you pump yourself; the resume target for the single-threaded model. |
 | `Async::InlineExecutor` | Runs work inline on the calling thread (tests / degenerate configs). |
 | `Async::SyncWait` / `SyncWaitPumping` | Bridge a coroutine back to non-coroutine code. |
@@ -124,12 +127,33 @@ shorthand for a primary-key lookup; for any other query use the builder.
 > is a **use-after-free**. The idiomatic, safe form keeps the whole expression inside the `co_await`
 > (e.g. `co_await dm.QueryAsync<User>()…All();`).
 
+## The threading rule
+
+Every driver relies on one rule: **a connection, its statements and their destruction are used by
+one thread at a time.** Lightweight's own per-connection state (the `SqlConnection`'s data, the
+prepared-statement cache, the `DataMapper`'s statement) and the native SQLite3 driver's state carry no
+lock for concurrent use. The async layer keeps the rule for you:
+
+- Each async method (`CreateAsync`, `QuerySingleAsync`, the `QueryAsync<T>()` finishers, …) runs its
+  whole synchronous body — the statements it creates and destroys included — as one closure on the
+  connection's *strand*, which runs one closure at a time. Several operations in flight on one
+  connection are therefore safe: they queue on the strand.
+- The closures queued on one strand may run on different workers, one after another: the hand-off
+  goes through the strand's queue, which orders them. Your coroutine resumes only after the worker
+  finished its closure. A pool hands a returned connection to the next caller the same way.
+
+What you must keep: touch a connection synchronously (or return its pooled `DataMapper`, or destroy
+it) only once every async operation on it has been awaited. Await before destroying a `DataMapper`, and
+before returning a pooled one, which also disables the connection's async backend: an offloaded step that is
+still running would use the connection, its statements and the strand while they are being torn down, which
+races the worker. The same applies to `SqlConnection::DisableAsync()`.
+
 ## Single-threaded vs multi-threaded
 
 The same coroutine code runs in both models — only how you drive it differs.
 
 **Single-threaded (resume on the app thread).** Drive the work by pumping your `ManualExecutor`.
-Blocking ODBC runs on `dbWorkers`; your coroutine body always resumes on the pumping thread:
+Blocking database work runs on `dbWorkers`; your coroutine body always resumes on the pumping thread:
 
 ```cpp
 auto result = Async::SyncWaitPumping(Handle(dm), appLoop); // pumps appLoop until done
@@ -229,9 +253,10 @@ auto token = source.get_token();
 
 Cancellation is honored **only before a step is dispatched**: if the token is already requested when the
 step is about to run, it completes immediately with `Async::OperationCancelledError` and never occupies
-a DB worker. Once a step has begun running, the in-flight blocking ODBC call is **not** interrupted
-(there is no `SQLCancel` integration yet), so a late request only affects the next not-yet-dispatched
-step. Transaction finalization (`CommitAsync`/`RollbackAsync`) is deliberately exempt and never cancels.
+a DB worker. Once a step has begun running, the in-flight blocking database call is **not** interrupted
+(no driver's cancel call, such as ODBC's `SQLCancel`, is integrated yet), so a late request only
+affects the next not-yet-dispatched step. Transaction finalization (`CommitAsync`/`RollbackAsync`)
+is deliberately exempt and never cancels.
 
 ## Errors
 
@@ -252,7 +277,7 @@ loop.
 That seam is already abstracted behind two small, public, dependency-injected interfaces in
 `<Lightweight/Async/Executor.hpp>`:
 
-- `Async::IExecutor` — *where blocking ODBC work runs* (the offload target).
+- `Async::IExecutor` — *where blocking database work runs* (the offload target).
 - `Async::IResumeScheduler` — *where a coroutine resumes* after a blocking step completes.
 
 The library only ever holds references to these; it never owns a loop. To resume Lightweight

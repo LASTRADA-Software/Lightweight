@@ -9,11 +9,11 @@ namespace Lightweight::Async
 {
 
 /// @ingroup Async
-/// Portable async backend that offloads blocking ODBC work to a worker thread.
+/// Portable async backend that offloads blocking database work to a worker thread.
 ///
 /// Every blocking operation for the connection runs on a per-connection @ref StrandExecutor
 /// (so the connection is serialized), and the awaiting coroutine resumes on the injected
-/// resume scheduler. This backend works with every ODBC driver on every platform and is the
+/// resume scheduler. This backend works with every driver on every platform and is the
 /// fallback whenever native driver async is unavailable.
 ///
 /// This type is header-only (all members are inline), so it is intentionally not marked with

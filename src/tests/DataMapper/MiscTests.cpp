@@ -14,6 +14,8 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <array>
+#include <concepts>
+#include <optional>
 #include <ranges>
 #include <string_view>
 
@@ -31,10 +33,97 @@ struct WithConstionStringTestRecord
     std::weak_ordering operator<=>(WithConstionStringTestRecord const& other) const = default;
 };
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "Constructor with connection string", "[DataMapper]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3) // an ODBC connection string
     auto dm = DataMapper(SqlConnection::DefaultConnectionString());
     dm.CreateTable<WithConstionStringTestRecord>();
+}
+#endif
+
+// Every shape a caller passes keeps compiling, and the constructor stays explicit.
+static_assert(std::constructible_from<DataMapper, SqliteConnectInfo>);
+static_assert(std::constructible_from<DataMapper, std::nullopt_t>);
+static_assert(std::constructible_from<DataMapper, SqlConnection&&>);
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+static_assert(std::constructible_from<DataMapper, SqlConnectionString>);
+static_assert(std::constructible_from<DataMapper, SqlConnectionString const&>);
+static_assert(std::constructible_from<DataMapper, std::optional<SqlConnectionString>>);
+static_assert(std::constructible_from<DataMapper, SqlConnectionDataSource>);
+static_assert(!std::convertible_to<SqlConnectionString, DataMapper>);
+#endif
+
+TEST_CASE_METHOD(SqlTestFixture, "Constructor with connect info", "[DataMapper]")
+{
+    auto dm = DataMapper { SqlConnection::DefaultConnectInfo() };
+    CHECK(dm.Connection().DriverId() == SqlConnection {}.DriverId());
+    dm.CreateTable<WithConstionStringTestRecord>();
+    auto record = WithConstionStringTestRecord { .id = SqlGuid::Create(), .name = "x" };
+    dm.CreateExplicit(record);
+    CHECK(dm.QuerySingle<WithConstionStringTestRecord>(record.id.Value()).value().name.Value() == "x");
+}
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+// The routing predicate, without connecting: the DSN case is the ODBC behaviour fix of Decision 3.
+TEST_CASE("Relation routing: a mapper follows the default connect info only when it equals it",
+          "[DataMapper][SqlConnectInfo]")
+{
+    auto const dsn = [](std::string name) {
+        return SqlConnectionDataSource { .datasource = std::move(name), .username = {}, .password = {} };
+    };
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+    SqlConnection::SetDefaultConnectInfo(dsn("DsnA"));
+    CHECK(detail::FollowsDefaultConnectInfo(dsn("DsnA")));
+    CHECK_FALSE(detail::FollowsDefaultConnectInfo(dsn("DsnB")));                        // was followed before
+    CHECK_FALSE(detail::FollowsDefaultConnectInfo(SqlConnectionString { "DSN=DsnA" })); // another alternative
+    SqlConnection::SetDefaultConnectInfo(SqlConnectionString { "DRIVER=X;Database=a.db" });
+    CHECK(detail::FollowsDefaultConnectInfo(SqlConnectionString { "DRIVER=X;Database=a.db" }));
+    CHECK_FALSE(detail::FollowsDefaultConnectInfo(SqlConnectionString { "DRIVER=X;Database=b.db" }));
+    // An ODBC connection string never counts as a private in-memory database, whatever it names (as before the
+    // native driver).
+    CHECK_FALSE(IsPrivateInMemoryDatabase(SqlConnectionString { "DRIVER=SQLite3;Database=:memory:" }));
+}
+#endif
+
+// The routing predicate on native connect infos (the native half of the case above, so a build without ODBC has it).
+TEST_CASE("Relation routing: a mapper follows a native default connect info only when it equals it",
+          "[DataMapper][SqlConnectInfo]")
+{
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+    SqlConnection::SetDefaultConnectInfo(SqliteConnectInfo { .database = ":memory:" });
+    CHECK_FALSE(detail::FollowsDefaultConnectInfo(SqliteConnectInfo { .database = ":memory:" })); // private in-memory
+    SqlConnection::SetDefaultConnectInfo(SqliteConnectInfo { .database = "app.db" });
+    CHECK(detail::FollowsDefaultConnectInfo(SqliteConnectInfo { .database = "app.db" }));
+    CHECK_FALSE(detail::FollowsDefaultConnectInfo(SqliteConnectInfo { .database = "other.db" }));
+}
+
+TEST_CASE("IsPrivateInMemoryDatabase", "[SqlConnectInfo]")
+{
+    constexpr auto UriFlags = SqliteOpenFlags::ReadWrite | SqliteOpenFlags::Create | SqliteOpenFlags::Uri;
+    CHECK(IsPrivateInMemoryDatabase(SqliteConnectInfo { .database = ":memory:" }));
+    CHECK(IsPrivateInMemoryDatabase(SqliteConnectInfo { .database = "" }));
+    CHECK(IsPrivateInMemoryDatabase(SqliteConnectInfo { .database = "file:x?mode=memory", .flags = UriFlags }));
+    CHECK(IsPrivateInMemoryDatabase(SqliteConnectInfo { .database = "file::memory:", .flags = UriFlags }));
+    CHECK_FALSE(IsPrivateInMemoryDatabase(SqliteConnectInfo { .database = "file::memory:" })); // a file of that name
+    CHECK_FALSE(
+        IsPrivateInMemoryDatabase(SqliteConnectInfo { .database = "file::memory:?cache=shared", .flags = UriFlags }));
+    CHECK_FALSE(IsPrivateInMemoryDatabase(SqliteConnectInfo { .database = "app.db" }));
+    // SQLite's rules for the parameters: the last occurrence wins, a #fragment ends the query.
+    auto const uri = [&](std::string database) {
+        return SqliteConnectInfo { .database = std::move(database), .flags = UriFlags };
+    };
+    CHECK_FALSE(IsPrivateInMemoryDatabase(uri("file:x?mode=memory&cache=shared")));
+    CHECK_FALSE(IsPrivateInMemoryDatabase(uri("file:x?vfs=win32&cache=shared&mode=memory")));
+    CHECK_FALSE(IsPrivateInMemoryDatabase(uri("file:x?mode=memory&mode=rw")));
+    CHECK(IsPrivateInMemoryDatabase(uri("file:x?mode=rw&mode=memory")));
+    CHECK(IsPrivateInMemoryDatabase(uri("file:x?mode=memory&cache=shared&cache=private")));
+    CHECK(IsPrivateInMemoryDatabase(uri("file:x?mode=memory#cache=shared")));
+    CHECK_FALSE(IsPrivateInMemoryDatabase(uri("file:x#?mode=memory")));
+    // An empty path is a private temporary database whatever its cache says: SQLite ignores shared cache for it.
+    CHECK(IsPrivateInMemoryDatabase(uri("file:?cache=shared")));
+    // An ODBC connection string: see "Relation routing: a mapper follows the default connect info only when it
+    // equals it".
 }
 
 TEST_CASE("Field: int", "[DataMapper],[Field]")
@@ -668,17 +757,18 @@ TEST_CASE_METHOD(SqlTestFixture, "ExecuteDirect", "[DataMapper]")
     CHECK(date.value().value() == dateFromDataMapper.value().value());
 }
 
+/// The row of the "Query builder" test's query: the two columns it selects.
+struct QueryBuilderResult
+{
+    Field<int> a;
+    Field<int> b;
+};
+
 TEST_CASE_METHOD(SqlTestFixture, "Query builder", "[DataMapper]")
 {
-
     auto dm = DataMapper();
 
     auto const query = dm.Query().FromTable("That").Select().Distinct().Fields("a", "b").All();
-
-    struct QueryResult
-    {
-        Field<SqlDateTime> date;
-    };
 
     auto stmt = SqlStatement(dm.Connection());
 
@@ -693,8 +783,10 @@ TEST_CASE_METHOD(SqlTestFixture, "Query builder", "[DataMapper]")
 
         (void) stmt.ExecuteDirect(R"SQL(INSERT INTO "That" ("a", "b", "c") VALUES (1, 2, 3))SQL");
 
-        auto const result = dm.Query<QueryResult>(query);
+        auto const result = dm.Query<QueryBuilderResult>(query);
         REQUIRE(result.size() == 1);
+        CHECK(result[0].a.Value() == 1);
+        CHECK(result[0].b.Value() == 2);
     }
 }
 

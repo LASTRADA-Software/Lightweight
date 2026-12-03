@@ -2,7 +2,9 @@
 
 #include "Utils.hpp"
 
-#include <Lightweight/DataBinder/SqlRawColumn.hpp>
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    #include <Lightweight/DataBinder/SqlRawColumn.hpp>
+#endif
 #include <Lightweight/Lightweight.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -129,6 +131,14 @@ TEST_CASE_METHOD(SqlTestFixture, "UPDATE ... RETURNING reports affected rows/col
     // Reliable regardless of driver: the statement executed and the row genuinely changed,
     // independent of whether the driver surfaces the RETURNING result set as a fetchable cursor.
     CHECK(cursor.NumColumnsAffected() == 1);
+    if (stmt.DriverId() == SqlDriverId::Sqlite3)
+    {
+        // SQLite counts the changed rows when the statement completes; the native driver steps it lazily, so the
+        // count reads 0 until the returned rows are fetched to their end (Driver::Sqlite3::NumRowsAffected).
+        CHECK(cursor.NumRowsAffected() == 0);
+        REQUIRE(cursor.FetchRow());
+        CHECK_FALSE(cursor.FetchRow());
+    }
     CHECK(cursor.NumRowsAffected() == 1);
 }
 
@@ -698,11 +708,14 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlResultCursor::ColumnSqlType reports the des
 
     auto const firstName = cursor.ColumnSqlType(1);
     REQUIRE(firstName.has_value());
-    constexpr auto TextTypes = std::array<SQLSMALLINT, 4> { SQL_VARCHAR, SQL_WVARCHAR, SQL_LONGVARCHAR, SQL_WLONGVARCHAR };
+    constexpr auto TextTypes = std::array { SqlResultColumnType::VarChar,
+                                            SqlResultColumnType::WVarChar,
+                                            SqlResultColumnType::LongVarChar,
+                                            SqlResultColumnType::WLongVarChar };
     CHECK(std::ranges::contains(TextTypes, *firstName));
     auto const salary = cursor.ColumnSqlType(2);
     REQUIRE(salary.has_value());
-    CHECK((*salary == SQL_INTEGER || *salary == SQL_BIGINT));
+    CHECK((*salary == SqlResultColumnType::Integer || *salary == SqlResultColumnType::BigInt));
     // A column the result set does not have is reported as an error, not a type.
     CHECK_FALSE(cursor.ColumnSqlType(3).has_value());
 }
@@ -718,8 +731,32 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlResultCursor::ColumnSqlType tells a native 
     auto cursor = stmt.ExecuteDirect(R"(SELECT "ID" FROM "ColumnSqlTypeGuid")");
     auto const sqlType = cursor.ColumnSqlType(1);
     REQUIRE(sqlType.has_value());
-    CHECK((*sqlType == SQL_GUID) == stmt.Connection().QueryFormatter().HasNativeGuidType());
+    CHECK((*sqlType == SqlResultColumnType::Guid) == stmt.Connection().QueryFormatter().HasNativeGuidType());
 }
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+TEST_CASE_METHOD(SqlTestFixture, "Driver::Odbc::ColumnName reports the described column names", "[SqlStatement]")
+{
+    auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // an ODBC driver function
+    CreateEmployeesTable(stmt);
+    FillEmployeesTable(stmt);
+
+    auto cursor = stmt.ExecuteDirect(R"(SELECT "FirstName" AS "Vorname", "Salary" AS "Gehalt_Ä" FROM "Employees")");
+    auto const columnName = [&stmt](SqlColumnIndex column) {
+        return Driver::VisitRequired(stmt.DriverHandle(), "column name", [column](Driver::Odbc::Statement const& handle) {
+            return Driver::Odbc::ColumnName(handle, column);
+        });
+    };
+
+    auto const first = columnName(1);
+    REQUIRE(first.has_value());
+    CHECK(*first == "Vorname");
+    auto const second = columnName(2);
+    REQUIRE(second.has_value());
+    CHECK(*second == "Gehalt_Ä");
+}
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlStatement::ConsumePendingResults", "[SqlStatement]")
 {
@@ -785,6 +822,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 // SqlStatement::ExecuteBatch (raw columns) with a parameter status array
 // ================================================================================================
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 namespace
 {
 
@@ -813,12 +851,15 @@ std::string DescribeParamStatus(std::span<SQLUSMALLINT const> status)
 }
 
 } // namespace
+#endif
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "raw ExecuteBatch reports per-row status", "[SqlStatement]")
 {
     using namespace SqlColumnTypeDefinitions;
 
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // SqlRawColumn batches are ODBC parameter arrays
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("raw_batch_status").PrimaryKey("ID", Integer {}).Column("V", Integer {});
     });
@@ -859,12 +900,14 @@ TEST_CASE_METHOD(SqlTestFixture, "raw ExecuteBatch reports per-row status", "[Sq
     CHECK(SqlStatement {}.ExecuteDirectScalar<int64_t>(R"(SELECT COUNT(*) FROM "raw_batch_status" WHERE "ID" >= 10)")
           == std::optional<int64_t> { 2 });
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture,
                  "ExecuteBatchNative column-wise leaves the statement ready for a single Execute",
                  "[SqlStatement]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // native parameter arrays are the ODBC driver's
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("native_batch_then_single")
             .PrimaryKey("Id", SqlColumnTypeDefinitions::Integer {})
@@ -954,10 +997,11 @@ struct SqlDataBinder<OverwrittenWhenDestroyed>
 {
     /// Binds the text @p value points at, in place.
     /// @return What the @c std::string binder returns.
-    static SQLRETURN InputParameter(SQLHSTMT stmt,
-                                    SQLUSMALLINT column,
+    static SqlResult InputParameter(auto& stmt,
+                                    SqlColumnIndex column,
                                     OverwrittenWhenDestroyed const& value,
                                     SqlDataBinderCallback& cb) noexcept
+        requires requires { SqlDataBinder<std::string>::InputParameter(stmt, column, *value.text, cb); }
     {
         return SqlDataBinder<std::string>::InputParameter(stmt, column, *value.text, cb);
     }
@@ -1052,6 +1096,24 @@ TEST_CASE_METHOD(SqlTestFixture, "ExecuteDirectScalar of an empty result set", "
     CHECK(stmt.ExecuteDirectScalar<int64_t>(R"(SELECT COUNT(*) FROM "scalar_empty")") == std::optional<int64_t> { 0 });
 }
 
+namespace
+{
+
+/// On a driver that binds a buffer for a narrow text column (ODBC), requires the buffer of the first column of
+/// @p stmt's result to be @p boundSize bytes, its terminator included. The native SQLite3 driver binds none.
+/// @param stmt The statement whose result is checked.
+/// @param boundSize The expected buffer size in bytes.
+void RequireDeclaredBoundTextSize([[maybe_unused]] SqlStatement& stmt, [[maybe_unused]] std::size_t boundSize)
+{
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    Driver::VisitIfSupported(stmt.DriverHandle(), [&](Driver::Odbc::Statement const& odbcStmt) {
+        REQUIRE(Driver::Odbc::DeclaredBoundColumnSize(odbcStmt, 1, SqlOutputColumnLength::Octets) + 1 == boundSize);
+    });
+#endif
+}
+
+} // namespace
+
 TEST_CASE_METHOD(SqlTestFixture, "Narrow string output at the bound buffer's size", "[SqlStatement]")
 {
     // A TEXT column has no declared length short enough to size the buffer by, so a std::string is bound
@@ -1088,7 +1150,8 @@ TEST_CASE_METHOD(SqlTestFixture, "Narrow string output at the bound buffer's siz
         // Where the driver cannot read a bound column again, the buffer would be the column's declared
         // length: the boundary above holds there only if the driver reports no usable one for TEXT.
         auto cursor = stmt.ExecuteDirect(query);
-        REQUIRE(detail::DeclaredBoundColumnSize(stmt.NativeHandle(), 1, SqlOutputColumnLength::Octets) + 1 == BoundSize);
+        // The native SQLite3 driver binds no buffer at all: its readers read each value in full.
+        RequireDeclaredBoundTextSize(stmt, BoundSize);
     }
 
     // Reading the rest of a truncated bound column needs SQLGetData on a bound column, which the MS SQL
@@ -1418,14 +1481,14 @@ struct FailingOutputColumn
 template <>
 struct Lightweight::SqlDataBinder<FailingOutputColumn>
 {
-    static SQLRETURN OutputColumn(SQLHSTMT /*stmt*/,
-                                  SQLUSMALLINT /*column*/,
+    static SqlResult OutputColumn(auto& /*stmt*/,
+                                  SqlColumnIndex /*column*/,
                                   FailingOutputColumn* result,
-                                  SQLLEN* /*indicator*/,
+                                  SqlIndicator* /*indicator*/,
                                   SqlDataBinderCallback& cb) noexcept
     {
         cb.PlanPostProcessOutputColumn([result] { ++result->postProcessed; });
-        return SQL_ERROR;
+        return SqlResult::Error;
     }
 };
 
@@ -1664,7 +1727,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlTime: reading leaves no stale fraction", "[
         CHECK(read.sqlValue.second == written.sqlValue.second);
         CHECK(read.sqlValue.fraction == 0);
     };
-    constexpr auto StaleFraction = SQLUINTEGER { 999'999 };
+    constexpr auto StaleFraction = decltype(written.sqlValue.fraction) { 999'999 };
     auto const query = R"(SELECT "Id", "Value" FROM "time_fraction" ORDER BY "Id")"sv;
     for (auto const depth: { PrefetchDepthDefault, std::size_t { 1 } })
     {
@@ -1786,6 +1849,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     }
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "Bound column: a value longer than its buffer of unknown length is read in full",
                  "[SqlStatement][BindOnce]")
@@ -1795,6 +1859,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     // indicator such a driver leaves, on a fetched row whose columns are not bound.
     constexpr auto ValueLength = std::size_t { 700 };
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // the ODBC binders' post-processing of a bound column
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("BoundNoTotal")
             .PrimaryKey("Id", SqlColumnTypeDefinitions::Integer {})
@@ -1815,12 +1880,13 @@ TEST_CASE_METHOD(SqlTestFixture,
 
     auto cursor = stmt.ExecuteDirect(R"(SELECT "Text", "WideText", "WideText", "Blob" FROM "BoundNoTotal")"sv);
     REQUIRE(cursor.FetchRow());
-    auto* const hStmt = stmt.NativeHandle();
+    auto* const hStmt = Driver::Odbc::NativeHandle(stmt);
+    auto odbcStmt = Driver::Odbc::Statement { .handle = hStmt };
 
     // Each read starts from what a bound buffer of the default size holds; the columns are read in order.
     auto narrow = std::string(detail::DefaultBoundColumnSize, '\0');
     auto indicator = SQLLEN { SQL_NO_TOTAL };
-    SqlDataBinder<std::string>::PostProcessOutputColumn(hStmt, 1, &narrow, &indicator);
+    SqlDataBinder<std::string>::PostProcessOutputColumn(odbcStmt, 1, &narrow, &indicator);
     CHECK(narrow == text);
     CHECK(std::cmp_equal(indicator, text.size()));
 
@@ -1831,14 +1897,14 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto direct = std::u16string(detail::DefaultBoundColumnSize, u'\0');
     indicator = SQL_NO_TOTAL;
     auto const directLength =
-        detail::ReadBoundValueOfUnknownLength<SqlBasicStringOperations<std::u16string>, sizeof(char16_t), 1>(
+        Driver::Odbc::ReadBoundValueOfUnknownLength<SqlBasicStringOperations<std::u16string>, sizeof(char16_t), 1>(
             hStmt, 3, SQL_C_WCHAR, &direct, &indicator);
     direct.resize(directLength);
     CHECK(direct == wide);
 
     auto binary = SqlBinary(detail::DefaultBoundColumnSize, std::uint8_t { 0 });
     indicator = SQL_NO_TOTAL;
-    binary.resize(detail::ReadBoundValueOfUnknownLength<detail::ContainerBufferOperations, 1, 0>(
+    binary.resize(Driver::Odbc::ReadBoundValueOfUnknownLength<detail::ContainerBufferOperations, 1, 0>(
         hStmt, 4, SQL_C_BINARY, &binary, &indicator));
     CHECK((binary == blob)); // no printer for SqlBinary
 
@@ -1847,7 +1913,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     indicator = SQL_NO_TOTAL;
     try
     {
-        SqlDataBinder<std::string>::PostProcessOutputColumn(hStmt, 9, &unreadable, &indicator);
+        SqlDataBinder<std::string>::PostProcessOutputColumn(odbcStmt, 9, &unreadable, &indicator);
         FAIL("the read of a column that does not exist succeeded");
     }
     catch (SqlException const& error)
@@ -1855,7 +1921,9 @@ TEST_CASE_METHOD(SqlTestFixture,
         CHECK(error.info().sqlState == "22001");
     }
 }
+#endif
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 namespace
 {
 
@@ -1895,20 +1963,23 @@ std::string SqlStateOf(Read const& read)
 }
 
 } // namespace
+#endif
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture,
                  "Bound column: the read of a value of unknown length checks what the driver reports",
                  "[SqlStatement][BindOnce]")
 {
     auto stmt = SqlStatement {};
-    auto* const hStmt = stmt.NativeHandle();
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // drives the ODBC driver's re-read with scripted answers
+    auto* const hStmt = Driver::Odbc::NativeHandle(stmt);
     using Ops = detail::ContainerBufferOperations;
     auto const read = [&](std::vector<ScriptedChunk> const& script,
                           std::size_t maxBytes = detail::MaxUnknownLengthValueBytes) {
         auto calls = std::size_t { 0 };
         auto buffer = std::vector<std::uint8_t>(detail::DefaultBoundColumnSize);
         auto indicator = SQLLEN { SQL_NO_TOTAL };
-        auto const length = detail::ReadBoundValueOfUnknownLength<Ops, 1, 0>(
+        auto const length = Driver::Odbc::ReadBoundValueOfUnknownLength<Ops, 1, 0>(
             hStmt, 1, SQL_C_BINARY, &buffer, &indicator, ScriptedGetData(script, calls), maxBytes);
         CHECK(std::cmp_equal(indicator, length));
         return length;
@@ -1934,7 +2005,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     auto buffer = std::vector<std::uint8_t>(detail::DefaultBoundColumnSize);
     auto indicator = SQLLEN { SQL_NO_TOTAL };
     auto const nullScript = std::vector<ScriptedChunk> { { .returnCode = SQL_SUCCESS, .indicator = SQL_NULL_DATA } };
-    CHECK(detail::ReadBoundValueOfUnknownLength<Ops, 1, 0>(
+    CHECK(Driver::Odbc::ReadBoundValueOfUnknownLength<Ops, 1, 0>(
               hStmt, 1, SQL_C_BINARY, &buffer, &indicator, ScriptedGetData(nullScript, calls))
           == 0);
     CHECK(indicator == SQL_NULL_DATA);
@@ -1945,10 +2016,11 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "[SqlStatement][BindOnce]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // the ODBC driver's UTF-16 staging buffer
     auto cursor = stmt.ExecuteDirect(
         R"(SELECT "v" FROM (SELECT 1 AS "k", 'first' AS "v" UNION ALL SELECT 2, 'second') "t" ORDER BY "k")"sv);
     REQUIRE(cursor.FetchRow());
-    auto* const hStmt = stmt.NativeHandle();
+    auto* const hStmt = Driver::Odbc::NativeHandle(stmt);
 
     // The read grows the staging buffer (moving it), then fails.
     auto const script = std::vector<ScriptedChunk> { { .returnCode = SQL_SUCCESS_WITH_INFO, .indicator = SQL_NO_TOTAL },
@@ -1974,10 +2046,11 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "[SqlStatement][BindOnce]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // the ODBC driver's UTF-16 staging buffer
     auto cursor = stmt.ExecuteDirect(
         R"(SELECT "v" FROM (SELECT 1 AS "k", 'first' AS "v" UNION ALL SELECT 2, 'second') "t" ORDER BY "k")"sv);
     REQUIRE(cursor.FetchRow());
-    auto* const hStmt = stmt.NativeHandle();
+    auto* const hStmt = Driver::Odbc::NativeHandle(stmt);
 
     // Column 0 is the bookmark column, and bookmarks are off: every driver refuses to bind it, so the read
     // of the value succeeds and binding the staging buffer to that column again fails.
@@ -2045,8 +2118,10 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "[SqlStatement][BindOnce]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // the ODBC driver's pre-fetch step
     auto cursor = stmt.ExecuteDirect(R"(SELECT 'first')"sv);
-    auto* const hStmt = stmt.NativeHandle();
+    auto* const hStmt = Driver::Odbc::NativeHandle(stmt);
+    auto statement = Driver::StatementHandle { Driver::Odbc::Statement { .handle = hStmt } };
     using Ops = SqlBasicStringOperations<std::string>;
 
     // The container's storage moved since the column was bound (boundData is elsewhere): the pre-fetch step
@@ -2063,28 +2138,29 @@ TEST_CASE_METHOD(SqlTestFixture,
         .column = 0,
         .cType = SQL_C_CHAR,
     };
-    CHECK_FALSE(SQL_SUCCEEDED((detail::RestoreBoundBuffer<Ops, std::string, 1, 1>(step, hStmt))));
+    CHECK_FALSE(Succeeded((Driver::Odbc::RestoreBoundBuffer<Ops, std::string, 1, 1>(step, statement))));
     CHECK(step.boundData == elsewhere.data()); // not recorded as bound
 
     // The next fetch's step binds it again (here to the real column) instead of trusting the failed bind.
     step.column = 1;
-    REQUIRE(SQL_SUCCEEDED((detail::RestoreBoundBuffer<Ops, std::string, 1, 1>(step, hStmt))));
+    REQUIRE(Succeeded((Driver::Odbc::RestoreBoundBuffer<Ops, std::string, 1, 1>(step, statement))));
     CHECK(step.boundData == value.data());
     REQUIRE(SQL_SUCCEEDED(SQLFetch(hStmt)));
     REQUIRE(indicator == 5);
     CHECK(std::string_view { value.data(), 5 } == "first");
     REQUIRE(SQL_SUCCEEDED(SQLFreeStmt(hStmt, SQL_UNBIND))); // the value goes before the statement
 }
+#endif
 
 namespace
 {
 /// The distinct input indicator and staging buffer slots a SlotProbe parameter was handed.
 struct ParameterSlotRecorder
 {
-    std::vector<SQLLEN const*> indicators;
+    std::vector<SqlIndicator const*> indicators;
     std::vector<std::byte const*> stagingBuffers;
 
-    void Record(SQLLEN const* indicator, std::byte const* stagingBuffer)
+    void Record(SqlIndicator const* indicator, std::byte const* stagingBuffer)
     {
         if (!std::ranges::contains(indicators, indicator))
             indicators.push_back(indicator);
@@ -2105,15 +2181,16 @@ struct SlotProbe
 template <>
 struct Lightweight::SqlDataBinder<SlotProbe>
 {
-    static SQLRETURN InputParameter(SQLHSTMT hStmt,
-                                    SQLUSMALLINT column,
+    // Generic over the driver's statement: the slots are the SqlStatement's, whichever driver binds.
+    static SqlResult InputParameter(auto& stmt,
+                                    SqlColumnIndex column,
                                     SlotProbe const& value,
                                     SqlDataBinderCallback& cb) noexcept
     {
         auto const* const indicator = cb.ProvideInputIndicator();
         auto const* const stagingBuffer = cb.ProvideBatchStagingBuffer(sizeof(value.value));
         value.recorder->Record(indicator, stagingBuffer);
-        return SqlDataBinder<int>::InputParameter(hStmt, column, value.value, cb);
+        return SqlDataBinder<int>::InputParameter(stmt, column, value.value, cb);
     }
 
     static std::string Inspect(SlotProbe const& value) noexcept
@@ -2318,6 +2395,8 @@ TEST_CASE_METHOD(SqlTestFixture,
     // again: had the second bind taken parameter 1's slot, parameter 1 would read 8 bytes of a 3-byte value, and had
     // either direct query released parameter 1's UTF-16 copy, it would read freed memory.
     auto stmt = SqlStatement {};
+    // The native SQLite3 driver binds a parameter to a prepared statement: none exists before ExecuteDirect().
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3);
     auto const first = std::u8string { u8"abc" };
     auto const second = std::u8string { u8"defgh" };
     auto const longer = std::u8string { u8"12345678" };
@@ -2351,15 +2430,16 @@ struct ProbedValue
 template <typename T>
 struct Lightweight::SqlDataBinder<ProbedValue<T>>
 {
-    static SQLRETURN InputParameter(SQLHSTMT hStmt,
-                                    SQLUSMALLINT column,
+    // Generic over the driver's statement: the slots are the SqlStatement's, whichever driver binds.
+    static SqlResult InputParameter(auto& stmt,
+                                    SqlColumnIndex column,
                                     ProbedValue<T> const& probed,
                                     SqlDataBinderCallback& cb) noexcept
     {
         auto const* const indicator = cb.ProvideInputIndicator();
-        auto const* const stagingBuffer = cb.ProvideBatchStagingBuffer(sizeof(SQLLEN));
+        auto const* const stagingBuffer = cb.ProvideBatchStagingBuffer(sizeof(SqlIndicator));
         probed.recorder->Record(indicator, stagingBuffer);
-        return SqlDataBinder<T>::InputParameter(hStmt, column, probed.value, cb);
+        return SqlDataBinder<T>::InputParameter(stmt, column, probed.value, cb);
     }
 
     static std::string Inspect(ProbedValue<T> const& /*probed*/) noexcept
@@ -2548,10 +2628,10 @@ TEST_CASE_METHOD(SqlTestFixture,
     stmt.Prepare(std::format(R"(INSERT INTO "ManyParameters" ({}) VALUES ({}))", columns, markers));
     stmt.BindInputParameter(ParameterCount, first.back());
     for (auto const index: std::views::iota(1, ParameterCount))
-        stmt.BindInputParameter(static_cast<SQLSMALLINT>(index), first[static_cast<std::size_t>(index - 1)]);
+        stmt.BindInputParameter(static_cast<std::int16_t>(index), first[static_cast<std::size_t>(index - 1)]);
     (void) stmt.Execute();
     for (auto const index: std::views::iota(1, ParameterCount + 1) | std::views::reverse)
-        stmt.BindInputParameter(static_cast<SQLSMALLINT>(index), second[static_cast<std::size_t>(index - 1)]);
+        stmt.BindInputParameter(static_cast<std::int16_t>(index), second[static_cast<std::size_t>(index - 1)]);
     (void) stmt.Execute();
 
     // One column read per call, in order, as drivers other than SQLite refuse to read a column twice or out of order.
@@ -2563,7 +2643,7 @@ TEST_CASE_METHOD(SqlTestFixture,
         for (auto const index: std::views::iota(1, ParameterCount + 1))
         {
             INFO("column " << index);
-            CHECK(cursor.GetColumn<std::string>(static_cast<SQLUSMALLINT>(index))
+            CHECK(cursor.GetColumn<std::string>(static_cast<SqlColumnIndex>(index))
                   == (*expected)[static_cast<std::size_t>(index - 1)]);
         }
     }
@@ -2590,9 +2670,11 @@ TEST_CASE_METHOD(SqlTestFixture, "Binding through a statement without a handle f
     CHECK(taken.IsAlive());
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "A raw column batch leaves the statement binding one row again", "[SqlStatement]")
 {
     auto stmt = SqlStatement {};
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // raw-column batches bind ODBC parameter arrays
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("RawBatchThenSingle")
             .RequiredColumn("Id", SqlColumnTypeDefinitions::Integer {})
@@ -2627,3 +2709,4 @@ TEST_CASE_METHOD(SqlTestFixture, "A raw column batch leaves the statement bindin
     }
     CHECK_FALSE(cursor.FetchRow());
 }
+#endif

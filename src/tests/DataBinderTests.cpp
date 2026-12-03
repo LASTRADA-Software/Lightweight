@@ -76,25 +76,31 @@ struct Lightweight::SqlDataBinder<CustomType>
 {
     static constexpr auto ColumnType = SqlDataBinder<decltype(CustomType::value)>::ColumnType;
 
-    static SQLRETURN InputParameter(SQLHSTMT hStmt,
-                                    SQLUSMALLINT column,
+    static SqlResult InputParameter(auto& stmt,
+                                    SqlColumnIndex column,
                                     CustomType const& value,
                                     SqlDataBinderCallback& cb) noexcept
     {
-        return SqlDataBinder<int>::InputParameter(hStmt, column, value.value, cb);
+        return SqlDataBinder<int>::InputParameter(stmt, column, value.value, cb);
     }
 
-    static SQLRETURN OutputColumn(
-        SQLHSTMT hStmt, SQLUSMALLINT column, CustomType* result, SQLLEN* indicator, SqlDataBinderCallback& callback) noexcept
+    static SqlResult OutputColumn(auto& stmt,
+                                  SqlColumnIndex column,
+                                  CustomType* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& callback) noexcept
     {
         callback.PlanPostProcessOutputColumn([result]() { result->value = PostProcess(result->value); });
-        return SqlDataBinder<int>::OutputColumn(hStmt, column, &result->value, indicator, callback);
+        return SqlDataBinder<int>::OutputColumn(stmt, column, &result->value, indicator, callback);
     }
 
-    static SQLRETURN GetColumn(
-        SQLHSTMT hStmt, SQLUSMALLINT column, CustomType* result, SQLLEN* indicator, SqlDataBinderCallback const& cb) noexcept
+    static SqlResult GetColumn(auto& stmt,
+                               SqlColumnIndex column,
+                               CustomType* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& cb) noexcept
     {
-        return SqlDataBinder<int>::GetColumn(hStmt, column, &result->value, indicator, cb);
+        return SqlDataBinder<int>::GetColumn(stmt, column, &result->value, indicator, cb);
     }
 
     static constexpr int PostProcess(int value) noexcept
@@ -1300,7 +1306,7 @@ TEMPLATE_LIST_TEST_CASE("SqlDataBinder specializations", "[SqlDataBinder]", Type
 
         // Connecting to the database (using the default connection) the verbose way,
         // purely to demonstrate how to do it.
-        auto conn = SqlConnection { SqlConnection::DefaultConnectionString() };
+        auto conn = SqlConnection { SqlConnection::DefaultConnectInfo() };
 
         if constexpr (requires { TestTypeTraits<TestType>::blacklist; })
         {
@@ -1554,6 +1560,10 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlWideString read from VARCHAR column", "[Sql
         // so the raw Windows-1252 bytes round-trip correctly without any conversion.
         if (stmt.Connection().ServerType() != SqlServerType::SQLITE)
             SKIP();
+        // The Latin-1 widening of bytes that are not UTF-8 is the ODBC SQLite driver's; the native driver reads
+        // the stored bytes as SQLite converts them (an invalid byte becomes U+FFFD), pinned in Sqlite3DriverTests.cpp
+        // ("Native: text that is not UTF-8 is stored unchanged and read as SQLite converts it").
+        UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3);
 
         std::ignore = stmt.Execute("Stra\xdf"
                                    "e mit H\xe4usern"sv);
@@ -1616,6 +1626,10 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlWideString read from VARCHAR column", "[Sql
         // unmodified on SQLite, so 100 'ä' bytes (0xE4) widen to 100 L'\u00e4' on read-back.
         if (stmt.Connection().ServerType() != SqlServerType::SQLITE)
             SKIP();
+        // The Latin-1 widening of bytes that are not UTF-8 is the ODBC SQLite driver's; the native driver reads
+        // the stored bytes as SQLite converts them (an invalid byte becomes U+FFFD), pinned in Sqlite3DriverTests.cpp
+        // ("Native: text that is not UTF-8 is stored unchanged and read as SQLite converts it").
+        UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3);
 
         std::ignore = stmt.Execute(std::string(100, '\xe4'));
         auto const expectedWide = SqlWideString<100> { std::wstring(100, L'\u00e4') };
@@ -2760,7 +2774,7 @@ struct CharBatchRow
     char value {};
     std::optional<char> maybe {};
 };
-static_assert(sizeof(CharBatchRow) % alignof(SQLLEN) == 0);
+static_assert(sizeof(CharBatchRow) % alignof(SqlIndicator) == 0);
 
 void CreateCharTestTable(SqlStatement& stmt)
 {
@@ -2820,6 +2834,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlDataBinder<char>: round-trip", "[SqlDataBin
 
     SECTION("ExecuteBatchNative (column-wise)")
     {
+        UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3); // native ODBC parameter arrays
         auto const ids = std::array<int64_t, 3> { 1, 2, 3 };
         auto const values = std::array { 'A', 'B', 'C' };
 
@@ -3816,6 +3831,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlVariant: GetColumn for VARBINARY columns", 
     REQUIRE_FALSE(result.IsNull());
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "std::optional<T>::OutputColumn: nullptr result returns SQL_ERROR", "[SqlDataBinder]")
 {
     // Pin the early-return branch when the result pointer is null. We cannot
@@ -3836,11 +3852,11 @@ TEST_CASE_METHOD(SqlTestFixture, "std::optional<T>::OutputColumn: nullptr result
         }
 
         void PlanPreFetchOutputColumn(SqlOutputColumnPreFetch const& /*step*/) override {}
-        SQLLEN* ProvideInputIndicator() override
+        SqlIndicator* ProvideInputIndicator() override
         {
             return nullptr;
         }
-        SQLLEN* ProvideInputIndicators(size_t /*rowCount*/) override
+        SqlIndicator* ProvideInputIndicators(size_t /*rowCount*/) override
         {
             return nullptr;
         }
@@ -3859,12 +3875,14 @@ TEST_CASE_METHOD(SqlTestFixture, "std::optional<T>::OutputColumn: nullptr result
         }
     };
     DummyCallback cb;
-    auto const rv = SqlDataBinder<std::optional<int>>::OutputColumn(nullptr, 1, nullptr, &indicator, cb);
-    CHECK(rv == SQL_ERROR);
+    auto stmt = Driver::Odbc::Statement {};
+    auto const rv = SqlDataBinder<std::optional<int>>::OutputColumn(stmt, 1, nullptr, &indicator, cb);
+    CHECK(rv == SqlResult::Error);
 
     // A callback that knows nothing about parameter types says so, rather than guessing one.
     CHECK(!cb.DescribeInputParameterType(1).has_value());
 }
+#endif
 
 // =============================================================================
 // SqlFixedString self-comparison and additional branch coverage
@@ -3940,6 +3958,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlFixedString: TrimRight stops at non-whitesp
     }
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "SqlFixedString: PostProcessOutputColumn modes", "[SqlFixedString]")
 {
     using Variable = SqlAnsiString<10>;
@@ -3999,6 +4018,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlFixedString: PostProcessOutputColumn modes"
         CHECK(str.size() == 10);
     }
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture, "Single-character string round-trip", "[SqlDataBinder][Unicode]")
 {
@@ -4029,6 +4049,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Single-character string round-trip", "[SqlData
     }
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 // detail::ReadRawColumnArrayData is the body of GetRawColumnArrayData with its SQLGetData call made
 // replaceable. No conforming driver reports these indicators, so a scripted source is the only way to
 // reach the checks. An unchecked negative indicator became a huge size for resize(), and since the
@@ -4103,6 +4124,7 @@ TEST_CASE("GetRawColumnArrayData: length indicators", "[SqlDataBinder]")
         CHECK(read({ { SQL_SUCCESS_WITH_INFO, (std::numeric_limits<SQLLEN>::max)() } }).first == SQL_ERROR);
     }
 }
+#endif
 
 // NOLINTEND(readability-container-size-empty, bugprone-unchecked-optional-access)
 
@@ -4751,6 +4773,7 @@ TEST_CASE_METHOD(SqlTestFixture, "A value longer than a fixed-capacity string is
     ReadLongValueIntoFixedString<SqlWideString<8>>(stmt, source);
 }
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE("ReadRawColumnArrayData offers a fixed-capacity array no more than its room", "[SqlDataBinder]")
 {
     // A driver that fills every buffer it is given, reporting a 500-unit value with or without its length.
@@ -4794,6 +4817,7 @@ TEST_CASE("A right-trimmed UTF-16 fixed string read shorter than before keeps no
     SqlBasicStringOperations<String>::PostProcessOutputColumn(&value, static_cast<SQLLEN>(2 * sizeof(char16_t)));
     CHECK((std::u16string_view { value.data(), value.size() } == u"ab"));
 }
+#endif
 
 TEST_CASE("SqlDynamicBinary: constructed from a list of bytes", "[SqlDataBinder]")
 {
@@ -4909,7 +4933,7 @@ TEST_CASE_METHOD(SqlTestFixture,
         while (cursor.FetchRow())
         {
             auto& row = rows.emplace_back();
-            for (auto const column: std::views::iota(SQLUSMALLINT { 1 }, SQLUSMALLINT { 6 }))
+            for (auto const column: std::views::iota(SqlColumnIndex { 1 }, SqlColumnIndex { 6 }))
                 row.push_back(cursor.GetColumn<SqlVariant>(column));
         }
         REQUIRE(rows.size() == 3);
@@ -4972,7 +4996,11 @@ TEST_CASE_METHOD(SqlTestFixture,
     stmt.Connection().SetDefaultPrefetchDepth(PrefetchDepthDefault);
     auto const prefetched = readRaw();
     REQUIRE(prefetched.size() == 2);
-    CHECK(prefetched[0].IsNull());
+    // The native SQLite3 driver has no block prefetch: it reads the text at every depth.
+    if (stmt.DriverId() == SqlDriverId::Sqlite3)
+        CHECK(prefetched[0].TryGetStringView() == std::optional<std::string_view> { "hello" });
+    else
+        CHECK(prefetched[0].IsNull());
     CHECK(prefetched[1].TryGetLongLong() == std::optional<long long> { 7 });
 
     // The ways out the documentation names read it as the text.
@@ -5122,17 +5150,18 @@ struct SqlDataBinder<WrappedAnniversary>
     /// The year of @p value if it cannot be written, forwarded to the date's binder.
     /// @param value The value to write.
     /// @return Its year if the value is refused, otherwise @c std::nullopt.
-    [[nodiscard]] static constexpr std::optional<SQLSMALLINT> UnwritableYear(WrappedAnniversary const& value) noexcept
+    [[nodiscard]] static constexpr std::optional<std::int16_t> UnwritableYear(WrappedAnniversary const& value) noexcept
     {
         return SqlDataBinder<SqlDate>::UnwritableYear(value.date);
     }
 
     /// Binds the date of @p value.
     /// @return What the date's binder returns.
-    static SQLRETURN InputParameter(SQLHSTMT stmt,
-                                    SQLUSMALLINT column,
+    static SqlResult InputParameter(auto& stmt,
+                                    SqlColumnIndex column,
                                     WrappedAnniversary const& value,
                                     SqlDataBinderCallback& cb) noexcept
+        requires requires { SqlDataBinder<SqlDate>::InputParameter(stmt, column, value.date, cb); }
     {
         return SqlDataBinder<SqlDate>::InputParameter(stmt, column, value.date, cb);
     }
@@ -5158,7 +5187,7 @@ static_assert(!SqlBinderChecksYear<Field<int>>);
 //     static std::optional<int> UnwritableYear(T const& value) noexcept
 // or the right return type without noexcept
 // stops the build wherever SqlBinderChecksYear<T> is evaluated (any batch of T) with "SqlDataBinder<T>::UnwritableYear
-// must be declared as static std::optional<SQLSMALLINT> UnwritableYear(T const& value) noexcept"; it cannot be
+// must be declared as static std::optional<std::int16_t> UnwritableYear(T const& value) noexcept"; it cannot be
 // checked here without breaking this file's build.
 
 TEST_CASE_METHOD(SqlTestFixture,
@@ -5300,20 +5329,30 @@ std::string BoolRowsOutcome(std::function<std::vector<bool>()> const& read)
     }
 }
 
-} // namespace
+/// The numbers of the "BoolFromInteger" table, its "V" column in "Id" order.
+constexpr auto BoolFromIntegerValues = std::array<std::int64_t, 6> { 0, 1, 2, -1, 255, 256 };
 
-TEST_CASE_METHOD(SqlTestFixture, "A bool reads 0 and 1 and fails with 22003 for any other number", "[SqlDataBinder]")
+/// Creates the "BoolFromInteger" table (BIGINT "Id", "V") and fills it with @c BoolFromIntegerValues, "Id" their index.
+/// @param stmt The statement to create and fill it with.
+void CreateBoolFromIntegerTable(SqlStatement& stmt)
 {
-    auto stmt = SqlStatement {};
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("BoolFromInteger")
             .PrimaryKey("Id", SqlColumnTypeDefinitions::Bigint {})
             .RequiredColumn("V", SqlColumnTypeDefinitions::Bigint {});
     });
-    auto const values = std::array<std::int64_t, 6> { 0, 1, 2, -1, 255, 256 };
-    for (auto const index: std::views::iota(std::size_t { 0 }, values.size()))
-        (void) stmt.ExecuteDirect(
-            std::format(R"(INSERT INTO "BoolFromInteger" ("Id", "V") VALUES ({}, {}))", index, values[index]));
+    for (auto const index: std::views::iota(std::size_t { 0 }, BoolFromIntegerValues.size()))
+        (void) stmt.ExecuteDirect(std::format(
+            R"(INSERT INTO "BoolFromInteger" ("Id", "V") VALUES ({}, {}))", index, BoolFromIntegerValues[index]));
+}
+
+} // namespace
+
+TEST_CASE_METHOD(SqlTestFixture, "A bool reads 0 and 1 and fails with 22003 for any other number", "[SqlDataBinder]")
+{
+    auto stmt = SqlStatement {};
+    CreateBoolFromIntegerTable(stmt);
+    auto const& values = BoolFromIntegerValues;
 
     // Every read but the row-wise fetch reads the number itself, per row and from the block alike: 0 and 1, and -1
     // where the driver may report a boolean true as -1 (PostgreSQL), else 22003.
@@ -5376,6 +5415,12 @@ TEST_CASE_METHOD(SqlTestFixture, "A bool reads 0 and 1 and fails with 22003 for 
               })
               == "22003");
     }
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "A bool read row-wise takes what the driver writes as SQL_C_BIT", "[SqlDataBinder]")
+{
+    auto stmt = SqlStatement {};
+    CreateBoolFromIntegerTable(stmt);
 
     // The row-wise fetch (FetchAllRowWise, and DataMapper All() through it) binds the record's bool in place as
     // SQL_C_BIT and so takes what the driver writes there: SQL Server fails 2 with 22003, PostgreSQL writes the low
@@ -5403,21 +5448,28 @@ TEST_CASE_METHOD(SqlTestFixture, "A bool reads 0 and 1 and fails with 22003 for 
             return result;
         });
     };
-    CHECK(rowWise("1 = 1") == std::string { isSqlite ? "011011" : "22003" });
+    // The row-wise fetch binds row arrays on the ODBC driver; the native SQLite3 driver has none and reads a record
+    // per row, by the rule of a bool read: every value but 0 and 1 fails with 22003.
+    auto const rowWiseFetches = stmt.Connection().SupportsNativeRowArrayFetch();
+    CHECK(rowWise("1 = 1") == std::string { isSqlite && rowWiseFetches ? "011011" : "22003" });
     auto const rowWise256 = [&]() -> std::string {
+        if (!rowWiseFetches)
+            return "22003";
         if (isSqlite)
             return "1";
         return isPostgres ? "0" : "22003";
     }();
     CHECK(rowWise(R"("V" = 256)") == rowWise256);
     auto const rowWiseMinusOne = [&]() -> std::string {
+        if (!rowWiseFetches)
+            return "22003";
         if (isSqlite)
             return "0";
         return isPostgres ? "1" : "22003";
     }();
     CHECK(rowWise(R"("V" = -1)") == rowWiseMinusOne);
     // PostgreSQL writes the low byte 0xFF, a boolean true reported as -1.
-    CHECK(rowWise(R"("V" = 255)") == std::string { isSqlite || isPostgres ? "1" : "22003" });
+    CHECK(rowWise(R"("V" = 255)") == std::string { rowWiseFetches && (isSqlite || isPostgres) ? "1" : "22003" });
 
     auto dm = DataMapper {};
     CHECK(BoolRowsOutcome([&] {
@@ -5426,7 +5478,7 @@ TEST_CASE_METHOD(SqlTestFixture, "A bool reads 0 and 1 and fails with 22003 for 
                   rows.push_back(record.V.Value());
               return rows;
           })
-          == std::string { isSqlite ? "011011" : "22003" });
+          == std::string { isSqlite && rowWiseFetches ? "011011" : "22003" });
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "A bool column round-trips, with and without prefetch", "[SqlDataBinder]")
@@ -5483,6 +5535,7 @@ struct BoolMinusOneRecord
     Field<std::optional<bool>> V;
 };
 
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
 TEST_CASE_METHOD(SqlTestFixture, "A bool reads a boolean true reported as -1 as true", "[SqlDataBinder]")
 {
     auto stmt = SqlStatement {};
@@ -5557,14 +5610,17 @@ TEST_CASE_METHOD(SqlTestFixture, "A bool reads a boolean true reported as -1 as 
         all += optionalText(record.V.Value());
     CHECK(all == "1-0");
 }
+#endif
 
 TEST_CASE_METHOD(SqlTestFixture,
                  "FetchAllRowWise keeps the rows of the blocks before a failing one, and only those",
                  "[SqlStatement]")
 {
     auto stmt = SqlStatement {};
+    // The native SQLite3 driver binds no row arrays, so there are no blocks: it reads per row (see the bool tests).
+    UNSUPPORTED_DRIVER(stmt, SqlDriverId::Sqlite3);
     if (stmt.Connection().ServerType() == SqlServerType::SQLITE)
-        SKIP("The SQLite driver writes 1 for any positive number through SQL_C_BIT, so no row fails.");
+        SKIP("The SQLite ODBC driver writes 1 for any positive number through SQL_C_BIT, so no row fails.");
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("BoolBlocks")
             .PrimaryKey("Id", SqlColumnTypeDefinitions::Bigint {})
@@ -5745,8 +5801,8 @@ TEST_CASE_METHOD(SqlTestFixture,
             read += variant.IsNull() ? "-" : variant.ToString();
         }
         // A SqlVariant read per row reads such a cell again as text; a block-prefetched one reads it as NULL (see
-        // docs/data-binder.md).
-        CHECK(read == (depth == 1 ? "--true" : "---"));
+        // docs/data-binder.md). The native SQLite3 driver has no block prefetch, and reads the text natively.
+        CHECK(read == (depth == 1 || stmt.DriverId() == SqlDriverId::Sqlite3 ? "--true" : "---"));
     }
 }
 

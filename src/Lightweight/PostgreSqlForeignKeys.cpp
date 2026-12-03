@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "PostgreSqlForeignKeys.hpp"
-#include "SqlOdbcWide.hpp"
+#include "SqlColumnText.hpp"
 #include "SqlStatement.hpp"
 
 #include <format>

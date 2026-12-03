@@ -232,6 +232,41 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlSchema::ReadTable returns nullopt for a tab
     CHECK_FALSE(missing.has_value());
 }
 
+// A table name holding both quote characters is one name to the key reads: through the SQLite ODBC driver the PRAGMA
+// texts quote it as an identifier, natively the SQL catalog binds it as a parameter.
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlSchema: primary and outgoing foreign keys of a table whose name holds a quote",
+                 "[SqlSchema]")
+{
+    auto stmt = SqlStatement {};
+    UNSUPPORTED_DATABASE(stmt, SqlServerType::MICROSOFT_SQL);
+    UNSUPPORTED_DATABASE(stmt, SqlServerType::POSTGRESQL);
+    UNSUPPORTED_DATABASE(stmt, SqlServerType::MYSQL);
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "parent" ("id" INTEGER PRIMARY KEY))");
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "p'q""r" ("a" INTEGER, "b" INTEGER, "c" INTEGER REFERENCES "parent" ("id"),)"
+                              R"( PRIMARY KEY ("a", "b")))");
+
+    auto const read = SqlSchema::ReadTable(stmt, { .catalog = {}, .schema = {}, .table = R"(p'q"r)" });
+    REQUIRE(read.has_value());
+    auto const table = read.value_or(SqlSchema::Table {});
+    CHECK(table.primaryKeys == std::vector<std::string> { "a", "b" });
+    auto const keyText = [](SqlSchema::ForeignKeyConstraint const& key) {
+        auto const columns = [](std::vector<std::string> const& names) {
+            auto text = std::string {};
+            for (auto const& name: names)
+                text += std::format("{}{}", text.empty() ? "" : ", ", name);
+            return text;
+        };
+        return std::format("{}({}) -> {}({})",
+                           key.foreignKey.table.table,
+                           columns(key.foreignKey.columns),
+                           key.primaryKey.table.table,
+                           columns(key.primaryKey.columns));
+    };
+    REQUIRE(table.foreignKeys.size() == 1);
+    CHECK(keyText(table.foreignKeys.front()) == R"(p'q"r(c) -> parent(id))");
+}
+
 TEST_CASE_METHOD(SqlTestFixture, "SqlSchema::ReadAllTables honours the table filter predicate", "[SqlSchema]")
 {
     auto stmt = SqlStatement {};

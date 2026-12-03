@@ -52,12 +52,13 @@ void InsertBorrowProbeRow(SqlConnection& connection)
 TEST_CASE_METHOD(SqlTestFixture, "Borrow runs statements on the lent handle", "[SqlConnection][Borrow]")
 {
     auto owner = SqlConnection {};
+    UNSUPPORTED_DRIVER(owner, SqlDriverId::Sqlite3); // borrows a raw ODBC connection handle
     CreateBorrowProbeTable(owner);
 
-    auto borrowed = SqlConnection::Borrow(owner.NativeHandle());
+    auto borrowed = SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner));
     InsertBorrowProbeRow(borrowed);
 
-    CHECK(borrowed.NativeHandle() == owner.NativeHandle());
+    CHECK(Driver::Odbc::NativeHandle(borrowed) == Driver::Odbc::NativeHandle(owner));
     CHECK(borrowed.ServerType() == owner.ServerType());
     CHECK(CountBorrowProbeRows(owner) == 1);
 }
@@ -65,12 +66,13 @@ TEST_CASE_METHOD(SqlTestFixture, "Borrow runs statements on the lent handle", "[
 TEST_CASE_METHOD(SqlTestFixture, "Borrow shares the owner's transaction", "[SqlConnection][Borrow]")
 {
     auto owner = SqlConnection {};
+    UNSUPPORTED_DRIVER(owner, SqlDriverId::Sqlite3); // borrows a raw ODBC connection handle
     REQUIRE(owner.TransactionsAllowed());
     CreateBorrowProbeTable(owner);
 
     auto transaction = SqlTransaction { owner, SqlTransactionMode::ROLLBACK };
     {
-        auto borrowed = SqlConnection::Borrow(owner.NativeHandle());
+        auto borrowed = SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner));
         CHECK(borrowed.TransactionActive());
         InsertBorrowProbeRow(borrowed);
     }
@@ -83,8 +85,9 @@ TEST_CASE_METHOD(SqlTestFixture, "Borrow shares the owner's transaction", "[SqlC
 TEST_CASE_METHOD(SqlTestFixture, "Destroying a borrowed connection leaves the owner usable", "[SqlConnection][Borrow]")
 {
     auto owner = SqlConnection {};
+    UNSUPPORTED_DRIVER(owner, SqlDriverId::Sqlite3); // borrows a raw ODBC connection handle
     {
-        auto borrowed = SqlConnection::Borrow(owner.NativeHandle());
+        auto borrowed = SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner));
         auto stmt = SqlStatement { borrowed };
         CHECK(stmt.ExecuteDirectScalar<int>("SELECT 1") == 1);
     }
@@ -97,6 +100,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Destroying a borrowed connection leaves the ow
 TEST_CASE_METHOD(SqlTestFixture, "Borrow leaves session settings alone", "[SqlConnection][Borrow]")
 {
     auto owner = SqlConnection {};
+    UNSUPPORTED_DRIVER(owner, SqlDriverId::Sqlite3); // borrows a raw ODBC connection handle
     switch (owner.ServerType())
     {
         case SqlServerType::MICROSOFT_SQL: {
@@ -104,7 +108,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Borrow leaves session settings alone", "[SqlCo
             owner.SetStringTruncationMode(SqlStringTruncationMode::Error);
             auto const optionsBefore = SqlStatement { owner }.ExecuteDirectScalar<int>("SELECT @@OPTIONS");
 
-            auto borrowed = SqlConnection::Borrow(owner.NativeHandle());
+            auto borrowed = SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner));
 
             CHECK(SqlStatement { owner }.ExecuteDirectScalar<int>("SELECT @@OPTIONS") == optionsBefore);
             break;
@@ -113,7 +117,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Borrow leaves session settings alone", "[SqlCo
             // Borrow would otherwise apply the default SQLite settings' 60 second busy timeout.
             REQUIRE(owner.SetSqliteSettings({ .busyTimeout = 1234ms }));
 
-            auto borrowed = SqlConnection::Borrow(owner.NativeHandle());
+            auto borrowed = SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner));
 
             CHECK(SqlStatement { owner }.ExecuteDirectScalar<int>("PRAGMA busy_timeout") == 1234);
             break;
@@ -128,12 +132,13 @@ TEST_CASE_METHOD(SqlTestFixture, "Borrow leaves session settings alone", "[SqlCo
 TEST_CASE_METHOD(SqlTestFixture, "Connect on a borrowed connection fails", "[SqlConnection][Borrow]")
 {
     auto owner = SqlConnection {};
-    auto borrowed = SqlConnection::Borrow(owner.NativeHandle());
+    UNSUPPORTED_DRIVER(owner, SqlDriverId::Sqlite3); // borrows a raw ODBC connection handle
+    auto borrowed = SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner));
 
-    CHECK_FALSE(borrowed.Connect(SqlConnection::DefaultConnectionString()));
+    CHECK_FALSE(borrowed.Connect(SqlConnection::DefaultConnectInfo()));
     CHECK(borrowed.HandleOwnership() == SqlHandleOwnership::Borrowed);
     CHECK(owner.HandleOwnership() == SqlHandleOwnership::Owned);
-    CHECK(borrowed.NativeHandle() == owner.NativeHandle());
+    CHECK(Driver::Odbc::NativeHandle(borrowed) == Driver::Odbc::NativeHandle(owner));
 }
 
 TEST_CASE("Borrow rejects a null handle", "[SqlConnection][Borrow]")
@@ -144,12 +149,13 @@ TEST_CASE("Borrow rejects a null handle", "[SqlConnection][Borrow]")
 TEST_CASE_METHOD(SqlTestFixture, "A moved borrowed connection keeps borrowing", "[SqlConnection][Borrow]")
 {
     auto owner = SqlConnection {};
-    auto borrowed = SqlConnection::Borrow(owner.NativeHandle());
+    UNSUPPORTED_DRIVER(owner, SqlDriverId::Sqlite3); // borrows a raw ODBC connection handle
+    auto borrowed = SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner));
     auto moved = std::move(borrowed);
 
     CHECK(moved.HandleOwnership() == SqlHandleOwnership::Borrowed);
     moved.Close();
-    CHECK(moved.NativeHandle() == SQL_NULL_HDBC);
+    CHECK(Driver::Odbc::NativeHandle(moved) == SQL_NULL_HDBC);
     CHECK(owner.IsAlive());
 }
 
@@ -160,10 +166,12 @@ TEST_CASE_METHOD(SqlTestFixture, "Borrow adopts the session's string-truncation 
     {
         case SqlServerType::MICROSOFT_SQL: {
             (void) SqlStatement { owner }.ExecuteDirect("SET ANSI_WARNINGS ON");
-            CHECK(SqlConnection::Borrow(owner.NativeHandle()).StringTruncationMode() == SqlStringTruncationMode::Error);
+            CHECK(SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner)).StringTruncationMode()
+                  == SqlStringTruncationMode::Error);
 
             (void) SqlStatement { owner }.ExecuteDirect("SET ANSI_WARNINGS OFF");
-            CHECK(SqlConnection::Borrow(owner.NativeHandle()).StringTruncationMode() == SqlStringTruncationMode::Truncate);
+            CHECK(SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner)).StringTruncationMode()
+                  == SqlStringTruncationMode::Truncate);
             break;
         }
         case SqlServerType::SQLITE:
@@ -179,7 +187,8 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "[SqlConnection][Borrow]")
 {
     auto owner = SqlConnection {};
-    auto borrowed = SqlConnection::Borrow(owner.NativeHandle());
+    UNSUPPORTED_DRIVER(owner, SqlDriverId::Sqlite3); // borrows a raw ODBC connection handle
+    auto borrowed = SqlConnection::Borrow(Driver::Odbc::NativeHandle(owner));
     {
         auto stmt = SqlStatement { borrowed };
         CHECK(stmt.ExecuteDirectScalar<int>("SELECT 1") == 1);

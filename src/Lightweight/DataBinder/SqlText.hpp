@@ -38,10 +38,10 @@ struct SqlBasicStringOperations<SqlText>
     // clang-format off
     static LIGHTWEIGHT_FORCE_INLINE char const* Data(SqlText const* str) noexcept { return Traits::Data(&str->value); }
     static LIGHTWEIGHT_FORCE_INLINE char* Data(SqlText* str) noexcept { return Traits::Data(&str->value); }
-    static LIGHTWEIGHT_FORCE_INLINE SQLULEN Size(SqlText const* str) noexcept { return Traits::Size(&str->value); }
+    static LIGHTWEIGHT_FORCE_INLINE std::size_t Size(SqlText const* str) noexcept { return Traits::Size(&str->value); }
     static LIGHTWEIGHT_FORCE_INLINE void Clear(SqlText* str) noexcept { Traits::Clear(&str->value); }
     static LIGHTWEIGHT_FORCE_INLINE void Reserve(SqlText* str, size_t capacity) noexcept { Traits::Reserve(&str->value, capacity); }
-    static LIGHTWEIGHT_FORCE_INLINE void Resize(SqlText* str, SQLLEN indicator) noexcept { Traits::Resize(&str->value, indicator); }
+    static LIGHTWEIGHT_FORCE_INLINE void Resize(SqlText* str, SqlIndicator indicator) noexcept { Traits::Resize(&str->value, indicator); }
     /// Resizes without initializing the gained characters (see the std::basic_string traits).
     static LIGHTWEIGHT_FORCE_INLINE void ResizeForOverwrite(SqlText* str, std::size_t size)
     {

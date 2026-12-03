@@ -47,7 +47,7 @@ This file is the canonical, project-internal C++ ruleset. Contributors and agent
 - Keep ABI-affecting changes deliberate; the library is consumed as a vcpkg port.
 
 ### Error handling on the public API
-Prefer `std::expected<T, SqlError>` for fallible public APIs. Reserve exceptions for programmer errors (precondition violation, contract misuse). Internally, ODBC `SQLRETURN` codes are wrapped via the helpers in `src/Lightweight/SqlError.{hpp,cpp}` and `SqlErrorDetection.hpp`.
+Prefer `std::expected<T, SqlError>` for fallible public APIs. Reserve exceptions for programmer errors (precondition violation, contract misuse). Driver operations return the neutral `SqlResult` (test with `Succeeded()`); the ODBC driver converts a raw `SQLRETURN` with `Driver::Odbc::ToResult()` and turns failures into `SqlError` / `SqlException` via `Driver::Odbc::RequireSuccess` / `Diagnose` (`src/Lightweight/Driver/Odbc/Diagnostics.hpp`). `SqlError.hpp` and `SqlErrorDetection.hpp` stay driver-neutral.
 
 ```cpp
 return statement.Prepare(sql)
@@ -57,10 +57,21 @@ return statement.Prepare(sql)
 ```
 
 ### ODBC `SQLHANDLE` lifetime
-ODBC handles (env, dbc, stmt) are owned by `SqlConnection` / `SqlStatement` (and the small RAII wrappers near them). They are released in the destructor. Never:
+ODBC handles (env, dbc, stmt) are owned by `SqlConnection` / `SqlStatement`, which hold them in the driver's handle structs (`Driver::Odbc::Statement`, `Driver::Odbc::Connection`) inside a tagged `Driver::StatementHandle` / `Driver::ConnectionHandle`. They are released in the destructor. Never:
 - allocate a raw `SQLHANDLE` at call sites,
 - store one beyond the lifetime of its wrapper,
-- pass `SQLHANDLE` across abstraction boundaries (pass the wrapper instead).
+- pass `SQLHANDLE` across abstraction boundaries (pass the wrapper instead; ODBC-only code that really needs the native handle calls `Driver::Odbc::NativeHandle(stmt)` / `Driver::Odbc::NativeHandle(connection)`).
+
+### Driver seam
+ODBC names (`SQLHSTMT`, `SQL_*`, `SQLFetch(`, `<sql.h>`, …) appear only under `src/Lightweight/Driver/Odbc/` and in the leaf binders' driver overloads in `DataBinder/`. Everything else:
+- reaches the driver through `Driver::Visit(handle, f)` or `SqlStatement::VisitDriver(f)` — `f` receives the driver's struct by reference. The owning object (`SqlStatement`, `SqlConnection`) is never copied; the handle structs may be (deferred binder callbacks capture them by value), because a copy aliases the same native resource — so a driver keeps no mutable state in the struct, only behind the native handle (`SqlDriverHandleStruct`, `Driver/Concept.hpp`);
+- speaks the neutral vocabulary of `SqlBindingTypes.hpp` (`SqlColumnIndex`, `SqlIndicator`, `SqlNullData`, `SqlResult`, `SqlResultColumnType`, `SqlIsolationMode`);
+- declares ODBC-only public API under `#if defined(LIGHTWEIGHT_DRIVER_ODBC)`, spelled with the `Driver::Odbc::` aliases (`NativeStatementHandle`, `NativeResult`, …).
+
+`python3 scripts/check-driver-confinement.py` enforces the rule; fix a finding by moving the code into `Driver/Odbc/`, not by extending `scripts/driver-confinement-allowlist.txt`.
+
+### `SqlDataBinder<T>` signatures
+Binder members take `(Stmt stmt, SqlColumnIndex column, …, SqlIndicator* indicator, …)` and return `SqlResult` (full contract: `docs/data-binder.md`). `Stmt` is `auto&` in a binder that only composes other binders — it is then driver-independent — and the driver's `Statement&` (`Driver::Odbc::Statement&`) in a leaf binder that calls a native API, which needs one overload per driver it supports. Prefer composing. Bound values are referenced, not copied: the caller keeps them alive until `Execute()` returns, values bound with `BindInputParameter` as long as the binding is executed (until bound again or another query is prepared); a copy a binder makes goes to `KeepInputParameterAlive` / `detail::KeepAliveIfBound`.
 
 ### Per-DBMS dispatch
 Per-DBMS branching belongs only inside `SqlQueryFormatter` and its subclasses. Business logic must call a virtual method on the formatter and let the override decide. **Do not** write `if (server == SqlServerType::POSTGRESQL)` outside `QueryFormatter/`.

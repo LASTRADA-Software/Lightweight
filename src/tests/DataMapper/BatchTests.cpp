@@ -244,10 +244,11 @@ TEST_CASE_METHOD(SqlTestFixture, "DataMapper.CreateAll then single Create reuses
 
 TEST_CASE_METHOD(SqlTestFixture, "DataMapper.CreateAll: native fixed-capacity strings", "[DataMapper][batch]")
 {
-    // All currently supported backends (MS SQL Server, PostgreSQL, SQLite3) accept native parameter
-    // arrays, so an all-fixed-width record — including inline fixed-capacity strings — must take the
-    // native row-wise path (a single batched execute), not one execute per row.
-    static_assert(sizeof(BatchFixedStringRecord) % alignof(SQLLEN) == 0,
+    // On a driver with parameter arrays every supported backend (MS SQL Server, PostgreSQL, SQLite3) accepts them,
+    // so an all-fixed-width record — including inline fixed-capacity strings — must take the native row-wise path (a
+    // single batched execute), not one execute per row. A driver without them (native SQLite) runs the soft row-major
+    // path: one execute per row and no batched execute.
+    static_assert(sizeof(BatchFixedStringRecord) % alignof(SqlIndicator) == 0,
                   "fixed-capacity-string record must satisfy the row-strided indicator alignment requirement");
 
     auto dm = DataMapper {};
@@ -259,13 +260,14 @@ TEST_CASE_METHOD(SqlTestFixture, "DataMapper.CreateAll: native fixed-capacity st
     records.push_back({ .id = 3, .name = "Charlie Brown", .code = "CCCCCCC" });
 
     BatchPathCountingLogger logger;
-    auto& previousLogger = SqlLogger::GetLogger();
-    SqlLogger::SetLogger(logger);
-    dm.CreateAll(records);
-    SqlLogger::SetLogger(previousLogger);
+    {
+        auto const installed = ScopedSqlLogger { logger };
+        dm.CreateAll(records);
+    }
 
-    CHECK(logger.executeBatchCount == 1); // native row-wise path: exactly one batched execute
-    CHECK(logger.executeCount == 0);      // and no per-row executes
+    auto const arrays = dm.Connection().SupportsNativeRowBatch();
+    CHECK(logger.executeBatchCount == (arrays ? 1 : 0));
+    CHECK(logger.executeCount == (arrays ? 0 : static_cast<int>(records.size())));
 
     for (auto const& expected: records)
     {
@@ -280,7 +282,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "DataMapper.CreateAll/UpdateAll: native optional fixed-capacity string",
                  "[DataMapper][batch]")
 {
-    static_assert(sizeof(BatchOptionalFixedStringRecord) % alignof(SQLLEN) == 0,
+    static_assert(sizeof(BatchOptionalFixedStringRecord) % alignof(SqlIndicator) == 0,
                   "nullable fixed-capacity-string record must satisfy the row-strided indicator alignment requirement");
 
     auto dm = DataMapper {};
@@ -293,13 +295,16 @@ TEST_CASE_METHOD(SqlTestFixture,
     records.push_back({ .id = 4, .name = SqlAnsiString<32> { "0123456789012345678901234567890" }, .count = 40 }); // 31 chars
 
     BatchPathCountingLogger logger;
-    auto& previousLogger = SqlLogger::GetLogger();
-    SqlLogger::SetLogger(logger);
-    dm.CreateAll(records);
-    SqlLogger::SetLogger(previousLogger);
+    {
+        auto const installed = ScopedSqlLogger { logger };
+        dm.CreateAll(records);
+    }
 
-    CHECK(logger.executeBatchCount == 1); // native row-wise path: exactly one batched execute
-    CHECK(logger.executeCount == 0);      // and no per-row executes
+    // A driver with parameter arrays takes the native row-wise path (one batched execute, no per-row execute); one
+    // without them (native SQLite) the soft row-major path (one execute per row, no batched execute).
+    auto const arrays = dm.Connection().SupportsNativeRowBatch();
+    CHECK(logger.executeBatchCount == (arrays ? 1 : 0));
+    CHECK(logger.executeCount == (arrays ? 0 : static_cast<int>(records.size())));
 
     auto const verify = [&](std::vector<BatchOptionalFixedStringRecord> const& expectedRecords) {
         for (auto const& expected: expectedRecords)
@@ -314,11 +319,17 @@ TEST_CASE_METHOD(SqlTestFixture,
     };
     verify(records);
 
-    // UpdateAll over the same record shape stays native; flip value<->NULL and mutate a fixed column.
+    // UpdateAll over the same record shape takes the same path; flip value<->NULL and mutate a fixed column.
     records[0].name = std::nullopt;                // value -> NULL
     records[1].name = SqlAnsiString<32> { "Bob" }; // NULL -> value
     records[3].count = 444;
-    dm.UpdateAll(records);
+    BatchPathCountingLogger updateLogger;
+    {
+        auto const installed = ScopedSqlLogger { updateLogger };
+        dm.UpdateAll(records);
+    }
+    CHECK(updateLogger.executeBatchCount == (arrays ? 1 : 0));
+    CHECK(updateLogger.executeCount == (arrays ? 0 : static_cast<int>(records.size())));
     verify(records);
 }
 
@@ -334,7 +345,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     dm.CreateTable<BatchNumericRecord>();
 
     auto records = std::vector<BatchNumericRecord> {};
-    records.push_back({ .id = 1, .amount = SqlNumeric<10, 2> { SQL_NUMERIC_STRUCT {} } }); // precision/scale 0
+    records.push_back({ .id = 1, .amount = SqlNumeric<10, 2> { SqlNumericStorage {} } }); // precision/scale 0
     records.push_back({ .id = 2, .amount = SqlNumeric<10, 2> { 12.34 } });
     records.push_back({ .id = 3, .amount = SqlNumeric<10, 2> { 99.99 } });
 
@@ -397,13 +408,16 @@ TEST_CASE_METHOD(SqlTestFixture, "DataMapper.CreateAll: native temporal columns"
     records.push_back(makeRecord(3, 8));
 
     BatchPathCountingLogger logger;
-    auto& previousLogger = SqlLogger::GetLogger();
-    SqlLogger::SetLogger(logger);
-    dm.CreateAll(records);
-    SqlLogger::SetLogger(previousLogger);
+    {
+        auto const installed = ScopedSqlLogger { logger };
+        dm.CreateAll(records);
+    }
 
-    CHECK(logger.executeBatchCount == 1); // native row-wise path (date/time bind by address, no indicators)
-    CHECK(logger.executeCount == 0);
+    // A driver with parameter arrays takes the native row-wise path (date/time bind by address, no indicators): one
+    // batched execute; one without them (native SQLite) the soft row-major path: one execute per row.
+    auto const arrays = dm.Connection().SupportsNativeRowBatch();
+    CHECK(logger.executeBatchCount == (arrays ? 1 : 0));
+    CHECK(logger.executeCount == (arrays ? 0 : static_cast<int>(records.size())));
 
     for (auto const& expected: records)
     {

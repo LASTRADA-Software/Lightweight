@@ -40,15 +40,17 @@ namespace Lightweight
 /// switch-ladder discriminator.
 enum class SqlStatisticsOperation : std::uint8_t
 {
-    /// `SQLExecute` of a prepared statement.
+    /// The execution of a prepared statement (`SqlStatement::Execute`).
     Execute,
-    /// `SQLExecDirect` of a one-shot statement.
+    /// The execution of a one-shot statement (`SqlStatement::ExecuteDirect`).
     ExecuteDirect,
-    /// `SQLExecute` with a bound parameter array (batch insert/update).
+    /// A batch execution (batch insert/update): once per batch bound as parameter arrays; once per row for a batch of
+    /// column arrays run row by row (a driver without parameter arrays). A batch of records run row by row counts each
+    /// row as @c Execute instead.
     ExecuteBatch,
-    /// `SQLPrepare` of a statement.
+    /// The preparation of a statement (`SqlStatement::Prepare`).
     Prepare,
-    /// Row / block retrieval (`SQLFetch`, `SQLFetchScroll`).
+    /// Row / block retrieval.
     ///
     /// @note The library does not currently time its fetch paths, so this slot reads back zero unless
     /// your own code records into it. Row throughput is reported instead by
@@ -132,10 +134,10 @@ struct SqlLatencyHistogram
 /// Aggregated counters and latency for one @ref SqlStatisticsOperation class.
 struct SqlOperationStatistics
 {
-    /// Number of operations that completed without raising an ODBC error.
+    /// Number of operations that completed without raising an error.
     std::uint64_t succeeded {};
 
-    /// Number of operations that raised an ODBC error.
+    /// Number of operations that raised an error.
     std::uint64_t failed {};
 
     /// Number of operations that were transparently retried (e.g. a stale prepared statement
@@ -285,7 +287,7 @@ class SqlStatistics
     ///
     /// @param operation The operation class.
     /// @param duration How long the operation took.
-    /// @param failed Whether the operation raised an ODBC error.
+    /// @param failed Whether the operation raised an error.
     LIGHTWEIGHT_API void RecordOperation(SqlStatisticsOperation operation,
                                          std::chrono::microseconds duration,
                                          bool failed) noexcept;

@@ -87,6 +87,10 @@ jobs:
         run: cmake --build --preset gcc-release --target doc
       - name: "check doc code snippets are in sync with tested source"
         run: python3 scripts/check-doc-snippets.py
+      - name: "check driver confinement (no ODBC outside Driver/Odbc/ and leaf binders)"
+        run: |
+          python3 scripts/check-driver-confinement.py --self-test
+          python3 scripts/check-driver-confinement.py
 
   check_clang_tidy:
     name: "Check clang-tidy"
@@ -118,6 +122,60 @@ jobs:
           cmake --preset clang-debug \
                 -D CMAKE_CXX_COMPILER=clang++-${{ env.CLANG_TOOLS_VERSION }} \
                 -D CMAKE_C_COMPILER=clang-${{ env.CLANG_TOOLS_VERSION }} \
+                -B build
+      - name: "run clang-tidy"
+        run: run-clang-tidy-${{ env.CLANG_TOOLS_VERSION }} -p ./build -clang-tidy-binary clang-tidy-${{ env.CLANG_TOOLS_VERSION }} -config-file .clang-tidy -header-filter="^$PWD/src/" -source-filter='^(?!.*(_deps|\.cpm-cache)/).*$'
+
+  # clang-tidy over the two other driver sets: ODBC + native SQLite3, and the
+  # native SQLite3 driver alone. Each compiles code the ODBC-only check above
+  # never sees. The driver list comes from the preset, so no `;`-separated
+  # LIGHTWEIGHT_DRIVERS value passes through the shell. The SQLite3-only leg
+  # installs no unixODBC (the build that proves the library needs none is the
+  # ubuntu_sqlite3_only container job).
+  check_clang_tidy_drivers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: "clang-debug-dual"
+            packages: "cmake ninja-build catch2 unixodbc-dev sqlite3 libsqlite3-dev libsqliteodbc uuid-dev libyaml-cpp-dev gcc-14 libzip-dev libssl-dev"
+          - preset: "clang-debug-sqlite3"
+            packages: "cmake ninja-build catch2 sqlite3 libsqlite3-dev uuid-dev libyaml-cpp-dev gcc-14 libssl-dev"
+            # Build the fetched SQLite instead of the system one, so this
+            # leg keeps the CPM fallback of cmake/LightweightSqlite3.cmake
+            # building on Linux.
+            cmake_args: "-D CMAKE_DISABLE_FIND_PACKAGE_SQLite3=ON"
+    name: "Check clang-tidy (${{ matrix.preset }})"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    if: github.ref != 'refs/heads/master'
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch tags
+        run: git fetch --prune --unshallow --tags
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: "ccache-ubuntu2404-tidy-drivers-${{ matrix.preset }}"
+          max-size: 256M
+      - name: "update APT database"
+        run: sudo apt -q update
+      - name: Install clang
+        run: |
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh ${{ env.CLANG_TOOLS_VERSION }}
+          sudo apt -qy install clang-tidy-${{ env.CLANG_TOOLS_VERSION }} clang-tools-${{ env.CLANG_TOOLS_VERSION }}
+          which clang-tidy-${{ env.CLANG_TOOLS_VERSION }}
+          which run-clang-tidy-${{ env.CLANG_TOOLS_VERSION }}
+      - name: "install dependencies"
+        run: sudo apt install -y ${{ matrix.packages }}
+      - name: "cmake"
+        run: |
+          cmake --preset ${{ matrix.preset }} \
+                -D CMAKE_CXX_COMPILER=clang++-${{ env.CLANG_TOOLS_VERSION }} \
+                -D CMAKE_C_COMPILER=clang-${{ env.CLANG_TOOLS_VERSION }} \
+                ${{ matrix.cmake_args }} \
                 -B build
       - name: "run clang-tidy"
         run: run-clang-tidy-${{ env.CLANG_TOOLS_VERSION }} -p ./build -clang-tidy-binary clang-tidy-${{ env.CLANG_TOOLS_VERSION }} -config-file .clang-tidy -header-filter="^$PWD/src/" -source-filter='^(?!.*(_deps|\.cpm-cache)/).*$'
@@ -211,6 +269,79 @@ jobs:
           name: cl-debug-tests
           path: out/install/${{ matrix.preset }}/
           retention-days: 1
+
+  # ODBC + native SQLite3 (LIGHTWEIGHT_DRIVERS=ODBC;SQLITE3 and the vcpkg
+  # feature sqlite3-driver, both set by the cl-debug-dual preset), built like
+  # the `windows` matrix and tested against SQLite through both drivers from
+  # its own build directory. A job of its own with no dependents, so a failure
+  # here cannot skip windows_dbms_test_matrix or windows_mssql_drivers.
+  windows_dual:
+    name: "Windows-cl-debug-dual"
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch tags
+        run: git fetch --prune --unshallow --tags
+      - name: Run sccache-cache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: "vcpkg: Install dependencies"
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git ${{ runner.workspace }}\vcpkg
+          ${{ runner.workspace }}\vcpkg\bootstrap-vcpkg.bat
+      - name: "Install ninja"
+        run: |
+          choco install ninja
+      - name: "Generate build files"
+        # /Z7 rather than /Zi so sccache can cache objects (see `windows`).
+        run: >
+          cmake --preset cl-debug-dual
+          -D CMAKE_C_COMPILER_LAUNCHER=sccache
+          -D CMAKE_CXX_COMPILER_LAUNCHER=sccache
+          -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+          -D CMAKE_POLICY_DEFAULT_CMP0141=NEW
+        env:
+          VCPKG_ROOT: "${{ runner.workspace }}/vcpkg"
+      - name: "Build"
+        run: cmake --build --preset cl-debug-dual
+      - name: "sccache stats"
+        run: sccache --show-stats
+      - name: "Install SQLite3 ODBC driver"
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The chocolatey `sqliteodbc` package was delisted from the community
+          # feed, so install Christian Werner's NSIS installer directly.
+          $url = "http://www.ch-werner.de/sqliteodbc/sqliteodbc_w64.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "sqliteodbc_w64.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          Start-Process -FilePath $installer -ArgumentList "/S" -Wait -NoNewWindow
+      - name: "Create .test-env.yml"
+        shell: pwsh
+        # Written into the build directory, which the tests run from:
+        # FindTestEnvFile() searches upward from the working directory. The
+        # dual tests (CrossDriver, Coexistence, ClassifierParity) open ODBC
+        # SQLite connections from the `sqlite3` key whatever --test-env says.
+        run: |
+          @"
+          ODBC_CONNECTION_STRING:
+            sqlite3: "Driver={SQLite3 ODBC Driver};Database=test.db"
+          NATIVE_SQLITE3:
+            sqlite3-native: "test-native.db"
+          "@ | Out-File -FilePath out/build/cl-debug-dual/.test-env.yml -Encoding utf8
+      - name: "Run SQL tests (SQLite3 via ODBC)"
+        shell: pwsh
+        timeout-minutes: 30
+        working-directory: out/build/cl-debug-dual
+        run: ./target/Debug/LightweightTest.exe --test-env=sqlite3
+      - name: "Run SQL tests (native SQLite3)"
+        shell: pwsh
+        timeout-minutes: 30
+        working-directory: out/build/cl-debug-dual
+        run: ./target/Debug/LightweightTest.exe --test-env=sqlite3-native
 
   windows_dbms_test_matrix:
     strategy:
@@ -681,6 +812,271 @@ jobs:
             Lightweight-Linux-CI.tar.gz
           retention-days: 1
 
+  # ODBC + native SQLite3 in one library (LIGHTWEIGHT_DRIVERS=ODBC;SQLITE3,
+  # set by the gcc-release-dual preset). Built like the GCC 14 leg of
+  # ubuntu_build_cc_matrix; tests SQLite through both drivers here and hands
+  # its package to dual_dbms_test_matrix for the server databases.
+  ubuntu_dual_drivers:
+    name: "Ubuntu Linux 24.04 (GCC 14, ODBC + SQLite3 drivers)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch tags
+        run: git fetch --prune --unshallow --tags
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: "ccache-ubuntu2404-dual-GCC 14-23-RelWithDebInfo"
+          max-size: 256M
+      - name: "update APT database"
+        run: sudo apt -q update
+      - name: "install dependencies"
+        run: sudo apt install -y cmake ninja-build catch2 unixodbc-dev sqlite3 libsqlite3-dev libsqliteodbc uuid-dev libyaml-cpp-dev libzip-dev libssl-dev g++-14 python3-yaml
+      - name: "Register the SQLite3 ODBC driver under both names"
+        # libsqliteodbc registers itself as `[SQLite3]`: the default connection
+        # string of LightweightTest and of the ctest entries. The tracked
+        # scripts/tests/.test-env.yml `sqlite3` key names `SQLite3 ODBC Driver`
+        # (the Windows name). Copy the stanza under the second name, as the
+        # macOS job does, so both resolve to the one driver library.
+        run: |
+          set -ex
+          {
+            echo '[SQLite3 ODBC Driver]'
+            odbcinst -q -d -n SQLite3 | grep -v -e '^\[' -e '^UsageCount'
+          } > "$RUNNER_TEMP/sqlite3-odbc.ini"
+          cat "$RUNNER_TEMP/sqlite3-odbc.ini"
+          grep -q '^Driver=' "$RUNNER_TEMP/sqlite3-odbc.ini"
+          sudo odbcinst -i -d -f "$RUNNER_TEMP/sqlite3-odbc.ini"
+          odbcinst -q -d
+          odbcinst -q -d | grep -Fx '[SQLite3]'
+          odbcinst -q -d | grep -Fx '[SQLite3 ODBC Driver]'
+      - name: "cmake"
+        run: |
+          cmake --preset gcc-release-dual \
+                -DCMAKE_CXX_STANDARD=23 \
+                -DCMAKE_CXX_COMPILER=g++-14 \
+                -DCMAKE_INSTALL_PREFIX="/usr/local" \
+                -DPEDANTIC_COMPILER_WERROR=OFF \
+                -DLIGHTWEIGHT_BUILD_SHARED=ON \
+                -DLIGHTWEIGHT_BUILD_BENCHMARK=ON
+      - name: "build"
+        run: cmake --build --preset gcc-release-dual -- -j3
+      # LightweightTest and DbToolIntegrationTest run as their own steps below.
+      # There is no gcc-release-dual test preset, hence --test-dir.
+      - name: "tests"
+        run: ctest --test-dir out/build/gcc-release-dual --output-on-failure --no-tests=error -E "^(LightweightTest|DbToolIntegrationTest)$"
+      - name: "Run SQL tests (SQLite3 via ODBC, the default connection)"
+        # The log check proves the dual build's default is still ODBC.
+        run: |
+          set -exo pipefail
+          ./out/build/gcc-release-dual/src/tests/LightweightTest | tee odbc-default.log
+          grep -q "Using default ODBC connection string" odbc-default.log
+      - name: "Run SQL tests (native SQLite3)"
+        # The log check proves the run went through the native driver rather
+        # than an ODBC connection string of the same name.
+        run: |
+          set -exo pipefail
+          ./out/build/gcc-release-dual/src/tests/LightweightTest --test-env=sqlite3-native | tee native.log
+          grep -q "Using native SQLite3 database" native.log
+      - name: "Run dbtool tests (SQLite3 via ODBC)"
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -ex
+          python3 src/tests/test_dbtool.py \
+              --dbtool ./out/build/gcc-release-dual/src/tools/dbtool/dbtool \
+              --plugins-dir ./out/build/gcc-release-dual/tests/plugins \
+              --test-env sqlite3
+      - name: "package tar.gz"
+        run: |
+          cpack --preset gcc-release-dual
+          cp out/package/gcc-release-dual/Lightweight-*-Linux.tar.gz ./Lightweight-Linux-CI.tar.gz
+      - name: "Check the package holds what dual_dbms_test_matrix runs"
+        run: |
+          set -exo pipefail
+          tar -tzf Lightweight-Linux-CI.tar.gz > package-contents.txt
+          for f in /bin/LightweightTest /bin/dbtool /share/Lightweight/tests/test_dbtool.py; do
+            grep -E "${f}\$" package-contents.txt
+          done
+          grep -E '/share/Lightweight/tests/plugins/.' package-contents.txt
+      - name: "Upload unit tests"
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu2404-dual-tests
+          path: |
+            Lightweight-Linux-CI.tar.gz
+          retention-days: 1
+
+  # The native SQLite3 driver alone, built and tested in a bare ubuntu:24.04
+  # container: the runner image ships unixODBC, the container does not, so a
+  # stray ODBC dependency fails here at configure, link or package time.
+  # Runs as root (no sudo). actions/checkout needs git in the container to
+  # produce a real clone: cmake/Version.cmake reads the tags, and the tests'
+  # FindTestEnvFile() stops at the `.git` directory to find the tracked
+  # scripts/tests/.test-env.yml. No compiler cache: none is installed, and the
+  # modules configure must not get one (cmake/CompileCache.cmake turns module
+  # scanning off under a launcher).
+  ubuntu_sqlite3_only:
+    name: "Ubuntu 24.04 container (GCC 14, SQLite3 driver only)"
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 150
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: "install dependencies (no unixODBC, no libzip)"
+        # rpm and file are what the runner image provides for cpack's RPM and
+        # DEB generators (rpmbuild, and the ELF scan of SHLIBDEPS); binutils
+        # brings readelf.
+        run: |
+          apt-get update
+          apt-get install -y \
+              git ca-certificates cmake ninja-build pkg-config python3 python3-yaml \
+              gcc-14 g++-14 catch2 sqlite3 libsqlite3-dev uuid-dev libyaml-cpp-dev libssl-dev \
+              binutils dpkg-dev file rpm
+      - uses: actions/checkout@v6
+      - name: Fetch tags
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git fetch --prune --unshallow --tags
+          test -d .git
+      - name: "Assert no ODBC"
+        # `if` rather than `! cmd`: bash's errexit ignores a command negated
+        # with `!`, so `! dpkg -s unixodbc` could never fail the step.
+        run: |
+          set -x
+          for pkg in unixodbc-dev unixodbc odbcinst libodbc2 libodbc1; do
+            if dpkg -s "$pkg" >/dev/null 2>&1; then
+              echo "::error::package $pkg is installed"; exit 1
+            fi
+          done
+          if test -e /usr/include/sql.h; then echo "::error::/usr/include/sql.h exists"; exit 1; fi
+          if ldconfig -p | grep libodbc; then echo "::error::a libodbc is in the loader cache"; exit 1; fi
+      - name: "cmake"
+        # PEDANTIC_COMPILER_WERROR=OFF as on every GCC 14 leg: GCC 14 at -O2
+        # reports -Wmaybe-uninitialized / -Wnull-dereference in test code.
+        # check_clang_tidy_drivers is the strict leg for this driver set.
+        run: |
+          cmake --preset gcc-release-sqlite3 \
+                -D CMAKE_CXX_COMPILER=g++-14 \
+                -D CMAKE_C_COMPILER=gcc-14 \
+                -D LIGHTWEIGHT_BUILD_SHARED=ON \
+                -D PEDANTIC_COMPILER=ON \
+                -D PEDANTIC_COMPILER_WERROR=OFF
+      - name: "build"
+        run: cmake --build --preset gcc-release-sqlite3 -- -j3
+      - name: "tests (ctest, consumer tests included)"
+        run: ctest --preset gcc-release-sqlite3
+      - name: "Run SQL tests (native SQLite3)"
+        run: ./out/build/gcc-release-sqlite3/src/tests/LightweightTest --test-env=sqlite3-native
+      - name: "Assert no libodbc in the binaries"
+        run: |
+          set -x
+          build=out/build/gcc-release-sqlite3
+          mapfile -t libs < <(find "$build" -name 'libLightweight.so*' -type f)
+          test "${#libs[@]}" -gt 0
+          for f in "$build/src/tests/LightweightTest" "${libs[@]}"; do
+            needed=$(readelf -d "$f" | grep NEEDED)
+            echo "$f:"; echo "$needed"
+            if grep -i odbc <<<"$needed"; then echo "::error::$f needs an ODBC library"; exit 1; fi
+          done
+      - name: "package"
+        run: cpack --preset gcc-release-sqlite3
+      - name: "Assert no unixODBC in the package dependencies"
+        run: |
+          set -x
+          shopt -s nullglob
+          debs=(out/package/gcc-release-sqlite3/*.deb)
+          test "${#debs[@]}" -gt 0
+          for deb in "${debs[@]}"; do
+            depends=$(dpkg-deb -f "$deb" Depends)
+            echo "$deb: Depends: $depends"
+            if grep -Ei 'unixodbc|libodbc' <<<"$depends"; then echo "::error::$deb depends on unixODBC"; exit 1; fi
+            # Positive control, so an empty or missing field cannot pass.
+            grep -E '(^|[ ,])libsqlite3-0([ ,(]|$)' <<<"$depends"
+          done
+      - name: "cmake (C++20 modules)"
+        # Its own build directory. USE_COMPILER_CACHE=OFF is kept although
+        # cmake/CompileCache.cmake now keeps module scanning on under a
+        # launcher: the container has none, and the flag keeps it that way.
+        # The configure log is kept for the check below.
+        run: |
+          cmake --preset gcc-release-sqlite3 -B out/build/sqlite3-modules \
+                -D CMAKE_CXX_COMPILER=g++-14 \
+                -D CMAKE_C_COMPILER=gcc-14 \
+                -D LIGHTWEIGHT_BUILD_SHARED=ON \
+                -D PEDANTIC_COMPILER=ON \
+                -D PEDANTIC_COMPILER_WERROR=OFF \
+                -D LIGHTWEIGHT_BUILD_MODULES=ON \
+                -D USE_COMPILER_CACHE=OFF \
+              | tee modules-configure.log
+      - name: "build (C++20 modules)"
+        run: cmake --build out/build/sqlite3-modules -- -j3
+      - name: "the module consumer test is still unregistered for GCC"
+        # Importing the module crashes GCC 14 (an internal compiler error), so
+        # src/tests/CMakeLists.txt registers SqliteModuleConsumerTest only for
+        # Clang >= 22 with clang-scan-deps. When a future GCC makes it
+        # registrable again, this fails: switch the next step back to
+        # SqliteModuleConsumerTest.
+        run: grep -F "SqliteModuleConsumerTest not registered" modules-configure.log
+      - name: "package consumer test (package built with modules)"
+        run: ctest --test-dir out/build/sqlite3-modules --output-on-failure --no-tests=error -R "^SqlitePackageConsumerTest$"
+
+  # The one job that imports the module (`import Lightweight;`): GCC 14 crashes
+  # importing it, so SqliteModuleConsumerTest is registered only for Clang 22
+  # or newer with clang-scan-deps. SQLite3-only, so no ODBC driver is involved,
+  # and only the library is built: the consumer tests install the package and
+  # build their own consumers against it. libstdc++-14-dev: Clang picks the
+  # newest GCC's libstdc++, and 13 lacks <print>. No compiler cache: the
+  # build is the module library alone, and ccache's support for module
+  # compiles is not worth a cache entry here.
+  ubuntu_sqlite3_clang_modules:
+    name: "Ubuntu Linux 24.04 (Clang, SQLite3 driver only, C++20 module import)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Fetch tags
+        run: git fetch --prune --unshallow --tags
+      - name: "update APT database"
+        run: sudo apt -q update
+      - name: Install Clang
+        run: |
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh ${{ env.CLANG_TOOLS_VERSION }}
+          sudo apt -qy install clang-tools-${{ env.CLANG_TOOLS_VERSION }}
+          test -x /usr/bin/clang-scan-deps-${{ env.CLANG_TOOLS_VERSION }}
+      - name: "install dependencies"
+        run: sudo apt install -y g++-14 libstdc++-14-dev cmake ninja-build pkg-config libsqlite3-dev uuid-dev libyaml-cpp-dev catch2
+      - name: "cmake"
+        run: |
+          set -exo pipefail
+          cmake --preset gcc-release-sqlite3 -B out/build/sqlite3-clang-modules \
+                -D CMAKE_CXX_COMPILER=clang++-${{ env.CLANG_TOOLS_VERSION }} \
+                -D CMAKE_C_COMPILER=clang-${{ env.CLANG_TOOLS_VERSION }} \
+                -D CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS=/usr/bin/clang-scan-deps-${{ env.CLANG_TOOLS_VERSION }} \
+                -D LIGHTWEIGHT_BUILD_MODULES=ON \
+                -D LIGHTWEIGHT_BUILD_EXAMPLES=OFF \
+                -D LIGHTWEIGHT_BUILD_BENCHMARK=OFF \
+              | tee clang-modules-configure.log
+      - name: "the module consumer test is registered"
+        run: |
+          if grep -F "SqliteModuleConsumerTest not registered" clang-modules-configure.log; then
+            echo "::error::SqliteModuleConsumerTest is not registered with Clang"; exit 1
+          fi
+      - name: "build (the library)"
+        run: cmake --build out/build/sqlite3-clang-modules --target Lightweight
+      # One invocation per test, each with --no-tests=error, so both provably ran.
+      - name: "module consumer test (import Lightweight;)"
+        run: ctest --test-dir out/build/sqlite3-clang-modules --output-on-failure --no-tests=error -R "^SqliteModuleConsumerTest$"
+      - name: "package consumer test (package built with modules)"
+        run: ctest --test-dir out/build/sqlite3-clang-modules --output-on-failure --no-tests=error -R "^SqlitePackageConsumerTest$"
+
   cpp26-reflection:
     name: "C++26 reflection implementation"
     runs-on: ubuntu-latest
@@ -1106,13 +1502,114 @@ jobs:
             echo "::endgroup::"
           fi
 
+  # The steps of dbms_test_matrix, run on the dual-driver package of
+  # ubuntu_dual_drivers: the server databases through ODBC from a library that
+  # also carries the native SQLite3 driver. SQLite itself is tested in
+  # ubuntu_dual_drivers.
+  dual_dbms_test_matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: "MS SQL Server 2022"
+            test_env: "mssql2022"
+            docker_db: "mssql2022"
+          - database: "PostgreSQL"
+            test_env: "postgres"
+            docker_db: "postgres"
+    name: "Tests, dual drivers (${{ matrix.database }})"
+    runs-on: ubuntu-24.04
+    needs: [ubuntu_dual_drivers]
+    # Its dbms_test_matrix counterparts take 3-5 min; windows_dbms_test_matrix uses 30.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: "Download unit test binaries"
+        uses: actions/download-artifact@v4
+        with:
+          name: ubuntu2404-dual-tests
+      - name: "Extract package"
+        run: |
+          sudo tar -xvf Lightweight-Linux-CI.tar.gz --strip-components=1 -C /usr/local
+      - name: "Update APT database"
+        run: sudo apt -q update
+      - name: "Install common dependencies"
+        # libsqlite3-0: the native SQLite3 driver links the system library.
+        # libsqliteodbc, renamed to the driver name the tracked .test-env.yml
+        # `sqlite3` key uses (as dbms_test_matrix does): a dual build's
+        # CrossDriver, Coexistence and ClassifierParity tests open ODBC SQLite
+        # connections from that key whatever --test-env selects.
+        run: |
+          sudo apt install -y unixodbc odbcinst libuuid1 libyaml-cpp-dev libzip4 libsqlite3-0 libsqliteodbc
+          sudo sed -i 's/^\[SQLite3\]$/[SQLite3 ODBC Driver]/' /etc/odbcinst.ini
+          odbcinst -q -d | grep -Fx '[SQLite3 ODBC Driver]'
+      - name: "Install MS SQL ODBC driver 18"
+        if: startsWith(matrix.database, 'MS SQL')
+        # mssql-tools18 pulls in msodbcsql18; only Driver 18 is tested here.
+        run: |
+          curl https://packages.microsoft.com/keys/microsoft.asc | sudo tee /etc/apt/trusted.gpg.d/microsoft.asc
+          sudo add-apt-repository "$(wget -qO- https://packages.microsoft.com/config/ubuntu/20.04/prod.list)"
+          sudo apt update
+          sudo ACCEPT_EULA=y DEBIAN_FRONTEND=noninteractive apt install -y mssql-tools18
+      - name: "Install PostgreSQL ODBC driver"
+        if: matrix.database == 'PostgreSQL'
+        run: sudo apt install -y odbc-postgresql
+      - name: "Start Docker database"
+        if: matrix.docker_db != ''
+        run: python3 ./scripts/tests/docker-databases.py --start --wait ${{ matrix.docker_db }}
+      - name: "Inspect dependencies"
+        run: ldd /usr/local/bin/LightweightTest
+      - name: "Run SQL tests (ODBC Driver 18)"
+        run: |
+          set -ex
+          LightweightTest --test-env=${{ matrix.test_env }}
+      - name: "Run dbtool tests (ODBC Driver 18)"
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -ex
+          python3 /usr/local/share/Lightweight/tests/test_dbtool.py \
+              --dbtool /usr/local/bin/dbtool \
+              --plugins-dir /usr/local/share/Lightweight/tests/plugins \
+              --test-env ${{ matrix.test_env }}
+      - name: "Capture container log on failure"
+        if: failure() && matrix.docker_db != ''
+        run: |
+          case "${{ matrix.docker_db }}" in
+            mssql2022) container=sql2022 ;;
+            postgres)  container=postgres-16.4 ;;
+            *)         container="" ;;
+          esac
+          if [ -n "$container" ]; then
+            echo "::group::docker logs $container (last 200 lines)"
+            docker logs "$container" 2>&1 | tail -n 200 || true
+            echo "::endgroup::"
+          fi
+
   # }}}
   # {{{ Sanitizers
   sanitizers:
     strategy:
       fail-fast: false
       matrix:
-        sanitizer: ["asan-ubsan", "tsan"]
+        # Each entry builds preset clang-<sanitizer>. The -dual entries build
+        # ODBC + native SQLite3 and run the native suite: all of it under
+        # ASan/UBSan, the async and pool tests under TSan. The -dual cache keys
+        # must not extend an old key: ccache-action restores by key prefix, and
+        # a dual cache is useless to an ODBC-only build.
+        include:
+          - sanitizer: "asan-ubsan"
+            test_args: "--test-env=sqlite3"
+            ccache_key: "ccache-ubuntu2404-clang-asan-ubsan"
+          - sanitizer: "tsan"
+            test_args: "--test-env=sqlite3"
+            ccache_key: "ccache-ubuntu2404-clang-tsan"
+          - sanitizer: "asan-ubsan-dual"
+            test_args: "--test-env=sqlite3-native"
+            ccache_key: "ccache-ubuntu2404-dual-clang-asan-ubsan"
+          - sanitizer: "tsan-dual"
+            test_args: '--test-env=sqlite3-native "[Async],[Pool]"'
+            ccache_key: "ccache-ubuntu2404-dual-clang-tsan"
     name: "Sanitizers (${{ matrix.sanitizer }})"
     runs-on: ubuntu-24.04
     steps:
@@ -1122,7 +1619,7 @@ jobs:
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: "ccache-ubuntu2404-clang-${{ matrix.sanitizer }}"
+          key: "${{ matrix.ccache_key }}"
           max-size: 256M
       - name: "update APT database"
         run: sudo apt -q update
@@ -1150,7 +1647,7 @@ jobs:
           UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1:suppressions=${{ github.workspace }}/.github/ubsan.suppressions"
           TSAN_OPTIONS: "second_deadlock_stack=1"
         run: |
-          ./out/build/clang-${{ matrix.sanitizer }}/src/tests/LightweightTest --test-env=sqlite3
+          ./out/build/clang-${{ matrix.sanitizer }}/src/tests/LightweightTest ${{ matrix.test_args }}
 
   # }}}
   # {{{ Coverage

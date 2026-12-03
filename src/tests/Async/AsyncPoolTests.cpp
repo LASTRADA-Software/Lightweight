@@ -19,12 +19,17 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <thread>
+#include <variant>
+#include <vector>
 
 using namespace Lightweight;
 using namespace Lightweight::Async;
@@ -50,27 +55,168 @@ class CapturingConnectionLogger: public SqlLogger::Null
     }
 };
 
-/// RAII helper that installs a replacement SqlLogger for the scope's lifetime and restores the
-/// previous one on destruction, mirroring the pattern used in SqlLoggerTests.cpp.
-struct LoggerSwap
+} // namespace
+
+/// A record the multi-threaded pool stress test inserts and reads back.
+struct AsyncStressRecord
 {
-    SqlLogger* previous;
-    explicit LoggerSwap(SqlLogger& replacement):
-        previous { &SqlLogger::GetLogger() }
-    {
-        SqlLogger::SetLogger(replacement);
-    }
-    ~LoggerSwap()
-    {
-        SqlLogger::SetLogger(*previous);
-    }
-    LoggerSwap(LoggerSwap const&) = delete;
-    LoggerSwap& operator=(LoggerSwap const&) = delete;
-    LoggerSwap(LoggerSwap&&) = delete;
-    LoggerSwap& operator=(LoggerSwap&&) = delete;
+    Field<int64_t, PrimaryKey::ServerSideAutoIncrement> id;
+    Field<int> value;
 };
 
+namespace
+{
+
+using StressClock = std::chrono::steady_clock;
+
+/// What the application threads of the pool stress test report back to the main thread (Catch2 assertions are not
+/// thread-safe, so the threads only count).
+struct StressCounters
+{
+    /// Coroutines that ran up to their first suspension.
+    std::atomic<int> started { 0 };
+    /// Coroutines that read back another value, or threw.
+    std::atomic<int> mismatches { 0 };
+    /// Coroutines that had not completed when the deadline passed (a lost hand-off).
+    std::atomic<int> timedOut { 0 };
+    /// Application threads that are done.
+    std::atomic<int> finishedThreads { 0 };
+};
+
+/// Borrows a mapper of @p pool, inserts an @c AsyncStressRecord with @p value and reads it back.
+/// @param pool The pool to borrow from.
+/// @param dbWorkers The worker threads the connection's strand runs on.
+/// @param appLoop The run loop the coroutine resumes on.
+/// @param value The value to insert.
+/// @param acquired Set once the coroutine holds a connection, i.e. may be suspended in a database call.
+/// @return The value read back, or -1 when the record was not found.
+template <typename PoolType>
+Task<int> InsertAndReadBack(
+    PoolType* pool, ThreadPoolExecutor* dbWorkers, ManualExecutor* appLoop, int value, bool* acquired)
+{
+    auto dm = co_await pool->AcquireAsync(*dbWorkers, *appLoop);
+    *acquired = true; // resumed on appLoop, the thread that drives this coroutine and reads the flag
+    auto record = AsyncStressRecord { .id = {}, .value = value };
+    auto const id = co_await dm->CreateAsync(record);
+    auto const back = co_await dm->template QuerySingleAsync<AsyncStressRecord>(id);
+    co_return back ? back->value.Value() : -1;
+}
+
+/// Drives @p count coroutines in turn on the calling thread (see @ref InsertAndReadBack), with values from
+/// @p firstValue on, pumping @p appLoop. Gives up when @p deadline passes, counting the coroutine that has not
+/// completed as timed out and starting no further one. A coroutine still parked in @c AcquireAsync (the hang the
+/// deadline is there for) is then destroyed, which de-registers it from the pool. A coroutine that already holds a
+/// connection may be suspended in a database call whose closure writes into its frame, so it is not destroyed but
+/// driven to completion: a database call that never returns therefore hangs the test instead of failing it.
+/// @param pool The pool the coroutines borrow from.
+/// @param dbWorkers The worker threads the connections' strands run on.
+/// @param appLoop This thread's run loop; the main thread posts to it now and then, so the deadline is re-checked.
+/// @param firstValue The value of the first record.
+/// @param count The number of coroutines.
+/// @param deadline When to give up.
+/// @param counters Where the outcome is counted.
+template <typename PoolType>
+void DriveStressCoroutines(PoolType& pool,
+                           ThreadPoolExecutor& dbWorkers,
+                           ManualExecutor& appLoop,
+                           int firstValue,
+                           int count,
+                           StressClock::time_point deadline,
+                           StressCounters& counters)
+{
+    for (auto const i: std::views::iota(0, count))
+    {
+        auto const value = firstValue + i;
+        try
+        {
+            auto acquired = false; // only written and read on this thread (see InsertAndReadBack)
+            auto task = InsertAndReadBack(&pool, &dbWorkers, &appLoop, value, &acquired);
+            task.GetHandle().resume(); // up to the first suspension: parked on the pool, or on the database
+            ++counters.started;
+            appLoop.RunUntil([&] { return task.IsReady() || StressClock::now() >= deadline; });
+            if (!task.IsReady())
+            {
+                ++counters.timedOut;
+                if (acquired)
+                    appLoop.RunUntil([&] { return task.IsReady(); }); // destroying it mid-call is undefined
+                return;                                               // the task is destroyed here
+            }
+            if (task.GetHandle().promise().Take() != value)
+                ++counters.mismatches;
+        }
+        catch (...)
+        {
+            ++counters.mismatches; // an exception escaping a thread would end the process
+        }
+    }
+}
+
 } // namespace
+
+// Every driver: four application threads, each driving 16 coroutines in turn against one pool of two connections, so
+// coroutines wait for a connection and get it handed over from another thread. The connection's rule is that it, its
+// statements and their destruction are used by one thread at a time; the async layer keeps it by running each operation
+// as one closure on the connection's strand, handing the connection between the application threads only through the
+// pool. A lost hand-off fails the test at the deadline instead of hanging it.
+TEST_CASE_METHOD(SqlTestFixture, "Async.Pool: four threads drive coroutines on a few pooled connections", "[Async][Pool]")
+{
+    constexpr auto Threads = 4;
+    constexpr auto CoroutinesPerThread = 16;
+    constexpr auto Deadline = std::chrono::seconds { 120 };
+
+    auto const restoreDefault = ScopedDefaultConnectInfo {};
+    if (auto const* native = std::get_if<SqliteConnectInfo>(&SqlConnection::DefaultConnectInfo()))
+    {
+        auto shorter = *native; // a stuck lock fails in 2 s, not after 60 s
+        auto settings = shorter.settings.value_or(SqlConnection::DefaultSqliteSettings()); // keep the other settings
+        settings.busyTimeout = std::chrono::milliseconds { 2000 };
+        shorter.settings = settings;
+        SqlConnection::SetDefaultConnectInfo(shorter);
+    }
+    DataMapper {}.CreateTable<AsyncStressRecord>();
+    ThreadPoolExecutor dbWorkers { 4 };
+    auto pool = Pool<PoolConfig { .initialSize = 0, .maxSize = 2, .growthStrategy = GrowthStrategy::BoundedWait }>();
+    auto appLoops = std::array<ManualExecutor, Threads> {}; // outlive the threads, so the main thread can post to them
+    auto counters = StressCounters {};
+    auto const deadline = StressClock::now() + Deadline;
+    auto everyThreadParked = false;
+    {
+        // Joined when the scope ends. Declared before held, so that when an emplace_back throws, held releases both
+        // connections to the parked coroutines before the threads are joined.
+        auto threads = std::vector<std::jthread> {};
+        // Both connections are held until each thread's first coroutine has parked on the exhausted pool: the
+        // hand-off to a waiter is then taken for certain, not only when the threads happen to collide.
+        auto held = std::array { std::optional { pool.Acquire() }, std::optional { pool.Acquire() } };
+        for (auto const t: std::views::iota(0, Threads))
+            threads.emplace_back([&, t] {
+                DriveStressCoroutines(pool,
+                                      dbWorkers,
+                                      appLoops.at(static_cast<std::size_t>(t)),
+                                      t * CoroutinesPerThread,
+                                      CoroutinesPerThread,
+                                      deadline,
+                                      counters);
+                ++counters.finishedThreads;
+            });
+        while (counters.started < Threads && StressClock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds { 1 });
+        everyThreadParked = counters.started >= Threads;
+        for (auto& connection: held)
+            connection.reset(); // hand both connections to the parked coroutines
+        // Wake the run loops now and then, so a thread whose coroutine waits for ever sees the deadline pass.
+        while (counters.finishedThreads < Threads)
+        {
+            for (auto& appLoop: appLoops)
+                appLoop.Post([] {});
+            std::this_thread::sleep_for(std::chrono::milliseconds { 50 });
+        }
+    }
+    CHECK(everyThreadParked);
+    CHECK(counters.timedOut == 0);
+    CHECK(counters.mismatches == 0);
+    CHECK(DataMapper {}.Query<AsyncStressRecord>().Count() == 64);
+    CHECK(SqlStatement {}.ExecuteDirectScalar<int>(R"(SELECT SUM("value") FROM "AsyncStressRecord")").value_or(-1) == 2016);
+}
 
 TEST_CASE_METHOD(SqlTestFixture, "Async.Pool: AcquireAsync acquires, queries and returns", "[Async][Pool]")
 {
@@ -396,7 +542,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 TEST_CASE_METHOD(SqlTestFixture, "Pool: Return() reports an idled mapper via SqlLogger::OnConnectionIdle", "[Pool]")
 {
     CapturingConnectionLogger capture;
-    LoggerSwap const swap { capture };
+    ScopedSqlLogger const swap { capture };
 
     // initialSize = 0 so Acquire() below constructs a fresh mapper rather than reusing a pre-populated one.
     auto pool = Pool<PoolConfig { .initialSize = 0, .maxSize = 4, .growthStrategy = GrowthStrategy::BoundedOverflow }>();
@@ -417,7 +563,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "[Pool]")
 {
     CapturingConnectionLogger capture;
-    LoggerSwap const swap { capture };
+    ScopedSqlLogger const swap { capture };
 
     // initialSize = 1 pre-populates one idle mapper, so this first Acquire() is already a reuse.
     auto pool = Pool<PoolConfig { .initialSize = 1, .maxSize = 4, .growthStrategy = GrowthStrategy::BoundedOverflow }>();
@@ -438,7 +584,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 TEST_CASE_METHOD(SqlTestFixture, "Pool: Acquire() creating a fresh mapper does not report a reuse", "[Pool]")
 {
     CapturingConnectionLogger capture;
-    LoggerSwap const swap { capture };
+    ScopedSqlLogger const swap { capture };
 
     // initialSize = 0 so the very first Acquire() must construct a fresh DataMapper, not reuse one.
     auto pool = Pool<PoolConfig { .initialSize = 0, .maxSize = 4, .growthStrategy = GrowthStrategy::BoundedOverflow }>();
@@ -452,7 +598,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "[Pool]")
 {
     CapturingConnectionLogger capture;
-    LoggerSwap const swap { capture };
+    ScopedSqlLogger const swap { capture };
 
     auto pool = Pool<PoolConfig { .initialSize = 1, .maxSize = 1, .growthStrategy = GrowthStrategy::BoundedWait }>();
 
@@ -470,7 +616,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     ThreadPoolExecutor dbWorkers { 1 };
     ManualExecutor appLoop;
     CapturingConnectionLogger capture;
-    LoggerSwap const swap { capture };
+    ScopedSqlLogger const swap { capture };
 
     auto pool = Pool<PoolConfig { .initialSize = 1, .maxSize = 1, .growthStrategy = GrowthStrategy::BoundedWait }>();
 

@@ -1,0 +1,38 @@
+# Paths (prefixes relative to src/Lightweight/) exempt from one driver's confinement rules. Checked by
+# scripts/check-driver-confinement.py; every entry states why. An entry may start with the driver whose
+# rules it lifts (`sqlite3: <prefix>`); without one it lifts the ODBC rules (types, constants, calls and
+# headers of ODBC). `odbc-only: <prefix>` marks files that CMake compiles only with ODBC: it lifts the ODBC
+# rules and also the ODBC region rule (outside such files, ODBC names, `Odbc::` names and includes of
+# `Odbc/` headers must lie in a `LIGHTWEIGHT_DRIVER_ODBC` region). The plain DataBinder lines below lift only the
+# ODBC rules: their ODBC overloads lie in `LIGHTWEIGHT_DRIVER_ODBC` regions, which the region rule checks.
+#
+# Prefer moving ODBC-naming code into Driver/Odbc/ over adding a line here. A data binder file is
+# listed only while it holds a leaf binder's ODBC overload; composite binders and binder helpers
+# (Core.hpp, StdOptional.hpp, UnicodeConverter.*, StringInterface.hpp, ...) must stay clean.
+
+odbc-only: Driver/Odbc/          # the ODBC driver itself
+sqlite3: Driver/Sqlite3/         # the SQLite3 driver itself (sqlite3.h is included only by its .cpp files and State.hpp)
+
+DataBinder/BasicStringBinder.hpp # leaf binders: ODBC overloads for the narrow/UTF-16/UTF-32 string types
+DataBinder/Primitives.           # leaf binders: ODBC overloads for the arithmetic types (.hpp and .cpp)
+DataBinder/SqlBinary.hpp         # leaf binder: ODBC overload for SqlBinary
+DataBinder/SqlDate.hpp           # leaf binder: ODBC overload for SqlDate (SQL_DATE_STRUCT)
+DataBinder/SqlDateTime.hpp       # leaf binder: ODBC overload for SqlDateTime (SQL_TIMESTAMP_STRUCT)
+DataBinder/SqlDynamicBinary.hpp  # leaf binder: ODBC overload for SqlDynamicBinary
+DataBinder/SqlDynamicNumeric.hpp # leaf binder: ODBC overload for SqlDynamicNumeric (SQL_NUMERIC_STRUCT)
+DataBinder/SqlFixedString.hpp    # leaf binder: output post-processing interprets ODBC indicators (SQL_NO_TOTAL)
+DataBinder/SqlGuid.cpp           # leaf binder: ODBC overload body for SqlGuid
+DataBinder/SqlNullValue.hpp      # leaf binder: ODBC overload for SqlNullType
+DataBinder/SqlNumeric.hpp        # leaf binder: ODBC overload for SqlNumeric (descriptor fields)
+DataBinder/SqlRawColumn.hpp      # leaf binder: ODBC overload for SqlRawColumn (raw C/SQL type codes)
+DataBinder/SqlTime.hpp           # leaf binder: ODBC overload for SqlTime (SQL_SS_TIME2_STRUCT)
+DataBinder/SqlVariant.cpp        # leaf binder: ODBC overload body for SqlVariant
+DataBinder/StdStringView.hpp     # leaf binder: ODBC overload for std::basic_string_view
+DataBinder/StringLiteral.hpp     # leaf binder: ODBC overload for string literals
+
+# The backup/restore engine stays ODBC-only by design (driver-seam spec); only the files that drive
+# ODBC directly are listed, so the rest of SqlBackup/ (Sha256.hpp is built in every configuration) stays checked.
+odbc-only: SqlBackup/BatchManager.cpp       # restore engine: column-wise batch binds of ODBC C types (SQL_SS_TIME2_STRUCT, ...)
+odbc-only: SqlBackup/RawColumnSlice.cpp     # restore engine: slices ODBC indicator/value arrays for row isolation
+odbc-only: SqlBackup/Restore.cpp            # restore engine: per-row ODBC parameter status of batch inserts
+odbc-only: Zip/                  # libzip wrapper, built only with the backup engine

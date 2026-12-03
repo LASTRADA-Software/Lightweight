@@ -1,7 +1,8 @@
 # core-cpp (https://github.com/contour-terminal/core-cpp): dbtool draws its progress and help colours
 # through core::tui_output, the part of core-cpp's terminal UI that composes escape sequences and
 # links nothing but core::base. Included from the root CMakeLists.txt only when
-# LIGHTWEIGHT_BUILD_TOOLS is ON, so a library-only configure fetches nothing of it.
+# LIGHTWEIGHT_BUILD_TOOLS is ON and LIGHTWEIGHT_DRIVERS contains ODBC (the tools need it), so a library-only
+# configure fetches nothing of it.
 #
 # The full TUI is off and only its leaf is on, so core-cpp resolves no libunicode.
 # CORE_CPP_WITH_TUI_OUTPUT is set explicitly because its default follows CORE_CPP_WITH_TUI.

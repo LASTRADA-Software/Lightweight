@@ -60,6 +60,7 @@ void BackupSingleTable(std::filesystem::path const& file, std::string const& tab
 
 TEST_CASE_METHOD(SqlTestFixture, "BackupDiff: identical archives compare equal with no differences", "[dbtool][BackupDiff]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const fileA = std::filesystem::path { "backupdiff_a.zip" };
@@ -98,6 +99,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "BackupDiff: a differing row multiset is reported and can be ignored",
                  "[dbtool][BackupDiff]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const fileA = std::filesystem::path { "backupdiff_base.zip" };
@@ -172,6 +174,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "BackupDiff: an unreadable archive is reported, not silently passed",
                  "[dbtool][BackupDiff]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     auto const fileA = std::filesystem::path { "backupdiff_present.zip" };
@@ -202,6 +205,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "BackupDiff: schema_backups differences in older archives never fail the comparison",
                  "[dbtool][BackupDiff]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     // Backups leave schema_backups out, so archives that hold it are made by renaming another table.

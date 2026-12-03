@@ -102,6 +102,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "Plugin unload frees what the plugin's copy of the library cached on connect",
                  "[PluginUnload]")
 {
+    UNSUPPORTED_DRIVER(SqlConnection {}, SqlDriverId::Sqlite3); // the plugin connects through an ODBC connection string
     auto const pluginPath = FindPostMigratePlugin();
     if (pluginPath.empty())
         SKIP(std::format("post-migrate fixture plugin {} not found in the build tree or the installed share/ layout",

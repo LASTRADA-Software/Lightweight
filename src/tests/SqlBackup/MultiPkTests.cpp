@@ -62,6 +62,7 @@ struct SilentProgressManager: SqlBackup::ProgressManager
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: Composite Primary Key Order", "[SqlBackup][MultiPk]")
 {
+    REQUIRES_ODBC_DRIVER();
     ScopedFileRemoved const backupFileCleaner { BackupFile };
 
     // 1. Setup database with composite PK in specific order (b, a)

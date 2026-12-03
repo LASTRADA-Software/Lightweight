@@ -7,6 +7,7 @@
 #
 # Components:
 #   - Runtime     : dbtool, dbtool-gui, Lightweight.dll, runtime DLLs, Qt deployment
+#                   (without ODBC, see LIGHTWEIGHT_HAS_ODBC: the library and its runtime libraries only)
 #   - Development : headers, import libs, CMake config files
 #
 # End-user installers (WIX, DEB, RPM) ship only the Runtime component. The
@@ -21,16 +22,29 @@ set(CPACK_PACKAGE_VERSION             "${LIGHTWEIGHT_VERSION}")
 set(CPACK_PACKAGE_VENDOR              "LASTRADA Software")
 set(CPACK_PACKAGE_HOMEPAGE_URL        "https://github.com/LASTRADA-Software/Lightweight")
 set(CPACK_PACKAGE_CONTACT             "Christian Parpart <christian@parpart.family>")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Lightweight SQL C++ library on top of ODBC")
+if(LIGHTWEIGHT_HAS_ODBC)
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Lightweight SQL C++ library on top of ODBC")
+else()
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Lightweight SQL C++ library")
+endif()
 set(CPACK_RESOURCE_FILE_README        "${CMAKE_SOURCE_DIR}/README.md")
 set(CPACK_RESOURCE_FILE_LICENSE       "${CMAKE_SOURCE_DIR}/cmake/license.rtf")
 set(CPACK_PACKAGE_INSTALL_DIRECTORY   "Lightweight")
 
 # --- Component layout ------------------------------------------------------
 
+# The tools run on ODBC only: without it, the Runtime component holds the library alone.
+if(LIGHTWEIGHT_HAS_ODBC)
+    set(_lightweight_runtime_display_name "Lightweight Tools")
+    set(_lightweight_runtime_description  "dbtool CLI and dbtool-gui (Qt) plus required runtime libraries.")
+else()
+    set(_lightweight_runtime_display_name "Lightweight Library")
+    set(_lightweight_runtime_description  "The Lightweight library plus required runtime libraries.")
+endif()
+
 set(CPACK_COMPONENTS_GROUPING ONE_PER_GROUP)
-set(CPACK_COMPONENT_RUNTIME_DISPLAY_NAME     "Lightweight Tools")
-set(CPACK_COMPONENT_RUNTIME_DESCRIPTION      "dbtool CLI and dbtool-gui (Qt) plus required runtime libraries.")
+set(CPACK_COMPONENT_RUNTIME_DISPLAY_NAME     "${_lightweight_runtime_display_name}")
+set(CPACK_COMPONENT_RUNTIME_DESCRIPTION      "${_lightweight_runtime_description}")
 set(CPACK_COMPONENT_RUNTIME_REQUIRED         TRUE)
 set(CPACK_COMPONENT_DEVELOPMENT_DISPLAY_NAME "Lightweight SDK")
 set(CPACK_COMPONENT_DEVELOPMENT_DESCRIPTION  "C++ headers, import libraries, and CMake package files for downstream use of the Lightweight library.")
@@ -84,7 +98,9 @@ if(WIN32)
 
     # Start Menu shortcut for the GUI. dbtool (CLI) gets no shortcut — it is
     # invoked from a shell. Format: "<target-name>;<friendly-label>".
-    set(CPACK_PACKAGE_EXECUTABLES "dbtool-gui;Lightweight dbtool GUI")
+    if(LIGHTWEIGHT_HAS_ODBC)
+        set(CPACK_PACKAGE_EXECUTABLES "dbtool-gui;Lightweight dbtool GUI")
+    endif()
 
     # Pull in the redistributable VC++ runtime so the MSI can land on a clean
     # machine without a separate vcredist install. UCRT is on by default.
@@ -92,6 +108,27 @@ if(WIN32)
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${CMAKE_INSTALL_BINDIR}")
     include(InstallRequiredSystemLibraries)
 endif()
+
+# --- Package dependencies (DEB, RPM) ----------------------------------------
+#
+# Derived from the build: unixODBC, libzip and the tools' yaml-cpp and Qt only with ODBC (the tools, the GUI and
+# the SqlBackup engine run on ODBC alone); the SQLite library when the SQLite3 driver links a system package (the
+# CPM fallback is linked in statically).
+
+set(_lightweight_deb_depends)
+set(_lightweight_rpm_requires)
+if(LIGHTWEIGHT_HAS_ODBC)
+    list(APPEND _lightweight_deb_depends
+        "unixodbc" "libzip4 | libzip5" "libyaml-cpp0.7 | libyaml-cpp0.8" "libqt6core6" "libqt6gui6" "libqt6qml6"
+        "libqt6quick6" "libqt6quickcontrols2-6")
+    list(APPEND _lightweight_rpm_requires "unixODBC" "libzip" "yaml-cpp" "qt6-qtbase" "qt6-qtdeclarative")
+endif()
+if("SQLITE3" IN_LIST LIGHTWEIGHT_DRIVERS AND LIGHTWEIGHT_SQLITE3_FROM_PACKAGE)
+    list(APPEND _lightweight_deb_depends "libsqlite3-0")
+    list(APPEND _lightweight_rpm_requires "sqlite-libs")
+endif()
+list(JOIN _lightweight_deb_depends ", " _lightweight_deb_depends)
+list(JOIN _lightweight_rpm_requires ", " _lightweight_rpm_requires)
 
 # --- DEB (Debian / Ubuntu) -------------------------------------------------
 
@@ -101,8 +138,7 @@ if(UNIX AND NOT APPLE)
     set(CPACK_DEBIAN_PACKAGE_PRIORITY        "optional")
     set(CPACK_DEBIAN_PACKAGE_HOMEPAGE        "${CPACK_PACKAGE_HOMEPAGE_URL}")
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS       ON)
-    set(CPACK_DEBIAN_PACKAGE_DEPENDS
-        "unixodbc, libzip4 | libzip5, libyaml-cpp0.7 | libyaml-cpp0.8, libqt6core6, libqt6gui6, libqt6qml6, libqt6quick6, libqt6quickcontrols2-6")
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS         "${_lightweight_deb_depends}")
     set(CPACK_DEB_COMPONENT_INSTALL ON)
 endif()
 
@@ -114,7 +150,7 @@ if(UNIX AND NOT APPLE)
     set(CPACK_RPM_PACKAGE_URL      "${CPACK_PACKAGE_HOMEPAGE_URL}")
     set(CPACK_RPM_PACKAGE_VENDOR   "${CPACK_PACKAGE_VENDOR}")
     set(CPACK_RPM_PACKAGE_AUTOREQ  ON)
-    set(CPACK_RPM_PACKAGE_REQUIRES "unixODBC, libzip, yaml-cpp, qt6-qtbase, qt6-qtdeclarative")
+    set(CPACK_RPM_PACKAGE_REQUIRES "${_lightweight_rpm_requires}")
     set(CPACK_RPM_COMPONENT_INSTALL ON)
 endif()
 
@@ -122,8 +158,8 @@ include(CPack)
 
 # Component declarations must come after include(CPack).
 cpack_add_component(Runtime
-    DISPLAY_NAME "Lightweight Tools"
-    DESCRIPTION  "dbtool CLI and dbtool-gui (Qt) plus required runtime libraries."
+    DISPLAY_NAME "${_lightweight_runtime_display_name}"
+    DESCRIPTION  "${_lightweight_runtime_description}"
     REQUIRED
 )
 cpack_add_component(Development
@@ -131,3 +167,8 @@ cpack_add_component(Development
     DESCRIPTION  "C++ headers, import libraries, and CMake package files."
     DISABLED
 )
+
+unset(_lightweight_deb_depends)
+unset(_lightweight_rpm_requires)
+unset(_lightweight_runtime_display_name)
+unset(_lightweight_runtime_description)

@@ -6,6 +6,10 @@
 #include "BasicStringBinder.hpp"
 #include "Core.hpp"
 
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    #include "Sqlite3StringBinding.hpp"
+#endif
+
 #include <cassert>
 #include <format>
 #include <initializer_list>
@@ -179,7 +183,7 @@ class SqlDynamicBinary final
 
   private:
     BaseType _base;
-    mutable SQLLEN _indicator = 0;
+    mutable SqlIndicator _indicator = 0;
 
     friend struct SqlDataBinder<SqlDynamicBinary<N>>;
 };
@@ -239,8 +243,9 @@ struct SqlDataBinder<SqlDynamicBinary<N>>
 
     static constexpr auto ColumnType = SqlColumnTypeDefinitions::VarBinary { .size = N };
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN InputParameter(SQLHSTMT stmt,
-                                                             SQLUSMALLINT column,
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
+                                                             SqlColumnIndex column,
                                                              ValueType const& value,
                                                              SqlDataBinderCallback& /*cb*/) noexcept
     {
@@ -250,12 +255,15 @@ struct SqlDataBinder<SqlDynamicBinary<N>>
         auto const bufferSize = detail::NonZeroColumnSize(value.size());
         auto* const ptr = (SQLPOINTER) value.data();
 
-        return SQLBindParameter(
-            stmt, column, SQL_PARAM_INPUT, SQL_C_BINARY, sqlType, bufferSize, 0, ptr, 0, &value._indicator);
+        return Driver::Odbc::ToResult(SQLBindParameter(
+            stmt.handle, column, SQL_PARAM_INPUT, SQL_C_BINARY, sqlType, bufferSize, 0, ptr, 0, &value._indicator));
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN OutputColumn(
-        SQLHSTMT stmt, SQLUSMALLINT column, ValueType* result, SQLLEN* indicator, SqlDataBinderCallback& cb) noexcept
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult OutputColumn(Driver::Odbc::Statement& stmt,
+                                                           SqlColumnIndex column,
+                                                           ValueType* result,
+                                                           SqlIndicator* indicator,
+                                                           SqlDataBinderCallback& cb) noexcept
     {
         // At least the column's declared length: the variable may still hold a shorter previous value.
         if (auto const columnSize = (std::min) (cb.MinimumOutputColumnSize(column, SqlOutputColumnLength::Octets), N);
@@ -268,8 +276,8 @@ struct SqlDataBinder<SqlDynamicBinary<N>>
                 result->clear();
             else if (*indicator == SQL_NO_TOTAL)
                 // Longer than the buffer, length unknown: read it again in full.
-                result->resize(detail::ReadBoundValueOfUnknownLength<detail::ContainerBufferOperations, 1, 0>(
-                    stmt, column, SQL_C_BINARY, result, indicator));
+                result->resize(Driver::Odbc::ReadBoundValueOfUnknownLength<detail::ContainerBufferOperations, 1, 0>(
+                    stmt.handle, column, SQL_C_BINARY, result, indicator));
             else if (*indicator <= static_cast<SQLLEN>(result->size()))
                 result->resize(static_cast<size_t>(*indicator));
             else
@@ -279,10 +287,10 @@ struct SqlDataBinder<SqlDynamicBinary<N>>
 
                 auto const totalCharsRequired = *indicator;
                 result->resize(static_cast<size_t>(totalCharsRequired + 1));
-                auto const sqlResult =
-                    SQLGetData(stmt, column, SQL_C_BINARY, (SQLPOINTER) result->data(), totalCharsRequired + 1, indicator);
+                auto const sqlResult = SQLGetData(
+                    stmt.handle, column, SQL_C_BINARY, (SQLPOINTER) result->data(), totalCharsRequired + 1, indicator);
                 if (!SQL_SUCCEEDED(sqlResult))
-                    detail::ThrowBoundValueNotReadable(stmt, column, totalCharsRequired);
+                    Driver::Odbc::ThrowBoundValueNotReadable(stmt.handle, column, totalCharsRequired);
                 assert(*indicator == totalCharsRequired);
                 result->resize(static_cast<size_t>(totalCharsRequired));
             }
@@ -290,25 +298,72 @@ struct SqlDataBinder<SqlDynamicBinary<N>>
 
         // Bound straight into the container, which the post-process shrinks to each row's length:
         // restore it before every further fetch of the result set.
-        detail::PlanBoundBufferRestore<detail::ContainerBufferOperations, 1, 0>(column, SQL_C_BINARY, result, indicator, cb);
+        Driver::Odbc::PlanBoundBufferRestore<detail::ContainerBufferOperations, 1, 0>(
+            column, SQL_C_BINARY, result, indicator, cb);
 
         // Bound with the buffer's own size: a buffer the caller sized differently than an empty one gets
         // would otherwise be overrun (smaller) or only partly filled (larger).
-        return SQLBindCol(
-            stmt, column, SQL_C_BINARY, (SQLPOINTER) result->data(), static_cast<SQLLEN>(result->size()), indicator);
+        return Driver::Odbc::ToResult(SQLBindCol(
+            stmt.handle, column, SQL_C_BINARY, (SQLPOINTER) result->data(), static_cast<SQLLEN>(result->size()), indicator));
     }
 
-    static LIGHTWEIGHT_FORCE_INLINE SQLRETURN GetColumn(SQLHSTMT stmt,
-                                                        SQLUSMALLINT column,
+    static LIGHTWEIGHT_FORCE_INLINE SqlResult GetColumn(Driver::Odbc::Statement& stmt,
+                                                        SqlColumnIndex column,
                                                         ValueType* result,
-                                                        SQLLEN* indicator,
+                                                        SqlIndicator* indicator,
                                                         SqlDataBinderCallback const& /*cb*/) noexcept
     {
         if (result->empty())
             result->resize(255);
 
-        return detail::GetRawColumnArrayData<SQL_C_BINARY>(stmt, column, result, indicator);
+        return Driver::Odbc::ToResult(detail::GetRawColumnArrayData<SQL_C_BINARY>(stmt, column, result, indicator));
     }
+#endif
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+    /// Binds the bytes as a blob with their length, zero-copy (@c BindBlob); empty binds an empty blob.
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param value The bytes; they must stay alive and unchanged as long as the binding is executed.
+    /// @return The result of the bind.
+    static SqlResult InputParameter(Driver::Sqlite3::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    ValueType const& value,
+                                    SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return detail::Sqlite3BindBytes(stmt, column, std::span { value.data(), value.size() });
+    }
+
+    /// Registers the reader of @p column, filling @p result on every fetch (bound once, correct for every row).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the bytes; it must outlive the fetches.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the registration.
+    static SqlResult OutputColumn(Driver::Sqlite3::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  ValueType* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& /*cb*/) noexcept
+    {
+        return Driver::Sqlite3::RegisterOutputColumn(stmt, column, result, indicator);
+    }
+
+    /// Reads column @p column of the current row as bytes (see @c detail::Sqlite3ReadBytes).
+    /// @param stmt The statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the bytes; cleared on NULL.
+    /// @param indicator Receives the byte length, or @c SqlNullData.
+    /// @return The result of the read.
+    static SqlResult GetColumn(Driver::Sqlite3::Statement& stmt,
+                               SqlColumnIndex column,
+                               ValueType* result,
+                               SqlIndicator* indicator,
+                               SqlDataBinderCallback const& /*cb*/) noexcept
+    {
+        return detail::Sqlite3ReadBytes(stmt, column, result, indicator);
+    }
+#endif
 
     static LIGHTWEIGHT_FORCE_INLINE std::string Inspect(ValueType const& value)
     {

@@ -35,7 +35,7 @@ namespace Lightweight::Async
 /// still open when destroyed, the destructor performs a best-effort finalization (per the configured
 /// mode) and emits a warning via @c SqlLogger. That finalization is itself routed through the
 /// connection's strand (and blocks the destroying thread until it completes) so it never touches the
-/// ODBC handle concurrently with another in-flight async operation on the same connection.
+/// connection concurrently with another in-flight async operation on it.
 ///
 /// @warning The destructor's strand-serialized finalization blocks the destroying thread until the
 /// strand has run it, so do not destroy an open transaction from any thread that the strand needs in

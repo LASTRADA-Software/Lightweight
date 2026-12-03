@@ -119,6 +119,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restores GUIDs whose version nibble is outside 1..5 unchanged",
                  "[SqlBackup][SqlGuid]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     std::filesystem::path const backupFile = "guid_restore_backup.zip";
@@ -167,6 +168,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: restore sets a GUID that does not parse to NULL in a nullable column",
                  "[SqlBackup][SqlGuid]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     std::filesystem::path const backupFile = "guid_restore_invalid_backup.zip";
@@ -215,6 +217,7 @@ TEST_CASE_METHOD(SqlTestFixture,
                  "SqlBackup: a value that does not convert becomes NULL; every table and chunk is restored",
                  "[SqlBackup][SqlGuid]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     std::filesystem::path const backupFile = "restore_one_bad_table_backup.zip";
@@ -287,6 +290,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: restores the TINYINT values the target backend holds", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     std::filesystem::path const backupFile = "restore_tinyint_backup.zip";
@@ -323,6 +327,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: restores the TINYINT values the tar
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlBackup: a TINYINT value above 255 is restored as NULL on SQLite", "[SqlBackup]")
 {
+    REQUIRES_ODBC_DRIVER();
     using namespace SqlColumnTypeDefinitions;
 
     // Only SQLite stores 300 in a TINYINT column (SQL Server refuses it; PostgreSQL has no TINYINT).

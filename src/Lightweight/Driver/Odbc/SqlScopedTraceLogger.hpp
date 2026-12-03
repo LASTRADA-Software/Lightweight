@@ -2,10 +2,10 @@
 
 #pragma once
 
-#include "Api.hpp"
-#include "SqlConnection.hpp"
+#include "../../Api.hpp"
+#include "../../SqlConnection.hpp"
+#include "../../SqlStatement.hpp"
 #include "SqlOdbcWide.hpp"
-#include "SqlStatement.hpp"
 
 #include <filesystem>
 
@@ -24,7 +24,7 @@ class LIGHTWEIGHT_API SqlScopedTraceLogger
   public:
     /// Constructs a scoped trace logger for the given SQL connection, logging to standard output.
     explicit SqlScopedTraceLogger(SqlConnection& connection):
-        SqlScopedTraceLogger(connection.NativeHandle(),
+        SqlScopedTraceLogger(Driver::Odbc::NativeHandle(connection),
 #if defined(_WIN32) || defined(_WIN64)
                              "CONOUT$"
 #else
@@ -36,7 +36,7 @@ class LIGHTWEIGHT_API SqlScopedTraceLogger
 
     /// Constructs a scoped trace logger for the given SQL statement, logging to standard output.
     explicit SqlScopedTraceLogger(SqlStatement& stmt):
-        SqlScopedTraceLogger(stmt.Connection().NativeHandle(),
+        SqlScopedTraceLogger(Driver::Odbc::NativeHandle(stmt.Connection()),
 #if defined(_WIN32) || defined(_WIN64)
                              "CONOUT$"
 #else

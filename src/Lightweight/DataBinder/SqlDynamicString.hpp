@@ -428,7 +428,7 @@ struct SqlBasicStringOperations<SqlDynamicString<N, T>>
         return str->data();
     }
 
-    static SQLULEN Size(ValueType const* str) noexcept
+    static std::size_t Size(ValueType const* str) noexcept
     {
         return str->size();
     }
@@ -443,7 +443,7 @@ struct SqlBasicStringOperations<SqlDynamicString<N, T>>
         str->value().resize((std::min) (N, capacity));
     }
 
-    static void Resize(ValueType* str, SQLLEN indicator) noexcept
+    static void Resize(ValueType* str, SqlIndicator indicator) noexcept
     {
         str->value().resize(static_cast<size_t>(indicator));
     }
