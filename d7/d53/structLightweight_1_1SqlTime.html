@@ -107,9 +107,9 @@ Public Types</h2></td></tr>
 <tr class="memitem:a73c0290cf0447b30a69f3144853bb598" id="r_a73c0290cf0447b30a69f3144853bb598"><td class="memItemLeft" align="right" valign="top">using&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a73c0290cf0447b30a69f3144853bb598">native_type</a> = std::chrono::hh_mm_ss&lt; std::chrono::microseconds &gt;</td></tr>
 <tr class="memdesc:a73c0290cf0447b30a69f3144853bb598"><td class="mdescLeft">&#160;</td><td class="mdescRight">The native C++ type for time representation.  <br /></td></tr>
 <tr class="separator:a73c0290cf0447b30a69f3144853bb598"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ae2f1d740e52831539eedfcc14cfc8166" id="r_ae2f1d740e52831539eedfcc14cfc8166"><td class="memItemLeft" align="right" valign="top">using&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ae2f1d740e52831539eedfcc14cfc8166">sql_type</a> = <a class="el" href="../../de/da6/structLightweight_1_1SqlTime2Storage.html">SqlTime2Storage</a></td></tr>
-<tr class="memdesc:ae2f1d740e52831539eedfcc14cfc8166"><td class="mdescLeft">&#160;</td><td class="mdescRight">The storage type bound to the driver (layout-identical to the SQL Server TIME2 struct).  <br /></td></tr>
-<tr class="separator:ae2f1d740e52831539eedfcc14cfc8166"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a77e27a267510342d66743aee61902494" id="r_a77e27a267510342d66743aee61902494"><td class="memItemLeft" align="right" valign="top">using&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a77e27a267510342d66743aee61902494">sql_type</a> = SQL_SS_TIME2_STRUCT</td></tr>
+<tr class="memdesc:a77e27a267510342d66743aee61902494"><td class="mdescLeft">&#160;</td><td class="mdescRight">The SQL type used for ODBC binding.  <br /></td></tr>
+<tr class="separator:a77e27a267510342d66743aee61902494"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
@@ -151,23 +151,23 @@ constexpr <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html">Sq
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
 Static Public Member Functions</h2></td></tr>
-<tr class="memitem:a24734b45ff358b80e2bf0e7d3298cf87" id="r_a24734b45ff358b80e2bf0e7d3298cf87"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE constexpr <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ae2f1d740e52831539eedfcc14cfc8166">sql_type</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a24734b45ff358b80e2bf0e7d3298cf87">ConvertToSqlValue</a> (<a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a73c0290cf0447b30a69f3144853bb598">native_type</a> <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ad2fa6d376c7fd1ca95119d08e0e6b814">value</a>) noexcept</td></tr>
+<tr class="memitem:a24734b45ff358b80e2bf0e7d3298cf87" id="r_a24734b45ff358b80e2bf0e7d3298cf87"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE constexpr <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a77e27a267510342d66743aee61902494">sql_type</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a24734b45ff358b80e2bf0e7d3298cf87">ConvertToSqlValue</a> (<a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a73c0290cf0447b30a69f3144853bb598">native_type</a> <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ad2fa6d376c7fd1ca95119d08e0e6b814">value</a>) noexcept</td></tr>
 <tr class="memdesc:a24734b45ff358b80e2bf0e7d3298cf87"><td class="mdescLeft">&#160;</td><td class="mdescRight">Converts a native time value to the SQL representation.  <br /></td></tr>
 <tr class="separator:a24734b45ff358b80e2bf0e7d3298cf87"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ae29d4a59455fd5225ded52fce0685dc1" id="r_ae29d4a59455fd5225ded52fce0685dc1"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE constexpr <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a73c0290cf0447b30a69f3144853bb598">native_type</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ae29d4a59455fd5225ded52fce0685dc1">ConvertToNative</a> (<a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ae2f1d740e52831539eedfcc14cfc8166">sql_type</a> const &amp;<a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ad2fa6d376c7fd1ca95119d08e0e6b814">value</a>) noexcept</td></tr>
+<tr class="memitem:ae29d4a59455fd5225ded52fce0685dc1" id="r_ae29d4a59455fd5225ded52fce0685dc1"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE constexpr <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a73c0290cf0447b30a69f3144853bb598">native_type</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ae29d4a59455fd5225ded52fce0685dc1">ConvertToNative</a> (<a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a77e27a267510342d66743aee61902494">sql_type</a> const &amp;<a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ad2fa6d376c7fd1ca95119d08e0e6b814">value</a>) noexcept</td></tr>
 <tr class="memdesc:ae29d4a59455fd5225ded52fce0685dc1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Converts a SQL time value to the native representation.  <br /></td></tr>
 <tr class="separator:ae29d4a59455fd5225ded52fce0685dc1"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
-<tr class="memitem:aa3a8628bcc0afb2df5a174ed754d74df" id="r_aa3a8628bcc0afb2df5a174ed754d74df"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ae2f1d740e52831539eedfcc14cfc8166">sql_type</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#aa3a8628bcc0afb2df5a174ed754d74df">sqlValue</a> {}</td></tr>
+<tr class="memitem:aa3a8628bcc0afb2df5a174ed754d74df" id="r_aa3a8628bcc0afb2df5a174ed754d74df"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a77e27a267510342d66743aee61902494">sql_type</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#aa3a8628bcc0afb2df5a174ed754d74df">sqlValue</a> {}</td></tr>
 <tr class="memdesc:aa3a8628bcc0afb2df5a174ed754d74df"><td class="mdescLeft">&#160;</td><td class="mdescRight">The underlying SQL value for ODBC binding.  <br /></td></tr>
 <tr class="separator:aa3a8628bcc0afb2df5a174ed754d74df"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Stores the time (of the day) to efficiently write to or read from a database. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00041">41</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00042">42</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 </div><h2 class="groupheader">Member Typedef Documentation</h2>
 <a id="a73c0290cf0447b30a69f3144853bb598" name="a73c0290cf0447b30a69f3144853bb598"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a73c0290cf0447b30a69f3144853bb598">&#9670;&#160;</a></span>native_type</h2>
@@ -183,25 +183,25 @@ Public Attributes</h2></td></tr>
 
 <p>The native C++ type for time representation. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00044">44</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00045">45</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 
 </div>
 </div>
-<a id="ae2f1d740e52831539eedfcc14cfc8166" name="ae2f1d740e52831539eedfcc14cfc8166"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae2f1d740e52831539eedfcc14cfc8166">&#9670;&#160;</a></span>sql_type</h2>
+<a id="a77e27a267510342d66743aee61902494" name="a77e27a267510342d66743aee61902494"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a77e27a267510342d66743aee61902494">&#9670;&#160;</a></span>sql_type</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">using <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ae2f1d740e52831539eedfcc14cfc8166">Lightweight::SqlTime::sql_type</a> =  <a class="el" href="../../de/da6/structLightweight_1_1SqlTime2Storage.html">SqlTime2Storage</a></td>
+          <td class="memname">using <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a77e27a267510342d66743aee61902494">Lightweight::SqlTime::sql_type</a> =  SQL_SS_TIME2_STRUCT</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>The storage type bound to the driver (layout-identical to the SQL Server TIME2 struct). </p>
+<p>The SQL type used for ODBC binding. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00047">47</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00049">49</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 
 </div>
 </div>
@@ -232,9 +232,9 @@ Public Attributes</h2></td></tr>
 
 <p>Constructs a <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html">SqlTime</a> from a native time value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00083">83</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00089">89</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00098">ConvertToSqlValue()</a>, and <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00065">value()</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00104">ConvertToSqlValue()</a>, and <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00071">value()</a>.</p>
 
 </div>
 </div>
@@ -286,7 +286,7 @@ Public Attributes</h2></td></tr>
 
 <p>Constructs a <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html">SqlTime</a> from hours, minutes, seconds, and optional microseconds. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00089">89</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00095">95</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 
 </div>
 </div>
@@ -316,11 +316,11 @@ Public Attributes</h2></td></tr>
 
 <p>Returns the native time value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00065">65</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00071">71</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00109">ConvertToNative()</a>, and <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00050">sqlValue</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00117">ConvertToNative()</a>, and <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00056">sqlValue</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00109">ConvertToNative()</a>, <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00098">ConvertToSqlValue()</a>, <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00071">operator==()</a>, and <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00083">SqlTime()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00117">ConvertToNative()</a>, <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00104">ConvertToSqlValue()</a>, <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00077">operator==()</a>, and <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00089">SqlTime()</a>.</p>
 
 </div>
 </div>
@@ -350,9 +350,9 @@ Public Attributes</h2></td></tr>
 
 <p>Equality comparison operator. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00071">71</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00077">77</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00065">value()</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00071">value()</a>.</p>
 
 </div>
 </div>
@@ -382,7 +382,7 @@ Public Attributes</h2></td></tr>
 
 <p>Inequality comparison operator. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00077">77</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00083">83</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 
 </div>
 </div>
@@ -396,7 +396,7 @@ Public Attributes</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">static LIGHTWEIGHT_FORCE_INLINE constexpr <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ae2f1d740e52831539eedfcc14cfc8166">sql_type</a> Lightweight::SqlTime::ConvertToSqlValue </td>
+          <td class="memname">static LIGHTWEIGHT_FORCE_INLINE constexpr <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a77e27a267510342d66743aee61902494">sql_type</a> Lightweight::SqlTime::ConvertToSqlValue </td>
           <td>(</td>
           <td class="paramtype"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a73c0290cf0447b30a69f3144853bb598">native_type</a>&#160;</td>
           <td class="paramname"><em>value</em></td><td>)</td>
@@ -412,11 +412,11 @@ Public Attributes</h2></td></tr>
 
 <p>Converts a native time value to the SQL representation. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00098">98</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00104">104</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00056">Lightweight::SqlTime2Storage::hour</a>, and <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00065">value()</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00071">value()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00083">SqlTime()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00089">SqlTime()</a>.</p>
 
 </div>
 </div>
@@ -432,7 +432,7 @@ Public Attributes</h2></td></tr>
         <tr>
           <td class="memname">static LIGHTWEIGHT_FORCE_INLINE constexpr <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a73c0290cf0447b30a69f3144853bb598">native_type</a> Lightweight::SqlTime::ConvertToNative </td>
           <td>(</td>
-          <td class="paramtype"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ae2f1d740e52831539eedfcc14cfc8166">sql_type</a> const &amp;&#160;</td>
+          <td class="paramtype"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a77e27a267510342d66743aee61902494">sql_type</a> const &amp;&#160;</td>
           <td class="paramname"><em>value</em></td><td>)</td>
           <td></td>
         </tr>
@@ -446,11 +446,11 @@ Public Attributes</h2></td></tr>
 
 <p>Converts a SQL time value to the native representation. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00109">109</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00117">117</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00065">value()</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00071">value()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00065">value()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00071">value()</a>.</p>
 
 </div>
 </div>
@@ -462,16 +462,16 @@ Public Attributes</h2></td></tr>
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#ae2f1d740e52831539eedfcc14cfc8166">sql_type</a> Lightweight::SqlTime::sqlValue {}</td>
+          <td class="memname"><a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html#a77e27a267510342d66743aee61902494">sql_type</a> Lightweight::SqlTime::sqlValue {}</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
 <p>The underlying SQL value for ODBC binding. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00050">50</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00056">56</a> of file <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html">SqlTime.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00065">value()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d5/de7/SqlTime_8hpp_source.html#l00071">value()</a>.</p>
 
 </div>
 </div>

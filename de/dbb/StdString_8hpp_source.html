@@ -118,7 +118,7 @@ $(document).ready(function(){initNavTree('de/dbb/StdString_8hpp_source.html','..
 <div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span>    <span class="keyword">using </span>CharType = CharT;</div>
 <div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span>    <span class="keyword">using </span>StringType = std::basic_string&lt;CharT&gt;;</div>
 <div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span> </div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span>    <span class="keyword">static</span> <span class="keyword">constexpr</span> <span class="keyword">auto</span> <a class="code hl_function" href="../../d7/d9b/Dispatch_8hpp.html#ab9681d537ed93bd042fa41dfc9082c2a">ColumnType</a> = SqlColumnTypeDefinitions::Varchar { .size = 255 };</div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span>    <span class="keyword">static</span> <span class="keyword">constexpr</span> <span class="keyword">auto</span> ColumnType = SqlColumnTypeDefinitions::Varchar { .size = 255 };</div>
 <div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span> </div>
 <div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span>    <span class="keyword">static</span> LIGHTWEIGHT_FORCE_INLINE CharType <span class="keyword">const</span>* Data(StringType <span class="keyword">const</span>* str) <span class="keyword">noexcept</span></div>
 <div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span>    {</div>
@@ -130,7 +130,7 @@ $(document).ready(function(){initNavTree('de/dbb/StdString_8hpp_source.html','..
 <div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>        <span class="keywordflow">return</span> str-&gt;data();</div>
 <div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>    }</div>
 <div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span> </div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>    <span class="keyword">static</span> LIGHTWEIGHT_FORCE_INLINE std::size_t Size(StringType <span class="keyword">const</span>* str) <span class="keyword">noexcept</span></div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span>    <span class="keyword">static</span> LIGHTWEIGHT_FORCE_INLINE SQLULEN Size(StringType <span class="keyword">const</span>* str) <span class="keyword">noexcept</span></div>
 <div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span>    {</div>
 <div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span>        <span class="keywordflow">return</span> str-&gt;size();</div>
 <div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>    }</div>
@@ -149,7 +149,7 @@ $(document).ready(function(){initNavTree('de/dbb/StdString_8hpp_source.html','..
 <div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span>        str-&gt;resize(str-&gt;capacity());</div>
 <div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span>    }</div>
 <div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span> </div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>    <span class="keyword">static</span> LIGHTWEIGHT_FORCE_INLINE <span class="keywordtype">void</span> Resize(StringType* str, SqlIndicator indicator) <span class="keyword">noexcept</span></div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span>    <span class="keyword">static</span> LIGHTWEIGHT_FORCE_INLINE <span class="keywordtype">void</span> Resize(StringType* str, SQLLEN indicator) <span class="keyword">noexcept</span></div>
 <div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span>    {</div>
 <div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span>        <span class="keywordflow">if</span> (indicator &gt;= 0)</div>
 <div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span>            str-&gt;resize(<span class="keyword">static_cast&lt;</span><span class="keywordtype">size_t</span><span class="keyword">&gt;</span>(indicator));</div>
@@ -164,7 +164,6 @@ $(document).ready(function(){initNavTree('de/dbb/StdString_8hpp_source.html','..
 <div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>};</div>
 <div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span> </div>
 <div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span>} <span class="comment">// namespace Lightweight</span></div>
-<div class="ttc" id="aDispatch_8hpp_html_ab9681d537ed93bd042fa41dfc9082c2a"><div class="ttname"><a href="../../d7/d9b/Dispatch_8hpp.html#ab9681d537ed93bd042fa41dfc9082c2a">Lightweight::Driver::ColumnType</a></div><div class="ttdeci">std::expected&lt; SqlResultColumnType, SqlErrorInfo &gt; ColumnType(StatementHandle const &amp;statement, SqlColumnIndex column)</div><div class="ttdoc">The SQL data type of a result column, as the driver describes it.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d9b/Dispatch_8hpp_source.html#l00439">Dispatch.hpp:439</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 <!-- start footer part -->

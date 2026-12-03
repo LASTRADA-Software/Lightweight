@@ -115,7 +115,7 @@ $(document).ready(function(){initNavTree('dd/db1/ManualExecutor_8hpp_source.html
 <div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment">/// An executor that runs work only when explicitly pumped by the owning thread.</span></div>
 <div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment">///</span></div>
 <div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment">/// This is the &quot;app thread&quot; / event-loop resume target for the single-threaded model:</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment">/// blocking database work is offloaded to a @ref ThreadPoolExecutor, and the coroutine&#39;s</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment">/// blocking ODBC work is offloaded to a @ref ThreadPoolExecutor, and the coroutine&#39;s</span></div>
 <div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment">/// continuation is posted back here so that all user-visible coroutine logic resumes on the</span></div>
 <div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment">/// one thread that drives this executor (via @ref Run, @ref Drain, @ref RunOne or</span></div>
 <div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment">/// @ref RunUntil). All members are thread-safe to call; the pumping members</span></div>

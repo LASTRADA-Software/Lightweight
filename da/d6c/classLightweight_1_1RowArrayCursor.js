@@ -14,14 +14,13 @@ var classLightweight_1_1RowArrayCursor =
     [ "FetchArray", "da/d6c/classLightweight_1_1RowArrayCursor.html#a8042bfb63155b312f2dfe885dd5cb653", null ],
     [ "ColumnCount", "da/d6c/classLightweight_1_1RowArrayCursor.html#add358a5d60fb06c069897f17d8c4c288", null ],
     [ "ArrayDepth", "da/d6c/classLightweight_1_1RowArrayCursor.html#a1e0bc2d16abfc322f3ad7377f8756d58", null ],
-    [ "GetI64", "da/d6c/classLightweight_1_1RowArrayCursor.html#a1739be7e88daf4892e0318d441f5fe16", null ],
-    [ "GetF64", "da/d6c/classLightweight_1_1RowArrayCursor.html#adbb4f26f6af29213a8c520afe0216851", null ],
-    [ "GetString", "da/d6c/classLightweight_1_1RowArrayCursor.html#af49c2ffdd400394dbbb88f9fb907aa43", null ],
-    [ "GetDate", "da/d6c/classLightweight_1_1RowArrayCursor.html#a763d1da15af51f469e9ca1a9146d382e", null ],
-    [ "GetTimestamp", "da/d6c/classLightweight_1_1RowArrayCursor.html#af1c0d68d4b42ea59faa94195c1cad2b5", null ],
-    [ "GetGuid", "da/d6c/classLightweight_1_1RowArrayCursor.html#a65d2457ee8c1141c373c7beb6ef950e3", null ],
-    [ "ColumnBoundType", "da/d6c/classLightweight_1_1RowArrayCursor.html#a54702df3fedc83cfbc973249439e66c0", null ],
-    [ "ColumnSqlType", "da/d6c/classLightweight_1_1RowArrayCursor.html#abacfa922180bec3d34344597318d4d61", null ],
-    [ "ColumnResultType", "da/d6c/classLightweight_1_1RowArrayCursor.html#ad5b25d8e23d4771d6db6396991697cfd", null ],
-    [ "IsCellNull", "da/d6c/classLightweight_1_1RowArrayCursor.html#a144bb4b2e88353b7f4ebcb7b4f191b14", null ]
+    [ "GetI64", "da/d6c/classLightweight_1_1RowArrayCursor.html#a087f6503c6a80efd4c426d938f81db2c", null ],
+    [ "GetF64", "da/d6c/classLightweight_1_1RowArrayCursor.html#a1604af9955e601c6e9f84c3296e53172", null ],
+    [ "GetString", "da/d6c/classLightweight_1_1RowArrayCursor.html#a6d0e1111dd4aa4f69a282b65de578c05", null ],
+    [ "GetDate", "da/d6c/classLightweight_1_1RowArrayCursor.html#a30a6299c2f7f82eb4c3ed0dff40afcab", null ],
+    [ "GetTimestamp", "da/d6c/classLightweight_1_1RowArrayCursor.html#ab2a0986037e9cf89ee7e5ed09bf9fb19", null ],
+    [ "GetGuid", "da/d6c/classLightweight_1_1RowArrayCursor.html#a20dadf4291b08d70e33fb7abb4e1987d", null ],
+    [ "ColumnBoundType", "da/d6c/classLightweight_1_1RowArrayCursor.html#a343089f58e33fc455a81916a71becb9a", null ],
+    [ "ColumnSqlType", "da/d6c/classLightweight_1_1RowArrayCursor.html#a0f33f603d4ac4acabbaf301335ffb75e", null ],
+    [ "IsCellNull", "da/d6c/classLightweight_1_1RowArrayCursor.html#aa44fdd6c4bb8741e9e0d4fa8bea1fc5c", null ]
 ];

@@ -141,13 +141,13 @@ What is counted</h2>
 <tr class="markdownTableHead">
 <th class="markdownTableHeadNone">Field   </th><th class="markdownTableHeadNone">Meaning    </th></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><code>operations[Execute]</code>   </td><td class="markdownTableBodyNone">the execution of a prepared statement (<code>SqlStatement::Execute</code>)    </td></tr>
+<td class="markdownTableBodyNone"><code>operations[Execute]</code>   </td><td class="markdownTableBodyNone"><code>SQLExecute</code> of a prepared statement    </td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><code>operations[ExecuteDirect]</code>   </td><td class="markdownTableBodyNone">the execution of a one-shot statement (<code>SqlStatement::ExecuteDirect</code>)    </td></tr>
+<td class="markdownTableBodyNone"><code>operations[ExecuteDirect]</code>   </td><td class="markdownTableBodyNone"><code>SQLExecDirect</code> of a one-shot statement    </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><code>operations[ExecuteBatch]</code>   </td><td class="markdownTableBodyNone">a batch of column arrays: once per batch when the driver binds parameter arrays, once per row when it runs the rows one by one (the native SQLite driver). A batch of records (<code>DataMapper::CreateAll</code> / <code>UpdateAll</code>) counts here once when array-bound; when it runs row by row, each row counts as an <code>Execute</code> instead    </td></tr>
+<td class="markdownTableBodyNone"><code>operations[ExecuteBatch]</code>   </td><td class="markdownTableBodyNone">batch execution (array-bound or per-row)    </td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><code>operations[Prepare]</code>   </td><td class="markdownTableBodyNone">the preparation of a statement (<code>SqlStatement::Prepare</code>)    </td></tr>
+<td class="markdownTableBodyNone"><code>operations[Prepare]</code>   </td><td class="markdownTableBodyNone"><code>SQLPrepare</code>    </td></tr>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>operations[Fetch]</code>   </td><td class="markdownTableBodyNone"><em>reserved</em> — the library does not time its fetch paths, so this slot stays at zero; use <code>rowsFetched</code> / <code>blockFetches</code> for row throughput    </td></tr>
 <tr class="markdownTableRowEven">
@@ -194,9 +194,9 @@ Feeding Tracy</h1>
 <h1><a class="anchor" id="cost"></a>
 Cost</h1>
 <p>Every recording method starts with one relaxed atomic-bool load and returns immediately if collection is disabled — no further atomics, no branching on the data. That is the entire cost for the <code>LIGHTWEIGHT_STATS_ROWS</code>, <code>_CONNECTION_OPENED/_CLOSED</code>, <code>_POOL_*</code> macros while disabled.</p>
-<p><code>LIGHTWEIGHT_STATS_SCOPE</code> (backing <code>Execute</code>, <code>ExecuteDirect</code>, <code>ExecuteBatch</code>, <code>Prepare</code>) is the one exception: its <code>SqlStatisticsScope</code> object still pays a <code>steady_clock::now()</code> and an <code>uncaught_exceptions()</code> call at construction, because the constructor cannot know whether collection will still be enabled by the time its destructor runs — that check happens once, in the destructor's <code>RecordOperation</code> call. This is the honest price of a runtime toggle: those two calls are cheap relative to a database round-trip, but they are not literally zero the way a compiled-out macro would be.</p>
+<p><code>LIGHTWEIGHT_STATS_SCOPE</code> (backing <code>Execute</code>, <code>ExecuteDirect</code>, <code>ExecuteBatch</code>, <code>Prepare</code>) is the one exception: its <code>SqlStatisticsScope</code> object still pays a <code>steady_clock::now()</code> and an <code>uncaught_exceptions()</code> call at construction, because the constructor cannot know whether collection will still be enabled by the time its destructor runs — that check happens once, in the destructor's <code>RecordOperation</code> call. This is the honest price of a runtime toggle: those two calls are cheap relative to an ODBC round-trip, but they are not literally zero the way a compiled-out macro would be.</p>
 <p>While enabled, an instrumented operation additionally costs a handful of relaxed atomic increments per sample — still negligible next to the round-trip itself.</p>
-<h1><a class="anchor" id="see-also-7"></a>
+<h1><a class="anchor" id="see-also-6"></a>
 See also</h1>
 <ul>
 <li><a class="el" href="../../d1/d4f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2logging.html">Logging and tracing</a> — the <code>SqlLogger</code> hook interface, which statistics deliberately does <em>not</em> go through: collection is compiled out entirely rather than dispatched to a no-op logger.</li>
