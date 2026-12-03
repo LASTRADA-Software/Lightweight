@@ -104,44 +104,44 @@ $(document).ready(function(){initNavTree('de/d91/structLightweight_1_1SqlPrepare
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
-<tr class="memitem:a9e0990249222d2c4dd81037526844246" id="r_a9e0990249222d2c4dd81037526844246"><td class="memItemLeft" align="right" valign="top">SQLHSTMT&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#a9e0990249222d2c4dd81037526844246">nativeHandle</a> {}</td></tr>
-<tr class="memdesc:a9e0990249222d2c4dd81037526844246"><td class="mdescLeft">&#160;</td><td class="mdescRight">The native ODBC statement handle, prepared for the associated query text.  <br /></td></tr>
-<tr class="separator:a9e0990249222d2c4dd81037526844246"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:aeb2edd957139f0b133dae73a85a03be8" id="r_aeb2edd957139f0b133dae73a85a03be8"><td class="memItemLeft" align="right" valign="top">SQLSMALLINT&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#aeb2edd957139f0b133dae73a85a03be8">parameterCount</a> {}</td></tr>
-<tr class="memdesc:aeb2edd957139f0b133dae73a85a03be8"><td class="mdescLeft">&#160;</td><td class="mdescRight">The number of input parameters <code>SQLNumParams</code> reported for that query.  <br /></td></tr>
-<tr class="separator:aeb2edd957139f0b133dae73a85a03be8"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a40fd778d138cafefa681b7266a4b9133" id="r_a40fd778d138cafefa681b7266a4b9133"><td class="memItemLeft" align="right" valign="top">Driver::StatementHandle&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#a40fd778d138cafefa681b7266a4b9133">statement</a> {}</td></tr>
+<tr class="memdesc:a40fd778d138cafefa681b7266a4b9133"><td class="mdescLeft">&#160;</td><td class="mdescRight">The driver's statement handle, prepared for the associated query text.  <br /></td></tr>
+<tr class="separator:a40fd778d138cafefa681b7266a4b9133"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ac14f14825470d9a01f63555a900420b5" id="r_ac14f14825470d9a01f63555a900420b5"><td class="memItemLeft" align="right" valign="top">std::int16_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#ac14f14825470d9a01f63555a900420b5">parameterCount</a> {}</td></tr>
+<tr class="memdesc:ac14f14825470d9a01f63555a900420b5"><td class="mdescLeft">&#160;</td><td class="mdescRight">The number of input parameters <code>SQLNumParams</code> reported for that query.  <br /></td></tr>
+<tr class="separator:ac14f14825470d9a01f63555a900420b5"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>A pooled statement handle together with the parameter count the driver reported for it. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../d5/d8e/SqlPreparedStatementCache_8hpp_source.html#l00063">63</a> of file <a class="el" href="../../d5/d8e/SqlPreparedStatementCache_8hpp_source.html">SqlPreparedStatementCache.hpp</a>.</p>
 </div><h2 class="groupheader">Member Data Documentation</h2>
-<a id="a9e0990249222d2c4dd81037526844246" name="a9e0990249222d2c4dd81037526844246"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9e0990249222d2c4dd81037526844246">&#9670;&#160;</a></span>nativeHandle</h2>
+<a id="a40fd778d138cafefa681b7266a4b9133" name="a40fd778d138cafefa681b7266a4b9133"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a40fd778d138cafefa681b7266a4b9133">&#9670;&#160;</a></span>statement</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">SQLHSTMT Lightweight::SqlPreparedStatementCache::PreparedHandle::nativeHandle {}</td>
+          <td class="memname">Driver::StatementHandle Lightweight::SqlPreparedStatementCache::PreparedHandle::statement {}</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>The native ODBC statement handle, prepared for the associated query text. </p>
+<p>The driver's statement handle, prepared for the associated query text. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../d5/d8e/SqlPreparedStatementCache_8hpp_source.html#l00066">66</a> of file <a class="el" href="../../d5/d8e/SqlPreparedStatementCache_8hpp_source.html">SqlPreparedStatementCache.hpp</a>.</p>
 
 </div>
 </div>
-<a id="aeb2edd957139f0b133dae73a85a03be8" name="aeb2edd957139f0b133dae73a85a03be8"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aeb2edd957139f0b133dae73a85a03be8">&#9670;&#160;</a></span>parameterCount</h2>
+<a id="ac14f14825470d9a01f63555a900420b5" name="ac14f14825470d9a01f63555a900420b5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac14f14825470d9a01f63555a900420b5">&#9670;&#160;</a></span>parameterCount</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">SQLSMALLINT Lightweight::SqlPreparedStatementCache::PreparedHandle::parameterCount {}</td>
+          <td class="memname">std::int16_t Lightweight::SqlPreparedStatementCache::PreparedHandle::parameterCount {}</td>
         </tr>
       </table>
 </div><div class="memdoc">

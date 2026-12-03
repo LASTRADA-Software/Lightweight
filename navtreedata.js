@@ -34,6 +34,7 @@ var NAVTREE =
       [ "Configure default connection information to the database", "d9/d80/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2usage.html#configure-default-connection-information-to-the-database", null ],
       [ "Connection encryption", "d9/d80/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2usage.html#connection-encryption", null ],
       [ "SQLite busy timeout and journal mode", "d9/d80/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2usage.html#sqlite-busy-timeout-and-journal-mode", null ],
+      [ "The two SQLite drivers", "d9/d80/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2usage.html#the-two-sqlite-drivers", null ],
       [ "Retrying a connect that failed transiently", "d9/d80/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2usage.html#retrying-a-connect-that-failed-transiently", [
         [ "SQL Server: <tt>ConnectRetryCount</tt> and <tt>ConnectRetryInterval</tt>", "d9/d80/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2usage.html#sql-server-connectretrycount-and-connectretryinterval", null ]
       ] ],
@@ -64,6 +65,30 @@ var NAVTREE =
       ] ],
       [ "Simple row retrieval via structs", "d9/d80/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2usage.html#simple-row-retrieval-via-structs", null ],
       [ "Streaming a table with <tt>SqlRowIterator</tt>", "d9/d80/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2usage.html#streaming-a-table-with-sqlrowiterator", null ]
+    ] ],
+    [ "Database drivers", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html", [
+      [ "Selecting drivers at build time", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#selecting-drivers-at-build-time", [
+        [ "What a build without ODBC leaves out", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#what-a-build-without-odbc-leaves-out", null ],
+        [ "vcpkg", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#vcpkg", null ],
+        [ "How SQLite is found", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#how-sqlite-is-found", null ]
+      ] ],
+      [ "Opening a native connection", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#opening-a-native-connection", [
+        [ "The default connect info", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#the-default-connect-info", null ],
+        [ "In-memory databases", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#in-memory-databases", null ],
+        [ "Threads", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#threads", null ]
+      ] ],
+      [ "The caller contract for bound values", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#the-caller-contract-for-bound-values", null ],
+      [ "Both drivers in one process", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#both-drivers-in-one-process", null ],
+      [ "The differences", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#the-differences", [
+        [ "Durability: <tt>synchronous</tt>", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#durability-synchronous", null ],
+        [ "Relation loads", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#relation-loads", null ]
+      ] ],
+      [ "Performance", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#performance", null ],
+      [ "Using an installed package", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#using-an-installed-package", [
+        [ "A package built with C++20 modules", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#a-package-built-with-c20-modules", null ]
+      ] ],
+      [ "Adding a driver", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#adding-a-driver", null ],
+      [ "See also", "de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#see-also", null ]
     ] ],
     [ "SQL Query", "d9/dbe/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sqlquery.html", [
       [ "Create or Modify database schema", "d9/dbe/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sqlquery.html#create-or-modify-database-schema", [
@@ -115,7 +140,7 @@ var NAVTREE =
       [ "Transactions", "d7/d97/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-to-lightweight.html#transactions", null ],
       [ "Mapping a custom result shape", "d7/d97/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-to-lightweight.html#mapping-a-custom-result-shape", null ],
       [ "Keeping these examples honest", "d7/d97/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-to-lightweight.html#keeping-these-examples-honest", null ],
-      [ "See also", "d7/d97/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-to-lightweight.html#see-also", null ]
+      [ "See also", "d7/d97/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-to-lightweight.html#see-also-1", null ]
     ] ],
     [ "Best Practices", "d2/d10/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2best-practices.html", [
       [ "Introduction", "d2/d10/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2best-practices.html#introduction", null ],
@@ -142,6 +167,11 @@ var NAVTREE =
       ] ]
     ] ],
     [ "Data Binder API", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html", [
+      [ "The binder contract", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#the-binder-contract", [
+        [ "Leaf binders for the ODBC driver", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#leaf-binders-for-the-odbc-driver", null ],
+        [ "Leaf binders for the SQLite3 driver", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#leaf-binders-for-the-sqlite3-driver", null ],
+        [ "Mixing <tt>Execute(args...)</tt> and <tt>BindInputParameter()</tt>", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#mixing-executeargs-and-bindinputparameter", null ]
+      ] ],
       [ "Custom Column Data Type Binder Example", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#custom-column-data-type-binder-example", null ],
       [ "InputParameter()", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#inputparameter", null ],
       [ "OutputColumn()", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#outputcolumn", null ],
@@ -175,7 +205,7 @@ var NAVTREE =
       [ "CHAR(n) padding across databases", "dd/d39/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup.html#charn-padding-across-databases", null ],
       [ "Consistency caveats (online backup)", "dd/d39/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup.html#consistency-caveats-online-backup", null ],
       [ "Tuning", "dd/d39/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup.html#tuning", null ],
-      [ "See also", "dd/d39/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup.html#see-also-1", null ]
+      [ "See also", "dd/d39/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup.html#see-also-2", null ]
     ] ],
     [ "Lightweight SQL Backup File Format", "d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html", [
       [ "1. Archive Structure", "d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html#autotoc_md1-archive-structure", null ],
@@ -277,7 +307,7 @@ var NAVTREE =
         [ "Lock Acquisition Failed", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#lock-acquisition-failed", null ],
         [ "Crashes and Assertions (Windows)", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#crashes-and-assertions-windows", null ]
       ] ],
-      [ "See Also", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#see-also-2", null ]
+      [ "See Also", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#see-also-3", null ]
     ] ],
     [ "Lightweight::Profiles - reading and writing dbtool profiles from your application", "d6/d2f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2profiles-library.html", [
       [ "Using it from CMake", "d6/d2f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2profiles-library.html#using-it-from-cmake", null ],
@@ -334,7 +364,7 @@ var NAVTREE =
         [ "Concurrency Control", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#concurrency-control", null ]
       ] ],
       [ "Best Practices", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#best-practices-1", null ],
-      [ "See Also", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#see-also-3", null ]
+      [ "See Also", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#see-also-4", null ]
     ] ],
     [ "Asynchronous API (C++23 coroutines)", "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html", [
       [ "Why offloading (and not \"true\" async ODBC)", "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#why-offloading-and-not-true-async-odbc", null ],
@@ -342,6 +372,7 @@ var NAVTREE =
       [ "Enabling async on a connection", "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#enabling-async-on-a-connection", null ],
       [ "Querying asynchronously", "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#querying-asynchronously", null ],
       [ "Record-level async methods", "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#record-level-async-methods", null ],
+      [ "The threading rule", "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#the-threading-rule", null ],
       [ "Single-threaded vs multi-threaded", "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#single-threaded-vs-multi-threaded", null ],
       [ "Transactions", "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#transactions-1", null ],
       [ "Cancellation", "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#cancellation", null ],
@@ -360,18 +391,21 @@ var NAVTREE =
         [ "<tt>maxLifetimeMs</tt>", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#maxlifetimems", null ],
         [ "Retirement is lazy", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#retirement-is-lazy", null ]
       ] ],
-      [ "Switching the default connection string", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#switching-the-default-connection-string", null ],
-      [ "Relation loads", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#relation-loads", null ],
+      [ "Following the default connect info", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#following-the-default-connect-info", null ],
+      [ "Returning a connection inside a transaction", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#returning-a-connection-inside-a-transaction", null ],
+      [ "Relation loads", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#relation-loads-1", null ],
       [ "Reusing prepared statements", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#reusing-prepared-statements", null ],
       [ "Compile-time defaults", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#compile-time-defaults", null ],
-      [ "See also", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#see-also-4", null ]
+      [ "See also", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#see-also-5", null ]
     ] ],
     [ "Logging and tracing", "d1/d4f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2logging.html", [
       [ "The built-in loggers", "d1/d4f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2logging.html#the-built-in-loggers", null ],
       [ "Redirecting the output", "d1/d4f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2logging.html#redirecting-the-output", null ],
       [ "Writing a custom logger", "d1/d4f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2logging.html#writing-a-custom-logger", null ],
-      [ "Restoring the previous logger", "d1/d4f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2logging.html#restoring-the-previous-logger", null ],
-      [ "See also", "d1/d4f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2logging.html#see-also-5", null ]
+      [ "Restoring the previous logger", "d1/d4f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2logging.html#restoring-the-previous-logger", [
+        [ "Hand the previous logger back before <tt>main</tt> returns", "d1/d4f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2logging.html#hand-the-previous-logger-back-before-main-returns", null ]
+      ] ],
+      [ "See also", "d1/d4f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2logging.html#see-also-6", null ]
     ] ],
     [ "Statistics and metrics", "d1/d54/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2statistics.html", [
       [ "Enabling it", "d1/d54/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2statistics.html#enabling-it", null ],
@@ -383,7 +417,7 @@ var NAVTREE =
       [ "Pools", "d1/d54/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2statistics.html#pools", null ],
       [ "Feeding Tracy", "d1/d54/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2statistics.html#feeding-tracy", null ],
       [ "Cost", "d1/d54/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2statistics.html#cost", null ],
-      [ "See also", "d1/d54/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2statistics.html#see-also-6", null ]
+      [ "See also", "d1/d54/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2statistics.html#see-also-7", null ]
     ] ],
     [ "Schema introspection", "d4/d61/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2schema-introspection.html", [
       [ "Reading every table", "d4/d61/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2schema-introspection.html#reading-every-table", null ],
@@ -392,7 +426,8 @@ var NAVTREE =
       [ "Following relationships directly", "d4/d61/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2schema-introspection.html#following-relationships-directly", null ],
       [ "Turning a description back into DDL", "d4/d61/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2schema-introspection.html#turning-a-description-back-into-ddl", null ],
       [ "Event-driven reading", "d4/d61/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2schema-introspection.html#event-driven-reading", null ],
-      [ "See also", "d4/d61/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2schema-introspection.html#see-also-7", null ]
+      [ "The two SQLite drivers", "d4/d61/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2schema-introspection.html#the-two-sqlite-drivers-1", null ],
+      [ "See also", "d4/d61/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2schema-introspection.html#see-also-8", null ]
     ] ],
     [ "Composite key support — design", "d2/d3a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2composite-keys-design.html", [
       [ "The design: <tt>CompositeForeignKey<Connection<...>, ...></tt>", "d2/d3a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2composite-keys-design.html#the-design-compositeforeignkeyconnection-", null ],
@@ -426,6 +461,13 @@ var NAVTREE =
     ] ],
     [ "Deprecated List", "da/d58/deprecated.html", null ],
     [ "Topics", "topics.html", "topics" ],
+    [ "Namespaces", "namespaces.html", [
+      [ "Namespace List", "namespaces.html", null ],
+      [ "Namespace Members", "namespacemembers.html", [
+        [ "All", "namespacemembers.html", null ],
+        [ "Variables", "namespacemembers_vars.html", null ]
+      ] ]
+    ] ],
     [ "Concepts", "concepts.html", "concepts" ],
     [ "Classes", "annotated.html", [
       [ "Class List", "annotated.html", "annotated_dup" ],
@@ -448,16 +490,18 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "annotated.html",
-"d2/d43/classLightweight_1_1SqlBackup_1_1Sha256.html#a77116f661b46e61b996b779f8478502a",
-"d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a1dece4a4dc2811ac8cd8dce1c1130b11",
-"d6/d1b/structLightweight_1_1SqlNumeric.html#a77cad69079042633663026bba0e227e3",
-"d7/d2f/group__DataMapper.html#gaf1b5baa8cd89f93da2a5cfb28d0c334c",
-"d8/da1/SqlRawColumn_8hpp_source.html",
-"d9/de1/structLightweight_1_1SqlDate.html",
-"db/d4d/classLightweight_1_1SqlRetryClassifier.html#a745d29742b7ff3e63916c8f21be20cc6",
-"dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a59119220ab43706394b2a1f22caf183d",
-"de/da0/classLightweight_1_1SqlQueryBuilder.html#a67b81a8873be14a5a21f798c0b5a27b5",
-"df/da2/classLightweight_1_1SqlSchema_1_1EventHandler.html#adaf530d21f5ca78f77d0269e1cbd925c"
+"d2/d3a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2composite-keys-design.html#the-inverse",
+"d3/d9d/structLightweight_1_1SqlCreateIndexOptions.html#a609f2b5470a7c042008ef45c50f834ad",
+"d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a429279886981f52b46ed7339b3db2658",
+"d6/de4/group__ConnectionPool.html#ggadf7777be559a52bca78d24e4a99a4f0ca0dd97bbc519abce897d0dd2dc4774411",
+"d7/d9a/classLightweight_1_1SqlDynamicString.html#a19e5bb98b44338dc3c316fd057a213c2",
+"d8/d63/classLightweight_1_1SqlResultCursor.html#a5ea1e9b924db4690cd53663373b6a61b",
+"d9/d91/Sqlite3_2Statement_8hpp.html",
+"da/da6/structLightweight_1_1SqlPoolStatistics.html#ad30a6a72eb576012d6f75d00dc230055",
+"db/df6/group__SqlMigration.html#gga5af50b883bf2abc7126d3944fd4a99c5a40cd014b7b6251e3a22e6a45a73a64e1",
+"de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#aae4fefe001ee5316395f9e475aca1a05",
+"de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#when-a-column-does-not-fit",
+"dir_9dd9337d2d3be7dbf2796362a1015340.html"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';

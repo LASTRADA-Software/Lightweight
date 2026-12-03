@@ -9,7 +9,7 @@ var searchData=
   ['2_20compression_20levels_6',['5.2 Compression Levels',['../d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html#autotoc_md52-compression-levels',1,'']]],
   ['2_20metadata_20manifest_20tt_20metadata_20json_20tt_7',['2. Metadata Manifest (&lt;tt&gt;metadata.json&lt;/tt&gt;)',['../d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html#autotoc_md2-metadata-manifest-metadatajson',1,'']]],
   ['2_20tt_20hasmanythrough_20tt_20—_20many_20to_20many_20across_20a_20join_20table_8',['2. &lt;tt&gt;HasManyThrough&lt;/tt&gt; — many-to-many across a join table',['../d5/dd9/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2ddl2cpp-relation-generation.html#autotoc_md2-hasmanythrough--many-to-many-across-a-join-table',1,'']]],
-  ['20_20modules_9',['Building with C++20 Modules',['../index.html#building-with-c20-modules',1,'']]],
+  ['20_20modules_9',['20 modules',['../de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#a-package-built-with-c20-modules',1,'A package built with C++20 modules'],['../index.html#building-with-c20-modules',1,'Building with C++20 Modules']]],
   ['23_20coroutines_10',['Asynchronous API (C++23 coroutines)',['../db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html',1,'']]],
   ['23_20database_20library_11',['Lightweight, a C++23 database library',['../index.html',1,'']]],
   ['26_20reflection_20support_12',['Compile using C++26 reflection support',['../index.html#compile-using-c26-reflection-support',1,'']]]

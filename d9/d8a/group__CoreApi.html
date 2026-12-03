@@ -92,6 +92,7 @@ $(document).ready(function(){initNavTree('d9/d8a/group__CoreApi.html','../../');
 <div class="header">
   <div class="summary">
 <a href="#nested-classes">Classes</a> &#124;
+<a href="#typedef-members">Typedefs</a> &#124;
 <a href="#enum-members">Enumerations</a> &#124;
 <a href="#func-members">Functions</a>  </div>
   <div class="headertitle"><div class="title">Core API</div></div>
@@ -103,6 +104,12 @@ $(document).ready(function(){initNavTree('d9/d8a/group__CoreApi.html','../../');
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
+<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/d23/structLightweight_1_1SqliteConnectionSettings.html">Lightweight::SqliteConnectionSettings</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Connection-level settings applied when a connection to a SQLite database is established.  <a href="../../d9/d23/structLightweight_1_1SqliteConnectionSettings.html#details">More...</a><br /></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/df4/structLightweight_1_1SqliteConnectInfo.html">Lightweight::SqliteConnectInfo</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">What a connection to a SQLite database is opened from through the native SQLite3 driver.  <a href="../../db/df4/structLightweight_1_1SqliteConnectInfo.html#details">More...</a><br /></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/d6a/structLightweight_1_1SqlConnectionString.html">Lightweight::SqlConnectionString</a></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/d8d/structLightweight_1_1SqlConnectionDataSource.html">Lightweight::SqlConnectionDataSource</a></td></tr>
@@ -111,7 +118,7 @@ Classes</h2></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Represents a connection to a SQL database.  <a href="../../da/da8/classLightweight_1_1SqlConnection.html#details">More...</a><br /></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">Lightweight::SqlErrorInfo</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Represents an ODBC SQL error.  <a href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#details">More...</a><br /></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Represents a SQL error as reported by the database driver.  <a href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#details">More...</a><br /></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/dfd/classLightweight_1_1SqlLogger.html">Lightweight::SqlLogger</a></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -146,6 +153,12 @@ Classes</h2></td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html">Lightweight::SqlTransaction</a></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="typedef-members" name="typedef-members"></a>
+Typedefs</h2></td></tr>
+<tr class="memitem:ga7662ebb9f07fdff6d04db6fc708ace77" id="r_ga7662ebb9f07fdff6d04db6fc708ace77"><td class="memItemLeft" align="right" valign="top">using&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/d8a/group__CoreApi.html#ga7662ebb9f07fdff6d04db6fc708ace77">Lightweight::SqlConnectInfo</a> = std::variant&lt; <a class="el" href="../../d6/d8d/structLightweight_1_1SqlConnectionDataSource.html">SqlConnectionDataSource</a>, <a class="el" href="../../de/d6a/structLightweight_1_1SqlConnectionString.html">SqlConnectionString</a>, <a class="el" href="../../db/df4/structLightweight_1_1SqliteConnectInfo.html">SqliteConnectInfo</a> &gt;</td></tr>
+<tr class="memdesc:ga7662ebb9f07fdff6d04db6fc708ace77"><td class="mdescLeft">&#160;</td><td class="mdescRight">What a connection is opened from: an ODBC data source, an ODBC connection string, or a SQLite database for the native SQLite3 driver.  <br /></td></tr>
+<tr class="separator:ga7662ebb9f07fdff6d04db6fc708ace77"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="enum-members" name="enum-members"></a>
 Enumerations</h2></td></tr>
 <tr class="memitem:ga8be4e3766b268b1d751ef7df237af144" id="r_ga8be4e3766b268b1d751ef7df237af144"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/d8a/group__CoreApi.html#ga8be4e3766b268b1d751ef7df237af144">Lightweight::SqlEncryptionMode</a> : std::uint8_t { <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8be4e3766b268b1d751ef7df237af144a94e2c1bbb08c3b4ddbaead16d30c7f64">SqlEncryptionMode::DriverDefault</a> = 0
@@ -154,11 +167,6 @@ Enumerations</h2></td></tr>
  }</td></tr>
 <tr class="memdesc:ga8be4e3766b268b1d751ef7df237af144"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether the client/server connection is TLS-encrypted.  <a href="../../d9/d8a/group__CoreApi.html#ga8be4e3766b268b1d751ef7df237af144">More...</a><br /></td></tr>
 <tr class="separator:ga8be4e3766b268b1d751ef7df237af144"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ga99e5e92107ae68dfd09cca5fc6ef1106" id="r_ga99e5e92107ae68dfd09cca5fc6ef1106"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/d8a/group__CoreApi.html#ga99e5e92107ae68dfd09cca5fc6ef1106">Lightweight::SqlStringTruncationMode</a> : uint8_t { <a class="el" href="../../d9/d8a/group__CoreApi.html#gga99e5e92107ae68dfd09cca5fc6ef1106aa8156810bfee2bd2b44765b9e91db3bd">SqlStringTruncationMode::Truncate</a>
-, <a class="el" href="../../d9/d8a/group__CoreApi.html#gga99e5e92107ae68dfd09cca5fc6ef1106a902b0d55fddef6f8d651fe1035b7d4bd">SqlStringTruncationMode::Error</a>
- }</td></tr>
-<tr class="memdesc:ga99e5e92107ae68dfd09cca5fc6ef1106"><td class="mdescLeft">&#160;</td><td class="mdescRight">How a connection treats a string or binary value written into a column too small to hold it.  <a href="../../d9/d8a/group__CoreApi.html#ga99e5e92107ae68dfd09cca5fc6ef1106">More...</a><br /></td></tr>
-<tr class="separator:ga99e5e92107ae68dfd09cca5fc6ef1106"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ga4e69e872eba3ff2b5e59b999b747add8" id="r_ga4e69e872eba3ff2b5e59b999b747add8"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/d8a/group__CoreApi.html#ga4e69e872eba3ff2b5e59b999b747add8">Lightweight::SqliteJournalMode</a> : uint8_t { <br />
 &#160;&#160;<a class="el" href="../../d9/d8a/group__CoreApi.html#gga4e69e872eba3ff2b5e59b999b747add8a5ff3c6978f87d96febfdc8ed3899a97e">SqliteJournalMode::Unchanged</a>
 , <a class="el" href="../../d9/d8a/group__CoreApi.html#gga4e69e872eba3ff2b5e59b999b747add8af2a6c498fb90ee345d997f888fce3b18">SqliteJournalMode::Delete</a>
@@ -177,6 +185,18 @@ Enumerations</h2></td></tr>
  }</td></tr>
 <tr class="memdesc:ga8e66af89e69dc991343856c475c07918"><td class="mdescLeft">&#160;</td><td class="mdescRight">What SqlConnection::SetSqliteSettings() made effective on an open connection.  <a href="../../d9/d8a/group__CoreApi.html#ga8e66af89e69dc991343856c475c07918">More...</a><br /></td></tr>
 <tr class="separator:ga8e66af89e69dc991343856c475c07918"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:gaab1e18142b9466bdb097ad391cfcf801" id="r_gaab1e18142b9466bdb097ad391cfcf801"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/d8a/group__CoreApi.html#gaab1e18142b9466bdb097ad391cfcf801">Lightweight::SqliteOpenFlags</a> : std::uint8_t { <a class="el" href="../../d9/d8a/group__CoreApi.html#ggaab1e18142b9466bdb097ad391cfcf801a131fb182a881796e7606ed6da27f1197">SqliteOpenFlags::ReadOnly</a> = 1
+, <a class="el" href="../../d9/d8a/group__CoreApi.html#ggaab1e18142b9466bdb097ad391cfcf801a70a2a84088d405a2e3f1e3accaa16723">SqliteOpenFlags::ReadWrite</a> = 2
+, <a class="el" href="../../d9/d8a/group__CoreApi.html#ggaab1e18142b9466bdb097ad391cfcf801a686e697538050e4664636337cc3b834f">SqliteOpenFlags::Create</a> = 4
+, <a class="el" href="../../d9/d8a/group__CoreApi.html#ggaab1e18142b9466bdb097ad391cfcf801a3840cd8f73026713059f0ed0562c5493">SqliteOpenFlags::Uri</a> = 8
+ }</td></tr>
+<tr class="memdesc:gaab1e18142b9466bdb097ad391cfcf801"><td class="mdescLeft">&#160;</td><td class="mdescRight">How a SQLite database is opened (see <code>SqliteConnectInfo</code>).  <a href="../../d9/d8a/group__CoreApi.html#gaab1e18142b9466bdb097ad391cfcf801">More...</a><br /></td></tr>
+<tr class="separator:gaab1e18142b9466bdb097ad391cfcf801"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ga99e5e92107ae68dfd09cca5fc6ef1106" id="r_ga99e5e92107ae68dfd09cca5fc6ef1106"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/d8a/group__CoreApi.html#ga99e5e92107ae68dfd09cca5fc6ef1106">Lightweight::SqlStringTruncationMode</a> : uint8_t { <a class="el" href="../../d9/d8a/group__CoreApi.html#gga99e5e92107ae68dfd09cca5fc6ef1106aa8156810bfee2bd2b44765b9e91db3bd">SqlStringTruncationMode::Truncate</a>
+, <a class="el" href="../../d9/d8a/group__CoreApi.html#gga99e5e92107ae68dfd09cca5fc6ef1106a902b0d55fddef6f8d651fe1035b7d4bd">SqlStringTruncationMode::Error</a>
+ }</td></tr>
+<tr class="memdesc:ga99e5e92107ae68dfd09cca5fc6ef1106"><td class="mdescLeft">&#160;</td><td class="mdescRight">How a connection treats a string or binary value written into a column too small to hold it.  <a href="../../d9/d8a/group__CoreApi.html#ga99e5e92107ae68dfd09cca5fc6ef1106">More...</a><br /></td></tr>
+<tr class="separator:ga99e5e92107ae68dfd09cca5fc6ef1106"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:gac575bf775e5877a5eeddbde62f8e8e67" id="r_gac575bf775e5877a5eeddbde62f8e8e67"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/d8a/group__CoreApi.html#gac575bf775e5877a5eeddbde62f8e8e67">Lightweight::SqlHandleOwnership</a> : uint8_t { <a class="el" href="../../d9/d8a/group__CoreApi.html#ggac575bf775e5877a5eeddbde62f8e8e67a60848c692f8ddb0363e500da44563bae">SqlHandleOwnership::Owned</a>
 , <a class="el" href="../../d9/d8a/group__CoreApi.html#ggac575bf775e5877a5eeddbde62f8e8e67a0508624b46fa4785138cf2fdff6d7039">SqlHandleOwnership::Borrowed</a>
  }</td></tr>
@@ -208,6 +228,26 @@ Functions</h2></td></tr>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <p>The low-level SQL API: connections, statements, result cursors and transactions. </p>
 <p>This is the thin layer directly over ODBC. Use it when you want to write SQL yourself and keep full control over binding and fetching. The higher-level <a class="el" href="../../d7/d2f/group__DataMapper.html">Data Mapper</a> and <a class="el" href="../../d6/daa/group__QueryBuilder.html">Query Builder</a> layers are built on top of these types and interoperate with them. </p>
+<h2 class="groupheader">Typedef Documentation</h2>
+<a id="ga7662ebb9f07fdff6d04db6fc708ace77" name="ga7662ebb9f07fdff6d04db6fc708ace77"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga7662ebb9f07fdff6d04db6fc708ace77">&#9670;&#160;</a></span>SqlConnectInfo</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">using <a class="el" href="../../d9/d8a/group__CoreApi.html#ga7662ebb9f07fdff6d04db6fc708ace77">Lightweight::SqlConnectInfo</a> = typedef std::variant&lt;<a class="el" href="../../d6/d8d/structLightweight_1_1SqlConnectionDataSource.html">SqlConnectionDataSource</a>, <a class="el" href="../../de/d6a/structLightweight_1_1SqlConnectionString.html">SqlConnectionString</a>, <a class="el" href="../../db/df4/structLightweight_1_1SqliteConnectInfo.html">SqliteConnectInfo</a>&gt;</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>What a connection is opened from: an ODBC data source, an ODBC connection string, or a SQLite database for the native SQLite3 driver. </p>
+<p>The ODBC alternatives exist only in a build with the ODBC driver, where they keep their indices; <a class="el" href="../../db/df4/structLightweight_1_1SqliteConnectInfo.html">SqliteConnectInfo</a> is the last one, present in every build (the only one without ODBC). </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html#l00368">368</a> of file <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html">SqlConnectInfo.hpp</a>.</p>
+
+</div>
+</div>
 <h2 class="groupheader">Enumeration Type Documentation</h2>
 <a id="ga8be4e3766b268b1d751ef7df237af144" name="ga8be4e3766b268b1d751ef7df237af144"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ga8be4e3766b268b1d751ef7df237af144">&#9670;&#160;</a></span>SqlEncryptionMode</h2>
@@ -241,41 +281,7 @@ Functions</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html#l00050">50</a> of file <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html">SqlConnectInfo.hpp</a>.</p>
-
-</div>
-</div>
-<a id="ga99e5e92107ae68dfd09cca5fc6ef1106" name="ga99e5e92107ae68dfd09cca5fc6ef1106"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga99e5e92107ae68dfd09cca5fc6ef1106">&#9670;&#160;</a></span>SqlStringTruncationMode</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">enum class <a class="el" href="../../d9/d8a/group__CoreApi.html#ga99e5e92107ae68dfd09cca5fc6ef1106">Lightweight::SqlStringTruncationMode</a> : uint8_t</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel">strong</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>How a connection treats a string or binary value written into a column too small to hold it. </p>
-<p>The mode is applied per connection. On Microsoft SQL Server it is realised by toggling the session's <code>ANSI_WARNINGS</code> setting when the connection is established. </p>
-<table class="fieldtable">
-<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="gga99e5e92107ae68dfd09cca5fc6ef1106aa8156810bfee2bd2b44765b9e91db3bd" name="gga99e5e92107ae68dfd09cca5fc6ef1106aa8156810bfee2bd2b44765b9e91db3bd"></a>Truncate&#160;</td><td class="fielddoc"><p>The value is silently shortened to the column width (<code>SET</code> <code>ANSI_WARNINGS</code> <code>OFF</code> on SQL Server). This matches the historical behaviour of some legacy data layers that clamp a value to the column width before sending it.</p>
-<dl class="section warning"><dt>Warning</dt><dd>On SQL Server this is <code>ANSI_WARNINGS</code> <code>OFF</code>, which also turns an arithmetic overflow into a NULL rather than an error and suppresses the NULL-in-aggregate warning, and makes INSERT/UPDATE fail on tables carrying an indexed view, a filtered index, or an index over a computed column. Prefer <a class="el" href="../../d9/d8a/group__CoreApi.html#gga99e5e92107ae68dfd09cca5fc6ef1106a902b0d55fddef6f8d651fe1035b7d4bd">Error</a> unless bug-for-bug compatibility with such a legacy layer is required. </dd></dl>
-</td></tr>
-<tr><td class="fieldname"><a id="gga99e5e92107ae68dfd09cca5fc6ef1106a902b0d55fddef6f8d651fe1035b7d4bd" name="gga99e5e92107ae68dfd09cca5fc6ef1106a902b0d55fddef6f8d651fe1035b7d4bd"></a>Error&#160;</td><td class="fielddoc"><p>The server rejects the write with an error (<code>SET</code> <code>ANSI_WARNINGS</code> <code>ON</code> on SQL Server, which is also the server default). No data is silently lost. </p>
-</td></tr>
-</table>
-
-<p class="definition">Definition at line <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00053">53</a> of file <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html">SqlConnection.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html#l00053">53</a> of file <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html">SqlConnectInfo.hpp</a>.</p>
 
 </div>
 </div>
@@ -300,8 +306,8 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>The SQLite journal mode a connection requests when it is established. </p>
-<p>Each enumerator other than <a class="el" href="../../d9/d8a/group__CoreApi.html#gga4e69e872eba3ff2b5e59b999b747add8a5ff3c6978f87d96febfdc8ed3899a97e">Unchanged</a> maps onto the matching <code>PRAGMA</code> <code>journal_mode</code> value. See <a href="https://sqlite.org/pragma.html#pragma_journal_mode">https://sqlite.org/pragma.html#pragma_journal_mode</a> for the semantics of each mode.</p>
-<dl class="section note"><dt>Note</dt><dd>SQLite may decline a requested mode without reporting an error, e.g. an in-memory database can only use <code>MEMORY</code> or <code>OFF</code>, so asking it for <a class="el" href="../../d9/d8a/group__CoreApi.html#gga4e69e872eba3ff2b5e59b999b747add8a42c2820d1794f02d673fc37f0d620244">Wal</a> leaves it in <code>MEMORY</code>. </dd></dl>
+<p>Each enumerator other than <code>Unchanged</code> maps onto the matching <code>PRAGMA</code> <code>journal_mode</code> value. See <a href="https://sqlite.org/pragma.html#pragma_journal_mode">https://sqlite.org/pragma.html#pragma_journal_mode</a> for the semantics of each mode.</p>
+<dl class="section note"><dt>Note</dt><dd>SQLite may decline a requested mode without reporting an error, e.g. an in-memory database can only use <code>MEMORY</code> or <code>OFF</code>, so asking it for <code>Wal</code> leaves it in <code>MEMORY</code>. </dd></dl>
 <table class="fieldtable">
 <tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="gga4e69e872eba3ff2b5e59b999b747add8a5ff3c6978f87d96febfdc8ed3899a97e" name="gga4e69e872eba3ff2b5e59b999b747add8a5ff3c6978f87d96febfdc8ed3899a97e"></a>Unchanged&#160;</td><td class="fielddoc"><p>Leave the journal mode alone: whatever the database file (or the driver) already uses stays in effect. This is the default, so a connection that does not opt in behaves exactly as before. </p>
 </td></tr>
@@ -319,7 +325,7 @@ Functions</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00079">79</a> of file <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html">SqlConnection.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html#l00099">99</a> of file <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html">SqlConnectInfo.hpp</a>.</p>
 
 </div>
 </div>
@@ -351,7 +357,78 @@ Functions</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00114">114</a> of file <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html">SqlConnection.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html#l00134">134</a> of file <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html">SqlConnectInfo.hpp</a>.</p>
+
+</div>
+</div>
+<a id="gaab1e18142b9466bdb097ad391cfcf801" name="gaab1e18142b9466bdb097ad391cfcf801"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaab1e18142b9466bdb097ad391cfcf801">&#9670;&#160;</a></span>SqliteOpenFlags</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="../../d9/d8a/group__CoreApi.html#gaab1e18142b9466bdb097ad391cfcf801">Lightweight::SqliteOpenFlags</a> : std::uint8_t</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>How a SQLite database is opened (see <code><a class="el" href="../../db/df4/structLightweight_1_1SqliteConnectInfo.html" title="What a connection to a SQLite database is opened from through the native SQLite3 driver.">SqliteConnectInfo</a></code>). </p>
+<p>The flags combine with <code>operator|</code> and are tested with <code>operator&amp;</code>. They mirror SQLite's own open flags, so a native driver can pass them on unchanged in meaning. </p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="ggaab1e18142b9466bdb097ad391cfcf801a131fb182a881796e7606ed6da27f1197" name="ggaab1e18142b9466bdb097ad391cfcf801a131fb182a881796e7606ed6da27f1197"></a>ReadOnly&#160;</td><td class="fielddoc"><p>Open the database for reading only; it must exist. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="ggaab1e18142b9466bdb097ad391cfcf801a70a2a84088d405a2e3f1e3accaa16723" name="ggaab1e18142b9466bdb097ad391cfcf801a70a2a84088d405a2e3f1e3accaa16723"></a>ReadWrite&#160;</td><td class="fielddoc"><p>Open the database for reading and writing; it must exist unless <code>Create</code> is given too. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="ggaab1e18142b9466bdb097ad391cfcf801a686e697538050e4664636337cc3b834f" name="ggaab1e18142b9466bdb097ad391cfcf801a686e697538050e4664636337cc3b834f"></a>Create&#160;</td><td class="fielddoc"><p>Create the database if it does not exist (together with <code>ReadWrite</code>). </p>
+</td></tr>
+<tr><td class="fieldname"><a id="ggaab1e18142b9466bdb097ad391cfcf801a3840cd8f73026713059f0ed0562c5493" name="ggaab1e18142b9466bdb097ad391cfcf801a3840cd8f73026713059f0ed0562c5493"></a>Uri&#160;</td><td class="fielddoc"><p>Interpret <a class="el" href="../../db/df4/structLightweight_1_1SqliteConnectInfo.html#a2673ad9d4a59d7419024d5d187855393">SqliteConnectInfo::database</a> as a <code>file:</code> URI. A name starting with <code>file:</code> is a URI only when this flag is set; without it the name is always opened as a plain file of that name, on every SQLite build. </p>
+</td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html#l00175">175</a> of file <a class="el" href="../../d7/d24/SqlConnectInfo_8hpp_source.html">SqlConnectInfo.hpp</a>.</p>
+
+</div>
+</div>
+<a id="ga99e5e92107ae68dfd09cca5fc6ef1106" name="ga99e5e92107ae68dfd09cca5fc6ef1106"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga99e5e92107ae68dfd09cca5fc6ef1106">&#9670;&#160;</a></span>SqlStringTruncationMode</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="../../d9/d8a/group__CoreApi.html#ga99e5e92107ae68dfd09cca5fc6ef1106">Lightweight::SqlStringTruncationMode</a> : uint8_t</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>How a connection treats a string or binary value written into a column too small to hold it. </p>
+<p>The mode is applied per connection. On Microsoft SQL Server it is realised by toggling the session's <code>ANSI_WARNINGS</code> setting when the connection is established. </p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="gga99e5e92107ae68dfd09cca5fc6ef1106aa8156810bfee2bd2b44765b9e91db3bd" name="gga99e5e92107ae68dfd09cca5fc6ef1106aa8156810bfee2bd2b44765b9e91db3bd"></a>Truncate&#160;</td><td class="fielddoc"><p>The value is silently shortened to the column width (<code>SET</code> <code>ANSI_WARNINGS</code> <code>OFF</code> on SQL Server). This matches the historical behaviour of some legacy data layers that clamp a value to the column width before sending it.</p>
+<dl class="section warning"><dt>Warning</dt><dd>On SQL Server this is <code>ANSI_WARNINGS</code> <code>OFF</code>, which also turns an arithmetic overflow into a NULL rather than an error and suppresses the NULL-in-aggregate warning, and makes INSERT/UPDATE fail on tables carrying an indexed view, a filtered index, or an index over a computed column. Prefer <code>Error</code> unless bug-for-bug compatibility with such a legacy layer is required. </dd></dl>
+</td></tr>
+<tr><td class="fieldname"><a id="gga99e5e92107ae68dfd09cca5fc6ef1106a902b0d55fddef6f8d651fe1035b7d4bd" name="gga99e5e92107ae68dfd09cca5fc6ef1106a902b0d55fddef6f8d651fe1035b7d4bd"></a>Error&#160;</td><td class="fielddoc"><p>The server rejects the write with an error (<code>SET</code> <code>ANSI_WARNINGS</code> <code>ON</code> on SQL Server, which is also the server default). No data is silently lost. </p>
+</td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00055">55</a> of file <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html">SqlConnection.hpp</a>.</p>
 
 </div>
 </div>
@@ -379,11 +456,11 @@ Functions</h2></td></tr>
 <table class="fieldtable">
 <tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="ggac575bf775e5877a5eeddbde62f8e8e67a60848c692f8ddb0363e500da44563bae" name="ggac575bf775e5877a5eeddbde62f8e8e67a60848c692f8ddb0363e500da44563bae"></a>Owned&#160;</td><td class="fielddoc"><p>The connection allocated its handles, connects them and frees them on Close(). </p>
 </td></tr>
-<tr><td class="fieldname"><a id="ggac575bf775e5877a5eeddbde62f8e8e67a0508624b46fa4785138cf2fdff6d7039" name="ggac575bf775e5877a5eeddbde62f8e8e67a0508624b46fa4785138cf2fdff6d7039"></a>Borrowed&#160;</td><td class="fielddoc"><p>Another component allocated and connected the handle and keeps owning it; the connection only runs statements on it (see <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a415efaa0919a0102b4adaa98dea446a2" title="Wraps an ODBC connection handle that another component allocated, connected and keeps owning.">SqlConnection::Borrow</a>). </p>
+<tr><td class="fieldname"><a id="ggac575bf775e5877a5eeddbde62f8e8e67a0508624b46fa4785138cf2fdff6d7039" name="ggac575bf775e5877a5eeddbde62f8e8e67a0508624b46fa4785138cf2fdff6d7039"></a>Borrowed&#160;</td><td class="fielddoc"><p>Another component allocated and connected the handle and keeps owning it; the connection only runs statements on it (see <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a0209ff2860e38117f6dfd73c18b3fad6" title="Wraps an ODBC connection handle that another component allocated, connected and keeps owning.">SqlConnection::Borrow</a>). </p>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00148">148</a> of file <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html">SqlConnection.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00075">75</a> of file <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html">SqlConnection.hpp</a>.</p>
 
 </div>
 </div>
@@ -442,15 +519,15 @@ Functions</h2></td></tr>
 <p>Identifies the operation class a statistics sample belongs to.</p>
 <p>The enumerators are contiguous and <code>Count</code> is the array extent used by <a class="el" href="../../df/d4e/structLightweight_1_1SqlStatisticsSnapshot.html">SqlStatisticsSnapshot</a> — this is the data-driven table key, not a switch-ladder discriminator. </p>
 <table class="fieldtable">
-<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" name="gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1"></a>Execute&#160;</td><td class="fielddoc"><p><code>SQLExecute</code> of a prepared statement. </p>
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1" name="gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1"></a>Execute&#160;</td><td class="fielddoc"><p>The execution of a prepared statement (<code><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a5428626df850d1cd2a6390e1758d4698">SqlStatement::Execute</a></code>). </p>
 </td></tr>
-<tr><td class="fieldname"><a id="gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93" name="gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93"></a>ExecuteDirect&#160;</td><td class="fielddoc"><p><code>SQLExecDirect</code> of a one-shot statement. </p>
+<tr><td class="fieldname"><a id="gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93" name="gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93"></a>ExecuteDirect&#160;</td><td class="fielddoc"><p>The execution of a one-shot statement (<code><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a9cc4145826d8674fe8500b8cd8d46927" title="Executes the given query directly.">SqlStatement::ExecuteDirect</a></code>). </p>
 </td></tr>
-<tr><td class="fieldname"><a id="gga8637d070f06ecc36b5699c5b7ea1b102a22bf72f446ee535304bb79155891eb15" name="gga8637d070f06ecc36b5699c5b7ea1b102a22bf72f446ee535304bb79155891eb15"></a>ExecuteBatch&#160;</td><td class="fielddoc"><p><code>SQLExecute</code> with a bound parameter array (batch insert/update). </p>
+<tr><td class="fieldname"><a id="gga8637d070f06ecc36b5699c5b7ea1b102a22bf72f446ee535304bb79155891eb15" name="gga8637d070f06ecc36b5699c5b7ea1b102a22bf72f446ee535304bb79155891eb15"></a>ExecuteBatch&#160;</td><td class="fielddoc"><p>A batch execution (batch insert/update): once per batch bound as parameter arrays; once per row for a batch of column arrays run row by row (a driver without parameter arrays). A batch of records run row by row counts each row as <code>Execute</code> instead. </p>
 </td></tr>
-<tr><td class="fieldname"><a id="gga8637d070f06ecc36b5699c5b7ea1b102af8199556cf6a62ca9268aa50c99b34a1" name="gga8637d070f06ecc36b5699c5b7ea1b102af8199556cf6a62ca9268aa50c99b34a1"></a>Prepare&#160;</td><td class="fielddoc"><p><code>SQLPrepare</code> of a statement. </p>
+<tr><td class="fieldname"><a id="gga8637d070f06ecc36b5699c5b7ea1b102af8199556cf6a62ca9268aa50c99b34a1" name="gga8637d070f06ecc36b5699c5b7ea1b102af8199556cf6a62ca9268aa50c99b34a1"></a>Prepare&#160;</td><td class="fielddoc"><p>The preparation of a statement (<code><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">SqlStatement::Prepare</a></code>). </p>
 </td></tr>
-<tr><td class="fieldname"><a id="gga8637d070f06ecc36b5699c5b7ea1b102a4ea7755f84f02d23876d90be2f9765cf" name="gga8637d070f06ecc36b5699c5b7ea1b102a4ea7755f84f02d23876d90be2f9765cf"></a>Fetch&#160;</td><td class="fielddoc"><p>Row / block retrieval (<code>SQLFetch</code>, <code>SQLFetchScroll</code>). </p><pre class="fragment">@note The library does not currently time its fetch paths, so this slot reads back zero unless
+<tr><td class="fieldname"><a id="gga8637d070f06ecc36b5699c5b7ea1b102a4ea7755f84f02d23876d90be2f9765cf" name="gga8637d070f06ecc36b5699c5b7ea1b102a4ea7755f84f02d23876d90be2f9765cf"></a>Fetch&#160;</td><td class="fielddoc"><p>Row / block retrieval. </p><pre class="fragment">@note The library does not currently time its fetch paths, so this slot reads back zero unless
 your own code records into it. Row throughput is reported instead by
 @ref SqlStatisticsSnapshot::rowsFetched and @ref SqlStatisticsSnapshot::blockFetches. 
 </pre> </td></tr>

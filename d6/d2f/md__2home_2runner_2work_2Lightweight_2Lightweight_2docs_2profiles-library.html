@@ -97,7 +97,7 @@ $(document).ready(function(){initNavTree('d6/d2f/md__2home_2runner_2work_2Lightw
 <p>Only standard-library types appear in its public header. yaml-cpp, the key ring and every other internal stay inside the library; on Linux and macOS it exports nothing but its own <code>Lightweight::Profiles</code> namespace.</p>
 <h1><a class="anchor" id="using-it-from-cmake"></a>
 Using it from CMake</h1>
-<p>The library is part of the <code>Lightweight</code> package. It is installed when Lightweight was built with <code>LIGHTWEIGHT_BUILD_TOOLS=ON</code> (the default); a package installed without tools is still valid but has no <code>Lightweight::Profiles</code> target.</p>
+<p>The library is part of the <code>Lightweight</code> package. It is installed when Lightweight was built with <code>LIGHTWEIGHT_BUILD_TOOLS=ON</code> (the default) and with ODBC in <code>LIGHTWEIGHT_DRIVERS</code>: profiles connect through ODBC, so a build without ODBC builds neither the tools nor this library (see <a href="../../drivers.md#what-a-build-without-odbc-leaves-out">drivers.md</a>). A package installed without them is still valid but has no <code>Lightweight::Profiles</code> target.</p>
 <div class="fragment"><div class="line">find_package(Lightweight CONFIG REQUIRED)</div>
 <div class="line"> </div>
 <div class="line">add_executable(my_app main.cpp)</div>

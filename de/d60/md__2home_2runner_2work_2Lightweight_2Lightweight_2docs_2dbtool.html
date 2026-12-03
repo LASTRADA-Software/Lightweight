@@ -803,7 +803,7 @@ Lock Acquisition Failed</h2>
 Crashes and Assertions (Windows)</h2>
 <p>A failed CRT assertion, an invalid CRT parameter or <code>abort()</code> is reported on stderr and ends the process with exit code 3; a crash ends it with its exception code (e.g. <code>0xC0000005</code>). Neither opens a dialog, so scripts and CI never hang waiting for a click. A DLL that fails to load before <code>main</code> starts is outside the process's control; run <code>dbtool</code> from a parent that sets the error mode (ctest does) to suppress that dialog too.</p>
 <p><code>dbtool</code> always behaves this way, and so do the test executables. <code>dbtool-gui</code> keeps the standard Windows dialogs for interactive use; set <code>LIGHTWEIGHT_NO_ERROR_DIALOGS=1</code> for a scripted run. A scripted run can also set <code>LIGHTWEIGHT_DBTOOL_GUI_SETTINGS_DIR</code> to keep <code>dbtool-gui</code>'s settings in an INI file under that directory instead of the user's settings. Its default backup folder (used when none is chosen in Settings and the loaded <code>dbtool.yml</code> sets no <code>defaultBackupDir</code>) is then the <code>backups</code> folder in that directory instead of the per-user one.</p>
-<h1><a class="anchor" id="see-also-2"></a>
+<h1><a class="anchor" id="see-also-3"></a>
 See Also</h1>
 <ul>
 <li><a class="el" href="../../d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html">sql-migrations.md</a> - Guide to writing SQL migrations in C++</li>

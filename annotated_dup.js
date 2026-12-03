@@ -1,5 +1,10 @@
 var annotated_dup =
 [
+    [ "BindFetchBench", null, [
+      [ "BenchBatchRow", "d7/dbf/structBindFetchBench_1_1BenchBatchRow.html", "d7/dbf/structBindFetchBench_1_1BenchBatchRow" ],
+      [ "BenchNativeBatchRow", "d6/dc2/structBindFetchBench_1_1BenchNativeBatchRow.html", "d6/dc2/structBindFetchBench_1_1BenchNativeBatchRow" ],
+      [ "Recorder", "d0/d93/classBindFetchBench_1_1Recorder.html", "d0/d93/classBindFetchBench_1_1Recorder" ]
+    ] ],
     [ "Lightweight", null, [
       [ "Async", null, [
         [ "AsyncSqlTransaction", "d9/d0c/classLightweight_1_1Async_1_1AsyncSqlTransaction.html", "d9/d0c/classLightweight_1_1Async_1_1AsyncSqlTransaction" ],
@@ -13,6 +18,29 @@ var annotated_dup =
         [ "Task", "d8/d0c/classLightweight_1_1Async_1_1Task.html", "d8/d0c/classLightweight_1_1Async_1_1Task" ],
         [ "ThreadOffloadBackend", "dc/d4a/classLightweight_1_1Async_1_1ThreadOffloadBackend.html", "dc/d4a/classLightweight_1_1Async_1_1ThreadOffloadBackend" ],
         [ "ThreadPoolExecutor", "d4/d1e/classLightweight_1_1Async_1_1ThreadPoolExecutor.html", "d4/d1e/classLightweight_1_1Async_1_1ThreadPoolExecutor" ]
+      ] ],
+      [ "Driver", null, [
+        [ "Odbc", null, [
+          [ "CatalogObjectName", "d7/d1f/structLightweight_1_1Driver_1_1Odbc_1_1CatalogObjectName.html", "d7/d1f/structLightweight_1_1Driver_1_1Odbc_1_1CatalogObjectName" ],
+          [ "ColumnDescription", "d8/d50/structLightweight_1_1Driver_1_1Odbc_1_1ColumnDescription.html", "d8/d50/structLightweight_1_1Driver_1_1Odbc_1_1ColumnDescription" ],
+          [ "Connection", "dd/d61/structLightweight_1_1Driver_1_1Odbc_1_1Connection.html", "dd/d61/structLightweight_1_1Driver_1_1Odbc_1_1Connection" ],
+          [ "Driver", "d5/d38/structLightweight_1_1Driver_1_1Odbc_1_1Driver.html", "d5/d38/structLightweight_1_1Driver_1_1Odbc_1_1Driver" ],
+          [ "ParameterArrayLayout", "d5/d2e/structLightweight_1_1Driver_1_1Odbc_1_1ParameterArrayLayout.html", "d5/d2e/structLightweight_1_1Driver_1_1Odbc_1_1ParameterArrayLayout" ],
+          [ "SqlDiagnosticSource", "db/d63/classLightweight_1_1Driver_1_1Odbc_1_1SqlDiagnosticSource.html", "db/d63/classLightweight_1_1Driver_1_1Odbc_1_1SqlDiagnosticSource" ],
+          [ "SqlFaultSource", "d3/d0d/classLightweight_1_1Driver_1_1Odbc_1_1SqlFaultSource.html", "d3/d0d/classLightweight_1_1Driver_1_1Odbc_1_1SqlFaultSource" ],
+          [ "Statement", "d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement.html", "d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement" ]
+        ] ],
+        [ "Sqlite3", null, [
+          [ "BoundColumn", "d2/d2f/structLightweight_1_1Driver_1_1Sqlite3_1_1BoundColumn.html", "d2/d2f/structLightweight_1_1Driver_1_1Sqlite3_1_1BoundColumn" ],
+          [ "Connection", "dd/db5/structLightweight_1_1Driver_1_1Sqlite3_1_1Connection.html", "dd/db5/structLightweight_1_1Driver_1_1Sqlite3_1_1Connection" ],
+          [ "ConnectionState", "d3/df4/structLightweight_1_1Driver_1_1Sqlite3_1_1ConnectionState.html", "d3/df4/structLightweight_1_1Driver_1_1Sqlite3_1_1ConnectionState" ],
+          [ "Driver", "dc/d39/structLightweight_1_1Driver_1_1Sqlite3_1_1Driver.html", "dc/d39/structLightweight_1_1Driver_1_1Sqlite3_1_1Driver" ],
+          [ "Statement", "db/db6/structLightweight_1_1Driver_1_1Sqlite3_1_1Statement.html", "db/db6/structLightweight_1_1Driver_1_1Sqlite3_1_1Statement" ],
+          [ "StatementState", "d5/d02/structLightweight_1_1Driver_1_1Sqlite3_1_1StatementState.html", "d5/d02/structLightweight_1_1Driver_1_1Sqlite3_1_1StatementState" ]
+        ] ],
+        [ "CallOutcome", "dd/d7d/structLightweight_1_1Driver_1_1CallOutcome.html", "dd/d7d/structLightweight_1_1Driver_1_1CallOutcome" ],
+        [ "SqlCatalogRequest", "d7/dd6/structLightweight_1_1Driver_1_1SqlCatalogRequest.html", "d7/dd6/structLightweight_1_1Driver_1_1SqlCatalogRequest" ],
+        [ "SqlColumnDescription", "d6/db9/structLightweight_1_1Driver_1_1SqlColumnDescription.html", "d6/db9/structLightweight_1_1Driver_1_1SqlColumnDescription" ]
       ] ],
       [ "SqlAlterTableCommands", null, [
         [ "AddColumnIfNotExists", "dc/dbd/structLightweight_1_1SqlAlterTableCommands_1_1AddColumnIfNotExists.html", "dc/dbd/structLightweight_1_1SqlAlterTableCommands_1_1AddColumnIfNotExists" ],
@@ -84,6 +112,7 @@ var annotated_dup =
       [ "HasMany", "da/df4/classLightweight_1_1HasMany.html", "da/df4/classLightweight_1_1HasMany" ],
       [ "HasManyThrough", "de/d73/classLightweight_1_1HasManyThrough.html", "de/d73/classLightweight_1_1HasManyThrough" ],
       [ "HasOneThrough", "df/d63/classLightweight_1_1HasOneThrough.html", "df/d63/classLightweight_1_1HasOneThrough" ],
+      [ "Int64DataBinderHelper", "d4/da6/structLightweight_1_1Int64DataBinderHelper.html", null ],
       [ "MigrationRenderContext", "d4/d23/structLightweight_1_1MigrationRenderContext.html", "d4/d23/structLightweight_1_1MigrationRenderContext" ],
       [ "NullProgressTask", "d0/db8/classLightweight_1_1NullProgressTask.html", "d0/db8/classLightweight_1_1NullProgressTask" ],
       [ "Pool", "d3/d30/classLightweight_1_1Pool.html", "d3/d30/classLightweight_1_1Pool" ],
@@ -98,6 +127,8 @@ var annotated_dup =
       [ "SqlAlterTableQueryBuilder", "d8/dad/classLightweight_1_1SqlAlterTableQueryBuilder.html", "d8/dad/classLightweight_1_1SqlAlterTableQueryBuilder" ],
       [ "SqlBinary", "db/db6/classLightweight_1_1SqlBinary.html", "db/db6/classLightweight_1_1SqlBinary" ],
       [ "SqlBoundStatement", "d3/d37/structLightweight_1_1SqlBoundStatement.html", "d3/d37/structLightweight_1_1SqlBoundStatement" ],
+      [ "SqlCatalogColumnType", "d1/db6/structLightweight_1_1SqlCatalogColumnType.html", "d1/db6/structLightweight_1_1SqlCatalogColumnType" ],
+      [ "SqlCatalogQueries", "d3/d37/structLightweight_1_1SqlCatalogQueries.html", "d3/d37/structLightweight_1_1SqlCatalogQueries" ],
       [ "SqlColumnDeclaration", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html", "dd/d71/structLightweight_1_1SqlColumnDeclaration" ],
       [ "SqlCompositeForeignKeyConstraint", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint" ],
       [ "SqlConnection", "da/da8/classLightweight_1_1SqlConnection.html", "da/da8/classLightweight_1_1SqlConnection" ],
@@ -112,23 +143,24 @@ var annotated_dup =
       [ "SqlDataBinder< SqlDynamicNumeric >", "da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html", "da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4" ],
       [ "SqlDataBinderCallback", "d9/dbb/classLightweight_1_1SqlDataBinderCallback.html", "d9/dbb/classLightweight_1_1SqlDataBinderCallback" ],
       [ "SqlDate", "d9/de1/structLightweight_1_1SqlDate.html", "d9/de1/structLightweight_1_1SqlDate" ],
+      [ "SqlDateStorage", "d2/d4d/structLightweight_1_1SqlDateStorage.html", "d2/d4d/structLightweight_1_1SqlDateStorage" ],
       [ "SqlDateTime", "d6/dfa/structLightweight_1_1SqlDateTime.html", "d6/dfa/structLightweight_1_1SqlDateTime" ],
       [ "SqlDeleteDataPlan", "d2/d72/structLightweight_1_1SqlDeleteDataPlan.html", "d2/d72/structLightweight_1_1SqlDeleteDataPlan" ],
       [ "SqlDeleteQueryBuilder", "d1/d57/classLightweight_1_1SqlDeleteQueryBuilder.html", "d1/d57/classLightweight_1_1SqlDeleteQueryBuilder" ],
-      [ "SqlDiagnosticSource", "dd/dde/classLightweight_1_1SqlDiagnosticSource.html", "dd/dde/classLightweight_1_1SqlDiagnosticSource" ],
       [ "SqlDropTablePlan", "dd/d47/structLightweight_1_1SqlDropTablePlan.html", "dd/d47/structLightweight_1_1SqlDropTablePlan" ],
       [ "SqlDynamicBinary", "d6/db6/classLightweight_1_1SqlDynamicBinary.html", "d6/db6/classLightweight_1_1SqlDynamicBinary" ],
       [ "SqlDynamicNumeric", "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html", "d7/d2c/structLightweight_1_1SqlDynamicNumeric" ],
       [ "SqlDynamicString", "d7/d9a/classLightweight_1_1SqlDynamicString.html", "d7/d9a/classLightweight_1_1SqlDynamicString" ],
       [ "SqlErrorInfo", "d8/d5b/structLightweight_1_1SqlErrorInfo.html", "d8/d5b/structLightweight_1_1SqlErrorInfo" ],
-      [ "SqlFaultSource", "d4/d1a/classLightweight_1_1SqlFaultSource.html", "d4/d1a/classLightweight_1_1SqlFaultSource" ],
       [ "SqlFieldExpression", "d8/dd2/structLightweight_1_1SqlFieldExpression.html", "d8/dd2/structLightweight_1_1SqlFieldExpression" ],
       [ "SqlFixedString", "de/dae/classLightweight_1_1SqlFixedString.html", "de/dae/classLightweight_1_1SqlFixedString" ],
       [ "SqlForeignKeyReferenceDefinition", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition" ],
       [ "SqlGuid", "df/d7c/structLightweight_1_1SqlGuid.html", "df/d7c/structLightweight_1_1SqlGuid" ],
       [ "SqlInsertDataPlan", "dd/d76/structLightweight_1_1SqlInsertDataPlan.html", "dd/d76/structLightweight_1_1SqlInsertDataPlan" ],
       [ "SqlInsertQueryBuilder", "de/dd9/classLightweight_1_1SqlInsertQueryBuilder.html", "de/dd9/classLightweight_1_1SqlInsertQueryBuilder" ],
+      [ "SqliteConnectInfo", "db/df4/structLightweight_1_1SqliteConnectInfo.html", "db/df4/structLightweight_1_1SqliteConnectInfo" ],
       [ "SqliteConnectionSettings", "d9/d23/structLightweight_1_1SqliteConnectionSettings.html", "d9/d23/structLightweight_1_1SqliteConnectionSettings" ],
+      [ "SqliteDeclaredType", "d5/da0/structLightweight_1_1SqliteDeclaredType.html", "d5/da0/structLightweight_1_1SqliteDeclaredType" ],
       [ "SqlJoinConditionBuilder", "dd/d97/classLightweight_1_1SqlJoinConditionBuilder.html", "dd/d97/classLightweight_1_1SqlJoinConditionBuilder" ],
       [ "SqlLatencyHistogram", "df/d78/structLightweight_1_1SqlLatencyHistogram.html", "df/d78/structLightweight_1_1SqlLatencyHistogram" ],
       [ "SqlLockError", "d6/d3b/structLightweight_1_1SqlLockError.html", "d6/d3b/structLightweight_1_1SqlLockError" ],
@@ -140,6 +172,7 @@ var annotated_dup =
       [ "SqlMigrationUpdateBuilder", "db/d8c/classLightweight_1_1SqlMigrationUpdateBuilder.html", "db/d8c/classLightweight_1_1SqlMigrationUpdateBuilder" ],
       [ "SqlNullType", "da/d96/structLightweight_1_1SqlNullType.html", "da/d96/structLightweight_1_1SqlNullType" ],
       [ "SqlNumeric", "d6/d1b/structLightweight_1_1SqlNumeric.html", "d6/d1b/structLightweight_1_1SqlNumeric" ],
+      [ "SqlNumericStorage", "db/dbe/structLightweight_1_1SqlNumericStorage.html", "db/dbe/structLightweight_1_1SqlNumericStorage" ],
       [ "SqlOperationStatistics", "d4/d7d/structLightweight_1_1SqlOperationStatistics.html", "d4/d7d/structLightweight_1_1SqlOperationStatistics" ],
       [ "SqlOutputColumnPreFetch", "dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html", "dc/d16/structLightweight_1_1SqlOutputColumnPreFetch" ],
       [ "SqlOutputColumnStaging", "dc/d1c/structLightweight_1_1SqlOutputColumnStaging.html", "dc/d1c/structLightweight_1_1SqlOutputColumnStaging" ],
@@ -167,6 +200,7 @@ var annotated_dup =
       [ "SqlScopedTraceLogger", "df/d9c/classLightweight_1_1SqlScopedTraceLogger.html", "df/d9c/classLightweight_1_1SqlScopedTraceLogger" ],
       [ "SqlSelectQueryBuilder", "de/d33/classLightweight_1_1SqlSelectQueryBuilder.html", "de/d33/classLightweight_1_1SqlSelectQueryBuilder" ],
       [ "SqlSelectQueryStarter", "d9/dc0/classLightweight_1_1SqlSelectQueryStarter.html", "d9/dc0/classLightweight_1_1SqlSelectQueryStarter" ],
+      [ "SqlSimpleDataBinder", "d7/db6/structLightweight_1_1SqlSimpleDataBinder.html", null ],
       [ "SqlStagedIntegerDataBinder", "dc/d64/structLightweight_1_1SqlStagedIntegerDataBinder.html", null ],
       [ "SqlStatement", "db/dad/classLightweight_1_1SqlStatement.html", "db/dad/classLightweight_1_1SqlStatement" ],
       [ "SqlStatistics", "dd/de6/classLightweight_1_1SqlStatistics.html", "dd/de6/classLightweight_1_1SqlStatistics" ],
@@ -174,6 +208,8 @@ var annotated_dup =
       [ "SqlStatisticsSnapshot", "df/d4e/structLightweight_1_1SqlStatisticsSnapshot.html", "df/d4e/structLightweight_1_1SqlStatisticsSnapshot" ],
       [ "SqlText", "de/dfe/structLightweight_1_1SqlText.html", "de/dfe/structLightweight_1_1SqlText" ],
       [ "SqlTime", "d7/d53/structLightweight_1_1SqlTime.html", "d7/d53/structLightweight_1_1SqlTime" ],
+      [ "SqlTime2Storage", "de/da6/structLightweight_1_1SqlTime2Storage.html", "de/da6/structLightweight_1_1SqlTime2Storage" ],
+      [ "SqlTimestampStorage", "df/dd5/structLightweight_1_1SqlTimestampStorage.html", "df/dd5/structLightweight_1_1SqlTimestampStorage" ],
       [ "SqlTransaction", "d0/ddc/classLightweight_1_1SqlTransaction.html", "d0/ddc/classLightweight_1_1SqlTransaction" ],
       [ "SqlTransactionException", "d5/d19/classLightweight_1_1SqlTransactionException.html", "d5/d19/classLightweight_1_1SqlTransactionException" ],
       [ "SqlUpdateDataPlan", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html", "d4/db0/structLightweight_1_1SqlUpdateDataPlan" ],
@@ -184,5 +220,6 @@ var annotated_dup =
       [ "ThreadSafeQueue", "d4/d9e/classLightweight_1_1ThreadSafeQueue.html", "d4/d9e/classLightweight_1_1ThreadSafeQueue" ],
       [ "Through", "dd/def/structLightweight_1_1Through.html", "dd/def/structLightweight_1_1Through" ],
       [ "UniqueNameBuilder", "da/d15/classLightweight_1_1UniqueNameBuilder.html", "da/d15/classLightweight_1_1UniqueNameBuilder" ]
-    ] ]
+    ] ],
+    [ "SQL_SS_TIME2_STRUCT", "d6/d5d/structSQL__SS__TIME2__STRUCT.html", "d6/d5d/structSQL__SS__TIME2__STRUCT" ]
 ];

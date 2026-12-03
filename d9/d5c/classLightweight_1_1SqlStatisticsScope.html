@@ -127,7 +127,7 @@ Public Member Functions</h2></td></tr>
 <p>Construct at the top of the region; the destructor records the elapsed time. Call <a class="el" href="../../d9/d5c/classLightweight_1_1SqlStatisticsScope.html#ad1cb26a4081b6404d8d8be216f235170">Failed</a> to mark the operation as errored (the destructor still records the latency, so a failing statement contributes to the distribution rather than silently vanishing from it).</p>
 <p>Prefer the <code>LIGHTWEIGHT_STATS_SCOPE</code> macro over constructing this directly — it keeps instrumentation call sites uniform, and its destructor's <code>RecordOperation</code> call is itself a no-op whenever collection is runtime-disabled. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00410">410</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00412">412</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 </div><h2 class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="a99cfbeb3417d0ef7ed2940326aa8792c" name="a99cfbeb3417d0ef7ed2940326aa8792c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a99cfbeb3417d0ef7ed2940326aa8792c">&#9670;&#160;</a></span>SqlStatisticsScope()</h2>
@@ -160,7 +160,7 @@ Public Member Functions</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00416">416</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00418">418</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -187,7 +187,7 @@ Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00428">428</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00430">430</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -217,7 +217,7 @@ Public Member Functions</h2></td></tr>
 
 <p>Marks the timed operation as having failed. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00440">440</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00442">442</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -246,7 +246,7 @@ Public Member Functions</h2></td></tr>
 
 <p>Records that the timed operation was transparently retried. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00446">446</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00448">448</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>

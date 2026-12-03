@@ -109,43 +109,43 @@ $(document).ready(function(){initNavTree('d7/d09/Utils_8hpp_source.html','../../
 <div class="line"><a id="l00009" name="l00009"></a><span class="lineno">    9</span><span class="comment">// header opens with the same include.</span></div>
 <div class="line"><a id="l00010" name="l00010"></a><span class="lineno">   10</span><span class="preprocessor">#include &quot;Api.hpp&quot;</span></div>
 <div class="line"><a id="l00011" name="l00011"></a><span class="lineno">   11</span><span class="preprocessor">#include &quot;Description.hpp&quot;</span></div>
-<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="preprocessor">#include &quot;SqlError.hpp&quot;</span></div>
-<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="preprocessor">#include &quot;SqlOdbcPrelude.hpp&quot;</span></div>
-<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span> </div>
-<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="preprocessor">#include &lt;reflection-cpp/reflection.hpp&gt;</span></div>
+<div class="line"><a id="l00012" name="l00012"></a><span class="lineno">   12</span><span class="preprocessor">#if defined(LIGHTWEIGHT_DRIVER_ODBC)</span></div>
+<div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="preprocessor">    #include &quot;Driver/Odbc/SqlOdbcPrelude.hpp&quot;</span></div>
+<div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="preprocessor">#include &quot;SqlError.hpp&quot;</span></div>
 <div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span> </div>
-<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="preprocessor">#include &lt;algorithm&gt;</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="preprocessor">#include &lt;array&gt;</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="preprocessor">#include &lt;cerrno&gt;</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="preprocessor">#include &lt;charconv&gt;</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="preprocessor">#include &lt;concepts&gt;</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="preprocessor">#include &lt;cstddef&gt;</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="preprocessor">#include &lt;cstdlib&gt;</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="preprocessor">#include &lt;optional&gt;</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#include &lt;ranges&gt;</span></div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#include &lt;source_location&gt;</span></div>
-<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="preprocessor">#include &lt;span&gt;</span></div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &lt;string&gt;</span></div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="preprocessor">#include &lt;string_view&gt;</span></div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="preprocessor">#include &lt;system_error&gt;</span></div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="preprocessor">#include &lt;tuple&gt;</span></div>
-<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="preprocessor">#include &lt;type_traits&gt;</span></div>
-<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="preprocessor">#include &lt;unordered_map&gt;</span></div>
-<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="preprocessor">#include &lt;utility&gt;</span></div>
-<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="preprocessor">#include &lt;vector&gt;</span></div>
-<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span> </div>
-<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="comment">// libc++ exposes the locale-aware strtod_l / newlocale family via &lt;xlocale.h&gt;; glibc declares them in</span></div>
-<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span><span class="comment">// &lt;stdlib.h&gt;/&lt;locale.h&gt;. We only need them on the fallback path below (no float std::from_chars).</span></div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="preprocessor">#if !(defined(__cpp_lib_to_chars) &amp;&amp; __cpp_lib_to_chars &gt;= 201611L)</span></div>
-<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span><span class="preprocessor">    #include &lt;clocale&gt;</span></div>
-<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="preprocessor">    #if defined(__APPLE__)</span></div>
-<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span><span class="preprocessor">        #include &lt;xlocale.h&gt;</span></div>
-<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span><span class="preprocessor">    #else</span></div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span><span class="preprocessor">        #include &lt;locale.h&gt;</span></div>
-<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span><span class="preprocessor">    #endif</span></div>
-<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span><span class="preprocessor">#endif</span></div>
-<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span> </div>
-<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span><span class="preprocessor">#include &lt;sql.h&gt;</span></div>
+<div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="preprocessor">#include &lt;reflection-cpp/reflection.hpp&gt;</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span> </div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="preprocessor">#include &lt;algorithm&gt;</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="preprocessor">#include &lt;array&gt;</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="preprocessor">#include &lt;cerrno&gt;</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="preprocessor">#include &lt;charconv&gt;</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="preprocessor">#include &lt;concepts&gt;</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="preprocessor">#include &lt;cstddef&gt;</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="preprocessor">#include &lt;cstdlib&gt;</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="preprocessor">#include &lt;optional&gt;</span></div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span><span class="preprocessor">#include &lt;ranges&gt;</span></div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span><span class="preprocessor">#include &lt;source_location&gt;</span></div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span><span class="preprocessor">#include &lt;span&gt;</span></div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span><span class="preprocessor">#include &lt;string&gt;</span></div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span><span class="preprocessor">#include &lt;string_view&gt;</span></div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span><span class="preprocessor">#include &lt;system_error&gt;</span></div>
+<div class="line"><a id="l00033" name="l00033"></a><span class="lineno">   33</span><span class="preprocessor">#include &lt;tuple&gt;</span></div>
+<div class="line"><a id="l00034" name="l00034"></a><span class="lineno">   34</span><span class="preprocessor">#include &lt;type_traits&gt;</span></div>
+<div class="line"><a id="l00035" name="l00035"></a><span class="lineno">   35</span><span class="preprocessor">#include &lt;unordered_map&gt;</span></div>
+<div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span><span class="preprocessor">#include &lt;utility&gt;</span></div>
+<div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span><span class="preprocessor">#include &lt;vector&gt;</span></div>
+<div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span> </div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span><span class="comment">// libc++ exposes the locale-aware strtod_l / newlocale family via &lt;xlocale.h&gt;; glibc declares them in</span></div>
+<div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span><span class="comment">// &lt;stdlib.h&gt;/&lt;locale.h&gt;. We only need them on the fallback path below (no float std::from_chars).</span></div>
+<div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span><span class="preprocessor">#if !(defined(__cpp_lib_to_chars) &amp;&amp; __cpp_lib_to_chars &gt;= 201611L)</span></div>
+<div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span><span class="preprocessor">    #include &lt;clocale&gt;</span></div>
+<div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span><span class="preprocessor">    #if defined(__APPLE__)</span></div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span><span class="preprocessor">        #include &lt;xlocale.h&gt;</span></div>
+<div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span><span class="preprocessor">    #else</span></div>
+<div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span><span class="preprocessor">        #include &lt;locale.h&gt;</span></div>
+<div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span><span class="preprocessor">    #endif</span></div>
+<div class="line"><a id="l00048" name="l00048"></a><span class="lineno">   48</span><span class="preprocessor">#endif</span></div>
 <div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span> </div>
 <div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span><span class="preprocessor">#if defined(LIGHTWEIGHT_CXX26_REFLECTION)</span></div>
 <div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span><span class="preprocessor">    #include &lt;experimental/meta&gt;</span></div>
@@ -661,279 +661,53 @@ $(document).ready(function(){initNavTree('d7/d09/Utils_8hpp_source.html','../../
 <div class="line"><a id="l00557" name="l00557"></a><span class="lineno">  557</span>    <span class="keyword">constexpr</span> <span class="keyword">inline</span> <span class="keyword">auto</span> FullyQualifiedNamesOf = FullyQualifiedNamesOfImpl&lt;ReferencedFields...&gt;::value;</div>
 <div class="line"><a id="l00558" name="l00558"></a><span class="lineno">  558</span> </div>
 <div class="line"><a id="l00559" name="l00559"></a><span class="lineno">  559</span>} <span class="comment">// namespace detail</span></div>
-<div class="line"><a id="l00560" name="l00560"></a><span class="lineno">  560</span> </div>
-<div class="line"><a id="l00561" name="l00561"></a><span class="lineno">  561</span><span class="comment">// SqlFaultSource::NextFailure returns std::optional&lt;SqlErrorInfo&gt; by value, and instantiating</span></div>
-<div class="line"><a id="l00562" name="l00562"></a><span class="lineno">  562</span><span class="comment">// std::optional&lt;T&gt; with an incomplete T is undefined ([optional.optional]/3) - so a forward</span></div>
-<div class="line"><a id="l00563" name="l00563"></a><span class="lineno">  563</span><span class="comment">// declaration is not enough here and this header must carry the full definition.</span></div>
-<div class="line"><a id="l00564" name="l00564"></a><span class="lineno">  564</span><span class="comment"></span> </div>
-<div class="line"><a id="l00565" name="l00565"></a><span class="lineno">  565</span><span class="comment">/// @brief How a failed ODBC return code should surface to the caller.</span></div>
-<div class="line"><a id="l00566" name="l00566"></a><span class="lineno">  566</span><span class="comment">///</span></div>
-<div class="line"><a id="l00567" name="l00567"></a><span class="lineno">  567</span><span class="comment">/// @see ClassifyOdbcResult</span></div>
-<div class="line"><a id="l00568" name="l00568"></a><span class="lineno">  568</span><span class="comment"></span><span class="keyword">enum class</span> SqlFailureAction : uint8_t</div>
-<div class="line"><a id="l00569" name="l00569"></a><span class="lineno">  569</span>{<span class="comment"></span></div>
-<div class="line"><a id="l00570" name="l00570"></a><span class="lineno">  570</span><span class="comment">    /// The call succeeded; the caller should carry on.</span></div>
-<div class="line"><a id="l00571" name="l00571"></a><span class="lineno">  571</span><span class="comment"></span>    <a class="code hl_enumvalue" href="../../d7/d2f/group__DataMapper.html#ggaab9634bfde68b86ecc061bd89f591c46a6adf97f83acf6453d4a6a4b1070f3754">None</a>,</div>
-<div class="line"><a id="l00572" name="l00572"></a><span class="lineno">  572</span><span class="comment"></span> </div>
-<div class="line"><a id="l00573" name="l00573"></a><span class="lineno">  573</span><span class="comment">    /// Throw @c std::invalid_argument - a soft failure the caller is expected to recover from.</span></div>
-<div class="line"><a id="l00574" name="l00574"></a><span class="lineno">  574</span><span class="comment"></span>    ThrowInvalidArgument,</div>
-<div class="line"><a id="l00575" name="l00575"></a><span class="lineno">  575</span><span class="comment"></span> </div>
-<div class="line"><a id="l00576" name="l00576"></a><span class="lineno">  576</span><span class="comment">    /// Throw @c SqlException - a genuine SQL error.</span></div>
-<div class="line"><a id="l00577" name="l00577"></a><span class="lineno">  577</span><span class="comment"></span>    ThrowSqlException,</div>
-<div class="line"><a id="l00578" name="l00578"></a><span class="lineno">  578</span>};</div>
+<div class="line"><a id="l00560" name="l00560"></a><span class="lineno">  560</span><span class="comment"></span> </div>
+<div class="line"><a id="l00561" name="l00561"></a><span class="lineno">  561</span><span class="comment">/// Defines the naming convention for use (e.g. for C++ column names or table names in C++ struct names).</span></div>
+<div class="line"><a id="l00562" name="l00562"></a><span class="lineno">  562</span><span class="comment"></span><span class="keyword">enum class</span> FormatType : uint8_t</div>
+<div class="line"><a id="l00563" name="l00563"></a><span class="lineno">  563</span>{<span class="comment"></span></div>
+<div class="line"><a id="l00564" name="l00564"></a><span class="lineno">  564</span><span class="comment">    /// Preserve the original naming convention.</span></div>
+<div class="line"><a id="l00565" name="l00565"></a><span class="lineno">  565</span><span class="comment"></span>    preserve,</div>
+<div class="line"><a id="l00566" name="l00566"></a><span class="lineno">  566</span><span class="comment"></span> </div>
+<div class="line"><a id="l00567" name="l00567"></a><span class="lineno">  567</span><span class="comment">    /// Ensure the name is formatted in snake_case naming convention.</span></div>
+<div class="line"><a id="l00568" name="l00568"></a><span class="lineno">  568</span><span class="comment"></span>    snakeCase,</div>
+<div class="line"><a id="l00569" name="l00569"></a><span class="lineno">  569</span><span class="comment"></span> </div>
+<div class="line"><a id="l00570" name="l00570"></a><span class="lineno">  570</span><span class="comment">    /// Ensure the name is formatted in CamelCase naming convention.</span></div>
+<div class="line"><a id="l00571" name="l00571"></a><span class="lineno">  571</span><span class="comment"></span>    camelCase,</div>
+<div class="line"><a id="l00572" name="l00572"></a><span class="lineno">  572</span>};</div>
+<div class="line"><a id="l00573" name="l00573"></a><span class="lineno">  573</span><span class="comment"></span> </div>
+<div class="line"><a id="l00574" name="l00574"></a><span class="lineno">  574</span><span class="comment">/// @brief Converts a string to a format that is more suitable for C++ code.</span></div>
+<div class="line"><a id="l00575" name="l00575"></a><span class="lineno">  575</span><span class="comment"></span>LIGHTWEIGHT_API std::string FormatName(std::string <span class="keyword">const</span>&amp; name, FormatType formatType);</div>
+<div class="line"><a id="l00576" name="l00576"></a><span class="lineno">  576</span><span class="comment"></span> </div>
+<div class="line"><a id="l00577" name="l00577"></a><span class="lineno">  577</span><span class="comment">/// @brief Converts a string to a format that is more suitable for C++ code.</span></div>
+<div class="line"><a id="l00578" name="l00578"></a><span class="lineno">  578</span><span class="comment"></span>LIGHTWEIGHT_API std::string FormatName(std::string_view name, FormatType formatType);</div>
 <div class="line"><a id="l00579" name="l00579"></a><span class="lineno">  579</span><span class="comment"></span> </div>
-<div class="line"><a id="l00580" name="l00580"></a><span class="lineno">  580</span><span class="comment">/// @brief Decides how a failed ODBC return code should surface, given the diagnostics already</span></div>
-<div class="line"><a id="l00581" name="l00581"></a><span class="lineno">  581</span><span class="comment">///        retrieved from the driver.</span></div>
-<div class="line"><a id="l00582" name="l00582"></a><span class="lineno">  582</span><span class="comment">///</span></div>
-<div class="line"><a id="l00583" name="l00583"></a><span class="lineno">  583</span><span class="comment">/// This is the error-handling *policy* of the library, split out from @ref RequireSuccess so it can</span></div>
-<div class="line"><a id="l00584" name="l00584"></a><span class="lineno">  584</span><span class="comment">/// be exercised without a database: it performs no I/O and touches no ODBC handle, so a test drives</span></div>
-<div class="line"><a id="l00585" name="l00585"></a><span class="lineno">  585</span><span class="comment">/// it by constructing a @ref SqlErrorInfo - the approach `SqlErrorDetectionTests.cpp` already uses</span></div>
-<div class="line"><a id="l00586" name="l00586"></a><span class="lineno">  586</span><span class="comment">/// for the error-classification helpers.</span></div>
-<div class="line"><a id="l00587" name="l00587"></a><span class="lineno">  587</span><span class="comment">///</span></div>
-<div class="line"><a id="l00588" name="l00588"></a><span class="lineno">  588</span><span class="comment">/// @param result    The ODBC return code being classified.</span></div>
-<div class="line"><a id="l00589" name="l00589"></a><span class="lineno">  589</span><span class="comment">/// @param errorInfo The diagnostics corresponding to @p result.</span></div>
-<div class="line"><a id="l00590" name="l00590"></a><span class="lineno">  590</span><span class="comment">/// @return The action the caller should take.</span></div>
-<div class="line"><a id="l00591" name="l00591"></a><span class="lineno">  591</span><span class="comment">///</span></div>
-<div class="line"><a id="l00592" name="l00592"></a><span class="lineno">  592</span><span class="comment">/// @note Deliberately not @c constexpr: @ref SqlErrorInfo holds @c std::string members, so a call</span></div>
-<div class="line"><a id="l00593" name="l00593"></a><span class="lineno">  593</span><span class="comment">///       can never be a constant expression, and the keyword would only mislead.</span></div>
-<div class="line"><a id="l00594" name="l00594"></a><span class="lineno">  594</span><span class="comment"></span>[[nodiscard]] LIGHTWEIGHT_API SqlFailureAction ClassifyOdbcResult(SQLRETURN result, SqlErrorInfo <span class="keyword">const</span>&amp; errorInfo) <span class="keyword">noexcept</span>;</div>
-<div class="line"><a id="l00595" name="l00595"></a><span class="lineno">  595</span> </div>
-<div class="line"><a id="l00596" name="l00596"></a><span class="lineno">  596</span>LIGHTWEIGHT_API <span class="keywordtype">void</span> LogIfFailed(SQLHSTMT hStmt, SQLRETURN error, std::source_location sourceLocation);</div>
-<div class="line"><a id="l00597" name="l00597"></a><span class="lineno">  597</span><span class="comment"></span> </div>
-<div class="line"><a id="l00598" name="l00598"></a><span class="lineno">  598</span><span class="comment">/// @brief Substitutes a scripted failure for an ODBC call that actually succeeded.</span></div>
-<div class="line"><a id="l00599" name="l00599"></a><span class="lineno">  599</span><span class="comment">///</span></div>
-<div class="line"><a id="l00600" name="l00600"></a><span class="lineno">  600</span><span class="comment">/// Exists so error-recovery paths can be driven from a test. Some failures cannot be provoked</span></div>
-<div class="line"><a id="l00601" name="l00601"></a><span class="lineno">  601</span><span class="comment">/// through a real driver at all: a backup worker&#39;s transient-error retry arm needs a class-08 or</span></div>
-<div class="line"><a id="l00602" name="l00602"></a><span class="lineno">  602</span><span class="comment">/// HYT00 SQLSTATE, but every fault reachable from a test file (unreachable driver, unwritable path,</span></div>
-<div class="line"><a id="l00603" name="l00603"></a><span class="lineno">  603</span><span class="comment">/// dropped table) surfaces as HY000, which the retry policy classifies as non-transient. Without a</span></div>
-<div class="line"><a id="l00604" name="l00604"></a><span class="lineno">  604</span><span class="comment">/// seam those arms are unreachable rather than merely untested.</span></div>
-<div class="line"><a id="l00605" name="l00605"></a><span class="lineno">  605</span><span class="comment">///</span></div>
-<div class="line"><a id="l00606" name="l00606"></a><span class="lineno">  606</span><span class="comment">/// Production code never installs one: with no source configured, @c RequireSuccess consults</span></div>
-<div class="line"><a id="l00607" name="l00607"></a><span class="lineno">  607</span><span class="comment">/// nothing and returns on success exactly as before. This mirrors @c SqlDiagnosticSource and</span></div>
-<div class="line"><a id="l00608" name="l00608"></a><span class="lineno">  608</span><span class="comment">/// @c SqlLogger::SetLogger, injection mechanisms the project already uses.</span></div>
-<div class="line"><a id="l00609" name="l00609"></a><span class="lineno">  609</span><span class="comment">///</span></div>
-<div class="line"><a id="l00610" name="l00610"></a><span class="lineno">  610</span><span class="comment">/// @see SetFaultSource</span></div>
-<div class="foldopen" id="foldopen00611" data-start="{" data-end="};">
-<div class="line"><a id="l00611" name="l00611"></a><span class="lineno"><a class="line" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">  611</a></span><span class="comment"></span><span class="keyword">class </span><a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">SqlFaultSource</a></div>
-<div class="line"><a id="l00612" name="l00612"></a><span class="lineno">  612</span>{</div>
-<div class="line"><a id="l00613" name="l00613"></a><span class="lineno">  613</span>  <span class="keyword">public</span>:</div>
-<div class="line"><a id="l00614" name="l00614"></a><span class="lineno">  614</span>    <a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">SqlFaultSource</a>() = <span class="keywordflow">default</span>;</div>
-<div class="line"><a id="l00615" name="l00615"></a><span class="lineno">  615</span>    <a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">SqlFaultSource</a>(<a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">SqlFaultSource</a> <span class="keyword">const</span>&amp;) = <span class="keyword">delete</span>;</div>
-<div class="line"><a id="l00616" name="l00616"></a><span class="lineno">  616</span>    <a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">SqlFaultSource</a>&amp; operator=(<a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">SqlFaultSource</a> <span class="keyword">const</span>&amp;) = <span class="keyword">delete</span>;</div>
-<div class="line"><a id="l00617" name="l00617"></a><span class="lineno">  617</span>    <a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">SqlFaultSource</a>(<a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">SqlFaultSource</a>&amp;&amp;) = <span class="keyword">delete</span>;</div>
-<div class="line"><a id="l00618" name="l00618"></a><span class="lineno">  618</span>    <a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">SqlFaultSource</a>&amp; operator=(<a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">SqlFaultSource</a>&amp;&amp;) = <span class="keyword">delete</span>;</div>
-<div class="line"><a id="l00619" name="l00619"></a><span class="lineno">  619</span>    <span class="keyword">virtual</span> <a class="code hl_class" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">~SqlFaultSource</a>() = <span class="keywordflow">default</span>;</div>
-<div class="line"><a id="l00620" name="l00620"></a><span class="lineno">  620</span><span class="comment"></span> </div>
-<div class="line"><a id="l00621" name="l00621"></a><span class="lineno">  621</span><span class="comment">    /// @brief Decides whether the next statement-handle check should fail.</span></div>
-<div class="line"><a id="l00622" name="l00622"></a><span class="lineno">  622</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00623" name="l00623"></a><span class="lineno">  623</span><span class="comment">    /// Called by @c RequireSuccess for a call that the driver reported as successful. Returning</span></div>
-<div class="line"><a id="l00624" name="l00624"></a><span class="lineno">  624</span><span class="comment">    /// an engaged optional makes @c RequireSuccess throw @c SqlException carrying that</span></div>
-<div class="line"><a id="l00625" name="l00625"></a><span class="lineno">  625</span><span class="comment">    /// diagnostic, as though the driver had failed.</span></div>
-<div class="line"><a id="l00626" name="l00626"></a><span class="lineno">  626</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00627" name="l00627"></a><span class="lineno">  627</span><span class="comment">    /// @note Never called for a null statement handle. @c RequireSuccess also guards</span></div>
-<div class="line"><a id="l00628" name="l00628"></a><span class="lineno">  628</span><span class="comment">    ///       @c SQLAllocHandle during statement construction, where failing would leave a</span></div>
-<div class="line"><a id="l00629" name="l00629"></a><span class="lineno">  629</span><span class="comment">    ///       half-constructed @c SqlStatement whose destructor cannot release the handle; it</span></div>
-<div class="line"><a id="l00630" name="l00630"></a><span class="lineno">  630</span><span class="comment">    ///       therefore skips injection entirely while @p hStmt is still @c SQL_NULL_HSTMT. A fake</span></div>
-<div class="line"><a id="l00631" name="l00631"></a><span class="lineno">  631</span><span class="comment">    ///       may narrow further via @p sourceLocation — the function name of a real execution is</span></div>
-<div class="line"><a id="l00632" name="l00632"></a><span class="lineno">  632</span><span class="comment">    ///       @c ExecuteDirect / @c Execute / @c Prepare — but does not have to in order to be safe.</span></div>
-<div class="line"><a id="l00633" name="l00633"></a><span class="lineno">  633</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00634" name="l00634"></a><span class="lineno">  634</span><span class="comment">    /// @param hStmt The statement handle being checked, never @c SQL_NULL_HSTMT. A fake may ignore it.</span></div>
-<div class="line"><a id="l00635" name="l00635"></a><span class="lineno">  635</span><span class="comment">    /// @param sourceLocation Where in the library the check is happening.</span></div>
-<div class="line"><a id="l00636" name="l00636"></a><span class="lineno">  636</span><span class="comment">    /// @return The error to inject, or @c std::nullopt to let the successful call through.</span></div>
-<div class="line"><a id="l00637" name="l00637"></a><span class="lineno"><a class="line" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html#a183b84e14ad19111747cda413e51115d">  637</a></span><span class="comment"></span>    [[nodiscard]] <span class="keyword">virtual</span> std::optional&lt;SqlErrorInfo&gt; <a class="code hl_function" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html#a183b84e14ad19111747cda413e51115d">NextFailure</a>(SQLHSTMT hStmt,</div>
-<div class="line"><a id="l00638" name="l00638"></a><span class="lineno">  638</span>                                                                  std::source_location <span class="keyword">const</span>&amp; sourceLocation) = 0;</div>
-<div class="line"><a id="l00639" name="l00639"></a><span class="lineno">  639</span><span class="comment"></span> </div>
-<div class="line"><a id="l00640" name="l00640"></a><span class="lineno">  640</span><span class="comment">    /// @brief Decides whether the next connection-handle check should fail.</span></div>
-<div class="line"><a id="l00641" name="l00641"></a><span class="lineno">  641</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00642" name="l00642"></a><span class="lineno">  642</span><span class="comment">    /// The connection-side counterpart of @ref NextFailure, consulted by</span></div>
-<div class="line"><a id="l00643" name="l00643"></a><span class="lineno">  643</span><span class="comment">    /// @c detail::CheckOdbcConnectionCall for a call that the driver reported as successful on a</span></div>
-<div class="line"><a id="l00644" name="l00644"></a><span class="lineno">  644</span><span class="comment">    /// @c SQLHDBC rather than a @c SQLHSTMT (e.g. a pre-connect attribute set). Returning an engaged</span></div>
-<div class="line"><a id="l00645" name="l00645"></a><span class="lineno">  645</span><span class="comment">    /// optional makes the caller treat the call as failed, exactly as an injected @ref NextFailure</span></div>
-<div class="line"><a id="l00646" name="l00646"></a><span class="lineno">  646</span><span class="comment">    /// does for a statement check.</span></div>
-<div class="line"><a id="l00647" name="l00647"></a><span class="lineno">  647</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00648" name="l00648"></a><span class="lineno">  648</span><span class="comment">    /// Defaults to never injecting, so a fake that predates connection-handle support and overrides</span></div>
-<div class="line"><a id="l00649" name="l00649"></a><span class="lineno">  649</span><span class="comment">    /// only @ref NextFailure keeps compiling and behaving exactly as before.</span></div>
-<div class="line"><a id="l00650" name="l00650"></a><span class="lineno">  650</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00651" name="l00651"></a><span class="lineno">  651</span><span class="comment">    /// @note Never called for a null connection handle, for the same reason @ref NextFailure is never</span></div>
-<div class="line"><a id="l00652" name="l00652"></a><span class="lineno">  652</span><span class="comment">    ///       called for a null statement handle: a fault injected while a @c SqlConnection is still</span></div>
-<div class="line"><a id="l00653" name="l00653"></a><span class="lineno">  653</span><span class="comment">    ///       being constructed or is in the middle of tearing down its handle could leave the handle</span></div>
-<div class="line"><a id="l00654" name="l00654"></a><span class="lineno">  654</span><span class="comment">    ///       leaked or double-released.</span></div>
-<div class="line"><a id="l00655" name="l00655"></a><span class="lineno">  655</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00656" name="l00656"></a><span class="lineno">  656</span><span class="comment">    /// @param hDbc The connection handle being checked, never @c SQL_NULL_HDBC. A fake may ignore it.</span></div>
-<div class="line"><a id="l00657" name="l00657"></a><span class="lineno">  657</span><span class="comment">    /// @param sourceLocation Where in the library the check is happening.</span></div>
-<div class="line"><a id="l00658" name="l00658"></a><span class="lineno">  658</span><span class="comment">    /// @return The error to inject, or @c std::nullopt to let the successful call through.</span></div>
-<div class="foldopen" id="foldopen00659" data-start="{" data-end="}">
-<div class="line"><a id="l00659" name="l00659"></a><span class="lineno"><a class="line" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html#a04aa1bbedcc60e03d869408c4a3838d8">  659</a></span><span class="comment"></span>    [[nodiscard]] <span class="keyword">virtual</span> std::optional&lt;SqlErrorInfo&gt; <a class="code hl_function" href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html#a04aa1bbedcc60e03d869408c4a3838d8">NextConnectionFailure</a>(</div>
-<div class="line"><a id="l00660" name="l00660"></a><span class="lineno">  660</span>        [[maybe_unused]] SQLHDBC hDbc, [[maybe_unused]] std::source_location <span class="keyword">const</span>&amp; sourceLocation)</div>
-<div class="line"><a id="l00661" name="l00661"></a><span class="lineno">  661</span>    {</div>
-<div class="line"><a id="l00662" name="l00662"></a><span class="lineno">  662</span>        <span class="keywordflow">return</span> std::nullopt;</div>
-<div class="line"><a id="l00663" name="l00663"></a><span class="lineno">  663</span>    }</div>
+<div class="line"><a id="l00580" name="l00580"></a><span class="lineno">  580</span><span class="comment">/// Maintains collisions to create unique names</span></div>
+<div class="foldopen" id="foldopen00581" data-start="{" data-end="};">
+<div class="line"><a id="l00581" name="l00581"></a><span class="lineno"><a class="line" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html">  581</a></span><span class="comment"></span><span class="keyword">class </span><a class="code hl_class" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html">UniqueNameBuilder</a></div>
+<div class="line"><a id="l00582" name="l00582"></a><span class="lineno">  582</span>{</div>
+<div class="line"><a id="l00583" name="l00583"></a><span class="lineno">  583</span>  <span class="keyword">public</span>:<span class="comment"></span></div>
+<div class="line"><a id="l00584" name="l00584"></a><span class="lineno">  584</span><span class="comment">    /// Tests if the given name is already registered.</span></div>
+<div class="line"><a id="l00585" name="l00585"></a><span class="lineno"><a class="line" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#acfe934b57fa65da4863c45e150bcc1e3">  585</a></span><span class="comment"></span>    [[nodiscard]] LIGHTWEIGHT_API <span class="keywordtype">bool</span> <a class="code hl_function" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#acfe934b57fa65da4863c45e150bcc1e3">IsColliding</a>(std::string <span class="keyword">const</span>&amp; name) <span class="keyword">const</span> <span class="keyword">noexcept</span>;</div>
+<div class="line"><a id="l00586" name="l00586"></a><span class="lineno">  586</span><span class="comment"></span> </div>
+<div class="line"><a id="l00587" name="l00587"></a><span class="lineno">  587</span><span class="comment">    /// Tries to declare a name and returns it, otherwise returns std::nullopt.</span></div>
+<div class="line"><a id="l00588" name="l00588"></a><span class="lineno"><a class="line" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#ae617f589c4e2314b8ca94c3113cd3f44">  588</a></span><span class="comment"></span>    [[nodiscard]] LIGHTWEIGHT_API std::optional&lt;std::string&gt; <a class="code hl_function" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#ae617f589c4e2314b8ca94c3113cd3f44">TryDeclareName</a>(std::string name);</div>
+<div class="line"><a id="l00589" name="l00589"></a><span class="lineno">  589</span><span class="comment"></span> </div>
+<div class="line"><a id="l00590" name="l00590"></a><span class="lineno">  590</span><span class="comment">    /// Creates a name that is definitely not colliding.</span></div>
+<div class="line"><a id="l00591" name="l00591"></a><span class="lineno"><a class="line" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#ab97998627c36c8d0bce204db1f8f4d26">  591</a></span><span class="comment"></span>    [[nodiscard]] LIGHTWEIGHT_API std::string <a class="code hl_function" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#ab97998627c36c8d0bce204db1f8f4d26">DeclareName</a>(std::string name);</div>
+<div class="line"><a id="l00592" name="l00592"></a><span class="lineno">  592</span> </div>
+<div class="line"><a id="l00593" name="l00593"></a><span class="lineno">  593</span>  <span class="keyword">private</span>:</div>
+<div class="line"><a id="l00594" name="l00594"></a><span class="lineno">  594</span>    std::unordered_map&lt;std::string, size_t&gt; _collisionMap;</div>
+<div class="line"><a id="l00595" name="l00595"></a><span class="lineno">  595</span>};</div>
 </div>
-<div class="line"><a id="l00664" name="l00664"></a><span class="lineno">  664</span>};</div>
-</div>
-<div class="line"><a id="l00665" name="l00665"></a><span class="lineno">  665</span><span class="comment"></span> </div>
-<div class="line"><a id="l00666" name="l00666"></a><span class="lineno">  666</span><span class="comment">/// @brief Installs a fault source process-wide.</span></div>
-<div class="line"><a id="l00667" name="l00667"></a><span class="lineno">  667</span><span class="comment">///</span></div>
-<div class="line"><a id="l00668" name="l00668"></a><span class="lineno">  668</span><span class="comment">/// Intended for tests. Ownership is not transferred and remains with the caller, which must keep</span></div>
-<div class="line"><a id="l00669" name="l00669"></a><span class="lineno">  669</span><span class="comment">/// @p source alive until it is cleared. Pass @c nullptr to disable fault injection.</span></div>
-<div class="line"><a id="l00670" name="l00670"></a><span class="lineno">  670</span><span class="comment">///</span></div>
-<div class="line"><a id="l00671" name="l00671"></a><span class="lineno">  671</span><span class="comment">/// @param source The source to install, or @c nullptr to disable.</span></div>
-<div class="line"><a id="l00672" name="l00672"></a><span class="lineno">  672</span><span class="comment"></span>LIGHTWEIGHT_API <span class="keywordtype">void</span> SetFaultSource(SqlFaultSource* source) <span class="keyword">noexcept</span>;</div>
-<div class="line"><a id="l00673" name="l00673"></a><span class="lineno">  673</span><span class="comment"></span> </div>
-<div class="line"><a id="l00674" name="l00674"></a><span class="lineno">  674</span><span class="comment">/// @brief Returns the currently installed fault source, or @c nullptr if none is installed.</span></div>
-<div class="line"><a id="l00675" name="l00675"></a><span class="lineno">  675</span><span class="comment"></span>[[nodiscard]] LIGHTWEIGHT_API SqlFaultSource* GetFaultSource() noexcept;</div>
-<div class="line"><a id="l00676" name="l00676"></a><span class="lineno">  676</span><span class="comment"></span> </div>
-<div class="line"><a id="l00677" name="l00677"></a><span class="lineno">  677</span><span class="comment">/// @brief Throws unless the given ODBC return code indicates success.</span></div>
-<div class="line"><a id="l00678" name="l00678"></a><span class="lineno">  678</span><span class="comment">///</span></div>
-<div class="line"><a id="l00679" name="l00679"></a><span class="lineno">  679</span><span class="comment">/// Retrieves the diagnostics for @p hStmt and applies @ref ClassifyOdbcResult to decide how the</span></div>
-<div class="line"><a id="l00680" name="l00680"></a><span class="lineno">  680</span><span class="comment">/// failure surfaces: @c std::invalid_argument for a soft failure the caller is expected to recover</span></div>
-<div class="line"><a id="l00681" name="l00681"></a><span class="lineno">  681</span><span class="comment">/// from, @c SqlException otherwise.</span></div>
-<div class="line"><a id="l00682" name="l00682"></a><span class="lineno">  682</span><span class="comment">///</span></div>
-<div class="line"><a id="l00683" name="l00683"></a><span class="lineno">  683</span><span class="comment">/// @param hStmt The statement handle @p error came from.</span></div>
-<div class="line"><a id="l00684" name="l00684"></a><span class="lineno">  684</span><span class="comment">/// @param error The ODBC return code to check.</span></div>
-<div class="line"><a id="l00685" name="l00685"></a><span class="lineno">  685</span><span class="comment">/// @param sourceLocation Where the check originated; reported in the exception message. Defaults to</span></div>
-<div class="line"><a id="l00686" name="l00686"></a><span class="lineno">  686</span><span class="comment">///                       the caller&#39;s location.</span></div>
-<div class="line"><a id="l00687" name="l00687"></a><span class="lineno">  687</span><span class="comment"></span>LIGHTWEIGHT_API <span class="keywordtype">void</span> RequireSuccess(SQLHSTMT hStmt,</div>
-<div class="line"><a id="l00688" name="l00688"></a><span class="lineno">  688</span>                                    SQLRETURN error,</div>
-<div class="line"><a id="l00689" name="l00689"></a><span class="lineno">  689</span>                                    std::source_location sourceLocation = std::source_location::current());</div>
-<div class="line"><a id="l00690" name="l00690"></a><span class="lineno">  690</span> </div>
-<div class="line"><a id="l00691" name="l00691"></a><span class="lineno">  691</span>namespace detail</div>
-<div class="line"><a id="l00692" name="l00692"></a><span class="lineno">  692</span>{<span class="comment"></span></div>
-<div class="line"><a id="l00693" name="l00693"></a><span class="lineno">  693</span><span class="comment">    /// @brief Verdict of a non-throwing checked ODBC call, carrying the diagnostic that justifies a</span></div>
-<div class="line"><a id="l00694" name="l00694"></a><span class="lineno">  694</span><span class="comment">    ///        failure verdict whenever that failure was injected rather than real.</span></div>
-<div class="line"><a id="l00695" name="l00695"></a><span class="lineno">  695</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00696" name="l00696"></a><span class="lineno">  696</span><span class="comment">    /// A bare @c bool is not enough here. When an installed @ref SqlFaultSource overrides a real</span></div>
-<div class="line"><a id="l00697" name="l00697"></a><span class="lineno">  697</span><span class="comment">    /// success into a failure, the underlying ODBC call genuinely succeeded, so the handle holds no</span></div>
-<div class="line"><a id="l00698" name="l00698"></a><span class="lineno">  698</span><span class="comment">    /// diagnostic records at all: a caller that recovers by *inspecting* the error (rather than</span></div>
-<div class="line"><a id="l00699" name="l00699"></a><span class="lineno">  699</span><span class="comment">    /// merely branching on it) would read an empty or stale diagnostic off the handle and take the</span></div>
-<div class="line"><a id="l00700" name="l00700"></a><span class="lineno">  700</span><span class="comment">    /// wrong recovery arm. Carrying the injected error alongside the verdict is what makes such an</span></div>
-<div class="line"><a id="l00701" name="l00701"></a><span class="lineno">  701</span><span class="comment">    /// arm reachable from a test, which is the whole point of the seam.</span></div>
-<div class="line"><a id="l00702" name="l00702"></a><span class="lineno">  702</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00703" name="l00703"></a><span class="lineno">  703</span><span class="comment">    /// @see CheckOdbcCall, CheckOdbcConnectionCall</span></div>
-<div class="line"><a id="l00704" name="l00704"></a><span class="lineno">  704</span><span class="comment"></span>    <span class="keyword">struct </span>OdbcCallOutcome</div>
-<div class="line"><a id="l00705" name="l00705"></a><span class="lineno">  705</span>    {<span class="comment"></span></div>
-<div class="line"><a id="l00706" name="l00706"></a><span class="lineno">  706</span><span class="comment">        /// Whether the checked call should be treated as having succeeded.</span></div>
-<div class="line"><a id="l00707" name="l00707"></a><span class="lineno">  707</span><span class="comment"></span>        <span class="keywordtype">bool</span> succeeded {};</div>
-<div class="line"><a id="l00708" name="l00708"></a><span class="lineno">  708</span><span class="comment"></span> </div>
-<div class="line"><a id="l00709" name="l00709"></a><span class="lineno">  709</span><span class="comment">        /// The injected diagnostic, engaged only when a @ref SqlFaultSource turned a real success</span></div>
-<div class="line"><a id="l00710" name="l00710"></a><span class="lineno">  710</span><span class="comment">        /// into a failure. Never engaged for a genuine failure — that one&#39;s diagnostic is on the</span></div>
-<div class="line"><a id="l00711" name="l00711"></a><span class="lineno">  711</span><span class="comment">        /// handle, where the caller can read it. Prefer @ref EffectiveError over branching on this</span></div>
-<div class="line"><a id="l00712" name="l00712"></a><span class="lineno">  712</span><span class="comment">        /// directly.</span></div>
-<div class="line"><a id="l00713" name="l00713"></a><span class="lineno">  713</span><span class="comment"></span>        std::optional&lt;SqlErrorInfo&gt; injectedError {};</div>
-<div class="line"><a id="l00714" name="l00714"></a><span class="lineno">  714</span><span class="comment"></span> </div>
-<div class="line"><a id="l00715" name="l00715"></a><span class="lineno">  715</span><span class="comment">        /// @return @ref succeeded, so an outcome can be tested directly in an `if`.</span></div>
-<div class="line"><a id="l00716" name="l00716"></a><span class="lineno">  716</span><span class="comment"></span>        [[nodiscard]] <span class="keyword">explicit</span> <span class="keyword">constexpr</span> <span class="keyword">operator</span> bool() const noexcept</div>
-<div class="line"><a id="l00717" name="l00717"></a><span class="lineno">  717</span>        {</div>
-<div class="line"><a id="l00718" name="l00718"></a><span class="lineno">  718</span>            <span class="keywordflow">return</span> succeeded;</div>
-<div class="line"><a id="l00719" name="l00719"></a><span class="lineno">  719</span>        }</div>
-<div class="line"><a id="l00720" name="l00720"></a><span class="lineno">  720</span><span class="comment"></span> </div>
-<div class="line"><a id="l00721" name="l00721"></a><span class="lineno">  721</span><span class="comment">        /// @brief The diagnostic describing this failure, from whichever source actually has one.</span></div>
-<div class="line"><a id="l00722" name="l00722"></a><span class="lineno">  722</span><span class="comment">        ///</span></div>
-<div class="line"><a id="l00723" name="l00723"></a><span class="lineno">  723</span><span class="comment">        /// @param readFromHandle Invoked only when the failure was not injected, to read the real</span></div>
-<div class="line"><a id="l00724" name="l00724"></a><span class="lineno">  724</span><span class="comment">        ///                       handle&#39;s diagnostic (e.g. @c SqlErrorInfo::FromStatementHandle or</span></div>
-<div class="line"><a id="l00725" name="l00725"></a><span class="lineno">  725</span><span class="comment">        ///                       @c SqlConnection::LastError). Deliberately lazy: reading</span></div>
-<div class="line"><a id="l00726" name="l00726"></a><span class="lineno">  726</span><span class="comment">        ///                       diagnostics off a handle is an ODBC round-trip, and there is</span></div>
-<div class="line"><a id="l00727" name="l00727"></a><span class="lineno">  727</span><span class="comment">        ///                       nothing to read when the failure was injected.</span></div>
-<div class="line"><a id="l00728" name="l00728"></a><span class="lineno">  728</span><span class="comment">        /// @return The injected diagnostic when there is one, otherwise @p readFromHandle&#39;s result.</span></div>
-<div class="line"><a id="l00729" name="l00729"></a><span class="lineno">  729</span><span class="comment"></span>        <span class="keyword">template</span> &lt;<span class="keyword">typename</span> ReadFromHandle&gt;</div>
-<div class="line"><a id="l00730" name="l00730"></a><span class="lineno">  730</span>            <span class="keyword">requires</span> std::is_invocable_r_v&lt;SqlErrorInfo, ReadFromHandle const&amp;&gt;</div>
-<div class="line"><a id="l00731" name="l00731"></a><span class="lineno">  731</span>        [[nodiscard]] SqlErrorInfo EffectiveError(ReadFromHandle <span class="keyword">const</span>&amp; readFromHandle)<span class="keyword"> const</span></div>
-<div class="line"><a id="l00732" name="l00732"></a><span class="lineno">  732</span><span class="keyword">        </span>{</div>
-<div class="line"><a id="l00733" name="l00733"></a><span class="lineno">  733</span>            <span class="keywordflow">return</span> injectedError.has_value() ? *injectedError : readFromHandle();</div>
-<div class="line"><a id="l00734" name="l00734"></a><span class="lineno">  734</span>        }</div>
-<div class="line"><a id="l00735" name="l00735"></a><span class="lineno">  735</span>    };</div>
-<div class="line"><a id="l00736" name="l00736"></a><span class="lineno">  736</span><span class="comment"></span> </div>
-<div class="line"><a id="l00737" name="l00737"></a><span class="lineno">  737</span><span class="comment">    /// @brief Non-throwing checked-call helper for inline `SQL_SUCCEEDED` recovery checks against a</span></div>
-<div class="line"><a id="l00738" name="l00738"></a><span class="lineno">  738</span><span class="comment">    ///        statement handle.</span></div>
-<div class="line"><a id="l00739" name="l00739"></a><span class="lineno">  739</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00740" name="l00740"></a><span class="lineno">  740</span><span class="comment">    /// Some recovery arms cannot go through @ref RequireSuccess because they must not throw: the</span></div>
-<div class="line"><a id="l00741" name="l00741"></a><span class="lineno">  741</span><span class="comment">    /// caller recovers by branching (e.g. declining to retry, or declining to pool a handle), and</span></div>
-<div class="line"><a id="l00742" name="l00742"></a><span class="lineno">  742</span><span class="comment">    /// that recovery is the whole point of being able to drive the call to its failure branch from a</span></div>
-<div class="line"><a id="l00743" name="l00743"></a><span class="lineno">  743</span><span class="comment">    /// test. This helper gives such a call site the same fault-injection seam @ref RequireSuccess</span></div>
-<div class="line"><a id="l00744" name="l00744"></a><span class="lineno">  744</span><span class="comment">    /// already offers, without the throw: the returned outcome carries the @c SQL_SUCCEEDED verdict</span></div>
-<div class="line"><a id="l00745" name="l00745"></a><span class="lineno">  745</span><span class="comment">    /// for @p result, unless an installed @ref SqlFaultSource overrides a real success into an</span></div>
-<div class="line"><a id="l00746" name="l00746"></a><span class="lineno">  746</span><span class="comment">    /// injected failure via @ref SqlFaultSource::NextFailure — in which case it also carries that</span></div>
-<div class="line"><a id="l00747" name="l00747"></a><span class="lineno">  747</span><span class="comment">    /// injected diagnostic, since the handle has none to offer.</span></div>
-<div class="line"><a id="l00748" name="l00748"></a><span class="lineno">  748</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00749" name="l00749"></a><span class="lineno">  749</span><span class="comment">    /// Mirrors @ref RequireSuccess&#39;s safety property: never consults the fault source while @p hStmt</span></div>
-<div class="line"><a id="l00750" name="l00750"></a><span class="lineno">  750</span><span class="comment">    /// is @c SQL_NULL_HSTMT, so a call made before a statement handle is fully valid cannot be</span></div>
-<div class="line"><a id="l00751" name="l00751"></a><span class="lineno">  751</span><span class="comment">    /// disturbed by injection.</span></div>
-<div class="line"><a id="l00752" name="l00752"></a><span class="lineno">  752</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00753" name="l00753"></a><span class="lineno">  753</span><span class="comment">    /// @param result The ODBC return code to check.</span></div>
-<div class="line"><a id="l00754" name="l00754"></a><span class="lineno">  754</span><span class="comment">    /// @param hStmt The statement handle @p result came from.</span></div>
-<div class="line"><a id="l00755" name="l00755"></a><span class="lineno">  755</span><span class="comment">    /// @param sourceLocation Where the check originated; forwarded to the fault source. Defaults to</span></div>
-<div class="line"><a id="l00756" name="l00756"></a><span class="lineno">  756</span><span class="comment">    ///                       the caller&#39;s location.</span></div>
-<div class="line"><a id="l00757" name="l00757"></a><span class="lineno">  757</span><span class="comment">    /// @return The verdict for @p result, plus the injected diagnostic when one was injected.</span></div>
-<div class="line"><a id="l00758" name="l00758"></a><span class="lineno">  758</span><span class="comment"></span>    [[nodiscard]] LIGHTWEIGHT_API OdbcCallOutcome</div>
-<div class="line"><a id="l00759" name="l00759"></a><span class="lineno">  759</span>    CheckOdbcCall(SQLRETURN result, SQLHSTMT hStmt, std::source_location sourceLocation = std::source_location::current());</div>
-<div class="line"><a id="l00760" name="l00760"></a><span class="lineno">  760</span><span class="comment"></span> </div>
-<div class="line"><a id="l00761" name="l00761"></a><span class="lineno">  761</span><span class="comment">    /// @brief Non-throwing checked-call helper for inline `SQL_SUCCEEDED` recovery checks against a</span></div>
-<div class="line"><a id="l00762" name="l00762"></a><span class="lineno">  762</span><span class="comment">    ///        connection handle.</span></div>
-<div class="line"><a id="l00763" name="l00763"></a><span class="lineno">  763</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00764" name="l00764"></a><span class="lineno">  764</span><span class="comment">    /// The connection-handle counterpart of @ref CheckOdbcCall(SQLRETURN, SQLHSTMT,</span></div>
-<div class="line"><a id="l00765" name="l00765"></a><span class="lineno">  765</span><span class="comment">    /// std::source_location): same contract, keyed on a @c SQLHDBC via</span></div>
-<div class="line"><a id="l00766" name="l00766"></a><span class="lineno">  766</span><span class="comment">    /// @ref SqlFaultSource::NextConnectionFailure instead of @ref SqlFaultSource::NextFailure. Never</span></div>
-<div class="line"><a id="l00767" name="l00767"></a><span class="lineno">  767</span><span class="comment">    /// consults the fault source while @p hDbc is @c SQL_NULL_HDBC, for the same reason the</span></div>
-<div class="line"><a id="l00768" name="l00768"></a><span class="lineno">  768</span><span class="comment">    /// statement-handle overload skips a null @c SQLHSTMT.</span></div>
-<div class="line"><a id="l00769" name="l00769"></a><span class="lineno">  769</span><span class="comment">    ///</span></div>
-<div class="line"><a id="l00770" name="l00770"></a><span class="lineno">  770</span><span class="comment">    /// @param result The ODBC return code to check.</span></div>
-<div class="line"><a id="l00771" name="l00771"></a><span class="lineno">  771</span><span class="comment">    /// @param hDbc The connection handle @p result came from.</span></div>
-<div class="line"><a id="l00772" name="l00772"></a><span class="lineno">  772</span><span class="comment">    /// @param sourceLocation Where the check originated; forwarded to the fault source. Defaults to</span></div>
-<div class="line"><a id="l00773" name="l00773"></a><span class="lineno">  773</span><span class="comment">    ///                       the caller&#39;s location.</span></div>
-<div class="line"><a id="l00774" name="l00774"></a><span class="lineno">  774</span><span class="comment">    /// @return The verdict for @p result, plus the injected diagnostic when one was injected.</span></div>
-<div class="line"><a id="l00775" name="l00775"></a><span class="lineno">  775</span><span class="comment"></span>    [[nodiscard]] LIGHTWEIGHT_API OdbcCallOutcome CheckOdbcConnectionCall(</div>
-<div class="line"><a id="l00776" name="l00776"></a><span class="lineno">  776</span>        SQLRETURN result, SQLHDBC hDbc, std::source_location sourceLocation = std::source_location::current());</div>
-<div class="line"><a id="l00777" name="l00777"></a><span class="lineno">  777</span>} <span class="comment">// namespace detail</span></div>
-<div class="line"><a id="l00778" name="l00778"></a><span class="lineno">  778</span><span class="comment"></span> </div>
-<div class="line"><a id="l00779" name="l00779"></a><span class="lineno">  779</span><span class="comment">/// Defines the naming convention for use (e.g. for C++ column names or table names in C++ struct names).</span></div>
-<div class="line"><a id="l00780" name="l00780"></a><span class="lineno">  780</span><span class="comment"></span><span class="keyword">enum class</span> FormatType : uint8_t</div>
-<div class="line"><a id="l00781" name="l00781"></a><span class="lineno">  781</span>{<span class="comment"></span></div>
-<div class="line"><a id="l00782" name="l00782"></a><span class="lineno">  782</span><span class="comment">    /// Preserve the original naming convention.</span></div>
-<div class="line"><a id="l00783" name="l00783"></a><span class="lineno">  783</span><span class="comment"></span>    preserve,</div>
-<div class="line"><a id="l00784" name="l00784"></a><span class="lineno">  784</span><span class="comment"></span> </div>
-<div class="line"><a id="l00785" name="l00785"></a><span class="lineno">  785</span><span class="comment">    /// Ensure the name is formatted in snake_case naming convention.</span></div>
-<div class="line"><a id="l00786" name="l00786"></a><span class="lineno">  786</span><span class="comment"></span>    snakeCase,</div>
-<div class="line"><a id="l00787" name="l00787"></a><span class="lineno">  787</span><span class="comment"></span> </div>
-<div class="line"><a id="l00788" name="l00788"></a><span class="lineno">  788</span><span class="comment">    /// Ensure the name is formatted in CamelCase naming convention.</span></div>
-<div class="line"><a id="l00789" name="l00789"></a><span class="lineno">  789</span><span class="comment"></span>    camelCase,</div>
-<div class="line"><a id="l00790" name="l00790"></a><span class="lineno">  790</span>};</div>
-<div class="line"><a id="l00791" name="l00791"></a><span class="lineno">  791</span><span class="comment"></span> </div>
-<div class="line"><a id="l00792" name="l00792"></a><span class="lineno">  792</span><span class="comment">/// @brief Converts a string to a format that is more suitable for C++ code.</span></div>
-<div class="line"><a id="l00793" name="l00793"></a><span class="lineno">  793</span><span class="comment"></span>LIGHTWEIGHT_API std::string FormatName(std::string <span class="keyword">const</span>&amp; name, FormatType formatType);</div>
-<div class="line"><a id="l00794" name="l00794"></a><span class="lineno">  794</span><span class="comment"></span> </div>
-<div class="line"><a id="l00795" name="l00795"></a><span class="lineno">  795</span><span class="comment">/// @brief Converts a string to a format that is more suitable for C++ code.</span></div>
-<div class="line"><a id="l00796" name="l00796"></a><span class="lineno">  796</span><span class="comment"></span>LIGHTWEIGHT_API std::string FormatName(std::string_view name, FormatType formatType);</div>
-<div class="line"><a id="l00797" name="l00797"></a><span class="lineno">  797</span><span class="comment"></span> </div>
-<div class="line"><a id="l00798" name="l00798"></a><span class="lineno">  798</span><span class="comment">/// Maintains collisions to create unique names</span></div>
-<div class="foldopen" id="foldopen00799" data-start="{" data-end="};">
-<div class="line"><a id="l00799" name="l00799"></a><span class="lineno"><a class="line" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html">  799</a></span><span class="comment"></span><span class="keyword">class </span><a class="code hl_class" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html">UniqueNameBuilder</a></div>
-<div class="line"><a id="l00800" name="l00800"></a><span class="lineno">  800</span>{</div>
-<div class="line"><a id="l00801" name="l00801"></a><span class="lineno">  801</span>  <span class="keyword">public</span>:<span class="comment"></span></div>
-<div class="line"><a id="l00802" name="l00802"></a><span class="lineno">  802</span><span class="comment">    /// Tests if the given name is already registered.</span></div>
-<div class="line"><a id="l00803" name="l00803"></a><span class="lineno"><a class="line" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#acfe934b57fa65da4863c45e150bcc1e3">  803</a></span><span class="comment"></span>    [[nodiscard]] LIGHTWEIGHT_API <span class="keywordtype">bool</span> <a class="code hl_function" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#acfe934b57fa65da4863c45e150bcc1e3">IsColliding</a>(std::string <span class="keyword">const</span>&amp; name) <span class="keyword">const</span> <span class="keyword">noexcept</span>;</div>
-<div class="line"><a id="l00804" name="l00804"></a><span class="lineno">  804</span><span class="comment"></span> </div>
-<div class="line"><a id="l00805" name="l00805"></a><span class="lineno">  805</span><span class="comment">    /// Tries to declare a name and returns it, otherwise returns std::nullopt.</span></div>
-<div class="line"><a id="l00806" name="l00806"></a><span class="lineno"><a class="line" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#ae617f589c4e2314b8ca94c3113cd3f44">  806</a></span><span class="comment"></span>    [[nodiscard]] LIGHTWEIGHT_API std::optional&lt;std::string&gt; <a class="code hl_function" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#ae617f589c4e2314b8ca94c3113cd3f44">TryDeclareName</a>(std::string name);</div>
-<div class="line"><a id="l00807" name="l00807"></a><span class="lineno">  807</span><span class="comment"></span> </div>
-<div class="line"><a id="l00808" name="l00808"></a><span class="lineno">  808</span><span class="comment">    /// Creates a name that is definitely not colliding.</span></div>
-<div class="line"><a id="l00809" name="l00809"></a><span class="lineno"><a class="line" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#ab97998627c36c8d0bce204db1f8f4d26">  809</a></span><span class="comment"></span>    [[nodiscard]] LIGHTWEIGHT_API std::string <a class="code hl_function" href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#ab97998627c36c8d0bce204db1f8f4d26">DeclareName</a>(std::string name);</div>
-<div class="line"><a id="l00810" name="l00810"></a><span class="lineno">  810</span> </div>
-<div class="line"><a id="l00811" name="l00811"></a><span class="lineno">  811</span>  <span class="keyword">private</span>:</div>
-<div class="line"><a id="l00812" name="l00812"></a><span class="lineno">  812</span>    std::unordered_map&lt;std::string, size_t&gt; _collisionMap;</div>
-<div class="line"><a id="l00813" name="l00813"></a><span class="lineno">  813</span>};</div>
-</div>
-<div class="line"><a id="l00814" name="l00814"></a><span class="lineno">  814</span> </div>
-<div class="line"><a id="l00815" name="l00815"></a><span class="lineno">  815</span>} <span class="comment">// namespace Lightweight</span></div>
-<div class="ttc" id="aclassLightweight_1_1SqlFaultSource_html"><div class="ttname"><a href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html">Lightweight::SqlFaultSource</a></div><div class="ttdoc">Substitutes a scripted failure for an ODBC call that actually succeeded.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d09/Utils_8hpp_source.html#l00611">Utils.hpp:612</a></div></div>
-<div class="ttc" id="aclassLightweight_1_1SqlFaultSource_html_a04aa1bbedcc60e03d869408c4a3838d8"><div class="ttname"><a href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html#a04aa1bbedcc60e03d869408c4a3838d8">Lightweight::SqlFaultSource::NextConnectionFailure</a></div><div class="ttdeci">virtual std::optional&lt; SqlErrorInfo &gt; NextConnectionFailure(SQLHDBC hDbc, std::source_location const &amp;sourceLocation)</div><div class="ttdoc">Decides whether the next connection-handle check should fail.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d09/Utils_8hpp_source.html#l00659">Utils.hpp:659</a></div></div>
-<div class="ttc" id="aclassLightweight_1_1SqlFaultSource_html_a183b84e14ad19111747cda413e51115d"><div class="ttname"><a href="../../d4/d1a/classLightweight_1_1SqlFaultSource.html#a183b84e14ad19111747cda413e51115d">Lightweight::SqlFaultSource::NextFailure</a></div><div class="ttdeci">virtual std::optional&lt; SqlErrorInfo &gt; NextFailure(SQLHSTMT hStmt, std::source_location const &amp;sourceLocation)=0</div><div class="ttdoc">Decides whether the next statement-handle check should fail.</div></div>
-<div class="ttc" id="aclassLightweight_1_1UniqueNameBuilder_html"><div class="ttname"><a href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html">Lightweight::UniqueNameBuilder</a></div><div class="ttdoc">Maintains collisions to create unique names.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d09/Utils_8hpp_source.html#l00799">Utils.hpp:800</a></div></div>
+<div class="line"><a id="l00596" name="l00596"></a><span class="lineno">  596</span> </div>
+<div class="line"><a id="l00597" name="l00597"></a><span class="lineno">  597</span>} <span class="comment">// namespace Lightweight</span></div>
+<div class="ttc" id="aclassLightweight_1_1UniqueNameBuilder_html"><div class="ttname"><a href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html">Lightweight::UniqueNameBuilder</a></div><div class="ttdoc">Maintains collisions to create unique names.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d09/Utils_8hpp_source.html#l00581">Utils.hpp:582</a></div></div>
 <div class="ttc" id="aclassLightweight_1_1UniqueNameBuilder_html_ab97998627c36c8d0bce204db1f8f4d26"><div class="ttname"><a href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#ab97998627c36c8d0bce204db1f8f4d26">Lightweight::UniqueNameBuilder::DeclareName</a></div><div class="ttdeci">LIGHTWEIGHT_API std::string DeclareName(std::string name)</div><div class="ttdoc">Creates a name that is definitely not colliding.</div></div>
 <div class="ttc" id="aclassLightweight_1_1UniqueNameBuilder_html_acfe934b57fa65da4863c45e150bcc1e3"><div class="ttname"><a href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#acfe934b57fa65da4863c45e150bcc1e3">Lightweight::UniqueNameBuilder::IsColliding</a></div><div class="ttdeci">LIGHTWEIGHT_API bool IsColliding(std::string const &amp;name) const noexcept</div><div class="ttdoc">Tests if the given name is already registered.</div></div>
 <div class="ttc" id="aclassLightweight_1_1UniqueNameBuilder_html_ae617f589c4e2314b8ca94c3113cd3f44"><div class="ttname"><a href="../../da/d15/classLightweight_1_1UniqueNameBuilder.html#ae617f589c4e2314b8ca94c3113cd3f44">Lightweight::UniqueNameBuilder::TryDeclareName</a></div><div class="ttdeci">LIGHTWEIGHT_API std::optional&lt; std::string &gt; TryDeclareName(std::string name)</div><div class="ttdoc">Tries to declare a name and returns it, otherwise returns std::nullopt.</div></div>
 <div class="ttc" id="agroup__DataMapper_html_ga2bf8fa94d9c5b41f9a1045395403ccab"><div class="ttname"><a href="../../d7/d2f/group__DataMapper.html#ga2bf8fa94d9c5b41f9a1045395403ccab">Lightweight::RecordTableName</a></div><div class="ttdeci">constexpr std::string_view RecordTableName</div><div class="ttdoc">Holds the SQL tabl ename for the given record type.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d09/Utils_8hpp_source.html#l00409">Utils.hpp:409</a></div></div>
 <div class="ttc" id="agroup__DataMapper_html_ga6b1b90405a8cf10bbb8fd88789543f24"><div class="ttname"><a href="../../d7/d2f/group__DataMapper.html#ga6b1b90405a8cf10bbb8fd88789543f24">Lightweight::FieldNameAt</a></div><div class="ttdeci">constexpr std::string_view FieldNameAt</div><div class="ttdoc">Returns the SQL field name of the given field index in the record.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d09/Utils_8hpp_source.html#l00403">Utils.hpp:403</a></div></div>
 <div class="ttc" id="agroup__DataMapper_html_gaed63e2eb978095fa8298c02414f9ca03"><div class="ttname"><a href="../../d7/d2f/group__DataMapper.html#gaed63e2eb978095fa8298c02414f9ca03">Lightweight::FullyQualifiedNameOf</a></div><div class="ttdeci">constexpr auto FullyQualifiedNameOf</div><div class="ttdoc">Holds the fully qualified column reference (table + column) for the given field.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d09/Utils_8hpp_source.html#l00485">Utils.hpp:485</a></div></div>
-<div class="ttc" id="agroup__DataMapper_html_ggaab9634bfde68b86ecc061bd89f591c46a6adf97f83acf6453d4a6a4b1070f3754"><div class="ttname"><a href="../../d7/d2f/group__DataMapper.html#ggaab9634bfde68b86ecc061bd89f591c46a6adf97f83acf6453d4a6a4b1070f3754">Lightweight::FieldTimestamp::None</a></div><div class="ttdeci">@ None</div><div class="ttdoc">The field is not maintained by the data mapper.</div></div>
 <div class="ttc" id="astructLightweight_1_1SqlQualifiedTableColumnName_html"><div class="ttname"><a href="../../db/d8e/structLightweight_1_1SqlQualifiedTableColumnName.html">Lightweight::SqlQualifiedTableColumnName</a></div><div class="ttdoc">SqlQualifiedTableColumnName represents a column name qualified with a table name.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d09/Utils_8hpp_source.html#l00459">Utils.hpp:460</a></div></div>
 <div class="ttc" id="astructLightweight_1_1SqlQualifiedTableColumnName_html_a1459637ec9641e6554ca94d6faf0edfe"><div class="ttname"><a href="../../db/d8e/structLightweight_1_1SqlQualifiedTableColumnName.html#a1459637ec9641e6554ca94d6faf0edfe">Lightweight::SqlQualifiedTableColumnName::tableName</a></div><div class="ttdeci">std::string_view tableName</div><div class="ttdoc">The table name.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d09/Utils_8hpp_source.html#l00462">Utils.hpp:462</a></div></div>
 <div class="ttc" id="astructLightweight_1_1SqlQualifiedTableColumnName_html_a259b09aa04472c0b394790eb89b0131a"><div class="ttname"><a href="../../db/d8e/structLightweight_1_1SqlQualifiedTableColumnName.html#a259b09aa04472c0b394790eb89b0131a">Lightweight::SqlQualifiedTableColumnName::operator&lt;=&gt;</a></div><div class="ttdeci">constexpr std::weak_ordering operator&lt;=&gt;(SqlQualifiedTableColumnName const &amp;) const noexcept=default</div><div class="ttdoc">Three-way comparison operator.</div></div>

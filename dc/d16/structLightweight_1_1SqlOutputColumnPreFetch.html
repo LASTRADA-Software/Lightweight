@@ -104,49 +104,51 @@ $(document).ready(function(){initNavTree('dc/d16/structLightweight_1_1SqlOutputC
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
-<tr class="memitem:a7044b11126e0972f820c6fe234817fe6" id="r_a7044b11126e0972f820c6fe234817fe6"><td class="memItemLeft" align="right" valign="top">SQLRETURN(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a7044b11126e0972f820c6fe234817fe6">run</a> )(<a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html">SqlOutputColumnPreFetch</a> &amp;step, SQLHSTMT stmt) = nullptr</td></tr>
-<tr class="memdesc:a7044b11126e0972f820c6fe234817fe6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Runs the step. Returns <code>SQL_SUCCESS</code>, or the failing ODBC return code (the fetch then fails with it).  <br /></td></tr>
-<tr class="separator:a7044b11126e0972f820c6fe234817fe6"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ac766623632f2ca2b7e3aa17f2566933d" id="r_ac766623632f2ca2b7e3aa17f2566933d"><td class="memItemLeft" align="right" valign="top">SqlResult(*&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#ac766623632f2ca2b7e3aa17f2566933d">run</a> )(<a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html">SqlOutputColumnPreFetch</a> &amp;step, Driver::StatementHandle &amp;statement) = nullptr</td></tr>
+<tr class="memdesc:ac766623632f2ca2b7e3aa17f2566933d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Runs the step. Returns <code>SqlResult::Success</code>, or the failing result (the fetch then fails with it).  <br /></td></tr>
+<tr class="separator:ac766623632f2ca2b7e3aa17f2566933d"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a66f0103093c2b3e78567bf1321a35a9e" id="r_a66f0103093c2b3e78567bf1321a35a9e"><td class="memItemLeft" align="right" valign="top">void *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a66f0103093c2b3e78567bf1321a35a9e">target</a> = nullptr</td></tr>
 <tr class="memdesc:a66f0103093c2b3e78567bf1321a35a9e"><td class="mdescLeft">&#160;</td><td class="mdescRight">The bound object the step works on.  <br /></td></tr>
 <tr class="separator:a66f0103093c2b3e78567bf1321a35a9e"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a99f68e403c1eea71e77b7fb2f2ae7a98" id="r_a99f68e403c1eea71e77b7fb2f2ae7a98"><td class="memItemLeft" align="right" valign="top">SQLLEN *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a99f68e403c1eea71e77b7fb2f2ae7a98">indicator</a> = nullptr</td></tr>
-<tr class="memdesc:a99f68e403c1eea71e77b7fb2f2ae7a98"><td class="mdescLeft">&#160;</td><td class="mdescRight">The column's length/indicator buffer.  <br /></td></tr>
-<tr class="separator:a99f68e403c1eea71e77b7fb2f2ae7a98"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3a9297f2b91bab6dabcdaf1b3016735b" id="r_a3a9297f2b91bab6dabcdaf1b3016735b"><td class="memItemLeft" align="right" valign="top">SqlIndicator *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a3a9297f2b91bab6dabcdaf1b3016735b">indicator</a> = nullptr</td></tr>
+<tr class="memdesc:a3a9297f2b91bab6dabcdaf1b3016735b"><td class="mdescLeft">&#160;</td><td class="mdescRight">The column's length/indicator buffer.  <br /></td></tr>
+<tr class="separator:a3a9297f2b91bab6dabcdaf1b3016735b"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a8297f2276b616a20d92930965b1939f0" id="r_a8297f2276b616a20d92930965b1939f0"><td class="memItemLeft" align="right" valign="top">void const  *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a8297f2276b616a20d92930965b1939f0">boundData</a> = nullptr</td></tr>
 <tr class="memdesc:a8297f2276b616a20d92930965b1939f0"><td class="mdescLeft">&#160;</td><td class="mdescRight">The storage the column is currently bound to.  <br /></td></tr>
 <tr class="separator:a8297f2276b616a20d92930965b1939f0"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a2ae59b52d5be43c143956e147a1be016" id="r_a2ae59b52d5be43c143956e147a1be016"><td class="memItemLeft" align="right" valign="top">std::size_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a2ae59b52d5be43c143956e147a1be016">boundSize</a> = 0</td></tr>
 <tr class="memdesc:a2ae59b52d5be43c143956e147a1be016"><td class="mdescLeft">&#160;</td><td class="mdescRight">The element count the column is currently bound with.  <br /></td></tr>
 <tr class="separator:a2ae59b52d5be43c143956e147a1be016"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a44600a074c80248924403f057298cf2e" id="r_a44600a074c80248924403f057298cf2e"><td class="memItemLeft" align="right" valign="top">SQLUSMALLINT&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a44600a074c80248924403f057298cf2e">column</a> = 0</td></tr>
-<tr class="memdesc:a44600a074c80248924403f057298cf2e"><td class="mdescLeft">&#160;</td><td class="mdescRight">The 1-based column index.  <br /></td></tr>
-<tr class="separator:a44600a074c80248924403f057298cf2e"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:aa5d2c137303c11dfa50a82156dc677a6" id="r_aa5d2c137303c11dfa50a82156dc677a6"><td class="memItemLeft" align="right" valign="top">SQLSMALLINT&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#aa5d2c137303c11dfa50a82156dc677a6">cType</a> = 0</td></tr>
-<tr class="memdesc:aa5d2c137303c11dfa50a82156dc677a6"><td class="mdescLeft">&#160;</td><td class="mdescRight">The C type the column is bound as.  <br /></td></tr>
-<tr class="separator:aa5d2c137303c11dfa50a82156dc677a6"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ae80ad66e779534d5e7d2713ff84e3b0c" id="r_ae80ad66e779534d5e7d2713ff84e3b0c"><td class="memItemLeft" align="right" valign="top">SqlColumnIndex&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#ae80ad66e779534d5e7d2713ff84e3b0c">column</a> = 0</td></tr>
+<tr class="memdesc:ae80ad66e779534d5e7d2713ff84e3b0c"><td class="mdescLeft">&#160;</td><td class="mdescRight">The 1-based column index.  <br /></td></tr>
+<tr class="separator:ae80ad66e779534d5e7d2713ff84e3b0c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ac240f1963eb6e8b46a506d9150146dd4" id="r_ac240f1963eb6e8b46a506d9150146dd4"><td class="memItemLeft" align="right" valign="top">std::int16_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#ac240f1963eb6e8b46a506d9150146dd4">cType</a> = 0</td></tr>
+<tr class="memdesc:ac240f1963eb6e8b46a506d9150146dd4"><td class="mdescLeft">&#160;</td><td class="mdescRight">The driver's C type code the column is bound as.  <br /></td></tr>
+<tr class="separator:ac240f1963eb6e8b46a506d9150146dd4"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>A step a binder plans to run before every fetch into the output column it binds. </p>
-<p>Plain data rather than a type-erased callable, so planning one never allocates, not even when a column is bound anew for every row. <a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a7044b11126e0972f820c6fe234817fe6">run</a> receives the step itself (so it can update <a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a8297f2276b616a20d92930965b1939f0">boundData</a> and <a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a2ae59b52d5be43c143956e147a1be016">boundSize</a>) and the statement handle the column is bound on. </p>
+<p>Plain data rather than a type-erased callable, so planning one never allocates, not even when a column is bound anew for every row. <a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#ac766623632f2ca2b7e3aa17f2566933d">run</a> receives the step itself (so it can update <a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a8297f2276b616a20d92930965b1939f0">boundData</a> and <a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html#a2ae59b52d5be43c143956e147a1be016">boundSize</a>) and the statement the column is bound on. Only a driver whose bound columns are filled by the driver itself plans one (the ODBC driver's binders); the native SQLite3 driver reads every bound column afresh for each row and plans none. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00041">41</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00048">48</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
 </div><h2 class="groupheader">Member Data Documentation</h2>
-<a id="a7044b11126e0972f820c6fe234817fe6" name="a7044b11126e0972f820c6fe234817fe6"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a7044b11126e0972f820c6fe234817fe6">&#9670;&#160;</a></span>run</h2>
+<a id="ac766623632f2ca2b7e3aa17f2566933d" name="ac766623632f2ca2b7e3aa17f2566933d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac766623632f2ca2b7e3aa17f2566933d">&#9670;&#160;</a></span>run</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">SQLRETURN(* Lightweight::SqlOutputColumnPreFetch::run) (<a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html">SqlOutputColumnPreFetch</a> &amp;step, SQLHSTMT stmt) = nullptr</td>
+          <td class="memname">SqlResult(* Lightweight::SqlOutputColumnPreFetch::run) (<a class="el" href="../../dc/d16/structLightweight_1_1SqlOutputColumnPreFetch.html">SqlOutputColumnPreFetch</a> &amp;step, Driver::StatementHandle &amp;statement) = nullptr</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>Runs the step. Returns <code>SQL_SUCCESS</code>, or the failing ODBC return code (the fetch then fails with it). </p>
+<p>Runs the step. Returns <code>SqlResult::Success</code>, or the failing result (the fetch then fails with it). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00044">44</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00051">51</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d46/BoundOutputColumn_8hpp_source.html#l00213">Lightweight::Driver::Odbc::PlanBoundBufferRestore()</a>.</p>
 
 </div>
 </div>
@@ -164,25 +166,29 @@ Public Attributes</h2></td></tr>
 
 <p>The bound object the step works on. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00046">46</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00053">53</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d46/BoundOutputColumn_8hpp_source.html#l00044">Lightweight::Driver::Odbc::RestoreBoundBuffer()</a>.</p>
 
 </div>
 </div>
-<a id="a99f68e403c1eea71e77b7fb2f2ae7a98" name="a99f68e403c1eea71e77b7fb2f2ae7a98"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a99f68e403c1eea71e77b7fb2f2ae7a98">&#9670;&#160;</a></span>indicator</h2>
+<a id="a3a9297f2b91bab6dabcdaf1b3016735b" name="a3a9297f2b91bab6dabcdaf1b3016735b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3a9297f2b91bab6dabcdaf1b3016735b">&#9670;&#160;</a></span>indicator</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">SQLLEN* Lightweight::SqlOutputColumnPreFetch::indicator = nullptr</td>
+          <td class="memname">SqlIndicator* Lightweight::SqlOutputColumnPreFetch::indicator = nullptr</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
 <p>The column's length/indicator buffer. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00048">48</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00055">55</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d46/BoundOutputColumn_8hpp_source.html#l00044">Lightweight::Driver::Odbc::RestoreBoundBuffer()</a>.</p>
 
 </div>
 </div>
@@ -200,7 +206,9 @@ Public Attributes</h2></td></tr>
 
 <p>The storage the column is currently bound to. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00050">50</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00057">57</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d46/BoundOutputColumn_8hpp_source.html#l00044">Lightweight::Driver::Odbc::RestoreBoundBuffer()</a>.</p>
 
 </div>
 </div>
@@ -218,43 +226,49 @@ Public Attributes</h2></td></tr>
 
 <p>The element count the column is currently bound with. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00052">52</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00059">59</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d46/BoundOutputColumn_8hpp_source.html#l00044">Lightweight::Driver::Odbc::RestoreBoundBuffer()</a>.</p>
 
 </div>
 </div>
-<a id="a44600a074c80248924403f057298cf2e" name="a44600a074c80248924403f057298cf2e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a44600a074c80248924403f057298cf2e">&#9670;&#160;</a></span>column</h2>
+<a id="ae80ad66e779534d5e7d2713ff84e3b0c" name="ae80ad66e779534d5e7d2713ff84e3b0c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae80ad66e779534d5e7d2713ff84e3b0c">&#9670;&#160;</a></span>column</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">SQLUSMALLINT Lightweight::SqlOutputColumnPreFetch::column = 0</td>
+          <td class="memname">SqlColumnIndex Lightweight::SqlOutputColumnPreFetch::column = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
 <p>The 1-based column index. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00054">54</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00061">61</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d46/BoundOutputColumn_8hpp_source.html#l00044">Lightweight::Driver::Odbc::RestoreBoundBuffer()</a>.</p>
 
 </div>
 </div>
-<a id="aa5d2c137303c11dfa50a82156dc677a6" name="aa5d2c137303c11dfa50a82156dc677a6"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa5d2c137303c11dfa50a82156dc677a6">&#9670;&#160;</a></span>cType</h2>
+<a id="ac240f1963eb6e8b46a506d9150146dd4" name="ac240f1963eb6e8b46a506d9150146dd4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac240f1963eb6e8b46a506d9150146dd4">&#9670;&#160;</a></span>cType</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">SQLSMALLINT Lightweight::SqlOutputColumnPreFetch::cType = 0</td>
+          <td class="memname">std::int16_t Lightweight::SqlOutputColumnPreFetch::cType = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>The C type the column is bound as. </p>
+<p>The driver's C type code the column is bound as. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00056">56</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00063">63</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../dd/d46/BoundOutputColumn_8hpp_source.html#l00044">Lightweight::Driver::Odbc::RestoreBoundBuffer()</a>.</p>
 
 </div>
 </div>

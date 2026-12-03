@@ -182,7 +182,15 @@ Restoring the previous logger</h1>
 <div class="line">    LoggerSwap&amp; operator=(LoggerSwap <span class="keyword">const</span>&amp;) = <span class="keyword">delete</span>;</div>
 <div class="line">};</div>
 <div class="ttc" id="aclassLightweight_1_1SqlLogger_html"><div class="ttname"><a href="../../db/dfd/classLightweight_1_1SqlLogger.html">Lightweight::SqlLogger</a></div><div class="ttdef"><b>Definition</b> <a href="../../d9/de5/SqlLogger_8hpp_source.html#l00022">SqlLogger.hpp:23</a></div></div>
-</div><!-- fragment --><h1><a class="anchor" id="see-also-5"></a>
+</div><!-- fragment --><h2><a class="anchor" id="hand-the-previous-logger-back-before-main-returns"></a>
+Hand the previous logger back before &lt;tt&gt;main&lt;/tt&gt; returns</h2>
+<p>Connections and statements that statics own report to the current logger when they are destroyed, during static destruction. The connection pool that relation loads borrow from is one of them: at exit it closes its idle connections and reports each close. When Lightweight is a Windows DLL, the statics of the executable are destroyed before the library's, so a logger that is a static object of the executable no longer exists when the pool reports, and the process aborts at exit. Keep the previous logger and set it again before <code>main</code> returns:</p>
+<div class="fragment"><div class="line"><span class="keyword">auto</span>&amp; previousLogger = SqlLogger::GetLogger();</div>
+<div class="line">SqlLogger::SetLogger(appLogger); <span class="comment">// for example a static object of the executable</span></div>
+<div class="line"><span class="keyword">auto</span> <span class="keyword">const</span> status = runApplication();</div>
+<div class="line">SqlLogger::SetLogger(previousLogger); <span class="comment">// before main returns</span></div>
+</div><!-- fragment --><p>Here <code>appLogger</code> is the application's logger and <code>runApplication</code> stands for everything the application does with the library. The built-in loggers (<code>NullLogger()</code>, <code>StandardLogger()</code>, <code>TraceLogger()</code>) are never destroyed, so handing one of them back is always safe.</p>
+<h1><a class="anchor" id="see-also-6"></a>
 See also</h1>
 <ul>
 <li><a class="el" href="../../d1/d54/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2statistics.html">statistics.md</a> — aggregated counters, latency histograms and pool metrics. These are collected by compile-time instrumentation rather than through the <code>SqlLogger</code> hooks above, so installing a collector does not displace your logger.</li>
