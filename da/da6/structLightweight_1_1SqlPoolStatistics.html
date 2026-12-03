@@ -133,7 +133,7 @@ Public Attributes</h2></td></tr>
 <div class="textblock"><p>Aggregated connection-pool counters.</p>
 <p>Because <code><a class="el" href="../../d3/d30/classLightweight_1_1Pool.html">Pool</a></code> is a class template keyed on a compile-time configuration, a process typically holds several <em>distinct</em> pool types. They all record into the process-wide <a class="el" href="../../dd/de6/classLightweight_1_1SqlStatistics.html#ad00192ebe79c1b62e7185ef2494d2c34">SqlStatistics::Instance</a> — a pool cannot be pointed at a collector of its own — so these counters give a combined view across every pool in the process. The monotonic counters (<a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#ad30a6a72eb576012d6f75d00dc230055">acquired</a>, <a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#ab94ec8b9865e5d838d4942cdbc45700a">reused</a>, <a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#a43aef722357d7f81387c413979240312">waited</a>, <a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#aaebcb5afa49a9a806b787c711e40fa3e">released</a>, <a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#a18c2c21391e5400271d03e1676e75a45">discarded</a>) aggregate cleanly; <a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#a414f91ec0a47a8b1a64a8a4be683afaa">idle</a> and <a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#a5e418dd2b966e3c3e05fe4a197cc9213">checkedOut</a> are last-writer-wins and read as "the most recent pool transition" once more than one pool is in play. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00169">169</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00167">167</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="a5c289c86666762a45df6000d1d405a74" name="a5c289c86666762a45df6000d1d405a74"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a5c289c86666762a45df6000d1d405a74">&#9670;&#160;</a></span>ReuseRate()</h2>
@@ -177,7 +177,7 @@ Public Attributes</h2></td></tr>
 
 <p>Number of connections handed out (from idle, freshly created, or handed off to a waiter). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00172">172</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00170">170</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -195,7 +195,7 @@ Public Attributes</h2></td></tr>
 
 <p>Of <a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#ad30a6a72eb576012d6f75d00dc230055">acquired</a>, how many reused an already-open connection rather than creating one. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00175">175</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00173">173</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -213,7 +213,7 @@ Public Attributes</h2></td></tr>
 
 <p>Of <a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#ad30a6a72eb576012d6f75d00dc230055">acquired</a>, how many had to block or park because the pool was exhausted. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00178">178</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00176">176</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -231,7 +231,7 @@ Public Attributes</h2></td></tr>
 
 <p>Number of connections returned to the pool. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00181">181</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00179">179</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -248,7 +248,7 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Number of returned connections destroyed rather than idled, because the pool was over capacity (<code><a class="el" href="../../d6/de4/group__ConnectionPool.html#ggadf7777be559a52bca78d24e4a99a4f0caa081da5fdda27ab1a98aa7e5f2d60d01">GrowthStrategy::BoundedOverflow</a></code>). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00185">185</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00183">183</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -266,7 +266,7 @@ Public Attributes</h2></td></tr>
 
 <p>Connections currently sitting idle in the pool. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00188">188</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00186">186</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -284,7 +284,7 @@ Public Attributes</h2></td></tr>
 <p>Connections currently checked out of the pool.</p>
 <dl class="section note"><dt>Note</dt><dd>Only <code><a class="el" href="../../d6/de4/group__ConnectionPool.html#ggadf7777be559a52bca78d24e4a99a4f0ca0dd97bbc519abce897d0dd2dc4774411">GrowthStrategy::BoundedWait</a></code> tracks a checked-out count — it is what bounds the pool. The non-blocking strategies (<code>UnboundedGrow</code>, <code>BoundedOverflow</code>) never maintain one, so this reads 0 for them; use <a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#ad30a6a72eb576012d6f75d00dc230055">acquired</a> minus <a class="el" href="../../da/da6/structLightweight_1_1SqlPoolStatistics.html#aaebcb5afa49a9a806b787c711e40fa3e">released</a> there instead. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00195">195</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00193">193</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -301,7 +301,7 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Distribution of the time spent waiting for a connection to become available. Only acquisitions that actually waited contribute a sample. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00199">199</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00197">197</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>

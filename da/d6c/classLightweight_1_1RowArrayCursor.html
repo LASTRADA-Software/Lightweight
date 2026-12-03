@@ -102,7 +102,7 @@ $(document).ready(function(){initNavTree('da/d6c/classLightweight_1_1RowArrayCur
 <p>A cursor that fetches result rows in bulk (ODBC row-array binding) for fast column reads.  
  <a href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#details">More...</a></p>
 
-<p><code>#include &lt;<a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html">RowArrayCursor.hpp</a>&gt;</code></p>
+<p><code>#include &lt;<a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>&gt;</code></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-types" name="pub-types"></a>
 Public Types</h2></td></tr>
@@ -152,36 +152,33 @@ LIGHTWEIGHT_API std::size_t&#160;</td><td class="memItemRight" valign="bottom"><
 LIGHTWEIGHT_API std::size_t&#160;</td><td class="memItemRight" valign="bottom"><b>ArrayDepth</b> () const noexcept</td></tr>
 <tr class="memdesc:a1e0bc2d16abfc322f3ad7377f8756d58"><td class="mdescLeft">&#160;</td><td class="mdescRight">The effective maximum number of rows per <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a8042bfb63155b312f2dfe885dd5cb653" title="Fetches the next block of rows into the bound buffers.">FetchArray()</a> — the requested depth, possibly reduced so the bound buffers fit MemoryBudgetBytes (never below MinArrayDepth unless the caller requested less). <br /></td></tr>
 <tr class="separator:a1e0bc2d16abfc322f3ad7377f8756d58"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a1739be7e88daf4892e0318d441f5fe16" id="r_a1739be7e88daf4892e0318d441f5fe16"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; std::int64_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a1739be7e88daf4892e0318d441f5fe16">GetI64</a> (std::size_t rowInBatch, SqlColumnIndex column) const</td></tr>
-<tr class="memdesc:a1739be7e88daf4892e0318d441f5fe16"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads an integer cell from the last fetched block.  <br /></td></tr>
-<tr class="separator:a1739be7e88daf4892e0318d441f5fe16"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:adbb4f26f6af29213a8c520afe0216851" id="r_adbb4f26f6af29213a8c520afe0216851"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; double &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#adbb4f26f6af29213a8c520afe0216851">GetF64</a> (std::size_t rowInBatch, SqlColumnIndex column) const</td></tr>
-<tr class="memdesc:adbb4f26f6af29213a8c520afe0216851"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads a floating-point cell from the last fetched block.  <br /></td></tr>
-<tr class="separator:adbb4f26f6af29213a8c520afe0216851"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:af49c2ffdd400394dbbb88f9fb907aa43" id="r_af49c2ffdd400394dbbb88f9fb907aa43"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#af49c2ffdd400394dbbb88f9fb907aa43">GetString</a> (std::size_t rowInBatch, SqlColumnIndex column) const</td></tr>
-<tr class="memdesc:af49c2ffdd400394dbbb88f9fb907aa43"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads a text cell from the last fetched block, however the driver bound it.  <br /></td></tr>
-<tr class="separator:af49c2ffdd400394dbbb88f9fb907aa43"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a763d1da15af51f469e9ca1a9146d382e" id="r_a763d1da15af51f469e9ca1a9146d382e"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; <a class="el" href="../../d9/de1/structLightweight_1_1SqlDate.html">SqlDate</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a763d1da15af51f469e9ca1a9146d382e">GetDate</a> (std::size_t rowInBatch, SqlColumnIndex column) const</td></tr>
-<tr class="memdesc:a763d1da15af51f469e9ca1a9146d382e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads a DATE cell from the last fetched block. Valid only for Date-bound columns.  <br /></td></tr>
-<tr class="separator:a763d1da15af51f469e9ca1a9146d382e"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:af1c0d68d4b42ea59faa94195c1cad2b5" id="r_af1c0d68d4b42ea59faa94195c1cad2b5"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; <a class="el" href="../../d6/dfa/structLightweight_1_1SqlDateTime.html">SqlDateTime</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#af1c0d68d4b42ea59faa94195c1cad2b5">GetTimestamp</a> (std::size_t rowInBatch, SqlColumnIndex column) const</td></tr>
-<tr class="memdesc:af1c0d68d4b42ea59faa94195c1cad2b5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads a TIMESTAMP/DATETIME cell from the last fetched block. Valid only for Timestamp-bound columns.  <br /></td></tr>
-<tr class="separator:af1c0d68d4b42ea59faa94195c1cad2b5"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a65d2457ee8c1141c373c7beb6ef950e3" id="r_a65d2457ee8c1141c373c7beb6ef950e3"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; <a class="el" href="../../df/d7c/structLightweight_1_1SqlGuid.html">SqlGuid</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a65d2457ee8c1141c373c7beb6ef950e3">GetGuid</a> (std::size_t rowInBatch, SqlColumnIndex column) const</td></tr>
-<tr class="memdesc:a65d2457ee8c1141c373c7beb6ef950e3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads a GUID cell from the last fetched block. Valid only for Guid-bound columns (drivers that report SQL_GUID, i.e. MSSQL uniqueidentifier / PostgreSQL uuid).  <br /></td></tr>
-<tr class="separator:a65d2457ee8c1141c373c7beb6ef950e3"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a54702df3fedc83cfbc973249439e66c0" id="r_a54702df3fedc83cfbc973249439e66c0"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#ab61ddfa5d28f1e672f16e9a0a2625fc2">BoundType</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a54702df3fedc83cfbc973249439e66c0">ColumnBoundType</a> (SqlColumnIndex column) const</td></tr>
-<tr class="memdesc:a54702df3fedc83cfbc973249439e66c0"><td class="mdescLeft">&#160;</td><td class="mdescRight">The bound representation chosen for a result column.  <br /></td></tr>
-<tr class="separator:a54702df3fedc83cfbc973249439e66c0"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:abacfa922180bec3d34344597318d4d61" id="r_abacfa922180bec3d34344597318d4d61"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API SQLSMALLINT&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#abacfa922180bec3d34344597318d4d61">ColumnSqlType</a> (SqlColumnIndex column) const</td></tr>
-<tr class="memdesc:abacfa922180bec3d34344597318d4d61"><td class="mdescLeft">&#160;</td><td class="mdescRight">The raw SQL data type the driver reported for a result column (the <code>SQL_*</code> value from <code>SQLDescribeCol</code>), letting callers gate on the exact source type rather than the coarser <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#ab61ddfa5d28f1e672f16e9a0a2625fc2">BoundType</a> (which collapses e.g. textual TIME/NUMERIC into <code>Char</code>).  <br /></td></tr>
-<tr class="separator:abacfa922180bec3d34344597318d4d61"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ad5b25d8e23d4771d6db6396991697cfd" id="r_ad5b25d8e23d4771d6db6396991697cfd"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API SqlResultColumnType&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#ad5b25d8e23d4771d6db6396991697cfd">ColumnResultType</a> (SqlColumnIndex column) const</td></tr>
-<tr class="memdesc:ad5b25d8e23d4771d6db6396991697cfd"><td class="mdescLeft">&#160;</td><td class="mdescRight">The driver-neutral type of a result column: <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#abacfa922180bec3d34344597318d4d61">ColumnSqlType</a> mapped onto <code>SqlResultColumnType</code>.  <br /></td></tr>
-<tr class="separator:ad5b25d8e23d4771d6db6396991697cfd"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a144bb4b2e88353b7f4ebcb7b4f191b14" id="r_a144bb4b2e88353b7f4ebcb7b4f191b14"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a144bb4b2e88353b7f4ebcb7b4f191b14">IsCellNull</a> (std::size_t rowInBatch, SqlColumnIndex column) const</td></tr>
-<tr class="memdesc:a144bb4b2e88353b7f4ebcb7b4f191b14"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether a cell in the last fetched block is SQL NULL.  <br /></td></tr>
-<tr class="separator:a144bb4b2e88353b7f4ebcb7b4f191b14"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a087f6503c6a80efd4c426d938f81db2c" id="r_a087f6503c6a80efd4c426d938f81db2c"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; std::int64_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a087f6503c6a80efd4c426d938f81db2c">GetI64</a> (std::size_t rowInBatch, SQLUSMALLINT column) const</td></tr>
+<tr class="memdesc:a087f6503c6a80efd4c426d938f81db2c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads an integer cell from the last fetched block.  <br /></td></tr>
+<tr class="separator:a087f6503c6a80efd4c426d938f81db2c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1604af9955e601c6e9f84c3296e53172" id="r_a1604af9955e601c6e9f84c3296e53172"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; double &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a1604af9955e601c6e9f84c3296e53172">GetF64</a> (std::size_t rowInBatch, SQLUSMALLINT column) const</td></tr>
+<tr class="memdesc:a1604af9955e601c6e9f84c3296e53172"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads a floating-point cell from the last fetched block.  <br /></td></tr>
+<tr class="separator:a1604af9955e601c6e9f84c3296e53172"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a6d0e1111dd4aa4f69a282b65de578c05" id="r_a6d0e1111dd4aa4f69a282b65de578c05"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a6d0e1111dd4aa4f69a282b65de578c05">GetString</a> (std::size_t rowInBatch, SQLUSMALLINT column) const</td></tr>
+<tr class="memdesc:a6d0e1111dd4aa4f69a282b65de578c05"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads a text cell from the last fetched block, however the driver bound it.  <br /></td></tr>
+<tr class="separator:a6d0e1111dd4aa4f69a282b65de578c05"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a30a6299c2f7f82eb4c3ed0dff40afcab" id="r_a30a6299c2f7f82eb4c3ed0dff40afcab"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; <a class="el" href="../../d9/de1/structLightweight_1_1SqlDate.html">SqlDate</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a30a6299c2f7f82eb4c3ed0dff40afcab">GetDate</a> (std::size_t rowInBatch, SQLUSMALLINT column) const</td></tr>
+<tr class="memdesc:a30a6299c2f7f82eb4c3ed0dff40afcab"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads a DATE cell from the last fetched block. Valid only for Date-bound columns.  <br /></td></tr>
+<tr class="separator:a30a6299c2f7f82eb4c3ed0dff40afcab"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab2a0986037e9cf89ee7e5ed09bf9fb19" id="r_ab2a0986037e9cf89ee7e5ed09bf9fb19"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; <a class="el" href="../../d6/dfa/structLightweight_1_1SqlDateTime.html">SqlDateTime</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#ab2a0986037e9cf89ee7e5ed09bf9fb19">GetTimestamp</a> (std::size_t rowInBatch, SQLUSMALLINT column) const</td></tr>
+<tr class="memdesc:ab2a0986037e9cf89ee7e5ed09bf9fb19"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads a TIMESTAMP/DATETIME cell from the last fetched block. Valid only for Timestamp-bound columns.  <br /></td></tr>
+<tr class="separator:ab2a0986037e9cf89ee7e5ed09bf9fb19"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a20dadf4291b08d70e33fb7abb4e1987d" id="r_a20dadf4291b08d70e33fb7abb4e1987d"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; <a class="el" href="../../df/d7c/structLightweight_1_1SqlGuid.html">SqlGuid</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a20dadf4291b08d70e33fb7abb4e1987d">GetGuid</a> (std::size_t rowInBatch, SQLUSMALLINT column) const</td></tr>
+<tr class="memdesc:a20dadf4291b08d70e33fb7abb4e1987d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reads a GUID cell from the last fetched block. Valid only for Guid-bound columns (drivers that report SQL_GUID, i.e. MSSQL uniqueidentifier / PostgreSQL uuid).  <br /></td></tr>
+<tr class="separator:a20dadf4291b08d70e33fb7abb4e1987d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a343089f58e33fc455a81916a71becb9a" id="r_a343089f58e33fc455a81916a71becb9a"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#ab61ddfa5d28f1e672f16e9a0a2625fc2">BoundType</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a343089f58e33fc455a81916a71becb9a">ColumnBoundType</a> (SQLUSMALLINT column) const</td></tr>
+<tr class="memdesc:a343089f58e33fc455a81916a71becb9a"><td class="mdescLeft">&#160;</td><td class="mdescRight">The bound representation chosen for a result column.  <br /></td></tr>
+<tr class="separator:a343089f58e33fc455a81916a71becb9a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0f33f603d4ac4acabbaf301335ffb75e" id="r_a0f33f603d4ac4acabbaf301335ffb75e"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API SQLSMALLINT&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#a0f33f603d4ac4acabbaf301335ffb75e">ColumnSqlType</a> (SQLUSMALLINT column) const</td></tr>
+<tr class="memdesc:a0f33f603d4ac4acabbaf301335ffb75e"><td class="mdescLeft">&#160;</td><td class="mdescRight">The raw SQL data type the driver reported for a result column (the <code>SQL_*</code> value from <code>SQLDescribeCol</code>), letting callers gate on the exact source type rather than the coarser <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#ab61ddfa5d28f1e672f16e9a0a2625fc2">BoundType</a> (which collapses e.g. textual TIME/NUMERIC into <code>Char</code>).  <br /></td></tr>
+<tr class="separator:a0f33f603d4ac4acabbaf301335ffb75e"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aa44fdd6c4bb8741e9e0d4fa8bea1fc5c" id="r_aa44fdd6c4bb8741e9e0d4fa8bea1fc5c"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#aa44fdd6c4bb8741e9e0d4fa8bea1fc5c">IsCellNull</a> (std::size_t rowInBatch, SQLUSMALLINT column) const</td></tr>
+<tr class="memdesc:aa44fdd6c4bb8741e9e0d4fa8bea1fc5c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether a cell in the last fetched block is SQL NULL.  <br /></td></tr>
+<tr class="separator:aa44fdd6c4bb8741e9e0d4fa8bea1fc5c"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
 Static Public Attributes</h2></td></tr>
@@ -194,16 +191,16 @@ Static Public Attributes</h2></td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>A cursor that fetches result rows in bulk (ODBC row-array binding) for fast column reads. </p>
-<p>Created via <code><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a72cc4c48512392a9f384fd16beec663a">SqlStatement::ExecuteBatchFetch</a></code>. Instead of issuing one SQLGetData per cell, this cursor binds a contiguous buffer per result column and lets the driver materialize whole blocks of rows per SQLFetchScroll round-trip — eliminating per-cell driver round-trips.</p>
+<p>Created via <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a72cc4c48512392a9f384fd16beec663a">SqlStatement::ExecuteBatchFetch</a>. Instead of issuing one SQLGetData per cell, this cursor binds a contiguous buffer per result column and lets the driver materialize whole blocks of rows per SQLFetchScroll round-trip — eliminating per-cell driver round-trips.</p>
 <p>Supported (fixed-stride) column types, decided per column from SQLDescribeCol:</p><ul>
 <li>integer SQL types (SQL_BIT, SQL_TINYINT, SQL_SMALLINT, SQL_INTEGER, SQL_BIGINT) are bound as SQL_C_SBIGINT (an int64 buffer);</li>
 <li>floating SQL types (SQL_REAL, SQL_FLOAT, SQL_DOUBLE) are bound as SQL_C_DOUBLE;</li>
 <li>all other types (char/varchar/decimal/date/time/timestamp/numeric/...) are bound as SQL_C_CHAR with a per-column buffer sized from the reported column size (plus a margin, capped at <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#af2367273a2b52c51108ef36697bd84b8">RowArrayCursor::MaxCharColumnBytes</a>).</li>
 </ul>
 <p>LOB / unbounded columns (the driver reports column size 0 or an absurdly large size) are rejected: constructing the cursor throws std::runtime_error. Such columns must use the single-row SQLGetData fallback instead.</p>
-<p>The cursor is non-copyable and non-movable: it owns the ODBC statement's array-binding state for its entire lifetime. The constructor binds raw pointers into its own members (SQL_ATTR_ROWS_FETCHED_PTR, SQL_ATTR_ROW_STATUS_PTR) and SQLBindCol into its per-column buffers, so the object must not be relocated after construction — a move would leave the statement handle pointing at the moved-from storage (use-after-free). It is constructed in place via <code><a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a72cc4c48512392a9f384fd16beec663a">SqlStatement::ExecuteBatchFetch</a></code> (guaranteed copy elision) and used as a local. The bound buffers must outlive the SQLBindCol binding until fetching completes. Cell indices are 1-based to match <a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#ade5c3d587059f53bb79238dff81d3f2b">SqlResultCursor::GetColumn</a>. </p>
+<p>The cursor is non-copyable and non-movable: it owns the ODBC statement's array-binding state for its entire lifetime. The constructor binds raw pointers into its own members (SQL_ATTR_ROWS_FETCHED_PTR, SQL_ATTR_ROW_STATUS_PTR) and SQLBindCol into its per-column buffers, so the object must not be relocated after construction — a move would leave the statement handle pointing at the moved-from storage (use-after-free). It is constructed in place via <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a72cc4c48512392a9f384fd16beec663a">SqlStatement::ExecuteBatchFetch</a> (guaranteed copy elision) and used as a local. The bound buffers must outlive the SQLBindCol binding until fetching completes. Cell indices are 1-based to match <a class="el" href="../../d8/d63/classLightweight_1_1SqlResultCursor.html#a620b66e7d7ddbe332d8c824ca5a46759">SqlResultCursor::GetColumn</a>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html#l00068">68</a> of file <a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html">RowArrayCursor.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01283">1283</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 </div><h2 class="groupheader">Member Enumeration Documentation</h2>
 <a id="ab61ddfa5d28f1e672f16e9a0a2625fc2" name="ab61ddfa5d28f1e672f16e9a0a2625fc2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab61ddfa5d28f1e672f16e9a0a2625fc2">&#9670;&#160;</a></span>BoundType</h2>
@@ -243,7 +240,7 @@ Static Public Attributes</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html#l00164">164</a> of file <a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html">RowArrayCursor.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01378">1378</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -306,8 +303,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a1739be7e88daf4892e0318d441f5fe16" name="a1739be7e88daf4892e0318d441f5fe16"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1739be7e88daf4892e0318d441f5fe16">&#9670;&#160;</a></span>GetI64()</h2>
+<a id="a087f6503c6a80efd4c426d938f81db2c" name="a087f6503c6a80efd4c426d938f81db2c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a087f6503c6a80efd4c426d938f81db2c">&#9670;&#160;</a></span>GetI64()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -321,7 +318,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramtype">SQLUSMALLINT&#160;</td>
           <td class="paramname"><em>column</em>&#160;</td>
         </tr>
         <tr>
@@ -344,8 +341,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="adbb4f26f6af29213a8c520afe0216851" name="adbb4f26f6af29213a8c520afe0216851"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#adbb4f26f6af29213a8c520afe0216851">&#9670;&#160;</a></span>GetF64()</h2>
+<a id="a1604af9955e601c6e9f84c3296e53172" name="a1604af9955e601c6e9f84c3296e53172"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1604af9955e601c6e9f84c3296e53172">&#9670;&#160;</a></span>GetF64()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -359,7 +356,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramtype">SQLUSMALLINT&#160;</td>
           <td class="paramname"><em>column</em>&#160;</td>
         </tr>
         <tr>
@@ -382,8 +379,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="af49c2ffdd400394dbbb88f9fb907aa43" name="af49c2ffdd400394dbbb88f9fb907aa43"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af49c2ffdd400394dbbb88f9fb907aa43">&#9670;&#160;</a></span>GetString()</h2>
+<a id="a6d0e1111dd4aa4f69a282b65de578c05" name="a6d0e1111dd4aa4f69a282b65de578c05"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6d0e1111dd4aa4f69a282b65de578c05">&#9670;&#160;</a></span>GetString()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -397,7 +394,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramtype">SQLUSMALLINT&#160;</td>
           <td class="paramname"><em>column</em>&#160;</td>
         </tr>
         <tr>
@@ -421,8 +418,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a763d1da15af51f469e9ca1a9146d382e" name="a763d1da15af51f469e9ca1a9146d382e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a763d1da15af51f469e9ca1a9146d382e">&#9670;&#160;</a></span>GetDate()</h2>
+<a id="a30a6299c2f7f82eb4c3ed0dff40afcab" name="a30a6299c2f7f82eb4c3ed0dff40afcab"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a30a6299c2f7f82eb4c3ed0dff40afcab">&#9670;&#160;</a></span>GetDate()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -436,7 +433,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramtype">SQLUSMALLINT&#160;</td>
           <td class="paramname"><em>column</em>&#160;</td>
         </tr>
         <tr>
@@ -459,8 +456,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="af1c0d68d4b42ea59faa94195c1cad2b5" name="af1c0d68d4b42ea59faa94195c1cad2b5"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af1c0d68d4b42ea59faa94195c1cad2b5">&#9670;&#160;</a></span>GetTimestamp()</h2>
+<a id="ab2a0986037e9cf89ee7e5ed09bf9fb19" name="ab2a0986037e9cf89ee7e5ed09bf9fb19"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab2a0986037e9cf89ee7e5ed09bf9fb19">&#9670;&#160;</a></span>GetTimestamp()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -474,7 +471,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramtype">SQLUSMALLINT&#160;</td>
           <td class="paramname"><em>column</em>&#160;</td>
         </tr>
         <tr>
@@ -497,8 +494,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a65d2457ee8c1141c373c7beb6ef950e3" name="a65d2457ee8c1141c373c7beb6ef950e3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a65d2457ee8c1141c373c7beb6ef950e3">&#9670;&#160;</a></span>GetGuid()</h2>
+<a id="a20dadf4291b08d70e33fb7abb4e1987d" name="a20dadf4291b08d70e33fb7abb4e1987d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a20dadf4291b08d70e33fb7abb4e1987d">&#9670;&#160;</a></span>GetGuid()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -512,7 +509,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramtype">SQLUSMALLINT&#160;</td>
           <td class="paramname"><em>column</em>&#160;</td>
         </tr>
         <tr>
@@ -535,8 +532,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a54702df3fedc83cfbc973249439e66c0" name="a54702df3fedc83cfbc973249439e66c0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a54702df3fedc83cfbc973249439e66c0">&#9670;&#160;</a></span>ColumnBoundType()</h2>
+<a id="a343089f58e33fc455a81916a71becb9a" name="a343089f58e33fc455a81916a71becb9a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a343089f58e33fc455a81916a71becb9a">&#9670;&#160;</a></span>ColumnBoundType()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -544,7 +541,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="memname">LIGHTWEIGHT_API <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#ab61ddfa5d28f1e672f16e9a0a2625fc2">BoundType</a> Lightweight::RowArrayCursor::ColumnBoundType </td>
           <td>(</td>
-          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramtype">SQLUSMALLINT&#160;</td>
           <td class="paramname"><em>column</em></td><td>)</td>
           <td> const</td>
         </tr>
@@ -562,8 +559,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="abacfa922180bec3d34344597318d4d61" name="abacfa922180bec3d34344597318d4d61"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#abacfa922180bec3d34344597318d4d61">&#9670;&#160;</a></span>ColumnSqlType()</h2>
+<a id="a0f33f603d4ac4acabbaf301335ffb75e" name="a0f33f603d4ac4acabbaf301335ffb75e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0f33f603d4ac4acabbaf301335ffb75e">&#9670;&#160;</a></span>ColumnSqlType()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -571,7 +568,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="memname">LIGHTWEIGHT_API SQLSMALLINT Lightweight::RowArrayCursor::ColumnSqlType </td>
           <td>(</td>
-          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramtype">SQLUSMALLINT&#160;</td>
           <td class="paramname"><em>column</em></td><td>)</td>
           <td> const</td>
         </tr>
@@ -589,35 +586,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="ad5b25d8e23d4771d6db6396991697cfd" name="ad5b25d8e23d4771d6db6396991697cfd"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad5b25d8e23d4771d6db6396991697cfd">&#9670;&#160;</a></span>ColumnResultType()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">LIGHTWEIGHT_API SqlResultColumnType Lightweight::RowArrayCursor::ColumnResultType </td>
-          <td>(</td>
-          <td class="paramtype">SqlColumnIndex&#160;</td>
-          <td class="paramname"><em>column</em></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>The driver-neutral type of a result column: <a class="el" href="../../da/d6c/classLightweight_1_1RowArrayCursor.html#abacfa922180bec3d34344597318d4d61">ColumnSqlType</a> mapped onto <code>SqlResultColumnType</code>. </p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">column</td><td>1-based result column index. </td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="section return"><dt>Returns</dt><dd>The column's type, <code>SqlResultColumnType::Unknown</code> for a type without an enumerator. </dd></dl>
-
-</div>
-</div>
-<a id="a144bb4b2e88353b7f4ebcb7b4f191b14" name="a144bb4b2e88353b7f4ebcb7b4f191b14"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a144bb4b2e88353b7f4ebcb7b4f191b14">&#9670;&#160;</a></span>IsCellNull()</h2>
+<a id="aa44fdd6c4bb8741e9e0d4fa8bea1fc5c" name="aa44fdd6c4bb8741e9e0d4fa8bea1fc5c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa44fdd6c4bb8741e9e0d4fa8bea1fc5c">&#9670;&#160;</a></span>IsCellNull()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -631,7 +601,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramtype">SQLUSMALLINT&#160;</td>
           <td class="paramname"><em>column</em>&#160;</td>
         </tr>
         <tr>
@@ -676,7 +646,7 @@ Static Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Maximum byte width allocated for a single bound character column (per row). Columns whose reported size exceeds this are treated as unbounded/LOB and rejected. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html#l00073">73</a> of file <a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html">RowArrayCursor.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01288">1288</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -701,7 +671,7 @@ Static Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Per-cursor byte budget for the bound column buffers. The effective array depth is clamp(budget / row-byte-width, MinArrayDepth, requested depth), so wide tables (many or large character columns) bind fewer rows per round-trip instead of exhausting memory — the footprint otherwise multiplies across workers x columns x depth on real schemas. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html#l00079">79</a> of file <a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html">RowArrayCursor.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01294">1294</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
@@ -726,12 +696,12 @@ Static Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Lower bound for the budget-adapted array depth, so bulk fetch always makes progress even on extremely wide rows (never reduced below this unless the caller requested less). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html#l00083">83</a> of file <a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html">RowArrayCursor.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01298">1298</a> of file <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a>.</p>
 
 </div>
 </div>
 <hr/>The documentation for this class was generated from the following file:<ul>
-<li>Lightweight/Driver/Odbc/<a class="el" href="../../d1/d35/RowArrayCursor_8hpp_source.html">RowArrayCursor.hpp</a></li>
+<li>Lightweight/<a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html">SqlStatement.hpp</a></li>
 </ul>
 </div><!-- contents -->
 </div><!-- doc-content -->

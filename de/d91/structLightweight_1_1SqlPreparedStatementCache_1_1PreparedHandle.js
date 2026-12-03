@@ -1,5 +1,5 @@
 var structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle =
 [
-    [ "statement", "de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#a40fd778d138cafefa681b7266a4b9133", null ],
-    [ "parameterCount", "de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#ac14f14825470d9a01f63555a900420b5", null ]
+    [ "nativeHandle", "de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#a9e0990249222d2c4dd81037526844246", null ],
+    [ "parameterCount", "de/d91/structLightweight_1_1SqlPreparedStatementCache_1_1PreparedHandle.html#aeb2edd957139f0b133dae73a85a03be8", null ]
 ];

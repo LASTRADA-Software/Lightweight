@@ -15,7 +15,7 @@ var group__DataTypes =
       [ "value", "d9/de1/structLightweight_1_1SqlDate.html#a2fdc23d50db21a969a5e79dab932ec51", null ],
       [ "operator==", "d9/de1/structLightweight_1_1SqlDate.html#a649f582462bd3257f353e570070ea36f", null ],
       [ "operator!=", "d9/de1/structLightweight_1_1SqlDate.html#ac8926c16c74e11a1467098a40b13e552", null ],
-      [ "sqlValue", "d9/de1/structLightweight_1_1SqlDate.html#ad40e14d49a6f952baffaf506d458d079", null ]
+      [ "sqlValue", "d9/de1/structLightweight_1_1SqlDate.html#ac22e4292f9c821d76c65c2dcd76ec3d2", null ]
     ] ],
     [ "Lightweight::SqlDateTime", "d6/dfa/structLightweight_1_1SqlDateTime.html", [
       [ "native_type", "d6/dfa/structLightweight_1_1SqlDateTime.html#a5cfbb0f2fc1b68b0fd3983316b203ebc", null ],
@@ -47,7 +47,7 @@ var group__DataTypes =
       [ "operator-=", "d6/dfa/structLightweight_1_1SqlDateTime.html#a16edb6ae12044818e69409d54b6f8afa", null ],
       [ "operator+", "d6/dfa/structLightweight_1_1SqlDateTime.html#adaee60ccd1c22ba24a857c3bcc1e1b3e", null ],
       [ "operator-", "d6/dfa/structLightweight_1_1SqlDateTime.html#a7b48da26cd164c9bbbeb4bb065d225a4", null ],
-      [ "sqlValue", "d6/dfa/structLightweight_1_1SqlDateTime.html#a38fa3d521415a9459821f604b87585a8", null ]
+      [ "sqlValue", "d6/dfa/structLightweight_1_1SqlDateTime.html#a5f1844faef73c5040f1eeb5463a722d4", null ]
     ] ],
     [ "Lightweight::SqlDynamicBinary< N >", "d6/db6/classLightweight_1_1SqlDynamicBinary.html", [
       [ "value_type", "d6/db6/classLightweight_1_1SqlDynamicBinary.html#a8433646a803e35c67d9e8947ff8dedac", null ],
@@ -77,7 +77,6 @@ var group__DataTypes =
       [ "operator==", "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a0a161e5e98d4a854826bd19343f04d3f", null ],
       [ "operator!=", "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#af5daacfcd1c5b1dd495ee38b662d219d", null ],
       [ "ToDouble", "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#ac0af22cded9c058e863daf3321da5962", null ],
-      [ "FormatTo", "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a62263da5080cc1b16132265655259bff", null ],
       [ "ToString", "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a1ce5944fd87bfb86e2b62b903fe9a7d4", null ],
       [ "unscaledValue", "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a382ccb6256488ea32a9346b418d0fdea", null ],
       [ "precision", "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a6be7bfb48b56b029e73afbdab75233b1", null ],
@@ -184,14 +183,14 @@ var group__DataTypes =
       [ "data", "df/d7c/structLightweight_1_1SqlGuid.html#abc3fab606715de2437552cc0f585359e", null ]
     ] ],
     [ "Lightweight::SqlNullType", "da/d96/structLightweight_1_1SqlNullType.html", [
-      [ "sqlValue", "da/d96/structLightweight_1_1SqlNullType.html#a02273e8e8d9ffe68b4323ba9f1fda6c7", null ]
+      [ "sqlValue", "da/d96/structLightweight_1_1SqlNullType.html#abf2ca1881d4960c791dbe1d7a437c444", null ]
     ] ],
     [ "Lightweight::SqlNumeric< ThePrecision, TheScale >", "d6/d1b/structLightweight_1_1SqlNumeric.html", [
       [ "SqlNumeric", "d6/d1b/structLightweight_1_1SqlNumeric.html#a4e05d9665aa2a5c2b089bfb7db5230a7", null ],
       [ "SqlNumeric", "d6/d1b/structLightweight_1_1SqlNumeric.html#a77cad69079042633663026bba0e227e3", null ],
       [ "SqlNumeric", "d6/d1b/structLightweight_1_1SqlNumeric.html#a3133db1ffd440e4c7eb1307d3a5a2562", null ],
       [ "SqlNumeric", "d6/d1b/structLightweight_1_1SqlNumeric.html#ac25fd62d99efe8fd5998d92a2ef95e8a", null ],
-      [ "SqlNumeric", "d6/d1b/structLightweight_1_1SqlNumeric.html#a36c83ace3d1e42b73d86da21601b5124", null ],
+      [ "SqlNumeric", "d6/d1b/structLightweight_1_1SqlNumeric.html#a3c4bc2f543aebf57da21e49680295d8a", null ],
       [ "operator=", "d6/d1b/structLightweight_1_1SqlNumeric.html#af7e8eb0c75b199de629ff8f11d64d980", null ],
       [ "operator=", "d6/d1b/structLightweight_1_1SqlNumeric.html#a688e0b114b56e4a4c0340754bdc0ef76", null ],
       [ "assign", "d6/d1b/structLightweight_1_1SqlNumeric.html#a1392e30ae9feb0ae5f7f5e42e6394734", null ],
@@ -206,7 +205,7 @@ var group__DataTypes =
       [ "ToString", "d6/d1b/structLightweight_1_1SqlNumeric.html#a3f58e8cd8937cd26664f72ecd5ff07e2", null ],
       [ "operator<=>", "d6/d1b/structLightweight_1_1SqlNumeric.html#a34efe5a09f7ceebdc0c3ae4de9e88571", null ],
       [ "operator==", "d6/d1b/structLightweight_1_1SqlNumeric.html#a2633a4eae324a3f53627092bf6f544e9", null ],
-      [ "sqlValue", "d6/d1b/structLightweight_1_1SqlNumeric.html#a1f5a072f446b815f47da1d9303685558", null ],
+      [ "sqlValue", "d6/d1b/structLightweight_1_1SqlNumeric.html#a4e8b73d5a632b2c7decc4968015a8d0d", null ],
       [ "nativeValue", "d6/d1b/structLightweight_1_1SqlNumeric.html#a1489e18d40ebc20db512bf285719d864", null ]
     ] ],
     [ "Lightweight::SqlText", "de/dfe/structLightweight_1_1SqlText.html", [
@@ -216,7 +215,7 @@ var group__DataTypes =
     ] ],
     [ "Lightweight::SqlTime", "d7/d53/structLightweight_1_1SqlTime.html", [
       [ "native_type", "d7/d53/structLightweight_1_1SqlTime.html#a73c0290cf0447b30a69f3144853bb598", null ],
-      [ "sql_type", "d7/d53/structLightweight_1_1SqlTime.html#ae2f1d740e52831539eedfcc14cfc8166", null ],
+      [ "sql_type", "d7/d53/structLightweight_1_1SqlTime.html#a77e27a267510342d66743aee61902494", null ],
       [ "SqlTime", "d7/d53/structLightweight_1_1SqlTime.html#a4b2b723b5ba31ad66427081d3016f937", null ],
       [ "SqlTime", "d7/d53/structLightweight_1_1SqlTime.html#a8113bd80b73f33f870275927fafed62d", null ],
       [ "SqlTime", "d7/d53/structLightweight_1_1SqlTime.html#a48e7d8375d908fbc5ba853159748e379", null ],
@@ -228,32 +227,6 @@ var group__DataTypes =
       [ "operator==", "d7/d53/structLightweight_1_1SqlTime.html#a9b72124521fa13dbc3b084e948cec1e5", null ],
       [ "operator!=", "d7/d53/structLightweight_1_1SqlTime.html#a9514703950ebb6f7ac3251976256813b", null ],
       [ "sqlValue", "d7/d53/structLightweight_1_1SqlTime.html#aa3a8628bcc0afb2df5a174ed754d74df", null ]
-    ] ],
-    [ "Lightweight::SqlDateStorage", "d2/d4d/structLightweight_1_1SqlDateStorage.html", [
-      [ "year", "d2/d4d/structLightweight_1_1SqlDateStorage.html#a5f196dda8d546e6a6b95bf8846f010b4", null ],
-      [ "month", "d2/d4d/structLightweight_1_1SqlDateStorage.html#a420af5a2d51d38a8a0b582ef69feacd9", null ],
-      [ "day", "d2/d4d/structLightweight_1_1SqlDateStorage.html#a0845c5e24f0cb5ab9a72db9f05ad59e3", null ]
-    ] ],
-    [ "Lightweight::SqlTimestampStorage", "df/dd5/structLightweight_1_1SqlTimestampStorage.html", [
-      [ "year", "df/dd5/structLightweight_1_1SqlTimestampStorage.html#a599bd9a6fd63f52c9cfdebf44a411f7b", null ],
-      [ "month", "df/dd5/structLightweight_1_1SqlTimestampStorage.html#a1ed7a00800b10af87fc38b329dd97a52", null ],
-      [ "day", "df/dd5/structLightweight_1_1SqlTimestampStorage.html#ab0f4fe2f2f5a357f7526497618003471", null ],
-      [ "hour", "df/dd5/structLightweight_1_1SqlTimestampStorage.html#a3d087bd9693ce65d785cdfd8d6886b97", null ],
-      [ "minute", "df/dd5/structLightweight_1_1SqlTimestampStorage.html#a56bff09f3190d4e88f94ca329568360b", null ],
-      [ "second", "df/dd5/structLightweight_1_1SqlTimestampStorage.html#a87746a036a9994cd91636d2137cbf454", null ],
-      [ "fraction", "df/dd5/structLightweight_1_1SqlTimestampStorage.html#a25e5ddf4959f34e40d11518995d60928", null ]
-    ] ],
-    [ "Lightweight::SqlTime2Storage", "de/da6/structLightweight_1_1SqlTime2Storage.html", [
-      [ "hour", "de/da6/structLightweight_1_1SqlTime2Storage.html#a66e97e874a8650a827f199e1542143b2", null ],
-      [ "minute", "de/da6/structLightweight_1_1SqlTime2Storage.html#a105432c1e616d28b8055e86a1137a787", null ],
-      [ "second", "de/da6/structLightweight_1_1SqlTime2Storage.html#ab175077e9bc34bc0f15aeaa32c62801d", null ],
-      [ "fraction", "de/da6/structLightweight_1_1SqlTime2Storage.html#a0155631ce1a6c5b149fdb71df9955c14", null ]
-    ] ],
-    [ "Lightweight::SqlNumericStorage", "db/dbe/structLightweight_1_1SqlNumericStorage.html", [
-      [ "precision", "db/dbe/structLightweight_1_1SqlNumericStorage.html#a539b0c9d026b04d9fcede40a0aecd030", null ],
-      [ "scale", "db/dbe/structLightweight_1_1SqlNumericStorage.html#a087ed38e053fec82f19101fc6f5adf16", null ],
-      [ "sign", "db/dbe/structLightweight_1_1SqlNumericStorage.html#a59856ec348831a8a1c8d72a682531856", null ],
-      [ "val", "db/dbe/structLightweight_1_1SqlNumericStorage.html#a92110ba23572588a245179714b3ac7ac", null ]
     ] ],
     [ "Lightweight::SqlVariant", "df/d3f/structLightweight_1_1SqlVariant.html", [
       [ "InnerType", "df/d3f/structLightweight_1_1SqlVariant.html#a38a15e4299571b77d9a4a9fa90bcc3ab", null ],

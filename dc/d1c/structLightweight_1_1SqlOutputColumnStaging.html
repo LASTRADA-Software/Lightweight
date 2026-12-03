@@ -107,12 +107,12 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a36685a796c364f94115244699acb4be4" id="r_a36685a796c364f94115244699acb4be4"><td class="memItemLeft" align="right" valign="top">void *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d1c/structLightweight_1_1SqlOutputColumnStaging.html#a36685a796c364f94115244699acb4be4">target</a> = nullptr</td></tr>
 <tr class="memdesc:a36685a796c364f94115244699acb4be4"><td class="mdescLeft">&#160;</td><td class="mdescRight">The bound variable.  <br /></td></tr>
 <tr class="separator:a36685a796c364f94115244699acb4be4"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:af88dc67d47f46ccb453109c3c68ed2fc" id="r_af88dc67d47f46ccb453109c3c68ed2fc"><td class="memItemLeft" align="right" valign="top">SqlIndicator *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d1c/structLightweight_1_1SqlOutputColumnStaging.html#af88dc67d47f46ccb453109c3c68ed2fc">indicator</a> = nullptr</td></tr>
-<tr class="memdesc:af88dc67d47f46ccb453109c3c68ed2fc"><td class="mdescLeft">&#160;</td><td class="mdescRight">The column's indicator.  <br /></td></tr>
-<tr class="separator:af88dc67d47f46ccb453109c3c68ed2fc"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a90cc3d0415cee4a55bd4f0082cee83b8" id="r_a90cc3d0415cee4a55bd4f0082cee83b8"><td class="memItemLeft" align="right" valign="top">SqlColumnIndex&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d1c/structLightweight_1_1SqlOutputColumnStaging.html#a90cc3d0415cee4a55bd4f0082cee83b8">column</a> = 0</td></tr>
-<tr class="memdesc:a90cc3d0415cee4a55bd4f0082cee83b8"><td class="mdescLeft">&#160;</td><td class="mdescRight">The 1-based column index.  <br /></td></tr>
-<tr class="separator:a90cc3d0415cee4a55bd4f0082cee83b8"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:accd5e653df4c8ff365bde33dbea90463" id="r_accd5e653df4c8ff365bde33dbea90463"><td class="memItemLeft" align="right" valign="top">SQLLEN *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d1c/structLightweight_1_1SqlOutputColumnStaging.html#accd5e653df4c8ff365bde33dbea90463">indicator</a> = nullptr</td></tr>
+<tr class="memdesc:accd5e653df4c8ff365bde33dbea90463"><td class="mdescLeft">&#160;</td><td class="mdescRight">The column's indicator.  <br /></td></tr>
+<tr class="separator:accd5e653df4c8ff365bde33dbea90463"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:afb5887a7e787f4d4458cf8128067c900" id="r_afb5887a7e787f4d4458cf8128067c900"><td class="memItemLeft" align="right" valign="top">SQLUSMALLINT&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d1c/structLightweight_1_1SqlOutputColumnStaging.html#afb5887a7e787f4d4458cf8128067c900">column</a> = 0</td></tr>
+<tr class="memdesc:afb5887a7e787f4d4458cf8128067c900"><td class="mdescLeft">&#160;</td><td class="mdescRight">The 1-based column index.  <br /></td></tr>
+<tr class="separator:afb5887a7e787f4d4458cf8128067c900"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a9135263a4d6bcbf68fbbac8e90c337c4" id="r_a9135263a4d6bcbf68fbbac8e90c337c4"><td class="memItemLeft" align="right" valign="top">std::uint8_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dc/d1c/structLightweight_1_1SqlOutputColumnStaging.html#a9135263a4d6bcbf68fbbac8e90c337c4">kind</a> = 0</td></tr>
 <tr class="memdesc:a9135263a4d6bcbf68fbbac8e90c337c4"><td class="mdescLeft">&#160;</td><td class="mdescRight">Which C type the binder bound, in the binder's own terms.  <br /></td></tr>
 <tr class="separator:a9135263a4d6bcbf68fbbac8e90c337c4"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -121,7 +121,7 @@ Public Attributes</h2></td></tr>
 <tr class="separator:af04a65ea6a3f8f53060a663731b8aebe"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>The staging a statement keeps for one bound output column whose binder converts a staged value per row (see <code><a class="el" href="../../d9/dbb/classLightweight_1_1SqlDataBinderCallback.html#abd8628d96bc0d8d9ae1205b586537def">SqlDataBinderCallback::ProvideOutputColumnStaging</a></code>): the value the driver writes, and what the binder's post-fetch step needs to convert it. </p>
+<div class="textblock"><p>The staging a statement keeps for one bound output column whose binder converts a staged value per row (see <code><a class="el" href="../../d9/dbb/classLightweight_1_1SqlDataBinderCallback.html#adf448d6fc9909e31a21a2f0fe66c761f">SqlDataBinderCallback::ProvideOutputColumnStaging</a></code>): the value the driver writes, and what the binder's post-fetch step needs to convert it. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00140">140</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
 </div><h2 class="groupheader">Member Data Documentation</h2>
@@ -141,7 +141,7 @@ Public Attributes</h2></td></tr>
 
 <p class="definition">Definition at line <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00142">142</a> of file <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00781">Lightweight::SqlDataBinder&lt; bool &gt;::GetColumn()</a>, <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00746">Lightweight::SqlDataBinder&lt; bool &gt;::OutputColumn()</a>, and <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00523">Lightweight::SqlStagedIntegerDataBinder&lt; T, WideType, TheColumnType &gt;::OutputColumn()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00297">Lightweight::SqlDataBinder&lt; bool &gt;::GetColumn()</a>, <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00277">Lightweight::SqlDataBinder&lt; bool &gt;::OutputColumn()</a>, and <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00137">Lightweight::SqlStagedIntegerDataBinder&lt; T, TheCType, TheSqlType, WideType, WideCType, TheColumnType &gt;::OutputColumn()</a>.</p>
 
 </div>
 </div>
@@ -163,14 +163,14 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="af88dc67d47f46ccb453109c3c68ed2fc" name="af88dc67d47f46ccb453109c3c68ed2fc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af88dc67d47f46ccb453109c3c68ed2fc">&#9670;&#160;</a></span>indicator</h2>
+<a id="accd5e653df4c8ff365bde33dbea90463" name="accd5e653df4c8ff365bde33dbea90463"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#accd5e653df4c8ff365bde33dbea90463">&#9670;&#160;</a></span>indicator</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">SqlIndicator* Lightweight::SqlOutputColumnStaging::indicator = nullptr</td>
+          <td class="memname">SQLLEN* Lightweight::SqlOutputColumnStaging::indicator = nullptr</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -181,14 +181,14 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a90cc3d0415cee4a55bd4f0082cee83b8" name="a90cc3d0415cee4a55bd4f0082cee83b8"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a90cc3d0415cee4a55bd4f0082cee83b8">&#9670;&#160;</a></span>column</h2>
+<a id="afb5887a7e787f4d4458cf8128067c900" name="afb5887a7e787f4d4458cf8128067c900"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afb5887a7e787f4d4458cf8128067c900">&#9670;&#160;</a></span>column</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">SqlColumnIndex Lightweight::SqlOutputColumnStaging::column = 0</td>
+          <td class="memname">SQLUSMALLINT Lightweight::SqlOutputColumnStaging::column = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">

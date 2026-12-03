@@ -91,22 +91,41 @@ $(document).ready(function(){initNavTree('d8/d5b/structLightweight_1_1SqlErrorIn
 
 <div class="header">
   <div class="summary">
+<a href="#pub-static-methods">Static Public Member Functions</a> &#124;
 <a href="#pub-attribs">Public Attributes</a> &#124;
 <a href="../../d4/d63/structLightweight_1_1SqlErrorInfo-members.html">List of all members</a>  </div>
   <div class="headertitle"><div class="title">Lightweight::SqlErrorInfo Struct Reference<div class="ingroups"><a class="el" href="../../d9/d8a/group__CoreApi.html">Core API</a></div></div></div>
 </div><!--header-->
 <div class="contents">
 
-<p>Represents a SQL error as reported by the database driver.  
+<p>Represents an ODBC SQL error.  
  <a href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#details">More...</a></p>
 
 <p><code>#include &lt;<a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>&gt;</code></p>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
+Static Public Member Functions</h2></td></tr>
+<tr class="memitem:ae47def24d7fb0b76a4a6d3531b0721f6" id="r_ae47def24d7fb0b76a4a6d3531b0721f6"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#ae47def24d7fb0b76a4a6d3531b0721f6">FromConnectionHandle</a> (SQLHDBC hDbc)</td></tr>
+<tr class="memdesc:ae47def24d7fb0b76a4a6d3531b0721f6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Constructs an ODBC error info object from the given ODBC connection handle.  <br /></td></tr>
+<tr class="separator:ae47def24d7fb0b76a4a6d3531b0721f6"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a8c5df558d7e9cd5263d15c3b13461944" id="r_a8c5df558d7e9cd5263d15c3b13461944"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#a8c5df558d7e9cd5263d15c3b13461944">FromStatementHandle</a> (SQLHSTMT hStmt)</td></tr>
+<tr class="memdesc:a8c5df558d7e9cd5263d15c3b13461944"><td class="mdescLeft">&#160;</td><td class="mdescRight">Constructs an ODBC error info object from the given ODBC statement handle.  <br /></td></tr>
+<tr class="separator:a8c5df558d7e9cd5263d15c3b13461944"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ada8b1480bd08bb27fd10fcc96639483d" id="r_ada8b1480bd08bb27fd10fcc96639483d"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#ada8b1480bd08bb27fd10fcc96639483d">FromEnvironmentHandle</a> (SQLHENV hEnv)</td></tr>
+<tr class="memdesc:ada8b1480bd08bb27fd10fcc96639483d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Constructs an ODBC error info object from the given ODBC environment handle.  <br /></td></tr>
+<tr class="separator:ada8b1480bd08bb27fd10fcc96639483d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3b0d12f872b4c863c0af8669f39c6549" id="r_a3b0d12f872b4c863c0af8669f39c6549"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_API <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#a3b0d12f872b4c863c0af8669f39c6549">FirstErrorFromStatementHandle</a> (SQLHSTMT hStmt)</td></tr>
+<tr class="separator:a3b0d12f872b4c863c0af8669f39c6549"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a7de5c5fd32fc8eed7cd2baa12f716669" id="r_a7de5c5fd32fc8eed7cd2baa12f716669"><td class="memItemLeft" align="right" valign="top"><a id="a7de5c5fd32fc8eed7cd2baa12f716669" name="a7de5c5fd32fc8eed7cd2baa12f716669"></a>
+static void&#160;</td><td class="memItemRight" valign="bottom"><b>RequireStatementSuccess</b> (SQLRETURN result, SQLHSTMT hStmt, std::string_view <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#a6f37a42c40ff6b1c873e2f9be2cce148">message</a>)</td></tr>
+<tr class="memdesc:a7de5c5fd32fc8eed7cd2baa12f716669"><td class="mdescLeft">&#160;</td><td class="mdescRight">Asserts that the given result is a success code, otherwise throws an exception. <br /></td></tr>
+<tr class="separator:a7de5c5fd32fc8eed7cd2baa12f716669"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
-<tr class="memitem:a50ca05c457f1acb3e2b4952130ba252b" id="r_a50ca05c457f1acb3e2b4952130ba252b"><td class="memItemLeft" align="right" valign="top">std::int32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#a50ca05c457f1acb3e2b4952130ba252b">nativeErrorCode</a> {}</td></tr>
-<tr class="memdesc:a50ca05c457f1acb3e2b4952130ba252b"><td class="mdescLeft">&#160;</td><td class="mdescRight">The driver's native error code.  <br /></td></tr>
-<tr class="separator:a50ca05c457f1acb3e2b4952130ba252b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a073c9e1ed64ec6ad89d35571a6c41b21" id="r_a073c9e1ed64ec6ad89d35571a6c41b21"><td class="memItemLeft" align="right" valign="top">SQLINTEGER&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#a073c9e1ed64ec6ad89d35571a6c41b21">nativeErrorCode</a> {}</td></tr>
+<tr class="memdesc:a073c9e1ed64ec6ad89d35571a6c41b21"><td class="mdescLeft">&#160;</td><td class="mdescRight">The native ODBC error code.  <br /></td></tr>
+<tr class="separator:a073c9e1ed64ec6ad89d35571a6c41b21"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a8a612b03568fae3800296f774e91ce16" id="r_a8a612b03568fae3800296f774e91ce16"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html#a8a612b03568fae3800296f774e91ce16">sqlState</a> = &quot; &quot;</td></tr>
 <tr class="memdesc:a8a612b03568fae3800296f774e91ce16"><td class="mdescLeft">&#160;</td><td class="mdescRight">The SQLSTATE diagnostic code (5 characters).  <br /></td></tr>
 <tr class="separator:a8a612b03568fae3800296f774e91ce16"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -115,29 +134,154 @@ Public Attributes</h2></td></tr>
 <tr class="separator:a6f37a42c40ff6b1c873e2f9be2cce148"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Represents a SQL error as reported by the database driver. </p>
-<p>NOTE: This is a simple wrapper around the driver's diagnostics. It is not meant to be comprehensive, but rather to provide a simple way to convert SQL return codes to std::error_code.</p>
+<div class="textblock"><p>Represents an ODBC SQL error. </p>
+<p>NOTE: This is a simple wrapper around the SQL return codes. It is not meant to be comprehensive, but rather to provide a simple way to convert SQL return codes to std::error_code.</p>
 <p>The code below is DRAFT and may be subject to change. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00028">28</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
-</div><h2 class="groupheader">Member Data Documentation</h2>
-<a id="a50ca05c457f1acb3e2b4952130ba252b" name="a50ca05c457f1acb3e2b4952130ba252b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a50ca05c457f1acb3e2b4952130ba252b">&#9670;&#160;</a></span>nativeErrorCode</h2>
+<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00033">33</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
+</div><h2 class="groupheader">Member Function Documentation</h2>
+<a id="ae47def24d7fb0b76a4a6d3531b0721f6" name="ae47def24d7fb0b76a4a6d3531b0721f6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae47def24d7fb0b76a4a6d3531b0721f6">&#9670;&#160;</a></span>FromConnectionHandle()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">static <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> Lightweight::SqlErrorInfo::FromConnectionHandle </td>
+          <td>(</td>
+          <td class="paramtype">SQLHDBC&#160;</td>
+          <td class="paramname"><em>hDbc</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Constructs an ODBC error info object from the given ODBC connection handle. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00043">43</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a8c5df558d7e9cd5263d15c3b13461944" name="a8c5df558d7e9cd5263d15c3b13461944"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8c5df558d7e9cd5263d15c3b13461944">&#9670;&#160;</a></span>FromStatementHandle()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">static <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> Lightweight::SqlErrorInfo::FromStatementHandle </td>
+          <td>(</td>
+          <td class="paramtype">SQLHSTMT&#160;</td>
+          <td class="paramname"><em>hStmt</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Constructs an ODBC error info object from the given ODBC statement handle. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00049">49</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
+
+</div>
+</div>
+<a id="ada8b1480bd08bb27fd10fcc96639483d" name="ada8b1480bd08bb27fd10fcc96639483d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ada8b1480bd08bb27fd10fcc96639483d">&#9670;&#160;</a></span>FromEnvironmentHandle()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">static <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> Lightweight::SqlErrorInfo::FromEnvironmentHandle </td>
+          <td>(</td>
+          <td class="paramtype">SQLHENV&#160;</td>
+          <td class="paramname"><em>hEnv</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Constructs an ODBC error info object from the given ODBC environment handle. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00055">55</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a3b0d12f872b4c863c0af8669f39c6549" name="a3b0d12f872b4c863c0af8669f39c6549"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3b0d12f872b4c863c0af8669f39c6549">&#9670;&#160;</a></span>FirstErrorFromStatementHandle()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">static LIGHTWEIGHT_API <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> Lightweight::SqlErrorInfo::FirstErrorFromStatementHandle </td>
+          <td>(</td>
+          <td class="paramtype">SQLHSTMT&#160;</td>
+          <td class="paramname"><em>hStmt</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Constructs an ODBC error info object from the first diagnostic record of <code>hStmt</code> that is not a warning.</p>
+<p>ODBC orders the records of a block fetch by row, so a warning of an earlier row (01S07, 01004) comes before the error of a later one. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">hStmt</td><td>The statement handle. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The first record whose SQLSTATE class is not 01; record 1 when every record is a warning. </dd></dl>
+
+</div>
+</div>
+<h2 class="groupheader">Member Data Documentation</h2>
+<a id="a073c9e1ed64ec6ad89d35571a6c41b21" name="a073c9e1ed64ec6ad89d35571a6c41b21"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a073c9e1ed64ec6ad89d35571a6c41b21">&#9670;&#160;</a></span>nativeErrorCode</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">std::int32_t Lightweight::SqlErrorInfo::nativeErrorCode {}</td>
+          <td class="memname">SQLINTEGER Lightweight::SqlErrorInfo::nativeErrorCode {}</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>The driver's native error code. </p>
+<p>The native ODBC error code. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00031">31</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00036">36</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03339">Lightweight::SqlStatement::ExecuteDirectScalar()</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00612">Lightweight::SqlDataBinder&lt; SqlDynamicNumeric &gt;::GetColumn()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03315">Lightweight::SqlStatement::ExecuteDirectScalar()</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00525">Lightweight::SqlDataBinder&lt; SqlDynamicNumeric &gt;::GetColumn()</a>.</p>
 
 </div>
 </div>
@@ -155,9 +299,7 @@ Public Attributes</h2></td></tr>
 
 <p>The SQLSTATE diagnostic code (5 characters). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00033">33</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
-
-<p class="reference">Referenced by <a class="el" href="../../dd/d46/BoundOutputColumn_8hpp_source.html#l00089">Lightweight::Driver::Odbc::ThrowBoundValueNotReadable()</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00038">38</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
 
 </div>
 </div>
@@ -175,7 +317,7 @@ Public Attributes</h2></td></tr>
 
 <p>The human-readable error message. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00035">35</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00040">40</a> of file <a class="el" href="../../d9/d02/SqlError_8hpp_source.html">SqlError.hpp</a>.</p>
 
 </div>
 </div>
