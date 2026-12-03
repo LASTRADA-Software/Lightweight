@@ -270,14 +270,6 @@ var group__QueryBuilder =
       [ "formatter", "d3/ded/structLightweight_1_1SqlMigrationPlan.html#a1125d9bd0e213d69685b1a6deb03398e", null ],
       [ "steps", "d3/ded/structLightweight_1_1SqlMigrationPlan.html#aa0f9b688696f6d9a0c8b46695ca501f1", null ]
     ] ],
-    [ "Lightweight::SqlUpdateQueryBuilder", "d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html", [
-      [ "SqlUpdateQueryBuilder", "d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#acf3a87a1087d21d58f00325c0325ab02", null ],
-      [ "SearchCondition", "d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#a3070c5938927c2bb55101c31447305c5", null ],
-      [ "Formatter", "d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#acffb1b66e4495b92c7dbb4aa8ccf9d78", null ],
-      [ "Set", "d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#ad0e6cb19dc80ab39cc3151a4c409a99d", null ],
-      [ "Set", "d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#ad3a4ffaf0ee64fb58dfd8def240e4506", null ],
-      [ "ToSql", "d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html#a89de9b60e72adef20ea43059ab009ec8", null ]
-    ] ],
     [ "Lightweight::SqlQualifiedTableColumnName", "db/d8e/structLightweight_1_1SqlQualifiedTableColumnName.html", [
       [ "operator<=>", "db/d8e/structLightweight_1_1SqlQualifiedTableColumnName.html#a259b09aa04472c0b394790eb89b0131a", null ],
       [ "tableName", "db/d8e/structLightweight_1_1SqlQualifiedTableColumnName.html#a1459637ec9641e6554ca94d6faf0edfe", null ],

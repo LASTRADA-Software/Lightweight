@@ -335,21 +335,15 @@ $(document).ready(function(){initNavTree('dd/d60/Restore_8hpp_source.html','../.
 <div class="line"><a id="l00235" name="l00235"></a><span class="lineno">  235</span><span class="comment">/// @param schema The database schema name to create tables in.</span></div>
 <div class="line"><a id="l00236" name="l00236"></a><span class="lineno">  236</span><span class="comment">/// @param tableMap Map of table names to their metadata from the backup.</span></div>
 <div class="line"><a id="l00237" name="l00237"></a><span class="lineno">  237</span><span class="comment">/// @param progress Progress manager for reporting errors and status updates.</span></div>
-<div class="line"><a id="l00238" name="l00238"></a><span class="lineno">  238</span><span class="comment">/// @param refusedDefault What to do with a column default the target dialect does not accept from an</span></div>
-<div class="line"><a id="l00239" name="l00239"></a><span class="lineno">  239</span><span class="comment">///                       archive: fail that table (the default), or create the column without it.</span></div>
-<div class="line"><a id="l00240" name="l00240"></a><span class="lineno">  240</span><span class="comment">/// @return Set of table names that were successfully created. Tables that fail to create</span></div>
-<div class="line"><a id="l00241" name="l00241"></a><span class="lineno">  241</span><span class="comment">///         (e.g., due to type incompatibilities, or a refused default) are excluded from the returned</span></div>
-<div class="line"><a id="l00242" name="l00242"></a><span class="lineno">  242</span><span class="comment">///         set, allowing the caller to skip data restoration for those tables.</span></div>
-<div class="line"><a id="l00243" name="l00243"></a><span class="lineno">  243</span><span class="comment"></span>LIGHTWEIGHT_API std::set&lt;std::string&gt; RecreateDatabaseSchema(</div>
-<div class="line"><a id="l00244" name="l00244"></a><span class="lineno">  244</span>    SqlConnectionString <span class="keyword">const</span>&amp; connectionString,</div>
-<div class="line"><a id="l00245" name="l00245"></a><span class="lineno">  245</span>    std::string <span class="keyword">const</span>&amp; schema,</div>
-<div class="line"><a id="l00246" name="l00246"></a><span class="lineno">  246</span>    std::map&lt;std::string, TableInfo&gt; <span class="keyword">const</span>&amp; tableMap,</div>
-<div class="line"><a id="l00247" name="l00247"></a><span class="lineno">  247</span>    ProgressManager&amp; progress,</div>
-<div class="line"><a id="l00248" name="l00248"></a><span class="lineno">  248</span>    <a class="code hl_enumeration" href="../../d0/d95/group__Backup.html#ga0ed2bbc63827e3c0acd7c2dff53c88f9">RefusedColumnDefault</a> refusedDefault = <a class="code hl_enumvalue" href="../../d0/d95/group__Backup.html#gga0ed2bbc63827e3c0acd7c2dff53c88f9ace1c88f78b3c4522d81409dd7f7f4261">RefusedColumnDefault::FailTable</a>);</div>
-<div class="line"><a id="l00249" name="l00249"></a><span class="lineno">  249</span> </div>
-<div class="line"><a id="l00250" name="l00250"></a><span class="lineno">  250</span>} <span class="comment">// namespace Lightweight::SqlBackup::detail</span></div>
-<div class="ttc" id="agroup__Backup_html_ga0ed2bbc63827e3c0acd7c2dff53c88f9"><div class="ttname"><a href="../../d0/d95/group__Backup.html#ga0ed2bbc63827e3c0acd7c2dff53c88f9">Lightweight::SqlBackup::RefusedColumnDefault</a></div><div class="ttdeci">RefusedColumnDefault</div><div class="ttdef"><b>Definition</b> <a href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00109">SqlBackup.hpp:110</a></div></div>
-<div class="ttc" id="agroup__Backup_html_gga0ed2bbc63827e3c0acd7c2dff53c88f9ace1c88f78b3c4522d81409dd7f7f4261"><div class="ttname"><a href="../../d0/d95/group__Backup.html#gga0ed2bbc63827e3c0acd7c2dff53c88f9ace1c88f78b3c4522d81409dd7f7f4261">Lightweight::SqlBackup::RefusedColumnDefault::FailTable</a></div><div class="ttdeci">@ FailTable</div><div class="ttdoc">The table is not restored: an error names the table and column; the other tables restore.</div></div>
+<div class="line"><a id="l00238" name="l00238"></a><span class="lineno">  238</span><span class="comment">/// @return Set of table names that were successfully created. Tables that fail to create</span></div>
+<div class="line"><a id="l00239" name="l00239"></a><span class="lineno">  239</span><span class="comment">///         (e.g., due to type incompatibilities) are excluded from the returned set,</span></div>
+<div class="line"><a id="l00240" name="l00240"></a><span class="lineno">  240</span><span class="comment">///         allowing the caller to skip data restoration for those tables.</span></div>
+<div class="line"><a id="l00241" name="l00241"></a><span class="lineno">  241</span><span class="comment"></span>LIGHTWEIGHT_API std::set&lt;std::string&gt; RecreateDatabaseSchema(SqlConnectionString <span class="keyword">const</span>&amp; connectionString,</div>
+<div class="line"><a id="l00242" name="l00242"></a><span class="lineno">  242</span>                                                             std::string <span class="keyword">const</span>&amp; schema,</div>
+<div class="line"><a id="l00243" name="l00243"></a><span class="lineno">  243</span>                                                             std::map&lt;std::string, TableInfo&gt; <span class="keyword">const</span>&amp; tableMap,</div>
+<div class="line"><a id="l00244" name="l00244"></a><span class="lineno">  244</span>                                                             ProgressManager&amp; progress);</div>
+<div class="line"><a id="l00245" name="l00245"></a><span class="lineno">  245</span> </div>
+<div class="line"><a id="l00246" name="l00246"></a><span class="lineno">  246</span>} <span class="comment">// namespace Lightweight::SqlBackup::detail</span></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 <!-- start footer part -->

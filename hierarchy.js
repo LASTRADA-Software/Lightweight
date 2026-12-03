@@ -58,7 +58,6 @@ var hierarchy =
     [ "Lightweight::Async::Task< T >", "d8/d0c/classLightweight_1_1Async_1_1Task.html", null ],
     [ "Lightweight::BelongsTo< TheReferencedField, ColumnNameOverrideString, Nullable >", "d0/df7/classLightweight_1_1BelongsTo.html", null ],
     [ "Lightweight::BelongsTo< TheReferencedField, ColumnNameOverrideString, Nullable >::Loader", "dd/d4c/structLightweight_1_1BelongsTo_1_1Loader.html", null ],
-    [ "Lightweight::ColumnDefaultGrammar", "d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html", null ],
     [ "Lightweight::CompositeForeignKey< Connections >", "dc/dc9/classLightweight_1_1CompositeForeignKey.html", null ],
     [ "Lightweight::CompositeForeignKey< Connections >::Loader", "d0/dd2/structLightweight_1_1CompositeForeignKey_1_1Loader.html", null ],
     [ "Lightweight::Connection< FromPtr, IntoPtr >", "d4/d03/structLightweight_1_1Connection.html", null ],
@@ -234,9 +233,6 @@ var hierarchy =
       [ "Lightweight::SqlDeleteQueryBuilder", "d1/d57/classLightweight_1_1SqlDeleteQueryBuilder.html", null ]
     ] ],
     [ "Lightweight::SqlWhereClauseBuilder< SqlSelectQueryBuilder >", "d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html", null ],
-    [ "Lightweight::SqlWhereClauseBuilder< SqlUpdateQueryBuilder >", "d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html", [
-      [ "Lightweight::SqlUpdateQueryBuilder", "d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html", null ]
-    ] ],
     [ "std::exception", null, [
       [ "std::runtime_error", null, [
         [ "Lightweight::Async::OperationCancelledError", "d3/dd5/classLightweight_1_1Async_1_1OperationCancelledError.html", null ],

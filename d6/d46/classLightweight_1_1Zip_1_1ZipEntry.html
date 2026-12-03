@@ -123,8 +123,8 @@ Public Member Functions</h2></td></tr>
 <tr class="separator:a7628d304d8e4d1d9c0633d621a20e900"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a5fc0d383bcfa36cd657ee2bb8b88fd18" id="r_a5fc0d383bcfa36cd657ee2bb8b88fd18"><td class="memItemLeft" align="right" valign="top">std::expected&lt; size_t, <a class="el" href="../../da/dd4/structLightweight_1_1Zip_1_1ZipError.html">ZipError</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/d46/classLightweight_1_1Zip_1_1ZipEntry.html#a5fc0d383bcfa36cd657ee2bb8b88fd18">Read</a> (std::span&lt; uint8_t &gt; buffer)</td></tr>
 <tr class="separator:a5fc0d383bcfa36cd657ee2bb8b88fd18"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a44b4538f5932e7b388f2c17ed18554e3" id="r_a44b4538f5932e7b388f2c17ed18554e3"><td class="memItemLeft" align="right" valign="top">std::expected&lt; std::vector&lt; uint8_t &gt;, <a class="el" href="../../da/dd4/structLightweight_1_1Zip_1_1ZipError.html">ZipError</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/d46/classLightweight_1_1Zip_1_1ZipEntry.html#a44b4538f5932e7b388f2c17ed18554e3">ReadAll</a> (size_t expectedSize, size_t maxBytes=std::numeric_limits&lt; size_t &gt;::max())</td></tr>
-<tr class="separator:a44b4538f5932e7b388f2c17ed18554e3"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a5d201bcfee8b32a1b40be54646a00387" id="r_a5d201bcfee8b32a1b40be54646a00387"><td class="memItemLeft" align="right" valign="top">std::expected&lt; std::vector&lt; uint8_t &gt;, <a class="el" href="../../da/dd4/structLightweight_1_1Zip_1_1ZipError.html">ZipError</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/d46/classLightweight_1_1Zip_1_1ZipEntry.html#a5d201bcfee8b32a1b40be54646a00387">ReadAll</a> (size_t expectedSize)</td></tr>
+<tr class="separator:a5d201bcfee8b32a1b40be54646a00387"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a210b66a08504827ce69e7dec9cf2a8b6" id="r_a210b66a08504827ce69e7dec9cf2a8b6"><td class="memItemLeft" align="right" valign="top"><a id="a210b66a08504827ce69e7dec9cf2a8b6" name="a210b66a08504827ce69e7dec9cf2a8b6"></a>
 void&#160;</td><td class="memItemRight" valign="bottom"><b>Close</b> () noexcept</td></tr>
 <tr class="memdesc:a210b66a08504827ce69e7dec9cf2a8b6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Closes the entry. <br /></td></tr>
@@ -135,7 +135,7 @@ void&#160;</td><td class="memItemRight" valign="bottom"><b>Close</b> () noexcept
 <p>This class provides safe, scoped access to a single entry within a ZIP archive. The entry is automatically closed when the <a class="el" href="../../d6/d46/classLightweight_1_1Zip_1_1ZipEntry.html">ZipEntry</a> object is destroyed.</p>
 <p><a class="el" href="../../d6/d46/classLightweight_1_1Zip_1_1ZipEntry.html">ZipEntry</a> objects are non-copyable but movable. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/dde/ZipEntry_8hpp_source.html#l00035">35</a> of file <a class="el" href="../../d1/dde/ZipEntry_8hpp_source.html">ZipEntry.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/dde/ZipEntry_8hpp_source.html#l00034">34</a> of file <a class="el" href="../../d1/dde/ZipEntry_8hpp_source.html">ZipEntry.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="a7628d304d8e4d1d9c0633d621a20e900" name="a7628d304d8e4d1d9c0633d621a20e900"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a7628d304d8e4d1d9c0633d621a20e900">&#9670;&#160;</a></span>IsOpen()</h2>
@@ -190,8 +190,8 @@ void&#160;</td><td class="memItemRight" valign="bottom"><b>Close</b> () noexcept
 
 </div>
 </div>
-<a id="a44b4538f5932e7b388f2c17ed18554e3" name="a44b4538f5932e7b388f2c17ed18554e3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a44b4538f5932e7b388f2c17ed18554e3">&#9670;&#160;</a></span>ReadAll()</h2>
+<a id="a5d201bcfee8b32a1b40be54646a00387" name="a5d201bcfee8b32a1b40be54646a00387"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5d201bcfee8b32a1b40be54646a00387">&#9670;&#160;</a></span>ReadAll()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -200,26 +200,15 @@ void&#160;</td><td class="memItemRight" valign="bottom"><b>Close</b> () noexcept
           <td class="memname">std::expected&lt; std::vector&lt; uint8_t &gt;, <a class="el" href="../../da/dd4/structLightweight_1_1Zip_1_1ZipError.html">ZipError</a> &gt; Lightweight::Zip::ZipEntry::ReadAll </td>
           <td>(</td>
           <td class="paramtype">size_t&#160;</td>
-          <td class="paramname"><em>expectedSize</em>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
+          <td class="paramname"><em>expectedSize</em></td><td>)</td>
           <td></td>
-          <td class="paramtype">size_t&#160;</td>
-          <td class="paramname"><em>maxBytes</em> = <code>std::numeric_limits&lt;&#160;size_t&#160;&gt;::max()</code>&#160;</td>
-        </tr>
-        <tr>
-          <td></td>
-          <td>)</td>
-          <td></td><td></td>
         </tr>
       </table>
 </div><div class="memdoc">
 <p>Reads all data from the entry.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
-    <tr><td class="paramname">expectedSize</td><td>The expected size of the entry in bytes; an archive states it itself, so it is checked against <code>maxBytes</code> before it sizes the buffer. </td></tr>
-    <tr><td class="paramname">maxBytes</td><td>The largest size accepted. </td></tr>
+    <tr><td class="paramname">expectedSize</td><td>The expected size of the entry in bytes. </td></tr>
   </table>
   </dd>
 </dl>
