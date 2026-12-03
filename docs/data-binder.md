@@ -171,6 +171,30 @@ one is stored. A custom binder that wraps a date should define it too, forwardin
 Without it, its bad rows are still refused with `22008`, by the wrapped date's `InputParameter()`, but in
 such a batch the rows before the bad one are already stored.
 
+The hook must have exactly this signature. A binder that declares a member named `UnwritableYear` with
+another one (returning `std::optional<int>`, say, or not `noexcept`) does not compile: `SqlBinderChecksYear<T>` fails with a
+`static_assert` that names the expected signature, rather than skipping the hook and storing the rows before
+a bad one.
+
+## A NULL row in a bound variable
+
+A bound output column that is not a `std::optional` reads a NULL row as `T{}`, on every database, per row
+and under block prefetch alike, so it never keeps the previous row's value. SQL Server's and PostgreSQL's
+drivers leave a buffer bound in place untouched on NULL, so the statement resets a variable whose type is
+trivially copyable (the integers, floating point, `char`, `SqlGuid`, `SqlDate`, `SqlTime`, `SqlDateTime`,
+`SqlNumeric`, and a custom type of that kind) after its binder's own post-processing. A `Field` or a
+`BelongsTo` has the value it wraps reset, so whether it is modified is the same after a NULL row as after any
+other. A custom binder of a type that is not trivially copyable (one that owns memory) must set the value
+itself on NULL, in the step it plans with `PlanPostProcessOutputColumn()`, as the string and binary binders do.
+
+For a trivially copyable custom type:
+
+- The reset reads the `indicator` passed to its `OutputColumn()`. A binder that binds an indicator of its own
+  instead must still write `SQL_NULL_DATA` (or the length) to the one it was passed, or the reset reads a stale
+  indicator.
+- The reset overwrites whatever the binder wrote into the value on a NULL row (a NULL sentinel, say) with
+  `T{}`. There is no opt-out; read such a column into a `std::optional<T>` instead.
+
 ## `SqlGuid` and `SqlTime`: what a read returns
 
 - **`SqlGuid` on SQLite.** SQLite stores a GUID as text. Reading a column whose text is not a GUID (see
@@ -183,8 +207,9 @@ such a batch the rows before the bad one are already stored.
 - **`SqlDate` and `SqlDateTime` with a negative year are not written.** SQLite would store text no reader
   accepts, SQL Server rejects such a date, and PostgreSQL stores a BC date its driver reads back without the
   sign; so binding one fails with a `SqlException`, SQLSTATE `22008`, also inside a `std::optional`, a `Field`
-  or a `SqlVariant`. A batch checks every row first, also where it executes row by row (a column range that is
-  not contiguous, a record with a column that is not bound in place, a driver without row-wise parameter
+  or a `SqlVariant`. A batch checks every row first, also where it executes row by row (a column batch whose
+  range is not contiguous or whose element type has no array binding, a row batch with a column that is not
+  bound in place, an accessor that returns its value by value, or a driver without row-wise parameter
   arrays), so no row of it is stored. Years 0 to 9999 are written as before (PostgreSQL itself refuses year 0).
 - **`SqlTime` carries whole seconds.** It is bound as `SQL_C_TYPE_TIME`, whose structure has no fraction,
   so after a read the fraction is always 0, on every database and path; a fraction set before writing is

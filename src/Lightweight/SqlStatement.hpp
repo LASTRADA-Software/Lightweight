@@ -365,7 +365,11 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// driver advertises parameter-array support (@ref SqlConnection::SupportsNativeRowBatch). A
     /// per-row runtime stride check guards against accessors that are not constant-offset subobjects.
     /// Otherwise the soft path is used, which correctly binds every supported type (strings, binary,
-    /// variant, @c std::optional of any type, …) one row at a time.
+    /// variant, @c std::optional of any type, …) one row at a time. An accessor may also return its value
+    /// by value (a computed or converted value): the soft path keeps that value alive until its row has
+    /// executed. An accessor may be called more than once per row (a check of every row's values runs
+    /// before the first row is bound), and the accessors of one row are called in an unspecified order, so
+    /// they should be free of side effects.
     ///
     /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
     /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
@@ -627,6 +631,15 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// @param arg The variable the column is fetched into.
     template <SqlOutputColumnBinder T>
     void BindOutputColumnNow(SQLUSMALLINT column, T* arg);
+    /// @brief Resets a bound output variable to its default value; see @ref PlanNullReset.
+    using NullResetFunction = void (*)(void* target) noexcept;
+    /// @brief Plans that output column @p column's bound variable @p target is reset by @p reset after every
+    /// fetch whose row is NULL there, as @p indicator tells; replaces an earlier plan for the column.
+    /// @param column The 1-based column index.
+    /// @param indicator The column's length indicator.
+    /// @param target The value to reset.
+    /// @param reset Resets @p target.
+    LIGHTWEIGHT_API void PlanNullReset(SQLUSMALLINT column, SQLLEN const* indicator, void* target, NullResetFunction reset);
     /// @brief Drops the pre-fetch and post-process callbacks of every bound output column.
     LIGHTWEIGHT_API void ResetOutputColumnCallbacks() noexcept;
     /// @brief Drops the pre-fetch and post-process callbacks planned for output column @p column.
@@ -1756,6 +1769,31 @@ inline LIGHTWEIGHT_FORCE_INLINE void SqlStatement::BindOutputColumns(Args*... ar
     ((++i, BindOutputColumnNow<Args>(i, args)), ...);
 }
 
+namespace detail
+{
+    /// @brief Whether a bound output variable of type @p T is a fixed-size value the driver may write in
+    /// place, so that the statement resets it to @c T{} on a NULL row: SQL Server's and PostgreSQL's drivers
+    /// leave such a buffer untouched on NULL, which would keep the previous row's value. A @c std::optional
+    /// resets itself, and a fixed-capacity string's binder empties it.
+    template <typename T>
+    concept ResetsBoundValueOnNull = std::is_trivially_copyable_v<T> && std::is_default_constructible_v<T>
+                                     && std::is_assignable_v<T&, T> && !SqlIsStdOptional<T> && !IsSqlFixedString<T>;
+
+    /// @brief The value a NULL row resets in the bound variable @p value: the variable itself, or the value a
+    /// wrapper that binds through its @c MutableValue() (a @c Field, a @c BelongsTo) holds, so the wrapper's own
+    /// state (whether it is modified) is the same after a NULL row as after any other.
+    /// @param value The bound variable.
+    /// @return The value to reset.
+    template <typename T>
+    [[nodiscard]] constexpr auto& BoundNullResetTarget(T& value) noexcept
+    {
+        if constexpr (requires { requires std::is_lvalue_reference_v<decltype(value.MutableValue())>; })
+            return BoundNullResetTarget(value.MutableValue());
+        else
+            return value;
+    }
+} // namespace detail
+
 /// @brief Out-of-line definition of `SqlStatement::BindOutputColumnNow`: binds @p arg as output column
 /// @p column with @c SqlDataBinder<T>::OutputColumn right away, replacing the column's planned callbacks.
 /// @tparam T The bound variable's type.
@@ -1765,12 +1803,23 @@ template <SqlOutputColumnBinder T>
 inline LIGHTWEIGHT_FORCE_INLINE void SqlStatement::BindOutputColumnNow(SQLUSMALLINT column, T* arg)
 {
     BeginOutputColumnBinding(column);
-    auto const sqlReturn = SqlDataBinder<T>::OutputColumn(m_hStmt, column, arg, GetIndicatorForColumn(column), *this);
+    auto* const indicator = GetIndicatorForColumn(column);
+    auto const sqlReturn = SqlDataBinder<T>::OutputColumn(m_hStmt, column, arg, indicator, *this);
     // A binder can have planned callbacks before it failed; the column is not bound, so they must not
     // run on the following fetches (the diagnostics stay on the handle for RequireSuccess).
     if (!SQL_SUCCEEDED(sqlReturn))
         DropOutputColumnCallbacks(column);
     RequireSuccess(sqlReturn);
+
+    // A NULL row reads as T{}, on every driver and as under block prefetch; run after the binders' own steps.
+    // A plain entry per column rather than a planned callback: no std::function, and the column is not added
+    // to the ones the pre-fetch steps visit.
+    auto& target = detail::BoundNullResetTarget(*arg);
+    using Target = std::remove_cvref_t<decltype(target)>;
+    if constexpr (detail::ResetsBoundValueOnNull<Target>)
+        PlanNullReset(column, indicator, std::addressof(target), [](void* value) noexcept {
+            *static_cast<Target*>(value) = Target {};
+        });
 }
 
 template <typename... Records>
@@ -2283,11 +2332,12 @@ SqlResultCursor SqlStatement::ExecuteBatchSoftRowMajor(Rows const& rows, ColumnA
     // Rows execute one by one: a value that cannot be written is refused before the first one is stored.
     (detail::RequireWritableYears(std::span { rowData, rowCount }, accessors), ...);
 
-    for (auto const rowIndex: std::views::iota(std::size_t { 0 }, rowCount))
-    {
-        auto const& row = rowData[rowIndex];
+    // The binders keep pointers into the values they bind, so each value must live until its row has executed.
+    // The values are the arguments of one call: a value an accessor returns by value is a temporary that lives
+    // until that call returns, and one it returns by reference is bound where it is, without a copy.
+    auto const bindAndExecuteRow = [this](auto const&... values) {
         SQLUSMALLINT column = 0;
-        ((++column, RequireSuccess(BindParameterValue(column, accessors(row), ParameterSlotReuse::InPlace))), ...);
+        ((++column, RequireSuccess(BindParameterValue(column, values, ParameterSlotReuse::InPlace))), ...);
         SqlLogger::GetLogger().OnExecute(m_preparedQuery);
         {
             LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::Execute);
@@ -2295,7 +2345,9 @@ SqlResultCursor SqlStatement::ExecuteBatchSoftRowMajor(Rows const& rows, ColumnA
             RequireExecuteSucceededOrNoData(SQLExecute(m_hStmt));
         }
         ProcessPostExecuteCallbacks();
-    }
+    };
+    for (auto const rowIndex: std::views::iota(std::size_t { 0 }, rowCount))
+        bindAndExecuteRow(accessors(rowData[rowIndex])...);
 
     return SqlResultCursor { *this };
 }
