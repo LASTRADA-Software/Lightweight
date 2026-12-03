@@ -95,96 +95,166 @@ $(document).ready(function(){initNavTree('de/db0/md__2home_2runner_2work_2Lightw
 <div class="contents">
 <div class="textblock"><p><a class="anchor" id="data-binder-api"></a> Lightweight SQL client is non-intrusively extensible with respect to custom column data types.</p>
 <p>A lot of standard types are already supported, but if you need to add a custom type, you can do it by implementing a simple interface.</p>
+<h1><a class="anchor" id="the-binder-contract"></a>
+The binder contract</h1>
+<p>A binder is a specialization of <code>SqlDataBinder&lt;T&gt;</code> with up to five static members: <code>ColumnType</code>, <code>InputParameter()</code>, <code>OutputColumn()</code>, <code>GetColumn()</code> and <code>Inspect()</code>. Their signatures are driver-neutral: they use the types from <code><a class="el" href="../../d1/d53/SqlBindingTypes_8hpp_source.html">SqlBindingTypes.hpp</a></code> rather than the ODBC ones. If you wrote a binder against an older release, four substitutions bring it up to date:</p>
+<table class="markdownTable">
+<tr class="markdownTableHead">
+<th class="markdownTableHeadNone">Before (ODBC types)   </th><th class="markdownTableHeadNone">Now    </th></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><code>SQLHSTMT stmt</code>   </td><td class="markdownTableBodyNone"><code>Driver::Odbc::Statement&amp; stmt</code> in a leaf binder, <code>auto&amp; stmt</code> in a composite one    </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><code>SQLUSMALLINT column</code>   </td><td class="markdownTableBodyNone"><code>SqlColumnIndex column</code>    </td></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><code>SQLLEN* indicator</code>   </td><td class="markdownTableBodyNone"><code>SqlIndicator* indicator</code> (<code>SqlNullData</code> denotes SQL NULL)    </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><code>SQLRETURN</code>   </td><td class="markdownTableBodyNone"><code>SqlResult</code> (test it with <code>Succeeded()</code>)   </td></tr>
+</table>
+<p>A binder that composes built-in binders takes <code>auto&amp; stmt</code> and is driver-independent; a binder that calls a driver's own API is a <em>leaf</em> binder: it takes that driver's <code>Statement&amp;</code> and has one set of overloads per driver it supports. Composing is the common case and the recommended one: the built-in binders already have an overload for every driver the library is built with, so a composing binder works with all of them and never names one.</p>
+<p>A bound value is referenced, not copied: a value passed to <code>Execute(args...)</code> must stay alive and unchanged until that call returns, and a value bound with <code>BindInputParameter()</code> as long as its binding is executed, which is until the parameter is bound again or the statement is prepared again. A binder that hands the driver a converted copy (a narrowed or re-encoded string, a value formatted as text) must keep that copy alive for exactly as long: hand it to <code>SqlDataBinderCallback::KeepInputParameterAlive()</code> once the bind has succeeded, or wrap the bind in <code>detail::KeepAliveIfBound()</code> (see <a class="el" href="../../de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#inputparameter">InputParameter()</a> below), or render it into <code>SqlDataBinderCallback::ProvideBatchStagingBuffer()</code>, a slot of the parameter that lasts as long as its binding. Never free such a copy from a callback planned with <code>PlanPostExecuteCallback()</code>: the statement runs it after the first execution, and executing the same binding again would then read freed memory.</p>
+<p>A binder works on a connection only if it has an overload for that connection's driver. Binding a type through a driver it has no overload for throws <code>SqlException</code> with SQLSTATE <code>IM001</code> ("binding a value of
+type ... is not supported by the ... driver"); a type that no driver of the build can bind does not compile.</p>
+<h2><a class="anchor" id="leaf-binders-for-the-odbc-driver"></a>
+Leaf binders for the ODBC driver</h2>
+<p>The overloads take <code>Driver::Odbc::Statement&amp;</code>, reach the native statement handle through its <code>handle</code> member, and convert the native return code with <code>Driver::Odbc::ToResult()</code>.</p>
+<p>The library's own ODBC overloads sit inside <code>#if defined(LIGHTWEIGHT_DRIVER_ODBC)</code>, because <code>Driver::Odbc</code> and the ODBC headers exist only in a build with the ODBC driver. A leaf binder of your own needs the same fence around its ODBC overloads to compile in a build without ODBC (<code>LIGHTWEIGHT_DRIVERS=SQLITE3</code>, see <a class="el" href="../../de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html">drivers.md</a>).</p>
+<h2><a class="anchor" id="leaf-binders-for-the-sqlite3-driver"></a>
+Leaf binders for the SQLite3 driver</h2>
+<p>In a build with the SQLite3 driver (<code>LIGHTWEIGHT_DRIVERS</code> includes <code>SQLITE3</code>), the overloads take <code>Driver::Sqlite3::Statement&amp;</code> and live inside <code>#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)</code>. They include <code>&lt;<a class="el" href="../../d9/d91/Sqlite3_2Statement_8hpp.html">Lightweight/Driver/Sqlite3/Statement.hpp</a>&gt;</code> and call its typed functions; <code>sqlite3.h</code> is never needed. A leaf binder for this driver has three functions:</p>
+<ul>
+<li><code>InputParameter()</code> binds the value with one of <code>BindNull()</code>, <code>BindInt64()</code>, <code>BindDouble()</code>, <code>BindText()</code> (UTF-8), <code>BindText16()</code> (UTF-16) or <code>BindBlob()</code>. Text and bytes follow the lifetime rule above; integers and floating-point numbers are bound by value.</li>
+<li><code>OutputColumn()</code> calls <code>RegisterOutputColumn(stmt, column, result, indicator)</code>. That registers the type's own <code>GetColumn()</code> as the reader of the column: every fetched row runs it into <code>result</code>.</li>
+<li><code>GetColumn()</code> reads the current row with <code>ReadInt64()</code>, <code>ReadDouble()</code>, <code>ReadText()</code>, <code>ReadText16()</code> or <code>ReadBlob()</code>; <code>ColumnStorageClass()</code> tells which kind of value SQLite holds in the cell. A NULL reports <code>SqlNullData</code> through the indicator and leaves the target untouched; for a bound output column the reader <code>RegisterOutputColumn()</code> registers then makes the target its empty value <code>T{}</code> (for a type that has one), so a NULL row never shows the row before it, as on ODBC. The text and byte views point into SQLite's buffer: they stay valid until the statement is stepped (the next fetch), reset (<code>Execute()</code>, closing the cursor) or finalized, or the same column is read again in another form (a <code>ReadText()</code> view ends when the column is read as UTF-16 or as a blob, a <code>ReadText16()</code> view when it is read as UTF-8, a <code>ReadBlob()</code> view when it is read as text) — so copy out what you keep. A value the type cannot hold is reported with <code>Fail(stmt, sqlState, message)</code>, which records the diagnostic and returns <code>SqlResult::Error</code>.</li>
+</ul>
+<div class="fragment"><div class="line"><span class="keyword">struct </span>RgbColor</div>
+<div class="line">{</div>
+<div class="line">    std::uint8_t red {};</div>
+<div class="line">    std::uint8_t green {};</div>
+<div class="line">    std::uint8_t blue {};</div>
+<div class="line"> </div>
+<div class="line">    <span class="keywordtype">bool</span> operator==(RgbColor <span class="keyword">const</span>&amp;) <span class="keyword">const</span> = <span class="keywordflow">default</span>;</div>
+<div class="line">};</div>
+<div class="line"> </div>
+<div class="line"><span class="comment">// Only a build with the SQLite3 driver declares Driver::Sqlite3.</span></div>
+<div class="line"><span class="preprocessor">#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)</span></div>
+<div class="line"><span class="preprocessor">    #include &lt;<a class="code" href="../../d9/d91/Sqlite3_2Statement_8hpp.html">Lightweight/Driver/Sqlite3/Statement.hpp</a>&gt;</span></div>
+<div class="line"> </div>
+<div class="line"><span class="keyword">template</span> &lt;&gt;</div>
+<div class="line"><span class="keyword">struct </span>Lightweight::SqlDataBinder&lt;RgbColor&gt;</div>
+<div class="line">{</div>
+<div class="line">    <span class="keyword">static</span> <span class="keyword">constexpr</span> <span class="keyword">auto</span> <a class="code hl_function" href="../../d7/d9b/Dispatch_8hpp.html#ab9681d537ed93bd042fa41dfc9082c2a">ColumnType</a> = SqlColumnTypeDefinitions::Integer {};</div>
+<div class="line"> </div>
+<div class="line">    <span class="keyword">static</span> SqlResult InputParameter(Driver::Sqlite3::Statement&amp; stmt,</div>
+<div class="line">                                    SqlColumnIndex column,</div>
+<div class="line">                                    RgbColor <span class="keyword">const</span>&amp; value,</div>
+<div class="line">                                    SqlDataBinderCallback&amp; <span class="comment">/*cb*/</span>) <span class="keyword">noexcept</span></div>
+<div class="line">    {</div>
+<div class="line">        <span class="keywordflow">return</span> Driver::Sqlite3::BindInt64(stmt, column, (value.red * 65536) + (value.green * 256) + value.blue);</div>
+<div class="line">    }</div>
+<div class="line"> </div>
+<div class="line">    <span class="keyword">static</span> SqlResult OutputColumn(Driver::Sqlite3::Statement&amp; stmt,</div>
+<div class="line">                                  SqlColumnIndex column,</div>
+<div class="line">                                  RgbColor* result,</div>
+<div class="line">                                  SqlIndicator* indicator,</div>
+<div class="line">                                  SqlDataBinderCallback&amp; <span class="comment">/*cb*/</span>) <span class="keyword">noexcept</span></div>
+<div class="line">    {</div>
+<div class="line">        <span class="comment">// Every fetched row runs GetColumn below for this column.</span></div>
+<div class="line">        <span class="keywordflow">return</span> Driver::Sqlite3::RegisterOutputColumn(stmt, column, result, indicator);</div>
+<div class="line">    }</div>
+<div class="line"> </div>
+<div class="line">    <span class="keyword">static</span> SqlResult GetColumn(Driver::Sqlite3::Statement&amp; stmt,</div>
+<div class="line">                               SqlColumnIndex column,</div>
+<div class="line">                               RgbColor* result,</div>
+<div class="line">                               SqlIndicator* indicator,</div>
+<div class="line">                               SqlDataBinderCallback <span class="keyword">const</span>&amp; <span class="comment">/*cb*/</span>) <span class="keyword">noexcept</span></div>
+<div class="line">    {</div>
+<div class="line">        <span class="keyword">auto</span> packed = std::int64_t {};</div>
+<div class="line">        <span class="keyword">auto</span> <span class="keyword">const</span> read = Driver::Sqlite3::ReadInt64(stmt, column, packed, indicator);</div>
+<div class="line">        <span class="keywordflow">if</span> (!Succeeded(read) || (indicator &amp;&amp; *indicator == SqlNullData))</div>
+<div class="line">            <span class="keywordflow">return</span> read; <span class="comment">// NULL leaves *result untouched</span></div>
+<div class="line">        <span class="keywordflow">if</span> (packed &lt; 0 || packed &gt; 0xFFFFFF)</div>
+<div class="line">            <span class="keywordflow">return</span> Driver::Sqlite3::Fail(stmt, <span class="stringliteral">&quot;22003&quot;</span>, <span class="stringliteral">&quot;not an RGB color&quot;</span>);</div>
+<div class="line">        *result = RgbColor { .red = <span class="keyword">static_cast&lt;</span>std::uint8_t<span class="keyword">&gt;</span>(packed / 65536),</div>
+<div class="line">                             .green = <span class="keyword">static_cast&lt;</span>std::uint8_t<span class="keyword">&gt;</span>((packed / 256) % 256),</div>
+<div class="line">                             .blue = <span class="keyword">static_cast&lt;</span>std::uint8_t<span class="keyword">&gt;</span>(packed % 256) };</div>
+<div class="line">        <span class="keywordflow">return</span> read;</div>
+<div class="line">    }</div>
+<div class="line">};</div>
+<div class="line"><span class="preprocessor">#endif</span></div>
+<div class="ttc" id="aDispatch_8hpp_html_ab9681d537ed93bd042fa41dfc9082c2a"><div class="ttname"><a href="../../d7/d9b/Dispatch_8hpp.html#ab9681d537ed93bd042fa41dfc9082c2a">Lightweight::Driver::ColumnType</a></div><div class="ttdeci">std::expected&lt; SqlResultColumnType, SqlErrorInfo &gt; ColumnType(StatementHandle const &amp;statement, SqlColumnIndex column)</div><div class="ttdoc">The SQL data type of a result column, as the driver describes it.</div><div class="ttdef"><b>Definition</b> <a href="../../d7/d9b/Dispatch_8hpp_source.html#l00439">Dispatch.hpp:439</a></div></div>
+<div class="ttc" id="aSqlite3_2Statement_8hpp_html"><div class="ttname"><a href="../../d9/d91/Sqlite3_2Statement_8hpp.html">Statement.hpp</a></div></div>
+</div><!-- fragment --><p>On the SQLite3 driver, as through ODBC, a parameter stays bound across executions until it is bound again, the parameters are reset (<code>Driver::Sqlite3::ResetParameters()</code>) or another query is prepared: a statement bound once with <code>BindInputParameter()</code> executes again with the same values, and binding one parameter again changes only that one. A parameter that was never bound fails <code>Execute()</code> with SQLSTATE <code>07002</code> instead of writing NULL. Text and bytes bound to a statement without result columns (an <code>INSERT</code>, <code>UPDATE</code> or <code>DELETE</code>) are referenced, not copied, so the bound value must stay alive as long as the binding is executed, as through ODBC; a number is copied when it is bound, so a change to the variable is seen only once it is bound again. Parameters bound by hand are not read by <code>ExecuteDirect()</code> on the SQLite3 driver, which binds a parameter to a prepared statement and prepares the direct query's text afresh. On a statement that has prepared nothing, <code>stmt.BindInputParameter(1, 42)</code> itself throws <code>SqlException</code> with SQLSTATE <code>HY010</code> ("no statement is prepared"); after an earlier direct query the bind goes to that query's statement, and a parameter it does not have throws <code>std::invalid_argument</code> (<code>07009</code>). Through ODBC, <code>stmt.BindInputParameter(1, 42); stmt.ExecuteDirect("SELECT ?")</code> reads the bound value. Pass the values to <code>Prepare()</code> and <code>Execute(args...)</code> instead.</p>
+<h2><a class="anchor" id="mixing-executeargs-and-bindinputparameter"></a>
+Mixing &lt;tt&gt;Execute(args...)&lt;/tt&gt; and &lt;tt&gt;BindInputParameter()&lt;/tt&gt;</h2>
+<p><code>Execute(args...)</code>, <code>ExecuteWithVariants()</code> and the batches bind values that need not outlive the call, such as the temporary in <code>stmt.Execute(std::string { "a" }, 1)</code>. So the first <code>BindInputParameter()</code> after such a call resets every parameter binding that call made, and releases the copies kept for them: bind every parameter again before the next <code>Execute()</code> without arguments. A parameter that is not bound again fails that <code>Execute()</code> rather than executing a value that is gone, with the driver's "parameter not bound" error: SQLSTATE <code>07002</code> on the SQLite3 driver and on SQL Server, <code>HY000</code> through the SQLite and PostgreSQL ODBC drivers (measured on Windows). Binding by hand right after <code>Prepare()</code>, and executing a binding made by hand any number of times, are not affected. The same holds on every driver.</p>
 <h1><a class="anchor" id="custom-column-data-type-binder-example"></a>
 Custom Column Data Type Binder Example</h1>
-<p>Suppose you have a custom type <code>CustomType</code> that you want to bind to the SQL statement.</p>
-<div class="fragment"><div class="line"><span class="keyword">struct </span>CustomType</div>
+<p>Suppose you have a custom type <code>Celsius</code> that wraps a <code>double</code> (the first lines of the example below). To bind it, specialize <code>SqlDataBinder&lt;&gt;</code> and forward each member to the binder of the wrapped type. Because every member only composes <code>SqlDataBinder&lt;double&gt;</code>, the binder takes <code>auto&amp; stmt</code> and names no driver. Give each member a <code>requires</code>-clause that asks for the member it forwards to, as the library's own composing binders (<code>std::optional&lt;T&gt;</code>, <code>Field&lt;T&gt;</code>) do: in a build with more than one driver the library asks every binder about every driver's statement type, and without the clause a binder that composes a leaf binder lacking an overload for one driver (say, your own ODBC-only leaf binder) compiles in an ODBC-only build but fails to compile in a build with the SQLite3 driver too, even if only ODBC connections are used. With the clause the type is simply not bindable on that driver's statements: binding it there throws <code>SqlException</code> with <code>IM001</code> at run time. (Forwarding through <code>Driver::BindInputParameter()</code> instead of the wrapped type's binder has the same effect for the input side.)</p>
+<div class="fragment"><div class="line"><span class="keyword">struct </span>Celsius</div>
 <div class="line">{</div>
-<div class="line">    <span class="keywordtype">int</span> value;</div>
+<div class="line">    <span class="keywordtype">double</span> value {};</div>
+<div class="line">};</div>
 <div class="line"> </div>
-<div class="line">    <span class="keyword">constexpr</span> <span class="keyword">auto</span> operator&lt;=&gt;(CustomType <span class="keyword">const</span>&amp;) <span class="keyword">const</span> <span class="keyword">noexcept</span> = <span class="keywordflow">default</span>;</div>
-<div class="line">};</div>
-</div><!-- fragment --><p>To bind the custom type to the SQL statement, you need to implement the <code>SqlDataBinder&lt;&gt;</code> specialization for the custom type.</p>
-<div class="fragment"><div class="line"><span class="keyword">template</span> &lt;&gt;</div>
-<div class="line"><span class="keyword">struct </span>SqlDataBinder&lt;CustomType&gt;</div>
-<div class="line">{<span class="comment"></span></div>
-<div class="line"><span class="comment">    /// Define the column type for the custom type, e.g. SqlColumnTypeDefinitions::Guid {}.</span></div>
-<div class="line"><span class="comment"></span>    <span class="keyword">static</span> <span class="keyword">constexpr</span> <span class="keyword">auto</span> ColumnType = SqlDataBinder&lt;<span class="keyword">decltype</span>(CustomType::value)&gt;::ColumnType;</div>
-<div class="line"><span class="comment"></span> </div>
-<div class="line"><span class="comment">    /// Binds the custom type to the SQL statement as an input parameter.</span></div>
-<div class="line"><span class="comment"></span>    <span class="keyword">static</span> SQLRETURN InputParameter(SQLHSTMT hStmt,</div>
-<div class="line">                                    SQLUSMALLINT column,</div>
-<div class="line">                                    CustomType <span class="keyword">const</span>&amp; value,</div>
-<div class="line">                                    SqlDataBinderCallback&amp; cb) <span class="keyword">noexcept</span></div>
+<div class="line"><span class="keyword">template</span> &lt;&gt;</div>
+<div class="line"><span class="keyword">struct </span>Lightweight::SqlDataBinder&lt;Celsius&gt;</div>
+<div class="line">{</div>
+<div class="line">    <span class="keyword">static</span> <span class="keyword">constexpr</span> <span class="keyword">auto</span> <a class="code hl_function" href="../../d7/d9b/Dispatch_8hpp.html#ab9681d537ed93bd042fa41dfc9082c2a">ColumnType</a> = SqlDataBinder&lt;double&gt;::ColumnType;</div>
+<div class="line"> </div>
+<div class="line">    <span class="comment">// Each member is offered for exactly the statements SqlDataBinder&lt;double&gt; takes (the requires-clauses): in a build</span></div>
+<div class="line">    <span class="comment">// with several drivers the library asks every binder about every driver&#39;s statement type.</span></div>
+<div class="line">    <span class="keyword">static</span> SqlResult InputParameter(<span class="keyword">auto</span>&amp; stmt, SqlColumnIndex column, Celsius <span class="keyword">const</span>&amp; v, SqlDataBinderCallback&amp; cb) <span class="keyword">noexcept</span></div>
+<div class="line">        <span class="keyword">requires</span> <span class="keyword">requires</span> { SqlDataBinder&lt;double&gt;::InputParameter(stmt, column, v.value, cb); }</div>
 <div class="line">    {</div>
-<div class="line">        <span class="keywordflow">return</span> SqlDataBinder&lt;int&gt;::InputParameter(hStmt, column, value.value, cb);</div>
+<div class="line">        <span class="keywordflow">return</span> SqlDataBinder&lt;double&gt;::InputParameter(stmt, column, v.value, cb);</div>
 <div class="line">    }</div>
-<div class="line"><span class="comment"></span> </div>
-<div class="line"><span class="comment">    /// Binds the custom type to the SQL statement as an output parameter.</span></div>
-<div class="line"><span class="comment">    ///</span></div>
-<div class="line"><span class="comment">    /// This function is used to bind the custom type to the SQL statement as an output parameter,</span></div>
-<div class="line"><span class="comment">    /// which means that the SQL statement will return the custom type&#39;s value into the `result` parameter.</span></div>
-<div class="line"><span class="comment">    ///</span></div>
-<div class="line"><span class="comment">    /// @param hStmt        The SQL statement handle.</span></div>
-<div class="line"><span class="comment">    /// @param column       The column number.</span></div>
-<div class="line"><span class="comment">    /// @param result       The custom type to bind to the SQL statement.</span></div>
-<div class="line"><span class="comment">    /// @param indicator    The indicator, which is used to determine whether the value is NULL.</span></div>
-<div class="line"><span class="comment">    /// @param callback     The callback that is called after the binding process is completed.</span></div>
-<div class="line"><span class="comment">    ///</span></div>
-<div class="line"><span class="comment">    /// @see SqlDataBinderCallback</span></div>
-<div class="line"><span class="comment"></span>    <span class="keyword">static</span> SQLRETURN OutputColumn(SQLHSTMT hStmt,</div>
-<div class="line">                                  SQLUSMALLINT column,</div>
-<div class="line">                                  CustomType* result,</div>
-<div class="line">                                  SQLLEN* indicator,</div>
-<div class="line">                                  SqlDataBinderCallback&amp; callback) <span class="keyword">noexcept</span></div>
+<div class="line"> </div>
+<div class="line">    <span class="keyword">static</span> SqlResult OutputColumn(</div>
+<div class="line">        <span class="keyword">auto</span>&amp; stmt, SqlColumnIndex column, Celsius* r, SqlIndicator* ind, SqlDataBinderCallback&amp; cb) <span class="keyword">noexcept</span></div>
+<div class="line">        <span class="keyword">requires</span> <span class="keyword">requires</span> { SqlDataBinder&lt;double&gt;::OutputColumn(stmt, column, &amp;r-&gt;value, ind, cb); }</div>
 <div class="line">    {</div>
-<div class="line">        <span class="keywordflow">return</span> SqlDataBinder&lt;int&gt;::OutputColumn(hStmt, column, &amp;result-&gt;value, indicator, callback);</div>
+<div class="line">        <span class="keywordflow">return</span> SqlDataBinder&lt;double&gt;::OutputColumn(stmt, column, &amp;r-&gt;value, ind, cb);</div>
 <div class="line">    }</div>
-<div class="line"><span class="comment"></span> </div>
-<div class="line"><span class="comment">    /// Retrieves the custom type&#39;s value from the SQL statement&#39;s currnt result row at the given column.</span></div>
-<div class="line"><span class="comment">    ///</span></div>
-<div class="line"><span class="comment">    /// This function is used to retrieve the custom type&#39;s value from the SQL statement&#39;s current result row at the given column.</span></div>
-<div class="line"><span class="comment">    ///</span></div>
-<div class="line"><span class="comment">    /// @param hStmt        The SQL statement handle.</span></div>
-<div class="line"><span class="comment">    /// @param column       The column number.</span></div>
-<div class="line"><span class="comment">    /// @param result       The custom type to bind to the SQL statement.</span></div>
-<div class="line"><span class="comment">    /// @param indicator    The indicator, which is used to determine whether the value is NULL.</span></div>
-<div class="line"><span class="comment">    /// @param callback     The callback that can be used to access some runtime information.</span></div>
-<div class="line"><span class="comment">    ///</span></div>
-<div class="line"><span class="comment">    /// @see SqlDataBinderCallback</span></div>
-<div class="line"><span class="comment"></span>    <span class="keyword">static</span> SQLRETURN GetColumn(SQLHSTMT hStmt,</div>
-<div class="line">                               SQLUSMALLINT column,</div>
-<div class="line">                               CustomType* result,</div>
-<div class="line">                               SQLLEN* indicator,</div>
-<div class="line">                               SqlDataBinderCallback <span class="keyword">const</span>&amp; cb) <span class="keyword">noexcept</span></div>
+<div class="line"> </div>
+<div class="line">    <span class="keyword">static</span> SqlResult GetColumn(</div>
+<div class="line">        <span class="keyword">auto</span>&amp; stmt, SqlColumnIndex column, Celsius* r, SqlIndicator* ind, SqlDataBinderCallback <span class="keyword">const</span>&amp; cb) <span class="keyword">noexcept</span></div>
+<div class="line">        <span class="keyword">requires</span> <span class="keyword">requires</span> { SqlDataBinder&lt;double&gt;::GetColumn(stmt, column, &amp;r-&gt;value, ind, cb); }</div>
 <div class="line">    {</div>
-<div class="line">        <span class="keywordflow">return</span> SqlDataBinder&lt;int&gt;::GetColumn(hStmt, column, &amp;result-&gt;value, indicator, cb);</div>
+<div class="line">        <span class="keywordflow">return</span> SqlDataBinder&lt;double&gt;::GetColumn(stmt, column, &amp;r-&gt;value, ind, cb);</div>
 <div class="line">    }</div>
-<div class="line"><span class="comment"></span> </div>
-<div class="line"><span class="comment">    /// Provides a human-readable representation of the custom type.</span></div>
-<div class="line"><span class="comment">    ///</span></div>
-<div class="line"><span class="comment">    /// This is used purely for debugging purposes.</span></div>
-<div class="line"><span class="comment"></span>    <span class="keyword">static</span> std::string Inspect(CustomType <span class="keyword">const</span>&amp; value) <span class="keyword">noexcept</span></div>
+<div class="line"> </div>
+<div class="line">    <span class="keyword">static</span> std::string Inspect(Celsius <span class="keyword">const</span>&amp; v)</div>
 <div class="line">    {</div>
-<div class="line">        <span class="keywordflow">return</span> std::format(<span class="stringliteral">&quot;CustomType({})&quot;</span>, value.value);</div>
+<div class="line">        <span class="keywordflow">return</span> std::format(<span class="stringliteral">&quot;{}&quot;</span>, v.value);</div>
 <div class="line">    }</div>
 <div class="line">};</div>
-</div><!-- fragment --><h1><a class="anchor" id="inputparameter"></a>
+</div><!-- fragment --><p>This is the binder <code>src/tests/DocExampleTests.cpp</code> runs (<code>Doc.Binder.Composite</code>, on every database and driver), and <code>src/tests/DriverSeamTests.cpp</code> tests the same composition as an input parameter (<code>Execute()</code>), as a bound output column (<code>BindOutputColumns()</code>) and through <code>ExecuteDirectScalar()</code>, on both drivers. Under block prefetch (the default) <code>ExecuteDirectScalar&lt;T&gt;()</code> and a bound column keep such a result set on the per-row path so the binder runs; a raw <code>GetColumn&lt;T&gt;()</code> on a result set that is already block-prefetched throws <code>HY000</code> instead (see <a class="el" href="../../de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#custom-types-and-block-prefetch">Custom types and block prefetch</a>).</p>
+<p>The binder's members:</p>
+<ul>
+<li><code>ColumnType</code> is the column type used when the type appears in a <code>DataMapper</code> record or a migration, e.g. <code>SqlColumnTypeDefinitions::Guid {}</code>.</li>
+<li><code>OutputColumn()</code> binds <code>r</code> so that each fetched row writes into it; <code>ind</code> receives the value's length or <code>SqlNullData</code>.</li>
+<li><code>GetColumn()</code> reads the current row's value at <code>column</code> on demand.</li>
+<li>The <code>SqlDataBinderCallback</code> gives access to runtime information (such as the server type) and lets the binder plan work to run after execution (<code>PlanPostExecuteCallback()</code>) or after a fetched column was processed (<code>PlanPostProcessOutputColumn()</code>).</li>
+</ul>
+<h1><a class="anchor" id="inputparameter"></a>
 InputParameter()</h1>
 <p>The <code>InputParameter()</code> function binds the custom type to the SQL statement as an input parameter.</p>
 <p>It is usually sufficient to call one of the already existing <code>SqlDataBinder&lt;T&gt;::InputParameter(...)</code> functions for the underlying type.</p>
 <p>Sometimes you may need to perform additional operations, such as converting the custom type to the underlying type, before calling the <code>SqlDataBinder&lt;T&gt;::InputParameter(...)</code> function. Then you can make use of the passed <code>callback</code> to also make sure any additional operations are performed at the end of the binding process.</p>
-<p>A binder that binds a copy it made (a converted string, a value in another layout) instead of the caller's value must keep that copy alive for as long as the parameter is bound to it: the driver reads it at every <code>Execute()</code> until the parameter is bound again. Hand the copy to <code>callback.KeepInputParameterAlive(column, buffer)</code> once <code>SQLBindParameter()</code> has succeeded, or wrap the bind in <code>detail::KeepAliveIfBound()</code>, which does exactly that:</p>
-<div class="fragment"><div class="line"><span class="keyword">static</span> SQLRETURN InputParameter(SQLHSTMT hStmt,</div>
-<div class="line">                                SQLUSMALLINT column,</div>
+<p>A binder that binds a copy it made (a converted string, a value in another layout) instead of the caller's value must keep that copy alive for as long as the parameter is bound to it: the driver reads it at every <code>Execute()</code> until the parameter is bound again. Hand the copy to <code>callback.KeepInputParameterAlive(column, buffer)</code> once the bind has succeeded, or wrap the bind in <code>detail::KeepAliveIfBound()</code>, which does exactly that. The same holds on every driver; the ODBC overload of such a binder looks like this:</p>
+<div class="fragment"><div class="line"><span class="keyword">static</span> SqlResult InputParameter(Driver::Odbc::Statement&amp; stmt,</div>
+<div class="line">                                SqlColumnIndex column,</div>
 <div class="line">                                CustomType <span class="keyword">const</span>&amp; value,</div>
 <div class="line">                                SqlDataBinderCallback&amp; cb) <span class="keyword">noexcept</span></div>
 <div class="line">{</div>
 <div class="line">    <span class="keyword">auto</span> <span class="keyword">const</span> copy = std::make_shared&lt;int&gt;(value.value * 10);</div>
 <div class="line">    <span class="keywordflow">return</span> detail::KeepAliveIfBound(</div>
-<div class="line">        cb, column, copy, SQLBindParameter(hStmt, column, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, copy.get(), 0, <span class="keyword">nullptr</span>));</div>
+<div class="line">        cb,</div>
+<div class="line">        column,</div>
+<div class="line">        copy,</div>
+<div class="line">        Driver::Odbc::ToResult(SQLBindParameter(</div>
+<div class="line">            stmt.handle, column, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, copy.get(), 0, <span class="keyword">nullptr</span>)));</div>
 <div class="line">}</div>
-</div><!-- fragment --><p>The statement releases the copy when the parameter is bound again after an execution (a failed one too), when a batch it was bound for has executed, and when the parameter bindings are dropped (a new query is prepared, or a direct query replaces a prepared one). A failed bind hands nothing over, so the previous binding keeps its buffers.</p>
+</div><!-- fragment --><p>The statement releases the copy when the parameter is bound again after an execution (a failed one too), when a batch it was bound for has executed, and when the parameter bindings are dropped (a new query is prepared, or a direct query replaces a prepared one, or a bind by hand resets the bindings of an <code>Execute(args...)</code> call, see <a class="el" href="../../de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#mixing-executeargs-and-bindinputparameter">Mixing `Execute(args...)` and `BindInputParameter()`</a>). A failed bind hands nothing over, so the previous binding keeps its buffers.</p>
 <h1><a class="anchor" id="outputcolumn"></a>
 OutputColumn()</h1>
 <p>The <code>OutputColumn()</code> function binds the custom type to the SQL statement as an output parameter.</p>
@@ -208,22 +278,22 @@ Inspect()</h1>
 <p>This function should be used purely for debugging purposes.</p>
 <h1><a class="anchor" id="unwritableyear-optional"></a>
 UnwritableYear() (optional)</h1>
-<p><code>static std::optional&lt;SQLSMALLINT&gt; UnwritableYear(T const&amp; value) noexcept</code> tells, before anything is bound, that a value holds a date or timestamp whose year cannot be written (a negative year, see below), and returns that year. The binders of <code>SqlDate</code>, <code>SqlDateTime</code>, <code>std::optional</code>, <code>Field</code>, <code>BelongsTo</code> and <code>SqlVariant</code> define it, and a batch that executes row by row checks every row through it before the first one is stored. A custom binder that wraps a date should define it too, forwarding to the date's binder. Without it, its bad rows are still refused with <code>22008</code>, by the wrapped date's <code>InputParameter()</code>, but in such a batch the rows before the bad one are already stored.</p>
+<p><code>static std::optional&lt;std::int16_t&gt; UnwritableYear(T const&amp; value) noexcept</code> tells, before anything is bound, that a value holds a date or timestamp whose year cannot be written (a negative year, see below), and returns that year. The binders of <code>SqlDate</code>, <code>SqlDateTime</code>, <code>std::optional</code>, <code>Field</code>, <code>BelongsTo</code> and <code>SqlVariant</code> define it, and a batch that executes row by row checks every row through it before the first one is stored. A custom binder that wraps a date should define it too, forwarding to the date's binder. Without it, its bad rows are still refused with <code>22008</code>, by the wrapped date's <code>InputParameter()</code>, but in such a batch the rows before the bad one are already stored.</p>
 <p>The hook must have exactly this signature. A binder that declares a member named <code>UnwritableYear</code> with another one (returning <code>std::optional&lt;int&gt;</code>, say, or not <code>noexcept</code>) does not compile: <code>SqlBinderChecksYear&lt;T&gt;</code> fails with a <code>static_assert</code> that names the expected signature, rather than skipping the hook and storing the rows before a bad one.</p>
 <h1><a class="anchor" id="a-null-row-in-a-bound-variable"></a>
 A NULL row in a bound variable</h1>
 <p>A bound output column that is not a <code>std::optional</code> reads a NULL row as <code>T{}</code>, on every database, per row and under block prefetch alike, so it never keeps the previous row's value. SQL Server's and PostgreSQL's drivers leave a buffer bound in place untouched on NULL, so the statement resets a variable whose type is trivially copyable (the integers, floating point, <code>char</code>, <code>SqlGuid</code>, <code>SqlDate</code>, <code>SqlTime</code>, <code>SqlDateTime</code>, <code>SqlNumeric</code>, and a custom type of that kind) after its binder's own post-processing. A <code>Field</code> or a <code>BelongsTo</code> has the value it wraps reset, so whether it is modified is the same after a NULL row as after any other. A custom binder of a type that is not trivially copyable (one that owns memory) must set the value itself on NULL, in the step it plans with <code>PlanPostProcessOutputColumn()</code>, as the string and binary binders do.</p>
 <p>For a trivially copyable custom type:</p>
 <ul>
-<li>The reset reads the <code>indicator</code> passed to its <code>OutputColumn()</code>. A binder that binds an indicator of its own instead must still write <code>SQL_NULL_DATA</code> (or the length) to the one it was passed, or the reset reads a stale indicator.</li>
-<li>The reset overwrites whatever the binder wrote into the value on a NULL row (a NULL sentinel, say) with <code>T{}</code>. There is no opt-out; read such a column into a <code>std::optional&lt;T&gt;</code> instead.</li>
+<li>The reset reads the <code>indicator</code> passed to its <code>OutputColumn()</code>. A binder that binds an indicator of its own instead must still write <code>SqlNullData</code> (or the length) to the one it was passed, or the reset reads a stale indicator.</li>
+<li>The reset overwrites whatever the binder wrote into the value on a NULL row (a NULL sentinel, say) with <code>T{}</code>. There is no opt-out; read such a column into a <code>std::optional&lt;T&gt;</code> instead. </li>
 </ul>
 <h1><a class="anchor" id="sqlguid-and-sqltime-what-a-read-returns"></a>
 &lt;tt&gt;SqlGuid&lt;/tt&gt; and &lt;tt&gt;SqlTime&lt;/tt&gt;: what a read returns</h1>
 <ul>
-<li>**<code>SqlGuid</code> on SQLite.** SQLite stores a GUID as text. Reading a column whose text is not a GUID (see <code>SqlGuid::TryParse()</code>) as a <code>SqlGuid</code> fails with a <code>SqlException</code>, SQLSTATE <code>22018</code> (invalid character value for cast specification), through <code>GetColumn()</code> and a bound output column (the fetch fails). It used to read as the all-zero GUID. A <code>SqlVariant</code> read does not fail: the SQLite driver reports the column as text, so the variant holds a <code>SqlGuid</code> where the text is one, and the text as a <code>std::string</code> otherwise. A variant reads through the <code>SqlGuid</code> binder, and so fails with <code>22018</code>, only where the driver reports the column as <code>SQL_GUID</code>.</li>
+<li>**<code>SqlGuid</code> on SQLite.** SQLite stores a GUID as text. Reading a column whose text is not a GUID (see <code>SqlGuid::TryParse()</code>) as a <code>SqlGuid</code> fails with a <code>SqlException</code>, SQLSTATE <code>22018</code> (invalid character value for cast specification), through <code>GetColumn()</code> and a bound output column (the fetch fails), on the ODBC driver and the native SQLite3 driver alike. It used to read as the all-zero GUID. A <code>SqlVariant</code> read does not fail: the SQLite driver reports the column as text, so the variant holds a <code>SqlGuid</code> where the text is one, and the text as a <code>std::string</code> otherwise. A variant reads through the <code>SqlGuid</code> binder, and so fails with <code>22018</code>, only where the driver reports the column as <code>SQL_GUID</code>.</li>
 <li>**<code>SqlDate</code> and <code>SqlDateTime</code> with a negative year are not written.** SQLite would store text no reader accepts, SQL Server rejects such a date, and PostgreSQL stores a BC date its driver reads back without the sign; so binding one fails with a <code>SqlException</code>, SQLSTATE <code>22008</code>, also inside a <code>std::optional</code>, a <code>Field</code> or a <code>SqlVariant</code>. A batch checks every row first, also where it executes row by row (a column batch whose range is not contiguous or whose element type has no array binding, a row batch with a column that is not bound in place, an accessor that returns its value by value, or a driver without row-wise parameter arrays), so no row of it is stored. Years 0 to 9999 are written as before (PostgreSQL itself refuses year 0).</li>
-<li>**<code>SqlTime</code> carries whole seconds.** It is bound as <code>SQL_C_TYPE_TIME</code>, whose structure has no fraction, so after a read the fraction is always 0, on every database and path; a fraction set before writing is not stored.</li>
+<li>**<code>SqlTime</code> carries whole seconds.** It is bound as <code>SQL_C_TYPE_TIME</code>, whose structure has no fraction, so after a read the fraction is always 0, on every database and path; a fraction set before writing is not stored. The native SQLite3 driver matches this: it writes <code>HH:MM:SS</code> and drops a fraction it finds in stored time text when reading it as a <code>SqlTime</code>.</li>
 </ul>
 <h1><a class="anchor" id="integer-types-full-range-on-every-database"></a>
 Integer types: full range on every database</h1>
@@ -237,7 +307,9 @@ Integer types: full range on every database</h1>
 <p><b>SQLite databases written by an older version.</b> Before, <code>int8_t</code> -128..-1 was stored as 128..255 and a <code>uint32_t</code> above <code>INT32_MAX</code> as its negative 32-bit pattern (4294967295 as -1). Those rows read back unchanged: a read into <code>int8_t</code> takes 128..255 as -128..-1, and a read into <code>uint32_t</code> takes -2147483648..-1 as 2147483648..4294967295. The other narrow types (<code>uint8_t</code>, <code>int16_t</code>, <code>uint16_t</code>, <code>bool</code>, <code>char</code>) were stored as they are now. A query that compares such a column with a value (<code>WHERE c = ?</code> with -1) binds the true value, so it does not match the old rows until they are rewritten. Rewriting them once per affected column is recommended, not required for reading; both statements are idempotent:</p>
 <div class="fragment"><div class="line"><span class="keyword">UPDATE</span> <span class="stringliteral">&quot;Table&quot;</span> <span class="keyword">SET</span> <span class="stringliteral">&quot;SmallColumn&quot;</span> = <span class="stringliteral">&quot;SmallColumn&quot;</span> - <span class="stringliteral">256</span> <span class="keyword">WHERE</span> <span class="stringliteral">&quot;SmallColumn&quot;</span> <span class="keyword">BETWEEN</span> <span class="stringliteral">128</span> <span class="keyword">AND</span> <span class="stringliteral">255</span>;  <span class="comment">-- int8_t</span></div>
 <div class="line"><span class="keyword">UPDATE</span> <span class="stringliteral">&quot;Table&quot;</span> <span class="keyword">SET</span> <span class="stringliteral">&quot;LargeColumn&quot;</span> = <span class="stringliteral">&quot;LargeColumn&quot;</span> + <span class="stringliteral">4294967296</span> <span class="keyword">WHERE</span> <span class="stringliteral">&quot;LargeColumn&quot;</span> &lt; <span class="stringliteral">0</span>;          <span class="comment">-- uint32_t</span></div>
-</div><!-- fragment --><h1><a class="anchor" id="bool"></a>
+</div><!-- fragment --><p><b>The native SQLite3 driver</b> (<code>SqliteConnectInfo</code>) stores the true value of every integer type, with nothing to stage, and reads the rows an older version stored through ODBC the same way: <code>int8_t</code> takes 128..255 as -128..-1, <code>uint32_t</code> takes -2147483648..-1 as 2147483648..4294967295, anything else outside the type fails with <code>22003</code>. Every integer read follows the rule of the ODBC block prefetch, the ODBC path's default: a value that does not fit the type fails with <code>22003</code>, a real is truncated toward zero first, and a 64-bit type takes the stored bits. Text is read strictly, as an integer, a <code>double</code> or a <code>SqlNumeric&lt;P, S&gt;</code>, by one rule on every platform: text that starts with a digit, <code>-</code> or <code>.</code>, is no hexadecimal number and is wholly one number (&lsquo;'12&rsquo;<code>,</code>'1e3'<code>,</code>'1.5'<code>,</code>'.5'<code>, </code>'-.5'<code>,</code>'5.'<code>) reads as that number by the same rules; any other text (</code>'abc'<code>,</code>''<code>,</code>'12abc'<code>,</code>' 5'<code>,</code>'+5'<code>, </code>'0x10'<code>,</code>'nan'<code>,</code>'INF'<code>) and a blob read as NULL. All-digit text (with an optional</code>-<code>) is an integer: beyond the 64-bit signed range it reads exactly into a</code>uint64_t<code>where it fits and fails with</code>22003<code>for any other integer type, never rounded; a</code>double<code>takes the nearest double. Text with a fraction or an exponent follows the rule of a real: the nearest double, truncated toward zero for an integer type (so</code>'12345678901234567890.0'<code>into a</code>uint64_t<code>is the rounded double's value). Text whose real is subnormal (</code>'1e-310'<code>) or beyond the range of a</code>double<code>(</code>'1e400'<code>, </code>'1e-400'<code>) reads as NULL.</code>SqlDynamicNumeric<code>parses text as an exact decimal and refuses text that is none with</code>22003<code>, as the ODBC path does (the ODBC path reads</code>''` as 0).</p>
+<p>Through ODBC the SQLite ODBC driver reads text by its own prefix parse instead: the Windows build reads &lsquo;'12abc&rsquo;<code>as 12, </code>'1e3'<code>in a</code>TEXT<code>column as 1 when read as an integer,</code>' 5'<code>and</code>'+5'<code>as 5,</code>'0x10'<code>as 16, and</code>'nan'<code>and</code>'INF'<code> as a NaN and an infinity when read as a</code>double<code>;</code>'.5'<code>and</code>'-.5'<code>read as an integer are NULL through it and 0 natively. The block prefetch of an</code>INTEGER<code>column converts a cell that is no integer (a real such as 1.5, text such as</code>'12abc'<code>) through</code>SQL_C_SBIGINT`, which depends on the driver's build: the Windows build reads such a cell as NULL; another build may give the number truncated toward zero (1, 12).</p>
+<h1><a class="anchor" id="bool"></a>
 &lt;tt&gt;bool&lt;/tt&gt;</h1>
 <p>A <code>bool</code> is never written by the driver into the <code>bool</code> itself: a <code>bool</code> holding any byte but 0 or 1 is undefined behaviour, and PostgreSQL's driver converts a number to <code>SQL_C_BIT</code> by writing its low byte (2 as 2, -1 as 0xFF, 256 as 0). A per-row read (<code>GetColumn</code>, a bound column, <code>ExecuteDirectScalar</code>, <code>SqlRowIterator</code>) reads into a value the statement stages, through the C type that fits the column's described SQL type (a <code>SqlVariant</code> reads a column described as <code>SQL_BIT</code> through the same <code>bool</code> read):</p>
 <table class="markdownTable">
@@ -250,7 +322,7 @@ Integer types: full range on every database</h1>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone">text and anything else   </td><td class="markdownTableBodyNone"><code>SQL_C_BIT</code>   </td><td class="markdownTableBodyNone">byte 1 / 0 (0xFF as -1 above); else <code>22003</code>   </td></tr>
 </table>
-<p>The block prefetch, including a prefetched <code>SqlVariant</code> of a bit column, applies the same rule to the number it holds, so a single read gives the same result with and without prefetch on every database: anything but 0 and 1 (and -1 on PostgreSQL) fails with <code>22003</code>. Text goes through <code>SQL_C_BIT</code> because the drivers parse &lsquo;'true&rsquo;<code>only there (through</code>SQL_C_SBIGINT<code>SQLite reports it as</code>NULL<code>and PostgreSQL as 0). On SQLite, text in a column described as integer or bit (</code>'true'<code>in a</code>BOOLEAN<code>column) therefore reads as</code>NULL<code>, per row as under prefetch; earlier versions read it as</code>true<code>per row. Choosing the C type costs a look-up of the column's type, which the statement asks the driver once per result set and column; a column bound before</code>Execute()<code>describes the prepared statement. A</code>NULL<code>read into a bound non-optional</code>bool<code>sets it to</code>false`, as the block prefetch does.</p>
+<p>The block prefetch, including a prefetched <code>SqlVariant</code> of a bit column, applies the same rule to the number it holds, so a single read gives the same result with and without prefetch on every database: anything but 0 and 1 (and -1 on PostgreSQL) fails with <code>22003</code>. Text goes through <code>SQL_C_BIT</code> because the drivers parse <code>'true'</code> only there (through <code>SQL_C_SBIGINT</code> SQLite reports it as <code>NULL</code> and PostgreSQL as 0). On SQLite, text in a column described as integer or bit (<code>'true'</code> in a <code>BOOLEAN</code> column) therefore reads as <code>NULL</code>, per row as under prefetch; earlier versions read it as <code>true</code> per row. Choosing the C type costs a look-up of the column's type, which the statement asks the driver once per result set and column; a column bound before <code>Execute()</code> describes the prepared statement. A <code>NULL</code> read into a bound non-optional <code>bool</code> sets it to <code>false</code>, as the block prefetch does.</p>
 <p><b>PostgreSQL: a boolean true as -1.</b> psqlODBC with the connection option <code>TrueIsMinus1=1</code> reports a <code>BOOLEAN</code> true as -1 (through <code>SQL_C_BIT</code> the byte 0xFF). Since the option is not visible to the library, a <code>bool</code> read on PostgreSQL accepts -1 as <code>true</code> whatever the connection string says (<code>SqlQueryFormatter::BooleanTrueMayBeMinusOne</code>); in particular, -1 in an <code>INTEGER</code> or <code>BIGINT</code> column reads as <code>true</code> there, where it fails with <code>22003</code> on SQL Server and SQLite. For single reads, any other number (2, 255, 256, -2 …) still fails with <code>22003</code>; the row-wise fetch below takes what the driver writes instead.</p>
 <p><b>The row-wise fetch differs.</b> <code>FetchAllRowWise</code> — and the DataMapper's <code>All()</code>, <code>First(n)</code>, <code>Range()</code> and the two-record JOIN, which use it for a record whose columns are all fixed-width — binds each record's <code>bool</code> in place as <code>SQL_C_BIT</code>, so it takes what the driver's bit conversion writes, then checks that byte before the record is used: 0 and 1 read as they are, 0xFF as <code>true</code> on PostgreSQL, any other byte fails with <code>22003</code>. For a number other than 0 or 1 that means:</p>
 <ul>
@@ -271,6 +343,11 @@ Integer types: full range on every database</h1>
 <td class="markdownTableBodyNone">-1   </td><td class="markdownTableBodyNone"><code>22003</code> (<code>true</code> on PostgreSQL)   </td><td class="markdownTableBodyNone"><code>22003</code>   </td><td class="markdownTableBodyNone"><code>true</code>   </td><td class="markdownTableBodyNone"><code>false</code>   </td></tr>
 </table>
 <p>When a row-wise block fails, the vector keeps the rows of the blocks before it, and none of the failing block.</p>
+<p><b>The native SQLite3 driver</b> reads a <code>bool</code> by the stored value's storage class, by the rule of a single read: an integer 0 or 1, a real in [0, 2) as its integral part, any other number <code>22003</code>. Text and a blob read as NULL in every column, as the SQLite ODBC driver reports them in a column described as integer or bit. It has no row-wise fetch: every read is a single read, the DataMapper's <code>All()</code> included. Two differences to the ODBC path remain:</p>
+<ul>
+<li>Text in a column described as text (<code>TEXT</code>, <code>VARCHAR</code>) reads as NULL natively. Through ODBC the driver parses it leniently: &lsquo;'true&rsquo;<code>,</code>'T'<code>,</code>'Y'<code>and</code>'1'<code>..</code>'9'<code>read</code>true<code>, any other text (</code>'no'<code>,</code>'0'<code>,</code>''<code>)</code>false<code>. The native driver does not copy that parse; read such a column as text and decide in the application.</code></li>
+<li><code>A real in a</code>BOOLEAN<code>column (1.5) reads</code>true<code>natively. The Windows build of the SQLite ODBC driver answers a fraction read as an integer with NULL; another build may convert it to 1,</code>true`.</li>
+</ul>
 <h1><a class="anchor" id="sqlnumericprecision-scale-precision-limits"></a>
 &lt;tt&gt;SqlNumeric&lt;Precision, Scale&gt;&lt;/tt&gt; precision limits</h1>
 <p><code>Precision</code> is a count of <b>decimal digits</b>. It may be at most <code>Lightweight::SqlMaxNumericPrecision</code>, which is <b>19 on every supported toolchain</b>:</p>
@@ -339,14 +416,15 @@ How &lt;tt&gt;SqlVariant&lt;/tt&gt; decides which alternative to fill</h1>
 </table>
 <h2><a class="anchor" id="sqlite-a-cell-whose-value-is-not-of-its-columns-type"></a>
 SQLite: a cell whose value is not of its column's type</h2>
-<p>SQLite lets a cell hold a value of another type than its column's, such as the text &lsquo;'hello&rsquo;<code>in an</code>INTEGER` column. The SQLite ODBC driver reports such a cell as NULL when it is read as the column's type. The per-row variant read then reads the cell again as text, so it comes back as the text, and a real NULL stays NULL.</p>
-<p><b>Known limit.</b> A block-prefetched result set cannot read a cell again. A raw <code>cursor.GetColumn&lt;SqlVariant&gt;(column)</code> on a SQLite result set that was already block-prefetched reads such a cell as NULL. The following read it as text:</p>
+<p>SQLite lets a cell hold a value of another type than its column's, such as the text <code>'hello'</code> in an <code>INTEGER</code> column. The SQLite ODBC driver reports such a cell as NULL when it is read as the column's type. The per-row variant read then reads the cell again as text, so it comes back as the text, and a real NULL stays NULL.</p>
+<p><b>Known limit.</b> A block-prefetched result set cannot read a cell again. A raw <code>cursor.GetColumn&lt;SqlVariant&gt;(column)</code> on a SQLite result set that was already block-prefetched reads such a cell as NULL: text in an <code>INTEGER</code> or <code>BOOLEAN</code> column, and text in a <code>DATE</code> or <code>TIMESTAMP</code> column, which the block binds as a date or timestamp. Text in a <code>TIME</code> column is kept, because the block binds it as text (measured with the Windows build of the SQLite ODBC driver). The following read such a cell as text:</p>
 <ul>
 <li><code>SqlVariantRowCursor</code>, and <code>DataMapper::Query&lt;SqlVariantRow&gt;()</code>, which reads through it;</li>
 <li><code>ExecuteDirectScalar&lt;SqlVariant&gt;()</code>;</li>
 <li>any read on a connection with <code>SetDefaultPrefetchDepth(1)</code>.</li>
 </ul>
 <p><code>SqlVariantRowCursor</code> and <code>ExecuteDirectScalar&lt;SqlVariant&gt;()</code> keep the result set on the per-row path on SQLite. SQL Server and PostgreSQL enforce column types, so no such cell exists there.</p>
+<p>The native SQLite3 driver has no block prefetch, so the limit does not apply to it: it reads such a cell by its storage class (text as <code>std::string</code>, a real as <code>double</code>, a blob as <code>SqlBinary</code>). Two cells still read differently through ODBC: a real in an <code>INTEGER</code> or <code>BOOLEAN</code> column (the text of the real with the Windows build of the driver, or the integer or <code>bool</code> another build may convert it to) and a blob in a text column (the text of its SQL literal, &lsquo;X'0102&rsquo;`).</p>
 <h1><a class="anchor" id="sqldynamicnumeric-exact-decimals-in-a-sqlvariant"></a>
 &lt;tt&gt;SqlDynamicNumeric&lt;/tt&gt;: exact decimals in a &lt;tt&gt;SqlVariant&lt;/tt&gt;</h1>
 <p><code>SqlNumeric&lt;Precision, Scale&gt;</code> fixes both at compile time. A value arriving through a <code>SqlVariant</code> learns its precision and scale from the result-set metadata instead, so DECIMAL/NUMERIC columns fill a <code>SqlDynamicNumeric</code>, which carries them alongside the value.</p>

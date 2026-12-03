@@ -110,6 +110,11 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a066abf8c9d7c35374587d6fe850d8d2d" id="r_a066abf8c9d7c35374587d6fe850d8d2d"><td class="memItemLeft" align="right" valign="top">std::size_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a066abf8c9d7c35374587d6fe850d8d2d">memoryLimitBytes</a> = 0</td></tr>
 <tr class="memdesc:a066abf8c9d7c35374587d6fe850d8d2d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Memory limit in bytes (0 = auto-detect from system).  <br /></td></tr>
 <tr class="separator:a066abf8c9d7c35374587d6fe850d8d2d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0fd4b238ab3f6cfd63abdbf9c9394fff" id="r_a0fd4b238ab3f6cfd63abdbf9c9394fff"><td class="memItemLeft" align="right" valign="top">std::size_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a0fd4b238ab3f6cfd63abdbf9c9394fff">maxEntryBytes</a> = 1024ULL * 1024 * 1024</td></tr>
+<tr class="separator:a0fd4b238ab3f6cfd63abdbf9c9394fff"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3a99cbd1e802aa34f07233a4fc4c9214" id="r_a3a99cbd1e802aa34f07233a4fc4c9214"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../d0/d95/group__Backup.html#ga0ed2bbc63827e3c0acd7c2dff53c88f9">RefusedColumnDefault</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a3a99cbd1e802aa34f07233a4fc4c9214">refusedColumnDefault</a> = <a class="el" href="../../d0/d95/group__Backup.html#gga0ed2bbc63827e3c0acd7c2dff53c88f9ace1c88f78b3c4522d81409dd7f7f4261">RefusedColumnDefault::FailTable</a></td></tr>
+<tr class="memdesc:a3a99cbd1e802aa34f07233a4fc4c9214"><td class="mdescLeft">&#160;</td><td class="mdescRight">What to do with a column default the target dialect does not accept from an archive.  <br /></td></tr>
+<tr class="separator:a3a99cbd1e802aa34f07233a4fc4c9214"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:af43bd7f7afe738d0d1b0cd4b0e6601ba" id="r_af43bd7f7afe738d0d1b0cd4b0e6601ba"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#af43bd7f7afe738d0d1b0cd4b0e6601ba">schemaOnly</a> = false</td></tr>
 <tr class="memdesc:af43bd7f7afe738d0d1b0cd4b0e6601ba"><td class="mdescLeft">&#160;</td><td class="mdescRight">If true, only recreate schema without importing data.  <br /></td></tr>
 <tr class="separator:af43bd7f7afe738d0d1b0cd4b0e6601ba"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -117,7 +122,7 @@ Public Attributes</h2></td></tr>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Configuration for restore operations including memory management. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00108">108</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00119">119</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 </div><h2 class="groupheader">Member Data Documentation</h2>
 <a id="a537031b2f22d3a8b8372965543208aee" name="a537031b2f22d3a8b8372965543208aee"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a537031b2f22d3a8b8372965543208aee">&#9670;&#160;</a></span>batchSize</h2>
@@ -132,7 +137,7 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Batch size for insert operations (rows per batch). Default: 0 (auto-calculated based on available memory). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00112">112</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00123">123</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
 </div>
 </div>
@@ -149,7 +154,7 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>The rows after which a chunk's transaction is committed and a new one begun, on a database whose formatter bounds bulk-load transactions (SQLite, whose write-ahead log grows with the open transaction); elsewhere a chunk commits as one transaction. 0 commits once per chunk. Once a row of a chunk failed, the chunk commits batch by batch instead. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00118">118</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00129">129</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
 </div>
 </div>
@@ -166,7 +171,7 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Database page cache size in KB (used for SQLite PRAGMA cache_size, could be extended for other DBMS memory hints). Default: 65536 (64MB). Set to 0 to use database default. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00123">123</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00134">134</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
 </div>
 </div>
@@ -184,7 +189,43 @@ Public Attributes</h2></td></tr>
 
 <p>Memory limit in bytes (0 = auto-detect from system). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00126">126</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00137">137</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a0fd4b238ab3f6cfd63abdbf9c9394fff" name="a0fd4b238ab3f6cfd63abdbf9c9394fff"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0fd4b238ab3f6cfd63abdbf9c9394fff">&#9670;&#160;</a></span>maxEntryBytes</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::size_t Lightweight::SqlBackup::RestoreSettings::maxEntryBytes = 1024ULL * 1024 * 1024</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>The largest uncompressed size of one archive entry that restore reads into memory: a data chunk, <code>metadata.json</code> or <code>checksums.json</code> (these two at most 64 MiB in any case). An archive states each entry's size itself, so a larger one is refused before memory is set aside for it: a data chunk as an unreadable chunk of its table, <code>metadata.json</code> or <code>checksums.json</code> by failing the restore. dbtool sets it with <code>--max-entry-size</code>.</p>
+<p>Default: 1 GiB, 100 times the default <a class="el" href="../../d9/dd5/structLightweight_1_1SqlBackup_1_1BackupSettings.html#ad359ecfef33012f655714230699a4308">BackupSettings::chunkSizeBytes</a>. A chunk ends after the row that reaches that limit, so a single large value can take it well past it; raise this for archives of tables holding values near the limit, or taken with a larger chunk size. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00148">148</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a3a99cbd1e802aa34f07233a4fc4c9214" name="a3a99cbd1e802aa34f07233a4fc4c9214"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3a99cbd1e802aa34f07233a4fc4c9214">&#9670;&#160;</a></span>refusedColumnDefault</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d0/d95/group__Backup.html#ga0ed2bbc63827e3c0acd7c2dff53c88f9">RefusedColumnDefault</a> Lightweight::SqlBackup::RestoreSettings::refusedColumnDefault = <a class="el" href="../../d0/d95/group__Backup.html#gga0ed2bbc63827e3c0acd7c2dff53c88f9ace1c88f78b3c4522d81409dd7f7f4261">RefusedColumnDefault::FailTable</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>What to do with a column default the target dialect does not accept from an archive. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00151">151</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
 </div>
 </div>
@@ -202,7 +243,7 @@ Public Attributes</h2></td></tr>
 
 <p>If true, only recreate schema without importing data. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00129">129</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00154">154</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
 </div>
 </div>

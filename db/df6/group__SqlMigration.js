@@ -32,7 +32,7 @@ var group__SqlMigration =
       [ "failedStepIndex", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#aaff64552c326188435a7f8217ca3ff88", null ],
       [ "failedSql", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#a171522a1b7c4ee9d70347673a27c3d34", null ],
       [ "sqlState", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#a787dda752e27a7b9082e646894506d41", null ],
-      [ "nativeErrorCode", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#af8f720d9dd64e90ceafeb0ebfcce9108", null ]
+      [ "nativeErrorCode", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#a20a7f54358cff76d2b5d7d195c8f487e", null ]
     ] ],
     [ "Lightweight::SqlMigration::MigrationStatus", "d8/d37/structLightweight_1_1SqlMigration_1_1MigrationStatus.html", [
       [ "appliedCount", "d8/d37/structLightweight_1_1SqlMigration_1_1MigrationStatus.html#a1ac8a6b73ea294f3a7bee66b97feb2c1", null ],

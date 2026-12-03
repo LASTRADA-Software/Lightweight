@@ -108,10 +108,10 @@ Public Member Functions</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
 <tr class="memitem:a030aebd35627204749f0a6a1959b1ec0" id="r_a030aebd35627204749f0a6a1959b1ec0"><td class="memItemLeft" align="right" valign="top">std::uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/d7d/structLightweight_1_1SqlOperationStatistics.html#a030aebd35627204749f0a6a1959b1ec0">succeeded</a> {}</td></tr>
-<tr class="memdesc:a030aebd35627204749f0a6a1959b1ec0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Number of operations that completed without raising an ODBC error.  <br /></td></tr>
+<tr class="memdesc:a030aebd35627204749f0a6a1959b1ec0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Number of operations that completed without raising an error.  <br /></td></tr>
 <tr class="separator:a030aebd35627204749f0a6a1959b1ec0"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a938239d2dcd83da1bfc6408536aac72d" id="r_a938239d2dcd83da1bfc6408536aac72d"><td class="memItemLeft" align="right" valign="top">std::uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/d7d/structLightweight_1_1SqlOperationStatistics.html#a938239d2dcd83da1bfc6408536aac72d">failed</a> {}</td></tr>
-<tr class="memdesc:a938239d2dcd83da1bfc6408536aac72d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Number of operations that raised an ODBC error.  <br /></td></tr>
+<tr class="memdesc:a938239d2dcd83da1bfc6408536aac72d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Number of operations that raised an error.  <br /></td></tr>
 <tr class="separator:a938239d2dcd83da1bfc6408536aac72d"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a327c97e76f35bc0417fa3e591be97d6c" id="r_a327c97e76f35bc0417fa3e591be97d6c"><td class="memItemLeft" align="right" valign="top">std::uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/d7d/structLightweight_1_1SqlOperationStatistics.html#a327c97e76f35bc0417fa3e591be97d6c">retried</a> {}</td></tr>
 <tr class="separator:a327c97e76f35bc0417fa3e591be97d6c"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -122,7 +122,7 @@ Public Attributes</h2></td></tr>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Aggregated counters and latency for one <a class="el" href="../../d9/d8a/group__CoreApi.html#ga8637d070f06ecc36b5699c5b7ea1b102">SqlStatisticsOperation</a> class. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00133">133</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00135">135</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="a2d30f22a4897c064c5cc087e5c4ae56a" name="a2d30f22a4897c064c5cc087e5c4ae56a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a2d30f22a4897c064c5cc087e5c4ae56a">&#9670;&#160;</a></span>Total()</h2>
@@ -149,9 +149,9 @@ Public Attributes</h2></td></tr>
 <p>Retrieves the total number of operations recorded.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>succeeded + failed</code>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00152">152</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00154">154</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00139">failed</a>, and <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00136">succeeded</a>.</p>
+<p class="reference">References <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00141">failed</a>, and <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00138">succeeded</a>.</p>
 
 </div>
 </div>
@@ -168,11 +168,11 @@ Public Attributes</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Number of operations that completed without raising an ODBC error. </p>
+<p>Number of operations that completed without raising an error. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00136">136</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00138">138</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00152">Total()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00154">Total()</a>.</p>
 
 </div>
 </div>
@@ -188,11 +188,11 @@ Public Attributes</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Number of operations that raised an ODBC error. </p>
+<p>Number of operations that raised an error. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00139">139</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00141">141</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00152">Total()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00154">Total()</a>.</p>
 
 </div>
 </div>
@@ -209,7 +209,7 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Number of operations that were transparently retried (e.g. a stale prepared statement re-prepared and re-executed). A retried operation is counted once here <em>and</em> once in <a class="el" href="../../d4/d7d/structLightweight_1_1SqlOperationStatistics.html#a030aebd35627204749f0a6a1959b1ec0">succeeded</a> or <a class="el" href="../../d4/d7d/structLightweight_1_1SqlOperationStatistics.html#a938239d2dcd83da1bfc6408536aac72d">failed</a> according to its final outcome. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00144">144</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00146">146</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>
@@ -227,7 +227,7 @@ Public Attributes</h2></td></tr>
 
 <p>Latency distribution across both successful and failed operations. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00147">147</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html#l00149">149</a> of file <a class="el" href="../../d9/d4f/SqlStatistics_8hpp_source.html">SqlStatistics.hpp</a>.</p>
 
 </div>
 </div>

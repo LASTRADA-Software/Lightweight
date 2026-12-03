@@ -9,6 +9,7 @@ var searchData=
   ['queryserverversion_6',['QueryServerVersion',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a8513eaca58ba6015cecfd88973c18d4b',1,'Lightweight::SqlQueryFormatter']]],
   ['querysingle_7',['QuerySingle',['../de/d61/classLightweight_1_1DataMapper.html#a8a3bba1c99cbcff0f62611141fd1c219',1,'Lightweight::DataMapper']]],
   ['querysingleasync_8',['QuerySingleAsync',['../de/d61/classLightweight_1_1DataMapper.html#a491f414bc1e2179dd7bad850142a2c89',1,'Lightweight::DataMapper']]],
-  ['querytimeout_9',['QueryTimeout',['../db/dad/classLightweight_1_1SqlStatement.html#a92acae8f6ca99259600b45172a3f975b',1,'Lightweight::SqlStatement']]],
-  ['quoteidentifier_10',['QuoteIdentifier',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a6dd5d1a4e6a675a2ebe3372e84588b16',1,'Lightweight::SqlQueryFormatter']]]
+  ['querytimeout_9',['querytimeout',['../db/dad/classLightweight_1_1SqlStatement.html#a92acae8f6ca99259600b45172a3f975b',1,'Lightweight::SqlStatement::QueryTimeout()'],['../d7/d9b/Dispatch_8hpp.html#a5544b461edac2609d43bec5b348ff8a8',1,'Lightweight::Driver::QueryTimeout()'],['../d2/d87/Odbc_2Statement_8hpp.html#a54b7079d07b84195b896e6b326773db2',1,'Lightweight::Driver::Odbc::QueryTimeout()'],['../d9/d91/Sqlite3_2Statement_8hpp.html#ac2822ffbe63882bfc38ab21e95a49f35',1,'Lightweight::Driver::Sqlite3::QueryTimeout()']]],
+  ['quotebracketidentifier_10',['QuoteBracketIdentifier',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ae9336619fc842cbf9c73b15b8b9ccb40',1,'Lightweight::SqlQueryFormatter']]],
+  ['quoteidentifier_11',['QuoteIdentifier',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a6dd5d1a4e6a675a2ebe3372e84588b16',1,'Lightweight::SqlQueryFormatter']]]
 ];

@@ -144,7 +144,7 @@ Public Attributes</h2></td></tr>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Bounded failure report for one table. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00490">490</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00515">515</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="a8a4532783b7f2533ee0abbff7f804020" name="a8a4532783b7f2533ee0abbff7f804020"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a8a4532783b7f2533ee0abbff7f804020">&#9670;&#160;</a></span>HasFailures()</h2>
@@ -170,9 +170,9 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <dl class="section return"><dt>Returns</dt><dd>true if anything failed for this table. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00514">514</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00539">539</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00497">failedRowCount</a>, <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00499">failedRowRanges</a>, <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00509">tableFailure</a>, <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00511">unreadableChunks</a>, and <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00507">valueFailures</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00522">failedRowCount</a>, <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00524">failedRowRanges</a>, <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00534">tableFailure</a>, <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00536">unreadableChunks</a>, and <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00532">valueFailures</a>.</p>
 
 </div>
 </div>
@@ -200,11 +200,11 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <dl class="section return"><dt>Returns</dt><dd>The number of cells of this table restored as NULL, over all columns. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00521">521</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00546">546</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00507">valueFailures</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00532">valueFailures</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00531">FailureSummary()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00556">FailureSummary()</a>.</p>
 
 </div>
 </div>
@@ -232,9 +232,9 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <dl class="section return"><dt>Returns</dt><dd>The one-line summary of this table's failures, <code>"&lt;n&gt; rows failed, &lt;m&gt; cells set to NULL"</code> (<code>"1 row failed"</code>, <code>"1 cell set to NULL"</code> for a count of 1). </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00531">531</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00556">556</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00497">failedRowCount</a>, and <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00521">NulledCellCount()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00522">failedRowCount</a>, and <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00546">NulledCellCount()</a>.</p>
 
 </div>
 </div>
@@ -253,7 +253,7 @@ Public Attributes</h2></td></tr>
 
 <p>Name of the table. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00493">493</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00518">518</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
 </div>
 </div>
@@ -270,9 +270,9 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Total number of rows that failed to restore. For a table that failed as a whole, the rows of the archive that did not reach the target; that is 0 if the archive does not know the table's row count, while tableFailure is still set. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00497">497</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00522">522</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00531">FailureSummary()</a>, and <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00514">HasFailures()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00556">FailureSummary()</a>, and <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00539">HasFailures()</a>.</p>
 
 </div>
 </div>
@@ -290,9 +290,9 @@ Public Attributes</h2></td></tr>
 
 <p>Ranges of failed rows, capped at MaxReportedRowRanges. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00499">499</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00524">524</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00514">HasFailures()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00539">HasFailures()</a>.</p>
 
 </div>
 </div>
@@ -310,7 +310,7 @@ Public Attributes</h2></td></tr>
 
 <p>Failed rows not represented in failedRowRanges because the cap was reached. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00501">501</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00526">526</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
 </div>
 </div>
@@ -328,7 +328,7 @@ Public Attributes</h2></td></tr>
 
 <p>Distinct failure reasons, capped at MaxReportedReasons. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00503">503</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00528">528</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
 </div>
 </div>
@@ -346,7 +346,7 @@ Public Attributes</h2></td></tr>
 
 <p>Failures not represented in reasons because the cap was reached. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00505">505</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00530">530</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
 </div>
 </div>
@@ -364,9 +364,9 @@ Public Attributes</h2></td></tr>
 
 <p>Per-column value conversion failures. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00507">507</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00532">532</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00514">HasFailures()</a>, and <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00521">NulledCellCount()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00539">HasFailures()</a>, and <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00546">NulledCellCount()</a>.</p>
 
 </div>
 </div>
@@ -384,9 +384,9 @@ Public Attributes</h2></td></tr>
 
 <p>Set if the whole table failed; holds the first reason. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00509">509</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00534">534</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00514">HasFailures()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00539">HasFailures()</a>.</p>
 
 </div>
 </div>
@@ -404,9 +404,9 @@ Public Attributes</h2></td></tr>
 
 <p>Number of chunks of this table that could not be read. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00511">511</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00536">536</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00514">HasFailures()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00539">HasFailures()</a>.</p>
 
 </div>
 </div>

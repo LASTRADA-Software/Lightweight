@@ -131,8 +131,8 @@ Public Member Functions</h2></td></tr>
 <tr class="separator:a74d79bd3f0b8607d9a6d1cee9c478f7c inherit pub_methods_classLightweight_1_1Async_1_1IAsyncBackend"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Portable async backend that offloads blocking ODBC work to a worker thread.</p>
-<p>Every blocking operation for the connection runs on a per-connection <a class="el" href="../../dc/d8e/classLightweight_1_1Async_1_1StrandExecutor.html">StrandExecutor</a> (so the connection is serialized), and the awaiting coroutine resumes on the injected resume scheduler. This backend works with every ODBC driver on every platform and is the fallback whenever native driver async is unavailable.</p>
+<div class="textblock"><p>Portable async backend that offloads blocking database work to a worker thread.</p>
+<p>Every blocking operation for the connection runs on a per-connection <a class="el" href="../../dc/d8e/classLightweight_1_1Async_1_1StrandExecutor.html">StrandExecutor</a> (so the connection is serialized), and the awaiting coroutine resumes on the injected resume scheduler. This backend works with every driver on every platform and is the fallback whenever native driver async is unavailable.</p>
 <p>This type is header-only (all members are inline), so it is intentionally not marked with the DLL export macro. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../db/d48/ThreadOffloadBackend_8hpp_source.html#l00021">21</a> of file <a class="el" href="../../db/d48/ThreadOffloadBackend_8hpp_source.html">ThreadOffloadBackend.hpp</a>.</p>
@@ -207,7 +207,7 @@ Public Member Functions</h2></td></tr>
   </tr>
 </table>
 </div><div class="memdoc">
-<p>The serializing executor for this connection; blocking work is offloaded here so the connection's ODBC handle is only ever touched by one thread at a time. </p>
+<p>The serializing executor for this connection; blocking work is offloaded here so the connection, its statements and their destruction are used by one thread at a time. </p>
 
 <p>Implements <a class="el" href="../../dd/db3/classLightweight_1_1Async_1_1IAsyncBackend.html#af16af5750032dc8798380d359167f065">Lightweight::Async::IAsyncBackend</a>.</p>
 

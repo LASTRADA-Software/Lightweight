@@ -192,7 +192,7 @@ $(document).ready(function(){initNavTree('d3/dac/md__2home_2runner_2work_2Lightw
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><code>is_unique</code>   </td><td class="markdownTableBodyNone">Boolean   </td><td class="markdownTableBodyNone"><code>true</code> if the column has a unique constraint.    </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><code>default_value</code>   </td><td class="markdownTableBodyNone">String   </td><td class="markdownTableBodyNone">(Optional) The default value expression.    </td></tr>
+<td class="markdownTableBodyNone"><code>default_value</code>   </td><td class="markdownTableBodyNone">String   </td><td class="markdownTableBodyNone">(Optional) The default value as SQL text, as the source database's catalog reports it. Restore applies it only in the forms of section 2.3.1; see there for what happens to any other.    </td></tr>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><code>size</code>   </td><td class="markdownTableBodyNone">Integer   </td><td class="markdownTableBodyNone">(Optional) Size for <code>varchar</code>, <code>binary</code>, etc.    </td></tr>
 <tr class="markdownTableRowOdd">
@@ -202,6 +202,29 @@ $(document).ready(function(){initNavTree('d3/dac/md__2home_2runner_2work_2Lightw
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>scale</code>   </td><td class="markdownTableBodyNone">Integer   </td><td class="markdownTableBodyNone">(Optional) Scale for <code>decimal</code>.   </td></tr>
 </table>
+<h3><a class="anchor" id="autotoc_md231-column-defaults-on-restore"></a>
+2.3.1 Column Defaults on Restore</h3>
+<p>A default is SQL text that the target database evaluates on every insert that omits the column, with the rights of the inserting session; an archive is untrusted input. Restore therefore accepts a default only in the forms the target database's own catalog reports, checked against the target's dialect, and writes it into <code>CREATE TABLE</code> within parentheses (<code>DEFAULT (...)</code>). The check models two readers of the text: the database's lexer (quoted text, white space, comments, where a token ends) and the ODBC driver's own scan of the statement for <code>?</code> parameter markers and <code>{...}</code> escape sequences, which tracks plain <code>'...'</code> literals like the database but not every other quoted form (the SQLite driver does not read <code>[name]</code> as quoted; psqlODBC misreads some <code>E'...'</code> literals). Accepted text reads as one value to both, so the closing parenthesis ends it. The drivers' scans were measured on the SQLite ODBC driver 0.99991, psqlODBC 16.00.0000 (PostgreSQL Unicode) and Microsoft ODBC Driver 18 for SQL Server (msodbcsql18.dll 2018.187.1.1); other drivers and versions - FreeTDS, ODBC Driver 17 for SQL Server, older psqlODBC - were not. What the check does not model: a driver that converts the statement text to another code page (Lightweight hands SQL Server and PostgreSQL the text as UTF-16 and the SQLite driver as UTF-8 bytes unchanged), and a PostgreSQL session whose <code>standard_conforming_strings</code> is not on - every restore session that runs statements (the one that creates the schema, the workers that load the data, the ones that create indexes and foreign keys) sets it on first, and psqlODBC follows the setting. On SQLite, the sessions that create the schema and load the data set <code>synchronous = OFF</code>, <code>journal_mode = WAL</code> and <code>foreign_keys = OFF</code> (the workers also the page cache); the sessions that create indexes and foreign keys keep the database's settings. All three databases report a default restored this way as they reported the original, so a later backup records the same text.</p>
+<p>Accepted, optionally within parentheses, with nothing after the value and only spaces and tabs between its tokens:</p>
+<ul>
+<li>a string literal, <code>'...'</code> with <code>''</code> for a quote inside it; a backslash in it is an ordinary character (restore sets PostgreSQL's <code>standard_conforming_strings</code> on for its sessions). Prefixes: <code>X'..'</code> on SQLite; <code>X'..'</code>, <code>B'..'</code> and <code>N'..'</code> on PostgreSQL (not <code>E'..'</code>, which <code>pg_get_expr</code> never writes); <code>N'..'</code> on SQL Server. <code>X'..'</code> and <code>B'..'</code> hold digits only. SQLite also takes its legacy <code>"text"</code>, which restore writes as <code>'text'</code>, without <code>{</code>, <code>}</code> and <code>?</code>;</li>
+<li>a number, optionally signed, with fraction and exponent; on SQL Server also <code>0x...</code>;</li>
+<li><code>NULL</code>, <code>TRUE</code>, <code>FALSE</code>, <code>CURRENT_TIMESTAMP</code>, <code>CURRENT_DATE</code>, <code>CURRENT_TIME</code> (SQLite, PostgreSQL), <code>LOCALTIMESTAMP</code>, <code>LOCALTIME</code>, <code>CURRENT_USER</code>, <code>SESSION_USER</code>, <code>CURRENT_ROLE</code> (PostgreSQL), <code>NULL</code> and <code>CURRENT_TIMESTAMP</code> (SQL Server); on PostgreSQL <code>CURRENT_TIMESTAMP</code>, <code>CURRENT_TIME</code>, <code>LOCALTIMESTAMP</code> and <code>LOCALTIME</code> also with a precision, <code>(3)</code>;</li>
+<li>a call, with values of these forms as arguments, of <code>datetime</code>, <code>date</code>, <code>time</code>, <code>strftime</code>, <code>julianday</code>, <code>unixepoch</code> (SQLite); <code>now</code>, <code>clock_timestamp</code>, <code>statement_timestamp</code>, <code>transaction_timestamp</code>, <code>gen_random_uuid</code>, <code>uuid_generate_v4</code>, <code>nextval</code>, <code>timezone</code> (PostgreSQL); <code>getdate</code>, <code>getutcdate</code>, <code>sysdatetime</code>, <code>sysutcdatetime</code>, <code>sysdatetimeoffset</code>, <code>newid</code>, <code>newsequentialid</code> (SQL Server). Only these unqualified names: a schema-qualified call, such as <code>extensions.uuid_generate_v4()</code>, and the functions that read the session's user or host (<code>suser_sname()</code>, <code>user_name()</code>, <code>host_name()</code>) are refused;</li>
+<li><code>CAST(value AS type)</code>; on PostgreSQL also <code>value::type</code> and <code>ARRAY[value, ...]</code>; on SQL Server also <code>CONVERT(type, value[, style])</code> and <code>NEXT VALUE FOR sequence</code>. A type or sequence is a name (quoted or not, also qualified; <code>[name]</code> on SQL Server only), the words that continue it (<code>character varying</code>, <code>timestamp without time zone</code>), an optional size and, on PostgreSQL, <code>[]</code>. A quoted name holds no <code>{</code>, <code>}</code> or <code>?</code>.</li>
+</ul>
+<p>Any other default - a call of another function, an operator, a subquery, a second clause after the value, a comment (<code>--</code>, <code>/*</code>) or a control character anywhere in the text, a line break among them and inside a literal too, or <code>{</code>, <code>}</code> or <code>?</code> outside a plain string literal - is refused, with an error naming the table and column, and that table is not restored: an existing table of that name is left alone, with its own constraints (a foreign key of it that references a table the restore recreates goes with that table's cascading drop). The other tables restore, but a refused table makes the restore incomplete: foreign keys and indexes are then applied to no table, and the restore reports an error. <code>--drop-refused-defaults</code> gets a complete restore.</p>
+<p>With <code>RestoreSettings::refusedColumnDefault = RefusedColumnDefault::DropDefault</code> (<code>dbtool restore --drop-refused-defaults</code>) the table is restored without that default instead, with a warning.</p>
+<p>This refuses some defaults a database does report, which earlier versions restored:</p>
+<ul>
+<li>a string default holding a line break or another control character (SQLite reports <code>dflt_value</code> as the table declares it);</li>
+<li>on SQLite, a type in brackets (<code>CAST(1 AS [INTEGER])</code>);</li>
+<li>a quoted type or sequence name holding <code>{</code>, <code>}</code> or <code>?</code>;</li>
+<li>a SQLite <code>"text"</code> default holding <code>{</code>, <code>}</code> or <code>?</code>;</li>
+<li>on PostgreSQL, an <code>E'...'</code> literal.</li>
+</ul>
+<p>An archive holding one restores that table only with <code>--drop-refused-defaults</code>.</p>
+<p>Names (tables, schemas, columns, keys, indexes) may hold any character but a control character (0x00-0x1F, 0x7F, the C1 controls U+0080-U+009F, and the line and paragraph separators U+2028 and U+2029); an archive naming one is refused before anything is created. A message or a restore failure report that quotes archive text - a name, an entry name, a checksum, a value of a failed row, a database message echoing one, a JSON parse error - writes such a character as <code>\xHH</code>.</p>
 <h2><a class="anchor" id="autotoc_md24-foreign-key-definition"></a>
 2.4 Foreign Key Definition</h2>
 <p>Each object in the <code>foreign_keys</code> array represents a foreign key constraint:</p>
@@ -272,6 +295,17 @@ $(document).ready(function(){initNavTree('d3/dac/md__2home_2runner_2work_2Lightw
 <li><b>Structure</b>: <code>[Value1][Value2]...[ValueN]</code></li>
 <li><b>Endianness</b>: <b>Big-Endian</b>.</li>
 <li><b>Example</b>: 3 integers would be stored as a <code>3 * 8 = 24</code> byte blob.</li>
+</ul>
+<h2><a class="anchor" id="autotoc_md36-limits-on-restore"></a>
+3.6 Limits on Restore</h2>
+<p>An archive states every size and count it holds itself, so restore checks each one before it sets memory aside for it:</p>
+<ul>
+<li><b>One archive entry</b> may declare at most <code>RestoreSettings::maxEntryBytes</code> uncompressed bytes (default 1 GiB; dbtool: <code>--max-entry-size</code>). A larger data chunk is an unreadable chunk of its table; a value larger than a chunk's usual size can make a chunk of a <code>VARBINARY(MAX)</code> or <code>TEXT</code> column legitimately larger, so raise the limit for such archives.</li>
+<li>**<code>metadata.json</code> and <code>checksums.json</code>** are read up to 64 MiB, or the entry limit if that is smaller; a larger one fails the restore.</li>
+<li><b>A batch</b> must declare as many columns as its table has - or none, as the writer's empty batch of a chunk without rows does - a column at most 100,000 values, the most the writer puts into one batch, and every column as many rows as the first, as the writer writes them.</li>
+<li><b>A chunk</b> is only an entry named as backup names them, <code>data/&lt;table folder&gt;/NNNN.msgpack</code> or <code>NNNN_NN.msgpack</code>; restore ignores any other entry of a table's folder, with a warning.</li>
+<li>**<code>backup-diff</code>** reads every data chunk under the entry limit, and a batch of at most 32,767 columns, as it does not know the tables' column counts.</li>
+<li><b>Verification</b> reads <code>metadata.json</code> and <code>checksums.json</code> up to 64 MiB, and hashes every other entry piece by piece, reading no more than a piece into memory at a time, so it sets no limit on their size.</li>
 </ul>
 <h1><a class="anchor" id="autotoc_md4-file-extension"></a>
 4. File Extension</h1>
