@@ -18,6 +18,7 @@
 #include <format>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <new>
 #include <optional>
@@ -31,25 +32,90 @@ namespace Lightweight
 
 struct SqlStatement::Data
 {
-    std::optional<SqlConnection> ownedConnection;    // The connection object (if owned)
-    std::vector<SQLLEN> indicators;                  // Holds the indicators for the bound output columns
-    std::deque<SQLLEN> inputIndicators;              // Holds the indicators for the bound input parameters
-    std::deque<std::vector<SQLLEN>> batchIndicators; // Holds the indicators for the bound batch input parameters
-    std::deque<std::vector<std::byte>>
-        batchStagingBuffers; // Holds temporary scratch buffers for batch input parameter binders
+    std::optional<SqlConnection> ownedConnection; // The connection object (if owned)
+    std::vector<SQLLEN> indicators;               // Holds the indicators for the bound output columns
+    // Holds the indicators of a batch's input parameters, and of a binder run outside a parameter binding.
+    std::deque<std::vector<SQLLEN>> batchIndicators;
+    // Holds the scratch buffers of a batch's input parameters, and of a binder run outside a parameter binding.
+    std::deque<std::vector<std::byte>> batchStagingBuffers;
+    // The row-strided indicators of a row-wise fetch's columns (see SqlStatement::ProvideRowWiseFetchIndicators()).
+    std::deque<std::vector<std::byte>> fetchIndicatorBuffers;
+    /// The staging of each output column (see SqlStatement::ProvideOutputColumnStaging()). A deque, so a staging
+    /// bound to the driver never moves when a later column adds one.
+    std::deque<SqlOutputColumnStaging> outputColumnStaging;
     std::vector<std::function<void()>> postExecuteCallbacks;
 
     /// @brief The buffers the binders bound one input parameter to, and the execution they were bound for.
     struct InputParameterKeepAlive
     {
         std::vector<std::shared_ptr<void const>> buffers;
-        std::uint64_t execution = 0; // executionCount at the time the buffers were handed over
+        std::uint64_t execution = 0; // SqlStatement::m_executeAttempts when the buffers were handed over
     };
     // Indexed by parameter (slot 0 unused). A slot lives as long as the parameter binding: the first
     // buffer handed over after an execution replaces the slot's buffers, and dropping the parameter
     // bindings clears every slot, so re-executing a binding never reads a released buffer.
     std::vector<InputParameterKeepAlive> inputParameterKeepAlives;
-    std::uint64_t executionCount = 0; // executions so far, to tell a re-bind from a binder's further buffer
+
+    /// @brief The indicator and staging slots that one binding of an input parameter took.
+    ///
+    /// The driver keeps the addresses of these slots, so none may move while a binding reads it. The bank itself
+    /// never moves (see inlineParameterSlots and moreParameterSlots), so neither does @c firstIndicator; each
+    /// further indicator is an allocation of its own, which growing @c moreIndicators does not move; and growing
+    /// @c staging moves the inner vectors, whose buffers stay where they are. An empty vector allocates nothing in
+    /// release builds of libstdc++, libc++ and the MSVC STL (MSVC's debug iterators allocate a proxy for each).
+    struct InputParameterSlotBank
+    {
+        SQLLEN firstIndicator = 0;                           // the binding's first indicator: most take one at most
+        std::vector<std::unique_ptr<SQLLEN>> moreIndicators; // the indicators after the first
+        std::vector<std::vector<std::byte>> staging;         // a reused buffer grows only when its next user needs more
+        std::size_t indicatorsInUse = 0; // the indicators the bank's binding took; those after them are free
+        std::size_t stagingInUse = 0;    // the staging buffers the bank's binding took; those after them are free
+    };
+    /// @brief The slots of one input parameter. A bind by hand fills the bank its binding does not read, so a
+    /// failed bind leaves the bound slots alone, and a successful one makes that bank the bound one: the next bind
+    /// by hand reuses the other. An execute that binds every parameter anew reuses the bound bank in place (see
+    /// SqlStatement::ParameterSlotReuse::InPlace). Either way a parameter holds at most two bindings' slots, and
+    /// never a slot of another parameter.
+    struct InputParameterSlots
+    {
+        std::array<InputParameterSlotBank, 2> banks;
+        std::size_t bound = 0; // the bank the parameter's binding reads
+    };
+    /// The parameters whose slots live in the statement's own data, which never moves: a statement with no more
+    /// parameters than this takes no allocation for its slots but a staging buffer's or a second indicator's, on
+    /// any standard library (the map below is created only for a parameter after these).
+    static constexpr std::size_t InlineParameterSlotCount = 8;
+    std::array<InputParameterSlots, InlineParameterSlotCount> inlineParameterSlots; // parameters 1 to 8
+    // The parameters after those, created on the parameter's first slot request: an absurd parameter index costs
+    // one entry. A map's entries never move, so a parameter's slots keep their addresses when another is added.
+    // Held by pointer and created on first use, as some standard libraries' maps allocate when constructed.
+    std::unique_ptr<std::map<SQLUSMALLINT, InputParameterSlots>> moreParameterSlots;
+    InputParameterSlots* slotsBeingBound = nullptr; // the slots of the bind in progress, once it took one
+    std::size_t bankBeingBound = 0;                 // the bank the bind in progress takes its slots from
+
+    /// @brief The slot bank a bind of parameter @p column takes its slots from, chosen at the bind's first slot
+    /// request (@p tookSlots still false), from which on the bind takes the bank's slots from the first one.
+    InputParameterSlotBank& SlotBankFor(SQLUSMALLINT column, ParameterSlotReuse reuse, bool& tookSlots)
+    {
+        if (!tookSlots)
+        {
+            if (column <= InlineParameterSlotCount)
+                slotsBeingBound = &inlineParameterSlots[column - 1];
+            else
+            {
+                if (!moreParameterSlots)
+                    moreParameterSlots = std::make_unique<std::map<SQLUSMALLINT, InputParameterSlots>>();
+                slotsBeingBound = &(*moreParameterSlots)[column];
+            }
+            bankBeingBound = reuse == ParameterSlotReuse::InPlace ? slotsBeingBound->bound : 1 - slotsBeingBound->bound;
+            auto& bank = slotsBeingBound->banks[bankBeingBound];
+            bank.indicatorsInUse = 0;
+            bank.stagingInUse = 0;
+            // Only once the slots were found: a lookup that throws leaves the next request to choose them anew.
+            tookSlots = true;
+        }
+        return slotsBeingBound->banks[bankBeingBound];
+    }
 
     /// @brief What the binders planned for one bound output column. Re-binding the column clears the
     /// slot (keeping the vectors' capacity), so binding a column anew for every row neither grows the
@@ -71,6 +137,27 @@ struct SqlStatement::Data
     // the driver once per result set and column, so binding a column again for every row asks nothing
     // (0: not asked yet). Only filled where the driver cannot read a bound column again.
     std::vector<std::array<std::size_t, 2>> declaredOutputColumnSizes;
+    // The precision and scale each result column declares, asked of the driver once per result set and column (see
+    // SqlStatement::DeclaredDynamicNumericDigits()).
+    std::vector<std::optional<SqlDataBinder<SqlDynamicNumeric>::DeclaredDigits>> declaredNumericDigits;
+    // The SQL type of each result column, asked of the driver once per result set and column (see
+    // SqlStatement::DescribeResultColumnType()).
+    std::vector<std::optional<SQLSMALLINT>> resultColumnTypes;
+
+    /// @brief Drops the result set's column types and declared digits: every execute may produce columns of other
+    /// types (a re-executed `SELECT ?` takes its parameter's type).
+    void ForgetResultSetColumns() noexcept
+    {
+        declaredNumericDigits.clear();
+        resultColumnTypes.clear();
+    }
+
+    /// @brief Drops what was asked of the driver about the result set's columns, since the next query's may differ.
+    void ForgetResultColumnDescriptions() noexcept
+    {
+        declaredOutputColumnSizes.clear();
+        ForgetResultSetColumns();
+    }
 
     /// @brief The callback slot of @p column, listed for the fetch loop.
     OutputColumnCallbacks& OutputColumnSlot(SQLUSMALLINT column)
@@ -89,6 +176,7 @@ struct SqlStatement::Data
     // Declared SQL type of each parameter of the prepared query, described on first demand (a NULL
     // being bound) and dropped whenever the handle is given a different query.
     std::optional<std::vector<SQLSMALLINT>> describedParameterTypes;
+    std::optional<SqlErrorInfo> inputParameterError; // a binder's refusal, raised by the next failed RequireSuccess()
 
     /// @brief Lifecycle of the transparent block-prefetch on the current result set.
     enum class PrefetchMode : std::uint8_t
@@ -138,6 +226,7 @@ struct SqlStatement::Data
             case SqlStatement::PrefetchTarget::Numeric:
                 return !isTemporal && !isGuid;
             case SqlStatement::PrefetchTarget::Text:
+            case SqlStatement::PrefetchTarget::Exact:
                 return isIntegerOrBit;
             case SqlStatement::PrefetchTarget::Temporal:
                 return isTemporal;
@@ -213,9 +302,29 @@ SQLLEN* SqlStatement::GetIndicatorForColumn(SQLUSMALLINT column) noexcept
     return &m_data->indicators[column];
 }
 
+void SqlStatement::AdoptParameterSlots() noexcept
+{
+    m_data->slotsBeingBound->bound = m_data->bankBeingBound;
+}
+
 SQLLEN* SqlStatement::ProvideInputIndicator()
 {
-    return &m_data->inputIndicators.emplace_back(0);
+    if (m_parameterBeingBound == 0)
+        return ProvideInputIndicators(1);
+
+    auto& bank = m_data->SlotBankFor(m_parameterBeingBound, m_slotReuseBeingBound, m_parameterTookSlots);
+    auto const index = bank.indicatorsInUse;
+    auto* slot = &bank.firstIndicator;
+    if (index > 0)
+    {
+        if (index > bank.moreIndicators.size())
+            bank.moreIndicators.emplace_back(std::make_unique<SQLLEN>());
+        slot = bank.moreIndicators[index - 1].get();
+    }
+    // Counted only once it exists: an allocation that throws takes no slot.
+    bank.indicatorsInUse = index + 1;
+    *slot = 0;
+    return slot;
 }
 
 SQLLEN* SqlStatement::ProvideInputIndicators(size_t rowCount)
@@ -227,8 +336,32 @@ SQLLEN* SqlStatement::ProvideInputIndicators(size_t rowCount)
 std::byte* SqlStatement::ProvideBatchStagingBuffer(std::size_t byteCount)
 {
     // std::vector<std::byte> allocates via operator new, which yields max_align_t-aligned storage.
-    m_data->batchStagingBuffers.emplace_back(byteCount);
-    return m_data->batchStagingBuffers.back().data();
+    if (m_parameterBeingBound == 0)
+        return m_data->batchStagingBuffers.emplace_back(byteCount).data();
+
+    auto& bank = m_data->SlotBankFor(m_parameterBeingBound, m_slotReuseBeingBound, m_parameterTookSlots);
+    if (bank.stagingInUse < bank.staging.size())
+    {
+        // Growing moves the buffer. Only this parameter's binding can point at it: a bind by hand fills the bank
+        // the binding does not read, and an execute that binds every parameter anew replaces that binding before
+        // any execute reads it again (see ParameterSlotReuse::InPlace).
+        auto& slot = bank.staging[bank.stagingInUse];
+        if (slot.size() < byteCount)
+            slot.resize(byteCount);
+        ++bank.stagingInUse; // counted only once it holds the bytes: a resize that throws takes no slot
+        return slot.data();
+    }
+    auto& slot = bank.staging.emplace_back(byteCount);
+    bank.stagingInUse = bank.staging.size();
+    return slot.data();
+}
+
+void SqlStatement::DropRoundBindings()
+{
+    // A parameter that is not bound again then fails the execute instead of reading a value that is gone.
+    RequireSuccess(SQLFreeStmt(m_hStmt, SQL_RESET_PARAMS));
+    DropInputParameterKeepAlives();
+    m_parameterRoundBound = false;
 }
 
 std::optional<SQLSMALLINT> SqlStatement::DescribeInputParameterType(SQLUSMALLINT column) noexcept
@@ -281,6 +414,17 @@ std::vector<SQLSMALLINT> SqlStatement::DescribeInputParameterTypes() noexcept
         // its default type, which is what it would have bound without a description at all.
         return std::vector<SQLSMALLINT>(static_cast<std::size_t>(m_preparedParameterCount), SQL_UNKNOWN_TYPE);
     }
+}
+
+std::byte* SqlStatement::ProvideRowWiseFetchIndicators(std::size_t byteCount)
+{
+    // std::vector<std::byte> allocates via operator new, which yields max_align_t-aligned storage.
+    return m_data->fetchIndicatorBuffers.emplace_back(byteCount).data();
+}
+
+void SqlStatement::ReleaseRowWiseFetchIndicators() noexcept
+{
+    m_data->fetchIndicatorBuffers.clear();
 }
 
 void SqlStatement::ClearBatchIndicators()
@@ -359,11 +503,11 @@ void SqlStatement::KeepInputParameterAlive(SQLUSMALLINT column, std::shared_ptr<
     if (keepAlives.size() <= column)
         keepAlives.resize(static_cast<std::size_t>(column) + 1);
     auto& slot = keepAlives[column];
-    if (slot.execution != m_data->executionCount)
+    if (slot.execution != m_executeAttempts)
     {
         // The parameter is bound anew since it was last executed: its previous buffers are no longer bound.
         slot.buffers.clear();
-        slot.execution = m_data->executionCount;
+        slot.execution = m_executeAttempts;
     }
     slot.buffers.push_back(std::move(buffer));
 }
@@ -377,7 +521,9 @@ void SqlStatement::DropInputParameterKeepAlives() noexcept
 
 void SqlStatement::ProcessPostExecuteCallbacks()
 {
-    ++m_data->executionCount;
+    // Every execute of a prepared statement passes here (ExecuteDirect() and ExecuteBatchFetch() forget them in
+    // DropOutputColumnBindings(), the next result set in ConsumePendingResults()): its result set is described anew.
+    m_data->ForgetResultSetColumns();
     for (auto& cb: m_data->postExecuteCallbacks)
         cb();
     m_data->postExecuteCallbacks.clear();
@@ -431,6 +577,24 @@ std::string const& SqlStatement::DriverName() const noexcept
     return m_connection->DriverName();
 }
 
+bool SqlStatement::ConvertsNarrowIntegerCTypes() const noexcept
+{
+    return m_connection == nullptr || m_connection->ConvertsNarrowIntegerCTypes();
+}
+
+SqlOutputColumnStaging* SqlStatement::ProvideOutputColumnStaging(SQLUSMALLINT column)
+{
+    auto& slots = m_data->outputColumnStaging;
+    if (slots.size() < column)
+        slots.resize(column);
+    return &slots[column - 1U];
+}
+
+bool SqlStatement::BooleanTrueMayBeMinusOne() const noexcept
+{
+    return m_connection != nullptr && m_connection->BooleanTrueMayBeMinusOne();
+}
+
 detail::NarrowTextBinding SqlStatement::NarrowTextBindingMode() const noexcept
 {
     return m_connection->NarrowTextBindingMode();
@@ -440,17 +604,24 @@ SqlStatement::SqlStatement():
     m_data { new Data {
                  .ownedConnection = SqlConnection(),
                  .indicators = {},
-                 .inputIndicators = {},
                  .batchIndicators = {},
                  .batchStagingBuffers = {},
+                 .fetchIndicatorBuffers = {},
+                 .outputColumnStaging = {},
                  .postExecuteCallbacks = {},
                  .inputParameterKeepAlives = {},
-                 .executionCount = 0,
+                 .inlineParameterSlots = {},
+                 .moreParameterSlots = {},
+                 .slotsBeingBound = nullptr,
+                 .bankBeingBound = 0,
                  .outputColumnCallbacks = {},
                  .columnsWithCallbacks = {},
                  .outputColumnBeingBound = 0,
                  .declaredOutputColumnSizes = {},
+                 .declaredNumericDigits = {},
+                 .resultColumnTypes = {},
                  .describedParameterTypes = {},
+                 .inputParameterError = {},
                  .prefetchMode = Data::PrefetchMode::Unarmed,
                  .prefetch = {},
                  .prefetchBlockRows = 0,
@@ -486,6 +657,8 @@ SqlStatement::SqlStatement(SqlStatement&& other) noexcept:
     m_preparedQuery { std::move(other.m_preparedQuery) },
     m_projectedFieldNames { std::move(other.m_projectedFieldNames) },
     m_projectionHasWildcard { other.m_projectionHasWildcard },
+    m_executeAttempts { other.m_executeAttempts },
+    m_parameterRoundBound { other.m_parameterRoundBound },
     m_expectedParameterCount { other.m_expectedParameterCount },
     m_preparedParameterCount { other.m_preparedParameterCount },
     m_reusedPreparedQuery { other.m_reusedPreparedQuery },
@@ -515,6 +688,8 @@ SqlStatement& SqlStatement::operator=(SqlStatement&& other) noexcept
     m_reusedPreparedQuery = other.m_reusedPreparedQuery;
     m_projectedFieldNames = std::move(other.m_projectedFieldNames);
     m_projectionHasWildcard = other.m_projectionHasWildcard;
+    m_executeAttempts = other.m_executeAttempts;
+    m_parameterRoundBound = other.m_parameterRoundBound;
     m_preparedStatementCaching = other.m_preparedStatementCaching;
 
     other.m_data.reset();
@@ -670,6 +845,15 @@ bool SqlStatement::HasLiveHandle() const noexcept
 
 void SqlStatement::RequireLiveHandle() const
 {
+    // A moved-from statement, or one constructed without a connection, has no handle and no state of its own:
+    // nothing may be bound, executed or read through it.
+    if (m_connection == nullptr && m_hStmt == SQL_NULL_HSTMT)
+        throw SqlException(SqlErrorInfo {
+            .nativeErrorCode = 0,
+            .sqlState = "HY000",
+            .message = "The statement has no statement handle (it was moved from, or constructed without a connection).",
+        });
+
     if (HasLiveHandle())
         return;
 
@@ -725,6 +909,7 @@ bool SqlStatement::ReleasePreparedHandle(SqlPreparedStatementCache& cache) noexc
     DropOutputColumnBindings();
     SQLFreeStmt(m_hStmt, SQL_RESET_PARAMS);
     DropInputParameterKeepAlives();
+    m_parameterRoundBound = false;
     ResetParameterArrayBinding();
 
     // A statement attribute outlives SQLFreeStmt, so the handle's next user would inherit this timeout.
@@ -868,10 +1053,6 @@ void SqlStatement::Prepare(std::string_view query) &
         m_data->describedParameterTypes.reset();
 
     m_data->postExecuteCallbacks.clear();
-    m_data->inputIndicators.clear();
-    DropInputParameterKeepAlives();
-    m_data->batchIndicators.clear();
-    m_data->batchStagingBuffers.clear();
 
     // Reset parameter-array binding attributes that a preceding batch execution may have left on the
     // handle. SqlStatement handles are reused (e.g. by DataMapper) across single and batched executes;
@@ -888,6 +1069,13 @@ void SqlStatement::Prepare(std::string_view query) &
     // has failed, so a NULL bound for the new query would take the type the previous query had bound
     // in that slot - e.g. a datetime2 NULL sent into a float column (#616).
     RequireSuccess(SQLFreeStmt(m_hStmt, SQL_RESET_PARAMS));
+    // Only now that no parameter reads them: a throw above leaves the parameters bound, with their copies, their
+    // batch storage and their round still in place. Each parameter's slots stay allocated for its next binding,
+    // so re-preparing (as DataMapper's Create() does) reallocates nothing.
+    DropInputParameterKeepAlives();
+    m_data->batchIndicators.clear();
+    m_data->batchStagingBuffers.clear();
+    m_parameterRoundBound = false;
 
     // Prepares the statement on the W (Unicode) entry point so the ODBC driver stays
     // on the same Unicode-app track that SQLDriverConnectW set up. Mixing A and W
@@ -1039,6 +1227,7 @@ SqlResultCursor SqlStatement::ExecuteDirect(std::string_view const& query, std::
     if (query.empty())
         return SqlResultCursor { *this };
 
+    auto const leavesPreparedQuery = !m_preparedQuery.empty();
     ReleasePreparedHandleForDirectExecution();
 
     m_preparedQuery.clear();
@@ -1053,13 +1242,24 @@ SqlResultCursor SqlStatement::ExecuteDirect(std::string_view const& query, std::
     RequireSuccess(SQLFreeStmt(m_hStmt, SQL_UNBIND));
     DropOutputColumnBindings();
 
-    m_data->inputIndicators.clear();
-    DropInputParameterKeepAlives();
+    // Parameters bound by hand for this direct query stay bound for it and keep their slots, which go back only at
+    // Prepare() or where every parameter is bound anew, and their copies, which a parameter bound again after this
+    // execution replaces. The parameters bound for a prepared query this call replaces end with it, as they do
+    // above when the prepared-statement cache parks the handle: reset, so the driver reads none of the released
+    // copies.
+    if (leavesPreparedQuery)
+    {
+        RequireSuccess(SQLFreeStmt(m_hStmt, SQL_RESET_PARAMS));
+        DropInputParameterKeepAlives();
+        m_parameterRoundBound = false;
+    }
     m_data->batchIndicators.clear();
 
     SqlLogger::GetLogger().OnExecuteDirect(query);
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteDirect);
 
+    // An executed binding, whatever the outcome: a parameter bound again from here on replaces its copies.
+    ++m_executeAttempts;
     auto const rc = ExecDirectOnHandle(query);
     // SQL_NO_DATA from SQLExecDirect signals "searched UPDATE/DELETE affected no rows"
     // (per ODBC spec) — and the SQLite ODBC driver also returns it for INSERT … SELECT
@@ -1090,6 +1290,10 @@ SqlResultCursor SqlStatement::ExecuteWithVariants(std::vector<SqlVariant> const&
         && !(static_cast<size_t>(m_expectedParameterCount) == args.size()))
         throw std::invalid_argument { "Invalid argument count" };
 
+    // Every parameter is bound below, each reusing its slots; without arguments, those bound by hand stay bound.
+    if (!args.empty())
+        m_parameterRoundBound = true;
+
 #if !defined(__cpp_lib_ranges_enumerate)
     int i { -1 };
     for (auto const& arg: args)
@@ -1099,11 +1303,12 @@ SqlResultCursor SqlStatement::ExecuteWithVariants(std::vector<SqlVariant> const&
     for (auto const& [i, arg]: args | std::views::enumerate)
     {
 #endif
-        RequireSuccess(SqlDataBinder<SqlVariant>::InputParameter(m_hStmt, static_cast<SQLUSMALLINT>(1 + i), arg, *this));
+        RequireSuccess(BindParameterValue(static_cast<SQLUSMALLINT>(1 + i), arg, ParameterSlotReuse::InPlace));
     }
 
     {
         LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::Execute);
+        ++m_executeAttempts;
         auto rc = SQLExecute(m_hStmt);
 
         // A prepared statement Prepare() reused rather than re-issued can have gone stale server-side.
@@ -1117,13 +1322,17 @@ SqlResultCursor SqlStatement::ExecuteWithVariants(std::vector<SqlVariant> const&
     return SqlResultCursor { *this };
 }
 
+void SqlStatement::StartRawBatchRound(std::span<SqlRawColumn const> columns)
+{
+    if (m_expectedParameterCount != static_cast<SQLSMALLINT>(columns.size()))
+        throw std::invalid_argument { "Invalid number of columns" };
+    m_parameterRoundBound = true;
+}
+
 void SqlStatement::BindRawBatchColumns(std::span<SqlRawColumn const> columns,
                                        std::size_t rowCount,
                                        std::source_location sourceLocation)
 {
-    if (m_expectedParameterCount != static_cast<SQLSMALLINT>(columns.size()))
-        throw std::invalid_argument { "Invalid number of columns" };
-
     static SQLLEN ZeroOffset = 0;
     // clang-format off
     // NOLINTNEXTLINE(performance-no-int-to-ptr)
@@ -1147,15 +1356,24 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
     ZoneValue(rowCount);
     SqlLogger::GetLogger().OnExecute(m_preparedQuery);
 
+    // Refused before the guard below is installed, so a refused batch releases no copy of a parameter bound by hand.
+    StartRawBatchRound(columns);
+
+    // Restore single-row parameter binding on every exit, as the other batches do: a parameter-set size left
+    // on the handle would run the next single-row execute through that many sets of one-row buffers.
+    auto const restoreParameterBinding = detail::Finally([this] {
+        ResetParameterArrayBinding();
+        ClearBatchIndicators();
+        DropInputParameterKeepAlives();
+    });
     BindRawBatchColumns(columns, rowCount, std::source_location::current());
 
     {
         LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
+        ++m_executeAttempts;
         RequireSuccess(SQLExecute(m_hStmt));
     }
     ProcessPostExecuteCallbacks();
-    ClearBatchIndicators();
-    DropInputParameterKeepAlives();
     return SqlResultCursor { *this };
 }
 
@@ -1177,6 +1395,9 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
     std::ranges::fill(paramStatus.first(rowCount), static_cast<SQLUSMALLINT>(SQL_PARAM_UNUSED));
     paramsProcessed = rowCount;
 
+    // Refused before the guard below is installed, so a refused batch releases no copy of a parameter bound by hand.
+    StartRawBatchRound(columns);
+
     // Unbind the caller's status and processed storage on EVERY exit, so that a later execution on this
     // handle can never write through them after they went out of scope.
     auto const unbindStatus = detail::Finally([this] {
@@ -1190,6 +1411,7 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
 
     {
         LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
+        ++m_executeAttempts;
         RequireSuccess(SQLExecute(m_hStmt));
     }
 
@@ -1213,6 +1435,7 @@ RowArrayCursor SqlStatement::ExecuteBatchFetch(std::string_view query, std::size
     if (arrayDepth == 0)
         throw std::invalid_argument { "arrayDepth must be greater than zero" };
 
+    auto const leavesPreparedQuery = !m_preparedQuery.empty();
     ReleasePreparedHandleForDirectExecution();
 
     m_preparedQuery.clear();
@@ -1226,13 +1449,24 @@ RowArrayCursor SqlStatement::ExecuteBatchFetch(std::string_view query, std::size
     RequireSuccess(SQLFreeStmt(m_hStmt, SQL_UNBIND));
     DropOutputColumnBindings();
 
-    m_data->inputIndicators.clear();
-    DropInputParameterKeepAlives();
+    // Parameters bound by hand for this direct query stay bound for it and keep their slots, which go back only at
+    // Prepare() or where every parameter is bound anew, and their copies, which a parameter bound again after this
+    // execution replaces. The parameters bound for a prepared query this call replaces end with it, as they do
+    // above when the prepared-statement cache parks the handle: reset, so the driver reads none of the released
+    // copies.
+    if (leavesPreparedQuery)
+    {
+        RequireSuccess(SQLFreeStmt(m_hStmt, SQL_RESET_PARAMS));
+        DropInputParameterKeepAlives();
+        m_parameterRoundBound = false;
+    }
     m_data->batchIndicators.clear();
 
     SqlLogger::GetLogger().OnExecuteDirect(query);
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteDirect);
 
+    // An executed binding, whatever the outcome: a parameter bound again from here on replaces its copies.
+    ++m_executeAttempts;
     auto const rc = ExecDirectOnHandle(query);
     if (rc != SQL_NO_DATA)
         RequireSuccess(rc);
@@ -1371,9 +1605,38 @@ std::size_t SqlStatement::MinimumOutputColumnSize(SQLUSMALLINT column, SqlOutput
     return size;
 }
 
+SqlDataBinder<SqlDynamicNumeric>::DeclaredDigits SqlStatement::DeclaredDynamicNumericDigits(SQLUSMALLINT column) const
+{
+    auto& digits = m_data->declaredNumericDigits;
+    if (digits.size() <= column)
+        digits.resize(static_cast<std::size_t>(column) + 1);
+    auto& declared = digits[column];
+    if (!declared)
+        declared = SqlDataBinder<SqlDynamicNumeric>::ColumnDigits(m_hStmt, column);
+    return *declared;
+}
+
+std::optional<SQLSMALLINT> SqlStatement::DescribeResultColumnType(SQLUSMALLINT column) const noexcept
+{
+    try
+    {
+        auto& types = m_data->resultColumnTypes;
+        if (types.size() <= column)
+            types.resize(static_cast<std::size_t>(column) + 1);
+        auto& type = types[column];
+        if (!type)
+            type = detail::DescribeResultColumnSqlType(m_hStmt, column);
+        return type;
+    }
+    catch (...)
+    {
+        return std::nullopt; // the binder then asks the driver itself
+    }
+}
+
 void SqlStatement::DropOutputColumnBindings() noexcept
 {
-    m_data->declaredOutputColumnSizes.clear(); // the next query's result set may differ
+    m_data->ForgetResultColumnDescriptions(); // the next query's result set may differ
     ResetPrefetchBindings();
     ResetOutputColumnCallbacks();
     m_data->prefetchDeferredBindsIssued = false;
@@ -1388,6 +1651,12 @@ void SqlStatement::NoteOutputColumnBoundDirectly() noexcept
 void SqlStatement::MarkPrefetchBindingUnsupported() noexcept
 {
     m_data->prefetchBindingUnsupported = true;
+}
+
+void SqlStatement::KeepVariantReadsPerRow() noexcept
+{
+    if (m_connection != nullptr && m_connection->ReportsUnconvertibleCellsAsNull())
+        MarkPrefetchBindingUnsupported();
 }
 
 void SqlStatement::RecordPrefetchColumn(SQLUSMALLINT column,
@@ -1546,15 +1815,22 @@ SqlVariant SqlStatement::MakePrefetchVariantCell(RowArrayCursor const& cursor, s
     switch (cursor.ColumnSqlType(column))
     {
         case SQL_BIT:
-            return SqlVariant { SqlVariant::InnerType { static_cast<bool>(cursor.GetI64(row, column).value_or(0)) } };
+            // The rule of the per-row bool read: 0 and 1 (and -1 where the driver reports a boolean true so), else 22003.
+            return SqlVariant { SqlVariant::InnerType {
+                detail::BoolFromInteger(cursor.GetI64(row, column).value_or(0), column, BooleanTrueMayBeMinusOne()) } };
         case SQL_TINYINT:
             // Unsigned 0..255 on SQL Server; int8_t would wrap 128..255 to negatives. Widen to short,
             // matching the per-row SqlVariant path so a prefetched cell compares equal to a per-row one.
             return SqlVariant { SqlVariant::InnerType { static_cast<short>(cursor.GetI64(row, column).value_or(0)) } };
         case SQL_SMALLINT:
             return SqlVariant { SqlVariant::InnerType { static_cast<short>(cursor.GetI64(row, column).value_or(0)) } };
-        case SQL_INTEGER:
-            return SqlVariant { SqlVariant::InnerType { static_cast<int>(cursor.GetI64(row, column).value_or(0)) } };
+        case SQL_INTEGER: {
+            // An int when it fits, as the per-row read gives it; SQLite stores wider integers in INTEGER columns.
+            auto const value = cursor.GetI64(row, column).value_or(0);
+            if (std::in_range<int>(value))
+                return SqlVariant { SqlVariant::InnerType { static_cast<int>(value) } };
+            return SqlVariant { SqlVariant::InnerType { static_cast<long long>(value) } };
+        }
         case SQL_BIGINT:
             return SqlVariant { SqlVariant::InnerType { static_cast<long long>(cursor.GetI64(row, column).value_or(0)) } };
         case SQL_REAL:
@@ -1801,7 +2077,7 @@ void SqlStatement::ConsumePendingResults(std::source_location location)
 {
     // A cursor kept across its connection's Close() must not drain a freed handle: 08003 instead.
     RequireCurrentSession();
-    m_data->declaredOutputColumnSizes.clear(); // the next result set's columns may differ
+    m_data->ForgetResultColumnDescriptions(); // the next result set's columns may differ
     while (true)
     {
         auto const rc = SQLMoreResults(m_hStmt);
@@ -1813,7 +2089,25 @@ void SqlStatement::ConsumePendingResults(std::source_location location)
 
 void SqlStatement::RequireSuccess(SQLRETURN error, std::source_location sourceLocation) const
 {
+    if (!SQL_SUCCEEDED(error) && m_data->inputParameterError)
+    {
+        auto refusal = std::move(*m_data->inputParameterError);
+        m_data->inputParameterError.reset();
+        throw SqlException(std::move(refusal), sourceLocation);
+    }
     Lightweight::RequireSuccess(m_hStmt, error, sourceLocation);
+}
+
+void SqlStatement::ReportInputParameterError(SqlErrorInfo const& error) noexcept
+{
+    try
+    {
+        m_data->inputParameterError = error;
+    }
+    catch (...)
+    {
+        m_data->inputParameterError.reset(); // out of memory: the handle's diagnostic is all there is
+    }
 }
 
 SqlQueryBuilder SqlStatement::Query(std::string_view const& table) const

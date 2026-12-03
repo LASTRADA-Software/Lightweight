@@ -7,6 +7,7 @@
 #include "DataBinder/Core.hpp"
 #include "DataBinder/SqlDate.hpp"
 #include "DataBinder/SqlDateTime.hpp"
+#include "DataBinder/SqlDynamicNumeric.hpp"
 #include "DataBinder/SqlFixedString.hpp"
 #include "DataBinder/SqlGuid.hpp"
 #include "DataBinder/SqlNumeric.hpp"
@@ -27,13 +28,16 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <concepts>
 #include <cstdint>
 #include <cstring>
 #include <expected>
 #include <format>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <source_location>
@@ -42,6 +46,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <sql.h>
@@ -207,6 +212,21 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// Temporaries are therefore rejected at compile time. A copy the binder made of @p arg (e.g. a
     /// converted string) is kept by the statement for as long as the binding.
     ///
+    /// Some binders bind a copy, made when binding, rather than @p arg itself: @c SqlGuid, @c SqlDynamicNumeric,
+    /// text that is converted (UTF-8 and UTF-32 strings everywhere, narrow strings on PostgreSQL or under the
+    /// SQLite driver's code-page option), @c SqlDateTime on the legacy SQL Server driver, and on SQLite
+    /// @c int8_t and @c uint32_t. For those, a change to @p arg after binding is not seen by the next
+    /// @c Execute(): bind the value again (or pass it to @c Execute()) after changing it.
+    ///
+    /// The indicator and staging storage a bind takes belongs to its parameter and is reused by that
+    /// parameter's binding after next, so binding by hand and executing in a loop, prepared or direct, holds at
+    /// most two bindings' storage per parameter; it is freed with the statement. A copy a binder made is released
+    /// when its parameter is bound again after an execution, so it does not accumulate either.
+    ///
+    /// The values an execute with arguments or a batch bound need not outlive that call, so the first bind by hand
+    /// after it resets those bindings: bind every parameter again before the next @c Execute(), or it fails with
+    /// the driver's "parameter not bound" error.
+    ///
     /// @param columnIndex The 1-based parameter index.
     /// @param arg The value to bind; it must outlive every @c Execute() of this binding.
     template <SqlInputParameterBinder Arg>
@@ -229,10 +249,18 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     void BindInputParameter(SQLSMALLINT columnIndex, Arg const&& arg, ColumnName&& columnNameHint) = delete;
 
     /// Binds the given arguments to the prepared statement and executes it.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     template <SqlInputParameterBinder... Args>
     [[nodiscard]] SqlResultCursor Execute(Args const&... args);
 
     /// Binds the given arguments to the prepared statement and executes it.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     [[nodiscard]] LIGHTWEIGHT_API SqlResultCursor ExecuteWithVariants(std::vector<SqlVariant> const& args);
 
     /// Executes the prepared statement on a batch of data.
@@ -243,6 +271,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// In order to support column value types, their underlying storage must be contiguous.
     /// Also the input range itself must be contiguous.
     /// If any of these conditions are not met, the function will not compile - use ExecuteBatch() instead.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     template <SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::contiguous_range... MoreColumnBatches>
     [[nodiscard]] SqlResultCursor ExecuteBatchNative(FirstColumnBatch const& firstColumnBatch,
                                                      MoreColumnBatches const&... moreColumnBatches);
@@ -255,6 +287,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     ///
     /// This function will bind and execute each row separately,
     /// which is less efficient than ExecuteBatchNative(), but works non-contiguous input ranges.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     template <SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range... MoreColumnBatches>
     [[nodiscard]] SqlResultCursor ExecuteBatchSoft(FirstColumnBatch const& firstColumnBatch,
                                                    MoreColumnBatches const&... moreColumnBatches);
@@ -264,11 +300,19 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// Each parameter represents a column, to be bound as input parameter,
     /// and the number of elements in these bound column containers will
     /// mandate how many executions will happen.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     template <SqlInputParameterBatchBinder FirstColumnBatch, std::ranges::range... MoreColumnBatches>
     [[nodiscard]] SqlResultCursor ExecuteBatch(FirstColumnBatch const& firstColumnBatch,
                                                MoreColumnBatches const&... moreColumnBatches);
 
     /// Executes the prepared statement on a batch of SqlRawColumn-prepared data.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     ///
     /// @param columns The columns to bind as input parameters.
     /// @param rowCount The number of rows to execute.
@@ -281,6 +325,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// driver that continues past a failing parameter set (SQL Server does) returns
     /// `SQL_SUCCESS_WITH_INFO`, which only the status array tells apart from a full success.
     /// The status and processed pointers are bound for this execution only, and reset on every exit.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     ///
     /// @param columns The columns to bind as input parameters.
     /// @param rowCount The number of rows to execute.
@@ -318,6 +366,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// per-row runtime stride check guards against accessors that are not constant-offset subobjects.
     /// Otherwise the soft path is used, which correctly binds every supported type (strings, binary,
     /// variant, @c std::optional of any type, …) one row at a time.
+    ///
+    /// A parameter bound by hand afterwards first resets the bindings this call made, so every parameter must
+    /// then be bound again: an @c Execute() with one left unbound fails (07002 on SQL Server, HY000 on SQLite and
+    /// PostgreSQL).
     ///
     /// @param rows Contiguous range of row structs (e.g. @c std::span<Record const>).
     /// @param accessors One invocable per bound column; @c accessor(row) yields that column's value.
@@ -404,16 +456,22 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// throw. Call this after executing a batch whose failure must not go unnoticed.
     ///
     /// @param location The caller's source location, reported with the error.
-    /// @throws SqlException A pending result reports an error.
+    /// @throws SqlException A pending result reports an error; 08003 when the statement's connection session
+    ///         ended (see SqlConnection::SessionId()).
     LIGHTWEIGHT_API void ConsumePendingResults(std::source_location location = std::source_location::current());
 
   private:
     friend class SqlResultCursor;
     friend class RowArrayCursor;
+    friend class SqlVariantRowIterator;
     template <typename T>
     friend class SqlRowIterator;
 
+    /// @return The number of rows the last query affected.
+    /// @throws SqlException 08003 when the statement's connection session ended.
     [[nodiscard]] LIGHTWEIGHT_API size_t NumRowsAffected() const;
+    /// @return The number of columns of the last query's result set.
+    /// @throws SqlException 08003 when the statement's connection session ended.
     [[nodiscard]] LIGHTWEIGHT_API size_t NumColumnsAffected() const;
     [[nodiscard]] LIGHTWEIGHT_API bool FetchRow();
     [[nodiscard]] LIGHTWEIGHT_API std::expected<bool, SqlErrorInfo> TryFetchRow(
@@ -474,12 +532,19 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// per-cell @c SQLGetData and no intermediate copy. @p out is grown a block at a time and trimmed to
     /// the exact row count on the final partial block.
     ///
+    /// A result set with an @c int8_t or @c uint32_t column is read per row where the driver does not convert
+    /// those C types over their full range (SQLite, see @c SqlQueryFormatter::ConvertsNarrowIntegerCTypes).
+    ///
     /// @pre Every accessor's value type satisfies @c SqlRowWiseFetchableColumn and
     ///      @c sizeof(Record) % alignof(SQLLEN) == 0 (so the row-strided indicator slots stay aligned).
     ///      The caller (DataMapper) guarantees both before selecting this path.
     /// @param out Destination vector; results are appended to its current contents.
     /// @param arrayDepth Requested maximum rows per @c SQLFetchScroll (clamped to a memory budget).
     /// @param accessors One invocable per result column; @c accessor(record) yields its mutable value.
+    /// @throws SqlException when a fetch fails, a row of a block comes back with an error (the first diagnostic
+    ///         that is not a warning), or a fetched @c bool stands for neither @c false nor @c true (22003).
+    ///         @p out then holds what it held before plus the rows of the blocks fetched in full before the failing
+    ///         one; the failing block's rows are removed.
     template <typename Record, typename... ColumnAccessors>
     void FetchAllRowWise(std::vector<Record>& out, std::size_t arrayDepth, ColumnAccessors const&... accessors);
 
@@ -500,12 +565,26 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     void BindRowWiseValue(SQLUSMALLINT column, void* base0, SQLLEN* indicators);
 
     /// @brief Post-fetch fixup for one row-wise output column: resets each NULL row's @c std::optional to
-    /// @c std::nullopt (no-op for non-optional columns, whose value is materialized in place).
+    /// @c std::nullopt (no-op for non-optional columns, whose value is materialized in place), and checks each
+    /// @c bool the driver wrote in place (see @ref CheckRowWiseBool).
+    /// @param booleanTrueMayBeMinusOne Whether the byte 0xFF is the dialect's form of a boolean true.
+    /// @throws SqlException 22003 for a @c bool byte that stands for neither @c false nor @c true.
     template <typename ValueType>
     static void FinalizeRowWiseOutputColumn(void* base0,
                                             std::size_t rowStride,
                                             std::size_t rowCount,
-                                            SQLLEN const* indicators) noexcept;
+                                            SQLLEN const* indicators,
+                                            SQLUSMALLINT column,
+                                            bool booleanTrueMayBeMinusOne);
+
+    /// @brief Checks the byte the driver wrote in place into a row-wise fetched @c bool: 0 and 1 stay, 0xFF (a
+    /// boolean true reported as -1) becomes 1 where @p booleanTrueMayBeMinusOne, and anything else (the PostgreSQL
+    /// driver writes a number's low byte) is set to 0, so the record holds a valid @c bool, and fails the fetch
+    /// with SQLSTATE 22003, as the per-row read of that @c bool does.
+    /// @param value The record's @c bool, read and written only as its byte.
+    /// @param column The 1-based column index, for the error.
+    /// @param booleanTrueMayBeMinusOne Whether the byte 0xFF is the dialect's form of a boolean true.
+    static void CheckRowWiseBool(bool* value, SQLUSMALLINT column, bool booleanTrueMayBeMinusOne);
 
     template <SqlGetColumnNativeType T>
     [[nodiscard]] std::optional<T> GetNullableColumn(SQLUSMALLINT column) const;
@@ -562,6 +641,12 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     [[nodiscard]] LIGHTWEIGHT_API SqlServerType ServerType() const noexcept override;
     [[nodiscard]] LIGHTWEIGHT_API std::string const& DriverName() const noexcept override;
     [[nodiscard]] LIGHTWEIGHT_API detail::NarrowTextBinding NarrowTextBindingMode() const noexcept override;
+    /// @copydoc SqlDataBinderCallback::ConvertsNarrowIntegerCTypes
+    [[nodiscard]] LIGHTWEIGHT_API bool ConvertsNarrowIntegerCTypes() const noexcept override;
+    /// @copydoc SqlDataBinderCallback::ProvideOutputColumnStaging
+    [[nodiscard]] LIGHTWEIGHT_API SqlOutputColumnStaging* ProvideOutputColumnStaging(SQLUSMALLINT column) override;
+    /// @copydoc SqlDataBinderCallback::BooleanTrueMayBeMinusOne
+    [[nodiscard]] LIGHTWEIGHT_API bool BooleanTrueMayBeMinusOne() const noexcept override;
     LIGHTWEIGHT_API void ProcessPostExecuteCallbacks();
 
     LIGHTWEIGHT_API SQLLEN* ProvideInputIndicator() override;
@@ -573,11 +658,70 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// @return The declared SQL type, or @c std::nullopt when the driver cannot describe it.
     [[nodiscard]] LIGHTWEIGHT_API std::optional<SQLSMALLINT> DescribeInputParameterType(
         SQLUSMALLINT column) noexcept override;
+    /// @copydoc SqlDataBinderCallback::DescribeResultColumnType
+    [[nodiscard]] LIGHTWEIGHT_API std::optional<SQLSMALLINT> DescribeResultColumnType(
+        SQLUSMALLINT column) const noexcept override;
+    /// Records a binder's refusal, which the next failed RequireSuccess() raises instead of the handle's
+    /// (absent) diagnostic.
+    /// @param error The SQLSTATE and message to raise.
+    LIGHTWEIGHT_API void ReportInputParameterError(SqlErrorInfo const& error) noexcept override;
     LIGHTWEIGHT_API void ClearBatchIndicators();
     /// @brief Releases the buffers the binders handed over with @ref KeepInputParameterAlive().
     /// Called wherever the parameter bindings they serve are dropped or their batch has executed.
     LIGHTWEIGHT_API void DropInputParameterKeepAlives() noexcept;
-    /// Sets up column-wise array binding of @p rowCount rows and binds @p columns as input parameters.
+    /// Provides the row-strided indicator storage of one column of a row-wise fetch, apart from the
+    /// parameter slots: parameters bound by hand stay bound across the fetch and must keep theirs.
+    /// @param byteCount The number of bytes to provide.
+    /// @return A pointer to the first byte, aligned to at least @c alignof(std::max_align_t).
+    LIGHTWEIGHT_API std::byte* ProvideRowWiseFetchIndicators(std::size_t byteCount);
+    /// Frees the storage of @ref ProvideRowWiseFetchIndicators, once the columns are unbound.
+    LIGHTWEIGHT_API void ReleaseRowWiseFetchIndicators() noexcept;
+    /// How a bind uses the indicator and staging slots of its parameter (see @ref BindParameterValue()).
+    enum class ParameterSlotReuse : std::uint8_t
+    {
+        /// A bind by hand: it fills the parameter's other bank of slots, and the bank its binding reads becomes
+        /// free only once the bind has succeeded, so a failed bind leaves the binding intact.
+        NextBinding,
+        /// A round that binds every parameter anew: the bind reuses, and may resize, the slots its parameter's
+        /// binding reads. Safe only because such a round's bindings are never executed again unless every
+        /// parameter was bound anew: Execute() without arguments refuses a round's parameter count, and a bind
+        /// by hand first resets the round's bindings. A failed bind of the round leaves its parameter reading
+        /// slots it changed, so neither guard may be relaxed without binding such rounds by hand instead.
+        InPlace,
+    };
+    /// Binds @p value as input parameter @p column, the binder taking its indicator and staging slots from
+    /// that parameter's own slots, so a parameter bound again and again holds at most two bindings' slots. A bind
+    /// that takes no slot touches no slot storage.
+    /// @param column The 1-based parameter index.
+    /// @param value The value to bind.
+    /// @param reuse How the bind uses the parameter's slots.
+    /// @return The binder's result.
+    template <typename T>
+    SQLRETURN BindParameterValue(SQLUSMALLINT column, T const& value, ParameterSlotReuse reuse)
+    {
+        m_parameterBeingBound = column;
+        m_slotReuseBeingBound = reuse;
+        m_parameterTookSlots = false;
+        // Ended on every exit, a throwing binder's too: a slot asked for outside a bind is a batch's.
+        auto const endBind = detail::Finally([this] { m_parameterBeingBound = 0; });
+        auto const result = SqlDataBinder<T>::InputParameter(m_hStmt, column, value, *this);
+        if (m_parameterTookSlots && reuse == ParameterSlotReuse::NextBinding && SQL_SUCCEEDED(result))
+            AdoptParameterSlots();
+        return result;
+    }
+    /// Makes the slots the successful bind by hand in progress filled the ones its parameter's binding reads.
+    LIGHTWEIGHT_API void AdoptParameterSlots() noexcept;
+    /// Resets the parameter bindings an execute with arguments or a batch made, and releases the copies kept for
+    /// them, before a parameter is bound by hand: their values may have been temporaries of that call.
+    LIGHTWEIGHT_API void DropRoundBindings();
+    /// Starts a raw-column batch: refuses @p columns unless they match the prepared parameter count, and marks the
+    /// parameters as bound by a round. Called before any guard that releases parameters' copies is installed, so a
+    /// refused batch leaves the parameters bound by hand, and their copies, as they were.
+    /// @param columns The columns the batch binds.
+    /// @throws std::invalid_argument if the column count does not match the prepared statement.
+    LIGHTWEIGHT_API void StartRawBatchRound(std::span<SqlRawColumn const> columns);
+    /// Sets up column-wise array binding of @p rowCount rows and binds @p columns as input parameters, once
+    /// @ref StartRawBatchRound() accepted them.
     /// @param columns The columns to bind.
     /// @param rowCount The number of rows (parameter sets).
     /// @param sourceLocation The caller, which every check reports as its location.
@@ -653,6 +797,10 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// @brief Flags that a bound output column's target type cannot be served from the block buffer, so
     /// arming must decline prefetch for this result set and keep the per-row path.
     LIGHTWEIGHT_API void MarkPrefetchBindingUnsupported() noexcept;
+    /// @brief Keeps the result set about to be read into SqlVariant values on the per-row path where the
+    /// driver reports a cell its column type cannot convert as NULL (see
+    /// SqlQueryFormatter::ReportsUnconvertibleCellsAsNull()): only the per-row read can read it again as text.
+    LIGHTWEIGHT_API void KeepVariantReadsPerRow() noexcept;
     /// @brief The class of C++ type a bound output column reads into. The block buffer serves a column
     /// only when its SQL type is one this class reads the same way on the per-row path; for any other
     /// pairing (e.g. an INTEGER column bound to a SqlDateTime) the per-row conversion is driver-specific,
@@ -664,6 +812,7 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
         Temporal, //!< SqlDate and SqlDateTime: DATE and TIMESTAMP columns
         Guid,     //!< SqlGuid: GUID columns
         Text,     //!< string targets: numeric columns (temporal and GUID text is the driver's to format)
+        Exact,    //!< SqlDynamicNumeric: integer columns (a floating-point value is the driver's to render)
     };
     /// @return The PrefetchTarget class of the bound destination type @p T (an optional's value type).
     template <typename T>
@@ -697,6 +846,12 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// @brief Converts a materialized block cell to the requested native type @p T.
     template <typename T>
     [[nodiscard]] T ConvertCell(RowArrayCursor const& cursor, std::size_t row, SQLUSMALLINT column) const;
+    /// @brief The precision and scale result column @p column declares, asked of the driver once per result set
+    /// and column, so a block-prefetched SqlDynamicNumeric read costs no driver call per cell.
+    /// @param column The 1-based column index.
+    /// @return The declared digits, as SqlDataBinder<SqlDynamicNumeric>::ColumnDigits() reports them.
+    [[nodiscard]] LIGHTWEIGHT_API SqlDataBinder<SqlDynamicNumeric>::DeclaredDigits DeclaredDynamicNumericDigits(
+        SQLUSMALLINT column) const;
 
     /// @brief Validates a 1-based column index against the active prefetch cursor, throwing
     /// @c std::invalid_argument for an out-of-range index — matching the per-row path's behaviour for
@@ -808,6 +963,18 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     // column access. Empty when the query carried no mapping (raw SQL, or a wildcard projection).
     std::vector<std::string> m_projectedFieldNames;
     bool m_projectionHasWildcard = false;
+    /// The parameter a binder is binding through BindParameterValue(), or 0 outside a bind (a batch's slots).
+    SQLUSMALLINT m_parameterBeingBound = 0;
+    /// How the bind in progress uses its parameter's slots.
+    ParameterSlotReuse m_slotReuseBeingBound = ParameterSlotReuse::NextBinding;
+    /// Whether the bind in progress asked for a slot, and so has a bank chosen.
+    bool m_parameterTookSlots = false;
+    /// The executes attempted so far, failed ones included: a parameter bound after one of them replaces the copies
+    /// its previous bind handed over (see KeepInputParameterAlive()), whatever that execute's outcome.
+    std::uint64_t m_executeAttempts = 0;
+    /// Whether the parameters are bound by an execute with arguments or a batch, whose values need not outlive the
+    /// call that bound them: the next BindInputParameter() resets those bindings first (see DropRoundBindings()).
+    bool m_parameterRoundBound = false;
     SQLSMALLINT m_expectedParameterCount {}; // The number of parameters expected by the query
     // The parameter count SQLNumParams() reported for m_preparedQuery. m_expectedParameterCount is
     // deliberately overwritten by BindInputParameter() (with SQLSMALLINT max, meaning "bound by hand"),
@@ -829,6 +996,8 @@ inline SqlPreparedStatementCaching SqlStatement::PreparedStatementCaching() cons
 /// API for reading an SQL query result set.
 class [[nodiscard]] SqlResultCursor
 {
+    friend class SqlVariantRowIterator;
+
   public:
     /// Constructs a result cursor for the given SQL statement.
     explicit LIGHTWEIGHT_FORCE_INLINE SqlResultCursor(SqlStatement& stmt) noexcept:
@@ -868,12 +1037,14 @@ class [[nodiscard]] SqlResultCursor
     }
 
     /// Retrieves the number of rows affected by the last query.
+    /// @throws SqlException 08003 when the cursor's connection session ended.
     [[nodiscard]] LIGHTWEIGHT_FORCE_INLINE size_t NumRowsAffected() const
     {
         return m_stmt->NumRowsAffected();
     }
 
     /// Retrieves the number of columns affected by the last query.
+    /// @throws SqlException 08003 when the cursor's connection session ended.
     [[nodiscard]] LIGHTWEIGHT_FORCE_INLINE size_t NumColumnsAffected() const
     {
         return m_stmt->NumColumnsAffected();
@@ -1256,6 +1427,7 @@ class [[nodiscard]] SqlVariantRowIterator
         _cursor { &cursor }
     {
         _row.reserve(_numResultColumns);
+        cursor.m_stmt->KeepVariantReadsPerRow(); // before the first fetch decides on block prefetch
         ++(*this);
     }
 
@@ -1574,7 +1746,9 @@ inline LIGHTWEIGHT_FORCE_INLINE void SqlStatement::BindOutputColumns(Args*... ar
         return;
     }
 
-    RequireCurrentSession(); // one compare per bind call; 08003 once the session ended
+    // One compare per call, however many columns it binds; 08003 once the session ended. A binding recorded for
+    // the block prefetch above reaches the driver at the fetch, which checks the session itself.
+    RequireCurrentSession();
     RequireIndicators();
     NoteOutputColumnBoundDirectly();
 
@@ -1620,7 +1794,9 @@ void SqlStatement::BindOutputColumnsToRecord(Records*... records)
         return;
     }
 
-    RequireCurrentSession(); // one compare per bind call; 08003 once the session ended
+    // One compare per call, however many records and columns it binds; 08003 once the session ended. A binding
+    // recorded for the block prefetch above reaches the driver at the fetch, which checks the session itself.
+    RequireCurrentSession();
     RequireIndicators();
     NoteOutputColumnBoundDirectly();
 
@@ -1660,9 +1836,11 @@ template <SqlInputParameterBinder Arg>
 inline LIGHTWEIGHT_FORCE_INLINE void SqlStatement::BindInputParameter(SQLSMALLINT columnIndex, Arg const& arg)
 {
     RequireCurrentSession(); // one compare per bind call; 08003 once the session ended
+    if (m_parameterRoundBound)
+        DropRoundBindings();
     // tell Execute() that we don't know the expected count
     m_expectedParameterCount = (std::numeric_limits<decltype(m_expectedParameterCount)>::max)();
-    RequireSuccess(SqlDataBinder<Arg>::InputParameter(m_hStmt, static_cast<SQLUSMALLINT>(columnIndex), arg, *this));
+    RequireSuccess(BindParameterValue(static_cast<SQLUSMALLINT>(columnIndex), arg, ParameterSlotReuse::NextBinding));
 }
 
 /// @copydoc SqlStatement::BindInputParameter(SQLSMALLINT, Arg const&, ColumnName&&)
@@ -1692,13 +1870,19 @@ SqlResultCursor SqlStatement::Execute(Args const&... args)
         && !(m_expectedParameterCount == sizeof...(args)))
         throw std::invalid_argument { "Invalid argument count" };
 
+    // Every parameter is bound below, each reusing its slots in place; without arguments, those bound by hand stay
+    // bound.
+    if constexpr (sizeof...(Args) > 0)
+        m_parameterRoundBound = true;
+
     SQLUSMALLINT i = 0;
     ((++i,
       SqlLogger::GetLogger().OnBindInputParameter({}, args),
-      RequireSuccess(SqlDataBinder<Args>::InputParameter(m_hStmt, i, args, *this))),
+      RequireSuccess(BindParameterValue(i, args, ParameterSlotReuse::InPlace))),
      ...);
 
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::Execute);
+    ++m_executeAttempts;
     auto result = SQLExecute(m_hStmt);
 
     // A prepared statement Prepare() reused rather than re-issued can have gone stale server-side.
@@ -1778,6 +1962,21 @@ concept SqlRowBindableColumn = SqlNativeRowBindableValue<V> || SqlOptionalRowBin
 template <typename V>
 concept SqlRowWiseFetchableColumn = SqlRowBindableColumn<V>;
 
+/// @brief Whether @p V (or the value type of a @c std::optional @p V) binds through a staging copy on a
+/// driver that does not convert its C type over the type's full range (see @c SqlStagedIntegerDataBinder).
+///
+/// A row-wise array bind strides the bound address through the caller's rows, so it cannot stage: on such
+/// a driver a row-wise batch carrying one takes the per-row path, and the row-wise fetch binds it in place.
+/// @return @c true for @c int8_t and @c uint32_t (and optionals of them).
+template <typename V>
+constexpr bool SqlColumnMayStage() noexcept
+{
+    if constexpr (SqlIsStdOptional<V>)
+        return SqlColumnMayStage<typename V::value_type>();
+    else
+        return requires { &SqlDataBinder<V>::OutputColumnInPlace; };
+}
+
 /// @brief Whether @p V's binder provides a row-wise batch entry point (@c BatchRowWiseInputParameter).
 ///
 /// Such types (e.g. @c std::optional of a fixed type, or inline fixed-capacity strings) need a
@@ -1806,6 +2005,25 @@ namespace detail
     struct IsNarrowFixedStringColumn<std::optional<SqlFixedString<N, char, Mode>>>: std::true_type
     {
     };
+
+    /// @brief Refuses a batch of which a value cannot be written, before any of it is bound or executed.
+    ///
+    /// Checks the value @p project yields of every element of @p values through
+    /// @c SqlDataBinder<Value>::UnwritableYear (see SqlBinderChecksYear); a value type without that check
+    /// costs nothing.
+    /// @param values The rows (or the values of one column) of the batch.
+    /// @param project Yields the value to check from an element of @p values.
+    /// @throws SqlException SQLSTATE 22008 for the first value whose year cannot be written.
+    template <std::ranges::range Values, typename Project>
+    void RequireWritableYears(Values const& values, Project const& project)
+    {
+        using Value =
+            std::remove_cvref_t<std::invoke_result_t<Project const&, std::ranges::range_reference_t<Values const>>>;
+        if constexpr (SqlBinderChecksYear<Value>)
+            for (auto const& element: values)
+                if (auto const year = SqlDataBinder<Value>::UnwritableYear(std::invoke(project, element)))
+                    throw SqlException(UnwritableYearError(*year));
+    }
 } // namespace detail
 
 /// @brief Whether @p V is a char fixed-capacity string, or a @c std::optional of one. The row-wise batch binds
@@ -1831,6 +2049,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNative(FirstColumnBatch const& firstCo
     ZoneValue(rowCount);
     if (!((std::size(moreColumnBatches) == rowCount) && ...))
         throw std::invalid_argument { "Uneven number of rows" };
+    m_parameterRoundBound = true;
 
     size_t rowStart = 0;
 
@@ -1858,6 +2077,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNative(FirstColumnBatch const& firstCo
      ...);
     {
         LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
+        ++m_executeAttempts;
         RequireSuccess(SQLExecute(m_hStmt));
     }
     ProcessPostExecuteCallbacks();
@@ -1893,17 +2113,21 @@ SqlResultCursor SqlStatement::ExecuteBatchSoft(FirstColumnBatch const& firstColu
     ZoneValue(rowCount);
     if (!((std::size(moreColumnBatches) == rowCount) && ...))
         throw std::invalid_argument { "Uneven number of rows" };
+    m_parameterRoundBound = true;
+
+    // Rows execute one by one: a value that cannot be written is refused before the first one is stored.
+    detail::RequireWritableYears(firstColumnBatch, std::identity {});
+    (detail::RequireWritableYears(moreColumnBatches, std::identity {}), ...);
 
     for (auto const rowIndex: std::views::iota(size_t { 0 }, rowCount))
     {
         std::apply(
             [&]<SqlInputParameterBinder... ColumnValues>(ColumnValues const&... columnsInRow) {
                 SQLUSMALLINT column = 0;
-                ((++column,
-                  RequireSuccess(SqlDataBinder<ColumnValues>::InputParameter(m_hStmt, column, columnsInRow, *this))),
-                 ...);
+                ((++column, RequireSuccess(BindParameterValue(column, columnsInRow, ParameterSlotReuse::InPlace))), ...);
                 {
                     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
+                    ++m_executeAttempts;
                     RequireSuccess(SQLExecute(m_hStmt));
                 }
                 ProcessPostExecuteCallbacks();
@@ -1968,7 +2192,12 @@ SqlResultCursor SqlStatement::ExecuteBatch(Rows const& rows, ColumnAccessors con
         bool const narrowColumnsBindInPlace =
             !anyNarrowFixedStringColumn || NarrowTextBindingMode() != detail::NarrowTextBinding::WideFromProcessCodePage;
 
-        if (m_connection->SupportsNativeRowBatch() && rowStrideOk && narrowColumnsBindInPlace)
+        // A column whose binder stages its value on this driver cannot be array-bound in the caller's rows.
+        constexpr bool anyColumnMayStage =
+            (SqlColumnMayStage<std::remove_cvref_t<std::invoke_result_t<ColumnAccessors const&, RowElem const&>>>() || ...);
+        bool const bindsInPlace = !anyColumnMayStage || detail::ConvertsNarrowIntegerCTypes(m_connection->ServerType());
+
+        if (m_connection->SupportsNativeRowBatch() && rowStrideOk && narrowColumnsBindInPlace && bindsInPlace)
             return ExecuteBatchNativeRowWise(rows, accessors...);
     }
 
@@ -1980,6 +2209,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
 {
     ZoneScopedN("SqlStatement::ExecuteBatchNativeRowWise");
     ZoneTextObject(m_preparedQuery);
+    m_parameterRoundBound = true;
 
     using RowElem = std::ranges::range_value_t<Rows>;
     auto const rowCount = std::ranges::size(rows);
@@ -2017,11 +2247,13 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
         using ValueType = std::remove_cvref_t<decltype(accessor(rowData[0]))>;
         // Types needing a per-row indicator (optionals, inline fixed-capacity strings) provide a
         // row-wise batch binder; indicator-free fixed values bind directly via InputParameter.
+        // A date's binder sees only row 0 here: every row's year must be one that can be written.
+        detail::RequireWritableYears(std::span { rowData, rowCount }, accessor);
         if constexpr (SqlHasRowWiseBatchBinder<ValueType>)
             RequireSuccess(SqlDataBinder<ValueType>::BatchRowWiseInputParameter(
                 m_hStmt, column, std::addressof(accessor(rowData[0])), sizeof(RowElem), rowCount, *this));
         else
-            RequireSuccess(SqlDataBinder<ValueType>::InputParameter(m_hStmt, column, accessor(rowData[0]), *this));
+            RequireSuccess(BindParameterValue(column, accessor(rowData[0]), ParameterSlotReuse::InPlace));
     };
     (bindColumn(accessors), ...);
 
@@ -2029,6 +2261,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
     // Capture the result before reading processedCount: SQLExecute updates it via the bound pointer, and
     // function-argument evaluation order is unspecified.
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
+    ++m_executeAttempts;
     auto const executeResult = SQLExecute(m_hStmt);
     RequireSuccessfulBatchExecute(executeResult, processedCount, static_cast<SQLULEN>(rowCount));
     ProcessPostExecuteCallbacks();
@@ -2041,22 +2274,24 @@ SqlResultCursor SqlStatement::ExecuteBatchSoftRowMajor(Rows const& rows, ColumnA
 {
     ZoneScopedN("SqlStatement::ExecuteBatchSoftRowMajor");
     ZoneTextObject(m_preparedQuery);
+    m_parameterRoundBound = true;
 
     auto const* rowData = std::ranges::data(rows);
     auto const rowCount = std::ranges::size(rows);
     ZoneValue(rowCount);
 
+    // Rows execute one by one: a value that cannot be written is refused before the first one is stored.
+    (detail::RequireWritableYears(std::span { rowData, rowCount }, accessors), ...);
+
     for (auto const rowIndex: std::views::iota(std::size_t { 0 }, rowCount))
     {
         auto const& row = rowData[rowIndex];
         SQLUSMALLINT column = 0;
-        ((++column,
-          RequireSuccess(SqlDataBinder<std::remove_cvref_t<decltype(accessors(row))>>::InputParameter(
-              m_hStmt, column, accessors(row), *this))),
-         ...);
+        ((++column, RequireSuccess(BindParameterValue(column, accessors(row), ParameterSlotReuse::InPlace))), ...);
         SqlLogger::GetLogger().OnExecute(m_preparedQuery);
         {
             LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::Execute);
+            ++m_executeAttempts;
             RequireExecuteSucceededOrNoData(SQLExecute(m_hStmt));
         }
         ProcessPostExecuteCallbacks();
@@ -2082,6 +2317,21 @@ void SqlStatement::BindRowWiseValue(SQLUSMALLINT column, void* base0, SQLLEN* in
                                   static_cast<SQLLEN>(Value::Capacity) + 1,
                                   indicators));
     }
+    else if constexpr (std::same_as<Value, bool>)
+    {
+        // The row array strides through the records, so no staging byte: bound in place, and each row's byte is
+        // checked before the record is read (FinalizeRowWiseOutputColumn).
+        BeginOutputColumnBinding(column);
+        RequireSuccess(SQLBindCol(m_hStmt, column, SQL_C_BIT, base0, 0, indicators));
+    }
+    else if constexpr (SqlColumnMayStage<Value>())
+    {
+        // The row array strides through the records, so no staging copy: bound in place as its own C type.
+        // Only reached where the driver converts that C type over the full range: elsewhere (SQLite)
+        // FetchAllRowWise reads such a result set per row.
+        BeginOutputColumnBinding(column);
+        RequireSuccess(SqlDataBinder<Value>::OutputColumnInPlace(m_hStmt, column, static_cast<Value*>(base0), indicators));
+    }
     else
     {
         // Fixed-width value (primitive, date/time/datetime, numeric): a plain, callback-free SQLBindCol
@@ -2098,7 +2348,7 @@ SQLLEN* SqlStatement::BindRowWiseOutputColumn(SQLUSMALLINT column, void* base0, 
     // as the value pointer; there is no separate indicator stride. So the indicator array over-allocates
     // to rowStride per row (only sizeof(SQLLEN) of each slot is used) — intrinsic to ODBC row-wise
     // binding, identical to the write side (see SqlDataBinderCallback::ProvideBatchStagingBuffer).
-    auto* const indicatorBytes = ProvideBatchStagingBuffer(((depth - 1) * rowStride) + sizeof(SQLLEN));
+    auto* const indicatorBytes = ProvideRowWiseFetchIndicators(((depth - 1) * rowStride) + sizeof(SQLLEN));
     auto* const indicators = reinterpret_cast<SQLLEN*>(indicatorBytes);
 
     if constexpr (SqlIsStdOptional<ValueType>)
@@ -2125,7 +2375,9 @@ template <typename ValueType>
 void SqlStatement::FinalizeRowWiseOutputColumn(void* base0,
                                                std::size_t rowStride,
                                                std::size_t rowCount,
-                                               SQLLEN const* indicators) noexcept
+                                               SQLLEN const* indicators,
+                                               SQLUSMALLINT column,
+                                               bool booleanTrueMayBeMinusOne)
 {
     auto const indicatorAt = [&](std::size_t i) noexcept {
         return *reinterpret_cast<SQLLEN const*>(reinterpret_cast<std::byte const*>(indicators) + (i * rowStride));
@@ -2149,8 +2401,20 @@ void SqlStatement::FinalizeRowWiseOutputColumn(void* base0,
                 if (optional->has_value())
                     SqlBasicStringOperations<Inner>::PostProcessOutputColumn(std::addressof(**optional), indicatorAt(i));
             }
+            else if constexpr (std::same_as<Inner, bool>)
+            {
+                if (optional->has_value())
+                    CheckRowWiseBool(std::addressof(**optional), column, booleanTrueMayBeMinusOne);
+            }
             // Engaged fixed-width inner: already materialized in place, nothing more to do.
         }
+    }
+    else if constexpr (std::same_as<ValueType, bool>)
+    {
+        auto* const base = static_cast<std::byte*>(base0);
+        for (auto const i: std::views::iota(std::size_t { 0 }, rowCount))
+            if (indicatorAt(i) != SQL_NULL_DATA)
+                CheckRowWiseBool(reinterpret_cast<bool*>(base + (i * rowStride)), column, booleanTrueMayBeMinusOne);
     }
     else if constexpr (IsSqlFixedString<ValueType>)
     {
@@ -2163,6 +2427,19 @@ void SqlStatement::FinalizeRowWiseOutputColumn(void* base0,
     // default-constructed value untouched, matching the single-row bound-output path.
 }
 
+inline void SqlStatement::CheckRowWiseBool(bool* value, SQLUSMALLINT column, bool booleanTrueMayBeMinusOne)
+{
+    auto written = static_cast<unsigned char>(0);
+    std::memcpy(&written, value, 1);
+    if (written <= 1)
+        return;
+    auto const minusOne = written == std::numeric_limits<unsigned char>::max() && booleanTrueMayBeMinusOne;
+    auto const valid = static_cast<unsigned char>(minusOne ? 1 : 0);
+    std::memcpy(value, &valid, 1);
+    if (!minusOne)
+        detail::ThrowNumericValueOutOfRange(column, static_cast<unsigned>(written), 0U, 1U);
+}
+
 template <typename Record, typename... ColumnAccessors>
 void SqlStatement::FetchAllRowWise(std::vector<Record>& out, std::size_t arrayDepth, ColumnAccessors const&... accessors)
 {
@@ -2172,6 +2449,32 @@ void SqlStatement::FetchAllRowWise(std::vector<Record>& out, std::size_t arrayDe
 
     static_assert(sizeof...(ColumnAccessors) >= 1, "FetchAllRowWise requires at least one column accessor");
     constexpr std::size_t columnCount = sizeof...(ColumnAccessors);
+
+    // A column whose binder stages its value where the driver does not convert its C type over the full range
+    // (int8_t, uint32_t on SQLite) cannot be array-bound in the records: such a result set is read per row.
+    constexpr bool anyColumnMayStage =
+        (SqlColumnMayStage<std::remove_cvref_t<std::invoke_result_t<ColumnAccessors const&, Record&>>>() || ...);
+    if constexpr (anyColumnMayStage)
+    {
+        if (!detail::ConvertsNarrowIntegerCTypes(m_connection->ServerType()))
+        {
+            while (FetchRow())
+            {
+                auto& record = detail::EmplaceBackUninitialized(out);
+                try
+                {
+                    SQLUSMALLINT column = 0;
+                    ((++column, (void) GetColumn(column, std::addressof(accessors(record)))), ...);
+                }
+                catch (...)
+                {
+                    out.pop_back(); // keep only the rows read in full
+                    throw;
+                }
+            }
+            return;
+        }
+    }
 
     // Adapt the depth to the per-cursor memory budget. The row-strided indicator staging over-allocates
     // to sizeof(Record) per row per column, so the per-row footprint is sizeof(Record) * (1 + columns)
@@ -2200,7 +2503,7 @@ void SqlStatement::FetchAllRowWise(std::vector<Record>& out, std::size_t arrayDe
         SQLSetStmtAttr(m_hStmt, SQL_ATTR_ROWS_FETCHED_PTR, nullptr, 0);
         // clang-format on
         DropOutputColumnBindings();
-        ClearBatchIndicators();
+        ReleaseRowWiseFetchIndicators();
     });
 
     // clang-format off
@@ -2212,46 +2515,67 @@ void SqlStatement::FetchAllRowWise(std::vector<Record>& out, std::size_t arrayDe
     RequireSuccess(SQLSetStmtAttr(m_hStmt, SQL_ATTR_ROWS_FETCHED_PTR, &rowsFetched, 0));
     // clang-format on
 
+    auto const booleanTrueMayBeMinusOne = BooleanTrueMayBeMinusOne();
     for (;;)
     {
         std::size_t const base = out.size();
         detail::ResizeUninitialized(out, base + arrayDepth);
-        Record* const row0 = out.data() + base;
+        // A failing block leaves @p out with the rows of the earlier blocks only.
+        try
+        {
+            Record* const row0 = out.data() + base;
 
-        // Rebind each column into this block's records (the value pointer follows out's storage across a
-        // reallocation) and refresh the per-column row-strided indicator buffers.
-        ClearBatchIndicators();
-        std::array<SQLLEN*, columnCount> indicators {};
-        SQLUSMALLINT column = 0;
-        std::size_t bindIndex = 0;
-        ((indicators[bindIndex++] = BindRowWiseOutputColumn<std::remove_cvref_t<decltype(accessors(*row0))>>(
-              ++column, std::addressof(accessors(*row0)), sizeof(Record), arrayDepth)),
-         ...);
+            // Rebind each column into this block's records (the value pointer follows out's storage across a
+            // reallocation) and refresh the per-column row-strided indicator buffers.
+            ReleaseRowWiseFetchIndicators();
+            std::array<SQLLEN*, columnCount> indicators {};
+            SQLUSMALLINT column = 0;
+            std::size_t bindIndex = 0;
+            ((indicators[bindIndex++] = BindRowWiseOutputColumn<std::remove_cvref_t<decltype(accessors(*row0))>>(
+                  ++column, std::addressof(accessors(*row0)), sizeof(Record), arrayDepth)),
+             ...);
 
-        rowsFetched = 0;
-        auto const fetchResult = SQLFetchScroll(m_hStmt, SQL_FETCH_NEXT, 0);
-        if (fetchResult == SQL_NO_DATA)
+            rowsFetched = 0;
+            auto const fetchResult = SQLFetchScroll(m_hStmt, SQL_FETCH_NEXT, 0);
+            if (fetchResult == SQL_NO_DATA)
+            {
+                detail::ResizeUninitialized(out, base);
+                break;
+            }
+            // SQL_SUCCESS_WITH_INFO is acceptable: rowsFetched stays valid. The fixed-width eligibility gate
+            // keeps the bound columns from truncating, so it should not occur for these columns in practice.
+            if (!SQL_SUCCEEDED(fetchResult))
+                RequireSuccess(fetchResult);
+
+            auto const fetched = static_cast<std::size_t>(rowsFetched);
+            // A row the driver could not convert (SQL Server: a number other than 0 or 1 into a bool, 22003) comes
+            // back as SQL_ROW_ERROR within a successful block: raise its diagnostic rather than keep the row. The
+            // diagnostics are ordered by row, so a warning of an earlier row (01S07) may come before it.
+            if (fetchResult == SQL_SUCCESS_WITH_INFO
+                && std::ranges::contains(rowStatus | std::views::take(fetched), SQLUSMALLINT { SQL_ROW_ERROR }))
+                throw SqlException(SqlErrorInfo::FirstErrorFromStatementHandle(m_hStmt));
+            SqlLogger::GetLogger().OnFetchRow(); // one block-fetch round-trip (vs. one per row on the slow path)
+            LIGHTWEIGHT_STATS_ROWS(fetched, true);
+
+            SQLUSMALLINT finalizeColumn = 0;
+            ((++finalizeColumn,
+              FinalizeRowWiseOutputColumn<std::remove_cvref_t<decltype(accessors(*row0))>>(std::addressof(accessors(*row0)),
+                                                                                           sizeof(Record),
+                                                                                           fetched,
+                                                                                           indicators[finalizeColumn - 1],
+                                                                                           finalizeColumn,
+                                                                                           booleanTrueMayBeMinusOne)),
+             ...);
+
+            detail::ResizeUninitialized(out, base + fetched);
+            if (fetched < arrayDepth)
+                break;
+        }
+        catch (...)
         {
             detail::ResizeUninitialized(out, base);
-            break;
+            throw;
         }
-        // SQL_SUCCESS_WITH_INFO is acceptable: rowsFetched stays valid. The fixed-width eligibility gate
-        // keeps the bound columns from truncating, so it should not occur for these columns in practice.
-        if (!SQL_SUCCEEDED(fetchResult))
-            RequireSuccess(fetchResult);
-
-        auto const fetched = static_cast<std::size_t>(rowsFetched);
-        SqlLogger::GetLogger().OnFetchRow(); // one block-fetch round-trip (vs. one per row on the slow path)
-        LIGHTWEIGHT_STATS_ROWS(fetched, true);
-
-        std::size_t finalizeIndex = 0;
-        (FinalizeRowWiseOutputColumn<std::remove_cvref_t<decltype(accessors(*row0))>>(
-             std::addressof(accessors(*row0)), sizeof(Record), fetched, indicators[finalizeIndex++]),
-         ...);
-
-        detail::ResizeUninitialized(out, base + fetched);
-        if (fetched < arrayDepth)
-            break;
     }
 
     SqlLogger::GetLogger().OnFetchEnd();
@@ -2387,8 +2711,8 @@ namespace detail
     template <typename T>
     concept PrefetchConvertibleScalar =
         std::same_as<T, SqlVariant> || std::same_as<T, SqlDate> || std::same_as<T, SqlDateTime> || std::same_as<T, SqlGuid>
-        || std::same_as<T, SqlDateTime::native_type> || StringLikeCell<T> || std::is_floating_point_v<T>
-        || (std::is_integral_v<T> && !std::same_as<T, char>) || std::is_enum_v<T>;
+        || std::same_as<T, SqlDateTime::native_type> || std::same_as<T, SqlDynamicNumeric> || StringLikeCell<T>
+        || std::is_floating_point_v<T> || (std::is_integral_v<T> && !std::same_as<T, char>) || std::is_enum_v<T>;
 
     template <typename T>
     struct PrefetchConvertibleOptional: std::false_type
@@ -2491,6 +2815,68 @@ namespace detail
         }
     }
 
+    /// @brief Reconstructs a @c SqlDynamicNumeric cell from the block buffer as the per-row read gives it, for the
+    /// cells the block can give it for: an integer, through the binder's own reading of the column's declared
+    /// precision and scale (see @c SqlDataBinder<SqlDynamicNumeric>::FromLiteral), so value, precision and
+    /// scale equal the per-row read. A NULL cell is the zero value, as the binder leaves it.
+    ///
+    /// A floating-point cell is not reconstructed: the per-row read takes the driver's own text for it, which
+    /// differs by driver (digits, exponent form, a trailing ".0"). ExecuteDirectScalar() knows the type before
+    /// the first fetch and keeps such a result set on the per-row path (SqlDynamicNumeric binds no output column,
+    /// so it is neither a bound column nor a record member); this, the raw read of an already-fetched block,
+    /// throws 07006 and names the two ways out.
+    /// @param cursor The block.
+    /// @param row The cell's row in the block.
+    /// @param column The 1-based column index.
+    /// @param declaredDigitsOf Called with @p column for the column's declared precision and scale, only for an
+    ///                         integer cell; the statement answers it once per result set and column.
+    /// @return The cell's value.
+    /// @throws SqlException 07006 for a floating-point or other non-integer cell; 22003 for an integer wider than
+    ///         the declared precision admits, as the binder throws.
+    template <typename DeclaredDigitsOf>
+    [[nodiscard]] SqlDynamicNumeric ReadDynamicNumericCell(RowArrayCursor const& cursor,
+                                                           std::size_t row,
+                                                           SQLUSMALLINT column,
+                                                           DeclaredDigitsOf const& declaredDigitsOf)
+    {
+        using BoundType = RowArrayCursor::BoundType;
+        if (cursor.IsCellNull(row, column))
+            return SqlDynamicNumeric {};
+        switch (cursor.ColumnBoundType(column))
+        {
+            case BoundType::Int64:
+                break;
+            case BoundType::Double:
+                throw SqlException(SqlErrorInfo {
+                    .nativeErrorCode = 0,
+                    .sqlState = "07006",
+                    .message = std::format(
+                        "Restricted data type attribute violation: column {} (DOUBLE) cannot be read as SqlDynamicNumeric "
+                        "from a block-prefetched result set, since the value is the text the driver renders for it. "
+                        "Read it as double or std::string, or disable block prefetch with "
+                        "SqlConnection::SetDefaultPrefetchDepth(1) to read it as SqlDynamicNumeric.",
+                        column),
+                });
+            default:
+                ThrowRestrictedPrefetchConversion<SqlDynamicNumeric>(cursor, column);
+        }
+        auto text = std::array<char, 24> {};
+        auto const* const end =
+            std::to_chars(text.data(), text.data() + text.size(), cursor.GetI64(row, column).value_or(0)).ptr;
+        auto const literal = std::string_view { text.data(), end };
+        if (auto value = SqlDataBinder<SqlDynamicNumeric>::FromLiteral(literal, declaredDigitsOf(column)); value)
+            return *value;
+        throw SqlException(SqlErrorInfo {
+            .nativeErrorCode = 0,
+            .sqlState = "22003",
+            .message = std::format("Column {} holds {}, which SqlDynamicNumeric cannot represent exactly: it carries more "
+                                   "than {} significant digits. Read the column as an integer or std::string instead.",
+                                   column,
+                                   literal,
+                                   SqlMaxDynamicNumericPrecision),
+        });
+    }
+
     /// @brief Renders a block-buffer cell to UTF-8 text. Character columns are returned verbatim;
     /// numeric, temporal and GUID columns are formatted to their text form. This mirrors the driver's
     /// @c SQL_C_CHAR conversion on the single-row @c GetColumn path so that reading a non-character column
@@ -2532,19 +2918,85 @@ namespace detail
         return T { DecodeUtf8To<typename T::value_type>(utf8) };
     }
 
+    /// @brief An integer block cell as @p T. A value outside an integer @p T's range fails with SQLSTATE 22003, as
+    /// the SQL Server driver fails the per-row read (the SQLite and PostgreSQL drivers wrap or clamp it per row
+    /// instead). One compare, and only where @p T is narrower than the 64-bit cell: a 64-bit @p T takes the cell's
+    /// bits, which is how a driver stores an unsigned 64-bit value (2^63 and above as negative). A @c bool takes 0 and
+    /// 1 (and -1 where the driver reports a boolean true so, see @c BoolFromInteger) and fails with 22003 otherwise, as
+    /// its per-row read does; enumerations take the value as before. Where the dialect stages @c int8_t and
+    /// @c uint32_t (SQLite), those two take the decision of their per-row read, which accepts the form earlier
+    /// versions stored as well (see @c SqlStagedIntegerDataBinder::NarrowStaged).
+    /// @param value The cell's value.
+    /// @param column The 1-based column index, for the error.
+    /// @param cb The statement, which answers the two dialect questions.
+    /// @return The value as @p T.
+    template <typename T>
+    [[nodiscard]] inline T IntegerCellAs(std::int64_t value, SQLUSMALLINT column, SqlDataBinderCallback const& cb)
+    {
+        if constexpr (SqlColumnMayStage<T>())
+        {
+            if (!cb.ConvertsNarrowIntegerCTypes())
+                return SqlDataBinder<T>::NarrowStaged(value, column);
+        }
+        if constexpr (std::same_as<T, bool>)
+            return BoolFromInteger(value, column, cb.BooleanTrueMayBeMinusOne());
+        else
+        {
+            if constexpr (std::is_integral_v<T> && sizeof(T) < sizeof(std::int64_t))
+            {
+                if (!std::in_range<T>(value))
+                    ThrowNumericValueOutOfRange(column, value, std::numeric_limits<T>::min(), std::numeric_limits<T>::max());
+            }
+            return static_cast<T>(value);
+        }
+    }
+
+    /// @brief A floating-point block cell as @p T. Read into an integer @p T, a value whose integral part is outside
+    /// @p T's range (or NaN), which has no defined conversion, fails with SQLSTATE 22003, as the drivers fail it. A
+    /// @c bool takes the integral part of a value in [0, 2), as ODBC converts a number to @c SQL_C_BIT.
+    /// @param value The cell's value.
+    /// @param column The 1-based column index, for the error.
+    /// @return The value as @p T, the fraction truncated for an integer @p T.
+    template <typename T>
+    [[nodiscard]] inline T FloatingPointCellAs(double value, SQLUSMALLINT column)
+    {
+        if constexpr (std::same_as<T, bool>)
+            return BoolFromFloatingPoint(value, column);
+        else
+        {
+            if constexpr (std::is_integral_v<T>)
+            {
+                // The conversion truncates toward zero. The lowest value (0 or -2^digits) and highest + 1
+                // (2^digits, at most 2^64) are powers of two, so both bounds are exact doubles; the highest + 1 is
+                // built from 2^(digits - 1), which a 64-bit unsigned integer holds for every target.
+                constexpr auto lowest = static_cast<double>(std::numeric_limits<T>::min());
+                constexpr auto beyond =
+                    static_cast<double>(std::uint64_t { 1 } << (std::numeric_limits<T>::digits - 1)) * 2.0;
+                auto const truncated = std::trunc(value);
+                if (!(truncated >= lowest && truncated < beyond))
+                    ThrowNumericValueOutOfRange(column, value, std::numeric_limits<T>::min(), std::numeric_limits<T>::max());
+            }
+            return static_cast<T>(value);
+        }
+    }
+
     /// @brief Reconstructs an arithmetic or enum cell from the block buffer, coercing whichever fixed-width
     /// representation the column was bound as (@c Int64 or @c Double) to @p T. Any other bound type throws
     /// (see @ref ThrowRestrictedPrefetchConversion).
+    /// @param cb The statement, which answers the dialect questions of @ref IntegerCellAs.
     template <typename T>
-    [[nodiscard]] inline T ReadArithmeticCell(RowArrayCursor const& cursor, std::size_t row, SQLUSMALLINT column)
+    [[nodiscard]] inline T ReadArithmeticCell(RowArrayCursor const& cursor,
+                                              std::size_t row,
+                                              SQLUSMALLINT column,
+                                              SqlDataBinderCallback const& cb)
     {
         using BoundType = RowArrayCursor::BoundType;
         switch (cursor.ColumnBoundType(column))
         {
             case BoundType::Int64:
-                return static_cast<T>(cursor.GetI64(row, column).value_or(0));
+                return IntegerCellAs<T>(cursor.GetI64(row, column).value_or(0), column, cb);
             case BoundType::Double:
-                return static_cast<T>(cursor.GetF64(row, column).value_or(0.0));
+                return FloatingPointCellAs<T>(cursor.GetF64(row, column).value_or(0.0), column);
             default:
                 ThrowRestrictedPrefetchConversion<T>(cursor, column);
         }
@@ -2605,10 +3057,13 @@ inline T SqlStatement::ConvertCell(RowArrayCursor const& cursor, std::size_t row
         return detail::ReadTemporalGuidCell<SqlDateTime>(cursor, row, column).value();
     else if constexpr (detail::SqlNumericCell<T>)
         return detail::ReadNumericCell<T>(cursor, row, column);
+    else if constexpr (std::same_as<T, SqlDynamicNumeric>)
+        return detail::ReadDynamicNumericCell(
+            cursor, row, column, [this](SQLUSMALLINT index) { return DeclaredDynamicNumericDigits(index); });
     else if constexpr (detail::StringLikeCell<T>)
         return detail::ReadStringLikeCell<T>(cursor, row, column);
     else if constexpr (std::is_floating_point_v<T> || (std::is_integral_v<T> && !std::same_as<T, char>) || std::is_enum_v<T>)
-        return detail::ReadArithmeticCell<T>(cursor, row, column);
+        return detail::ReadArithmeticCell<T>(cursor, row, column, *this);
     else
         // A target type the block buffer cannot reconstruct (e.g. a user type with a custom binder). The
         // bound path and ExecuteDirectScalar decline prefetch for such targets (see PrefetchConvertible);
@@ -2660,6 +3115,8 @@ constexpr SqlStatement::PrefetchTarget SqlStatement::PrefetchTargetOf() noexcept
         return PrefetchTarget::Temporal;
     else if constexpr (std::same_as<T, SqlGuid>)
         return PrefetchTarget::Guid;
+    else if constexpr (std::same_as<T, SqlDynamicNumeric>)
+        return PrefetchTarget::Exact;
     else if constexpr (detail::StringLikeCell<T>)
         return PrefetchTarget::Text;
     else
@@ -2778,9 +3235,12 @@ template <typename T>
 inline std::optional<T> SqlStatement::ExecuteDirectScalar(std::string_view const& query, std::source_location location)
 {
     auto cursor = ExecuteDirect(query, location);
-    // The type is known before the first fetch: keep a type the block buffer cannot rebuild on the per-row path.
+    // The type is known before the first fetch: keep a type the block buffer cannot rebuild on the per-row path,
+    // and a column whose SQL type the per-row path reads differently into it (see PrefetchTarget).
     if constexpr (!detail::PrefetchConvertible<T>)
         MarkPrefetchBindingUnsupported();
+    else
+        RecordPrefetchColumnTarget(1, PrefetchTargetOf<T>());
     // FetchRow() throws on a failure; false means an empty result set, which has no scalar.
     if (!FetchRow())
         return std::nullopt;
@@ -2792,6 +3252,7 @@ template <typename T>
 inline T SqlStatement::ExecuteDirectScalar(std::string_view const& query, std::source_location location)
 {
     auto cursor = ExecuteDirect(query, location);
+    KeepVariantReadsPerRow();
     // FetchRow() throws on a failure; false means an empty result set, which has no value to report.
     if (!FetchRow())
         throw SqlException(SqlErrorInfo { .nativeErrorCode = 0,

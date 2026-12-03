@@ -90,6 +90,12 @@ namespace
     /// MS SQL Server (`uniqueidentifier`) and PostgreSQL (`uuid`) report `SQL_GUID` truthfully.
     constexpr auto GuidTypeNames = std::array { "GUID"sv, "guid"sv };
 
+    /// Dialect type names that never carry a declared length, so their reported size is not one.
+    ///
+    /// PostgreSQL's `bytea` has no length modifier. psqlodbc reports its COLUMN_SIZE as "unknown",
+    /// spelled -4 by psqlodbc 18.0.6 and 2147483647 by 18.0.8.
+    constexpr auto UnsizedTypeNames = std::array { "bytea"sv };
+
     /// Maps the precision of an MS SQL Server `float(n)` column onto the width it is stored with.
     ///
     /// @param declaredPrecision The precision `n`, as reported by `sys.columns` or `SQLColumns`.
@@ -1329,6 +1335,13 @@ namespace detail
         }
     } // namespace
 
+    std::size_t CatalogColumnSize(int reportedSize, std::string_view dialectTypeName)
+    {
+        if (reportedSize <= 0 || std::ranges::contains(UnsizedTypeNames, dialectTypeName))
+            return 0;
+        return static_cast<std::size_t>(reportedSize);
+    }
+
     SqlColumnTypeDefinition MakeColumnTypeFromMssqlSysType(std::string_view sysTypeName, MssqlColumnMetrics metrics)
     {
         using namespace SqlColumnTypeDefinitions;
@@ -1560,13 +1573,15 @@ namespace detail
                 column.name = GetNullableTextColumn(columnCursor, 4).value_or("");
                 type = columnCursor.GetColumn<int>(5); // DATA_TYPE
                 column.dialectDependantTypeString = GetNullableTextColumn(columnCursor, 6).value_or("");
-                // COLUMN_SIZE (column 7) can be negative for some drivers (e.g., PostgreSQL returns -4 for BYTEA)
-                // to indicate "unknown" size. Treat negative values as 0.
-                auto const rawSize = columnCursor.GetColumn<int>(7);
-                column.size = rawSize > 0 ? static_cast<size_t>(rawSize) : 0;
+                // COLUMN_SIZE (column 7): see detail::CatalogColumnSize for the driver spellings of "unknown".
+                column.size = detail::CatalogColumnSize(columnCursor.GetColumn<int>(7), column.dialectDependantTypeString);
 
                 // 8 - bufferLength
-                column.decimalDigits = numColumns >= 9 ? columnCursor.GetNullableColumn<uint16_t>(9).value_or(0) : 0;
+                // DECIMAL_DIGITS is a signed SMALLINT, NULL where the digits do not apply. None of the three drivers
+                // reports a negative value, but one would read as 0 rather than drop the column.
+                auto const decimalDigits =
+                    numColumns >= 9 ? columnCursor.GetNullableColumn<int16_t>(9).value_or(int16_t { 0 }) : int16_t { 0 };
+                column.decimalDigits = static_cast<uint16_t>(std::max(decimalDigits, int16_t { 0 }));
             }
             catch (std::exception const&)
             {
@@ -1581,7 +1596,8 @@ namespace detail
             {
                 try
                 {
-                    column.isNullable = columnCursor.GetColumn<bool>(11);
+                    // NULLABLE is a SMALLINT: SQL_NO_NULLS (0), SQL_NULLABLE (1) or SQL_NULLABLE_UNKNOWN (2).
+                    column.isNullable = columnCursor.GetColumn<int16_t>(11) != SQL_NO_NULLS;
                 }
                 catch (std::exception&)
                 {

@@ -60,6 +60,19 @@ namespace SqlSchema
         /// @return The mapped column type variant; defaults to @c Varchar for unknown names.
         [[nodiscard]] LIGHTWEIGHT_API SqlColumnTypeDefinition MakeColumnTypeFromMssqlSysType(std::string_view sysTypeName,
                                                                                              MssqlColumnMetrics metrics);
+
+        /// Maps the @c COLUMN_SIZE a driver reports through @c SQLColumns onto @c Column::size.
+        ///
+        /// A negative size means "unknown" and reads as 0. A type that never carries a declared length
+        /// (PostgreSQL's @c bytea) reads as 0 whatever the driver reports for it: psqlodbc reports
+        /// "unknown" as -4 in some versions and as 2147483647 in others. Any other size is kept as
+        /// reported, including MS SQL Server's 2147483647 for @c varbinary(max), which the batched
+        /// MS SQL Server reader reproduces.
+        ///
+        /// @param reportedSize    The @c COLUMN_SIZE value (@c SQLColumns column 7).
+        /// @param dialectTypeName The @c TYPE_NAME value (@c SQLColumns column 6).
+        /// @return The column size to record.
+        [[nodiscard]] LIGHTWEIGHT_API std::size_t CatalogColumnSize(int reportedSize, std::string_view dialectTypeName);
     } // namespace detail
 
     struct FullyQualifiedTableName

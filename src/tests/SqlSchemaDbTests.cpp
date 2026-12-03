@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <ranges>
 #include <string>
 #include <variant>
@@ -441,6 +442,25 @@ TEST_CASE("MakeColumnTypeFromMssqlSysType maps binary types", "[schema-mapping]"
     CHECK(Map("varbinary", -1) == SqlColumnTypeDefinition { VarBinary { .size = 2147483647 } });
     // image (LOB) -> VarBinary with the same non-Unicode LOB sentinel, flagged as legacy.
     CHECK(Map("image", 16) == SqlColumnTypeDefinition { VarBinary { .size = 2147483647, .legacyLob = true } });
+}
+
+TEST_CASE("CatalogColumnSize reads every driver spelling of an unknown size as 0", "[schema-mapping]")
+{
+    using Lightweight::SqlSchema::detail::CatalogColumnSize;
+    using std::numeric_limits;
+
+    // PostgreSQL bytea has no declared length: psqlodbc 18.0.6 reports -4, 18.0.8 reports 2147483647.
+    CHECK(CatalogColumnSize(-4, "bytea") == 0);
+    CHECK(CatalogColumnSize(numeric_limits<int>::max(), "bytea") == 0);
+    CHECK(CatalogColumnSize(0, "bytea") == 0);
+    // A negative size reads as unknown for every type.
+    CHECK(CatalogColumnSize(-4, "varchar") == 0);
+    CHECK(CatalogColumnSize(numeric_limits<int>::min(), "varbinary") == 0);
+    // A declared length is kept, and so is MS SQL Server's varbinary(max) / varchar(max) size, which the
+    // batched reader reproduces (see "MakeColumnTypeFromMssqlSysType maps binary types").
+    CHECK(CatalogColumnSize(255, "varchar") == 255);
+    CHECK(CatalogColumnSize(numeric_limits<int>::max(), "varbinary") == 2147483647);
+    CHECK(CatalogColumnSize(numeric_limits<int>::max(), "text") == 2147483647);
 }
 
 TEST_CASE("MakeColumnTypeFromMssqlSysType maps identifier and temporal types", "[schema-mapping]")
