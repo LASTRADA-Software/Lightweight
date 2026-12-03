@@ -354,6 +354,11 @@ TEST_CASE("SqlQueryFormatter: schema support and CREATE SCHEMA per dialect", "[S
     CHECK(SqlQueryFormatter::PostgrSQL().CreateSchemaIfNotExists(R"(a"b'c)")
           == R"(DO $lw$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'a"b''c') THEN )"
              R"(CREATE SCHEMA "a""b'c"; END IF; END $lw$)");
+    // A name holding a backslash goes into an escape string literal, which reads a backslash the same whatever
+    // standard_conforming_strings says.
+    CHECK(SqlQueryFormatter::PostgrSQL().CreateSchemaIfNotExists(R"(a\)")
+          == R"(DO $lw$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = E'a\\') THEN )"
+             R"(CREATE SCHEMA "a\"; END IF; END $lw$)");
     // The dollar-quote tag never occurs in the name, which would otherwise end the DO body.
     CHECK(SqlQueryFormatter::PostgrSQL().CreateSchemaIfNotExists("x$lw$y")
           == R"(DO $lw1$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'x$lw$y') THEN )"
@@ -903,4 +908,108 @@ TEST_CASE_METHOD(SqlTestFixture,
         CHECK(CountRows(R"("item")") == -1);
     }
     cleanup();
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlQueryFormatter: the PostgreSQL schema guard reads a name ending in a backslash as written",
+                 "[SqlBackup][MultiSchema]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::POSTGRESQL)
+        SKIP("PostgreSQL-only: standard_conforming_strings decides there what a backslash in a string literal does");
+
+    auto const schema = std::string { "lw_l7_trailing\\" };
+    auto const cleanup = detail::Finally([&] {
+        (void) ExecuteIgnoringErrors(stmt, "SET standard_conforming_strings = on");
+        (void) ExecuteIgnoringErrors(stmt,
+                                     std::format("DROP SCHEMA IF EXISTS {}", SqlQueryFormatter::QuoteIdentifier(schema)));
+    });
+
+    // With the setting off, a backslash in a plain '...' literal escapes the character after it.
+    (void) stmt.ExecuteDirect("SET standard_conforming_strings = off");
+    CHECK_NOTHROW((void) stmt.ExecuteDirect(SqlQueryFormatter::PostgrSQL().CreateSchemaIfNotExists(schema)));
+    (void) stmt.ExecuteDirect("SET standard_conforming_strings = on");
+
+    CHECK(stmt.ExecuteDirectScalar<int>(std::format("SELECT COUNT(*) FROM pg_namespace WHERE nspname = {}",
+                                                    SqlQueryFormatter::PostgrSQL().StringLiteral(schema)))
+              .value_or(0)
+          == 1);
+}
+
+TEST_CASE("SqlQueryFormatter: a PostgreSQL string literal holding a backslash is an escape string literal",
+          "[SqlBackup][MultiSchema]")
+{
+    auto const& formatter = SqlQueryFormatter::PostgrSQL();
+    // Without a backslash, the plain literal as before.
+    CHECK(formatter.StringLiteral("it's") == "'it''s'");
+    CHECK(formatter.StringLiteral('x') == "'x'");
+    CHECK(formatter.StringLiteral(R"(C:\Temp\)") == R"(E'C:\\Temp\\')");
+    CHECK(formatter.StringLiteral(R"(a\'b)") == R"(E'a\\''b')");
+    CHECK(formatter.StringLiteral('\\') == R"(E'\\')");
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlQueryFormatter: a PostgreSQL string literal reads a backslash as written either way",
+                 "[SqlBackup][MultiSchema]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::POSTGRESQL)
+        SKIP("PostgreSQL-only: standard_conforming_strings decides there what a backslash in a string literal does");
+    auto const cleanup =
+        detail::Finally([&] { (void) ExecuteIgnoringErrors(stmt, "SET standard_conforming_strings = on"); });
+
+    auto const setting = GENERATE(as<std::string_view> {}, "on", "off");
+    auto const value = GENERATE(as<std::string> {}, R"(C:\Temp\)", R"(a\'b)", "plain");
+    CAPTURE(setting, value);
+    (void) stmt.ExecuteDirect(std::format("SET standard_conforming_strings = {}", setting));
+    CHECK(
+        stmt.ExecuteDirectScalar<std::string>(std::format("SELECT {}", SqlQueryFormatter::PostgrSQL().StringLiteral(value)))
+            .value_or("")
+        == value);
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlBackup: a multi-schema archive whose schema names hold quotes and backslashes round-trips",
+                 "[SqlBackup][MultiSchema]")
+{
+    auto stmt = SqlStatement {};
+    UNSUPPORTED_DATABASE(stmt, SqlServerType::SQLITE); // SQLite has no named schemas
+
+    auto const first = std::string { R"(lw_l7 "q']\)" };
+    auto const second = std::string { R"(lw_l7 b\)" };
+    auto const q = [](std::string_view name) {
+        return SqlQueryFormatter::QuoteIdentifier(name);
+    };
+    auto const dropAll = [&] {
+        (void) ExecuteIgnoringErrors(stmt, std::format("DROP TABLE IF EXISTS {}.{}", q(second), q("child")));
+        (void) ExecuteIgnoringErrors(stmt, std::format("DROP TABLE IF EXISTS {}.{}", q(first), q("parent")));
+        (void) ExecuteIgnoringErrors(stmt, std::format("DROP SCHEMA {}", q(second)));
+        (void) ExecuteIgnoringErrors(stmt, std::format("DROP SCHEMA {}", q(first)));
+    };
+    dropAll();
+    auto const cleanup = detail::Finally(dropAll);
+    std::filesystem::path const backupFile = "l7_odd_schema_names.zip";
+    auto const backupFileCleaner = ScopedFileRemoved { backupFile };
+
+    (void) stmt.ExecuteDirect(std::format("CREATE SCHEMA {}", q(first)));
+    (void) stmt.ExecuteDirect(std::format("CREATE SCHEMA {}", q(second)));
+    (void) stmt.ExecuteDirect(std::format(R"(CREATE TABLE {}."parent" ("id" INTEGER NOT NULL PRIMARY KEY))", q(first)));
+    (void) stmt.ExecuteDirect(std::format(R"(CREATE TABLE {}."child" ("id" INTEGER NOT NULL PRIMARY KEY, "parent_id" INTEGER,
+                                             FOREIGN KEY ("parent_id") REFERENCES {}."parent" ("id")))",
+                                          q(second),
+                                          q(first)));
+    (void) stmt.ExecuteDirect(std::format(R"(INSERT INTO {}."parent" ("id") VALUES (1), (2))", q(first)));
+    (void) stmt.ExecuteDirect(std::format(R"(INSERT INTO {}."child" ("id", "parent_id") VALUES (10, 2))", q(second)));
+
+    auto const& connectionString = SqlConnection::DefaultConnectionString();
+    ErrorRecordingProgressManager backup;
+    SqlBackup::BackupSchemas(backupFile, connectionString, 1, backup, { first, second });
+    REQUIRE(backup.Errors() == NoErrors);
+
+    dropAll();
+    ErrorRecordingProgressManager restore;
+    SqlBackup::Restore(backupFile, connectionString, 1, restore);
+    CHECK(restore.Errors() == NoErrors);
+    CHECK(CountRows(std::format(R"({}."parent")", q(first))) == 2);
+    CHECK(CountRows(std::format(R"({}."child")", q(second))) == 1);
 }

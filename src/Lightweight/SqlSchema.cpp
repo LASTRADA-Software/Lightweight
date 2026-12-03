@@ -199,8 +199,22 @@ namespace
             tableName.value_or(std::string_view {}));
     }
 
+    /// Tells whether two catalog names are the same, ignoring ASCII letter case: a case-insensitive
+    /// DBMS reports a name in its own spelling, a case-sensitive one matched it exactly already.
+    /// @param a A name.
+    /// @param b Another name.
+    /// @return Whether they are equal, ignoring ASCII letter case.
+    [[nodiscard]] bool SameCatalogName(std::string_view a, std::string_view b) noexcept
+    {
+        return std::ranges::equal(a, b, [](char x, char y) {
+            return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+        });
+    }
+
     /// Reads the user tables of the @c SQLTables result pending on @p stmt.
-    std::vector<TableWithSchema> FetchTables(SqlStatement& stmt)
+    /// @param schema The schema asked for, or empty for any: a row of another schema, which a search
+    ///               pattern holding a wildcard for the escape character also matches, is left out.
+    std::vector<TableWithSchema> FetchTables(SqlStatement& stmt, std::string_view schema)
     {
         auto result = std::vector<TableWithSchema>();
         auto cursor = SqlResultCursor(stmt);
@@ -217,6 +231,8 @@ namespace
             auto const type = typeOpt.value_or("");
 
             if (schemaName == "sys" || schemaName == "INFORMATION_SCHEMA")
+                continue;
+            if (!schema.empty() && !SameCatalogName(schemaName, schema))
                 continue;
 
             if (type == "TABLE" || type == "BASE TABLE")
@@ -236,7 +252,7 @@ namespace
     {
         SqlErrorInfo::RequireStatementSuccess(
             CallSqlTables(stmt, database, schema, tablePattern), stmt.NativeHandle(), "SQLTables");
-        return FetchTables(stmt);
+        return FetchTables(stmt, schema);
     }
 
     /// SQLite-specific path: the SQLite ODBC driver does not populate FK_NAME (column 12 of
@@ -427,6 +443,30 @@ namespace
             });
         }
         return result;
+    }
+
+    /// Reads the column defaults of @p table as the table declares them, where the formatter names a
+    /// query for that (see SqlQueryFormatter::DeclaredColumnDefaultsQuery()).
+    /// @param stmt A statement of the connection.
+    /// @param schema The table's schema, or empty.
+    /// @param table The table.
+    /// @return Each column's declared default (empty for none); empty when the dialect needs no query.
+    std::map<std::string, std::string> ReadDeclaredColumnDefaults(SqlStatement& stmt,
+                                                                  std::string_view schema,
+                                                                  std::string_view table)
+    {
+        auto defaults = std::map<std::string, std::string> {};
+        auto const query = stmt.Connection().QueryFormatter().DeclaredColumnDefaultsQuery(schema, table);
+        if (query.empty())
+            return defaults;
+        auto defaultsStmt = SqlStatement { stmt.Connection() };
+        auto cursor = defaultsStmt.ExecuteDirect(query);
+        while (cursor.FetchRow())
+        {
+            auto name = GetTextColumn(cursor, 1);
+            defaults.emplace(std::move(name), GetNullableTextColumn(cursor, 2).value_or(""));
+        }
+        return defaults;
     }
 
     std::vector<std::string> AllPrimaryKeys(SqlStatement& stmt, FullyQualifiedTableName const& table)
@@ -1550,6 +1590,8 @@ namespace detail
         auto const schemaPattern = EscapeSearchPattern(tableSchema, searchPatternEscape).value_or(tableSchema);
         auto const tablePattern = EscapeSearchPattern(tableName, searchPatternEscape).value_or(tableName);
 
+        auto const declaredDefaults = ReadDeclaredColumnDefaults(stmt, tableSchema, tableName);
+
         auto columnStmt = SqlStatement { stmt.Connection() };
         auto const sqlResult = CallWithOdbcText(
             columnStmt.Connection().AcceptsWideQueryText(),
@@ -1589,6 +1631,12 @@ namespace detail
             int type = 0;
             try
             {
+                // A pattern holding a wildcard for the escape character also matches other tables.
+                if (!SameCatalogName(GetNullableTextColumn(columnCursor, 2).value_or(""), tableSchema)
+                    && !tableSchema.empty())
+                    continue;
+                if (!SameCatalogName(GetNullableTextColumn(columnCursor, 3).value_or(""), tableName))
+                    continue;
                 column.name = GetNullableTextColumn(columnCursor, 4).value_or("");
                 type = columnCursor.GetColumn<int>(5); // DATA_TYPE
                 column.dialectDependantTypeString = GetNullableTextColumn(columnCursor, 6).value_or("");
@@ -1635,6 +1683,8 @@ namespace detail
                 try
                 {
                     column.defaultValue = GetNullableTextColumn(columnCursor, 13).value_or("");
+                    if (auto const declared = declaredDefaults.find(column.name); declared != declaredDefaults.end())
+                        column.defaultValue = declared->second;
                 }
                 catch (std::exception&)
                 {
@@ -1848,8 +1898,7 @@ namespace detail
         {
             if (name.starts_with(escape))
             {
-                result += escape;
-                result += escape;
+                result += '_';
                 name.remove_prefix(escape.size());
                 continue;
             }
@@ -1876,7 +1925,9 @@ namespace detail
             // rows unless a schema is given and none for a quoted name, and psqlodbc returns no rows at
             // all — and none of them reports an error that a fallback could act on.
             return EscapeSearchPattern(name, escape).transform([&](std::string const& pattern) {
-                return AllTables(stmt, database, schema, pattern);
+                auto tables = AllTables(stmt, database, schema, pattern);
+                std::erase_if(tables, [&](TableWithSchema const& table) { return !SameCatalogName(table.name, name); });
+                return tables;
             });
         }
 

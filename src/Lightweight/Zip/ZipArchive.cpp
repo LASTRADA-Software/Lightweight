@@ -138,7 +138,7 @@ std::expected<ZipEntry, ZipError> ZipArchive::OpenEntry(zip_int64_t index) const
     return ZipEntry(file);
 }
 
-std::expected<std::vector<uint8_t>, ZipError> ZipArchive::ReadEntry(zip_int64_t index) const
+std::expected<std::vector<uint8_t>, ZipError> ZipArchive::ReadEntry(zip_int64_t index, std::size_t maxBytes) const
 {
     auto infoResult = GetEntryInfo(index);
     if (!infoResult)
@@ -148,12 +148,12 @@ std::expected<std::vector<uint8_t>, ZipError> ZipArchive::ReadEntry(zip_int64_t 
     if (!entryResult)
         return std::unexpected(entryResult.error());
 
-    return entryResult->ReadAll(infoResult->size);
+    return entryResult->ReadAll(infoResult->size, maxBytes);
 }
 
-std::expected<std::string, ZipError> ZipArchive::ReadEntryAsString(zip_int64_t index) const
+std::expected<std::string, ZipError> ZipArchive::ReadEntryAsString(zip_int64_t index, std::size_t maxBytes) const
 {
-    auto dataResult = ReadEntry(index);
+    auto dataResult = ReadEntry(index, maxBytes);
     if (!dataResult)
         return std::unexpected(dataResult.error());
 

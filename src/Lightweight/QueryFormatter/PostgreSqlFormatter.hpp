@@ -75,6 +75,12 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         return true;
     }
 
+    /// PostgreSQL has no bracket quoting: undoes the SQLite formatter's answer.
+    [[nodiscard]] BracketIdentifiers BracketIdentifierQuoting() const noexcept override
+    {
+        return BracketIdentifiers::None;
+    }
+
     [[nodiscard]] std::string CreateSchemaIfNotExists(std::string_view schema) const override
     {
         // CREATE SCHEMA IF NOT EXISTS checks the CREATE privilege on the database even when the schema exists.
@@ -83,11 +89,28 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         auto tagNumber = 0;
         while (schema.contains(tag))
             tag = std::format("$lw{}$", ++tagNumber);
-        return std::format(R"(DO {0} BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = '{1}') THEN )"
+        return std::format(R"(DO {0} BEGIN IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = {1}) THEN )"
                            R"(CREATE SCHEMA "{2}"; END IF; END {0})",
                            tag,
-                           DoubleQuoteCharacter(schema, '\''),
+                           StringLiteral(schema),
                            DoubleQuoteCharacter(schema, '"'));
+    }
+
+    /// A plain `'...'` literal, or for a value holding a backslash an escape string literal, `E'...'` with
+    /// backslashes and quotes doubled: in a plain literal a backslash escapes the character after it when the
+    /// session has `standard_conforming_strings` off, while an escape string literal reads the same under
+    /// either setting.
+    [[nodiscard]] std::string StringLiteral(std::string_view value) const noexcept override
+    {
+        if (!value.contains('\\'))
+            return SQLiteQueryFormatter::StringLiteral(value);
+        return std::format("E'{}'", DoubleQuoteCharacter(DoubleQuoteCharacter(value, '\\'), '\''));
+    }
+
+    /// A one-character literal, escaped as StringLiteral(std::string_view) does.
+    [[nodiscard]] std::string StringLiteral(char value) const noexcept override
+    {
+        return StringLiteral(std::string_view { &value, 1 });
     }
 
     [[nodiscard]] StringList DropTable(std::string_view schemaName,
@@ -136,14 +159,14 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
     {
         if (schema.empty())
             return {};
-        return std::format(R"(SET search_path TO "{}", public)", schema);
+        return std::format("SET search_path TO {}, public", QuoteIdentifier(schema));
     }
 
     [[nodiscard]] std::string BuildColumnDefinition(SqlColumnDeclaration const& column) const override
     {
         std::stringstream sqlQueryString;
 
-        sqlQueryString << '"' << column.name << "\" ";
+        sqlQueryString << QuoteIdentifier(column.name) << ' ';
 
         // Detect PostgreSQL auto-increment columns by checking for nextval() in default value.
         // This handles restore of backed-up tables where SERIAL columns have their default
@@ -169,7 +192,7 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
 
         // Don't output default value for auto-increment columns as SERIAL handles it
         if (!column.defaultValue.empty() && !isAutoIncrement)
-            sqlQueryString << " DEFAULT " << column.defaultValue;
+            sqlQueryString << " DEFAULT " << ParenthesizedDefault(column.defaultValue);
 
         return sqlQueryString.str();
     }
@@ -274,57 +297,47 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
             sqlQueryString << std::visit(
                 detail::overloaded {
                     [schemaName, tableName](RenameTable const& actualCommand) -> std::string {
-                        return std::format(R"(ALTER TABLE {} RENAME TO "{}";)",
+                        return std::format("ALTER TABLE {} RENAME TO {};",
                                            FormatTableName(schemaName, tableName),
-                                           actualCommand.newTableName);
+                                           QuoteIdentifier(actualCommand.newTableName));
                     },
                     [schemaName, tableName, this](AddColumn const& actualCommand) -> std::string {
-                        return std::format(R"(ALTER TABLE {} ADD COLUMN "{}" {} {};)",
+                        return std::format("ALTER TABLE {} ADD COLUMN {} {} {};",
                                            FormatTableName(schemaName, tableName),
-                                           actualCommand.columnName,
+                                           QuoteIdentifier(actualCommand.columnName),
                                            ColumnType(actualCommand.columnType),
                                            actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL");
                     },
                     [schemaName, tableName, this](AlterColumn const& actualCommand) -> std::string {
-                        return std::format(
-                            R"(ALTER TABLE {0} ALTER COLUMN "{1}" TYPE {2}, ALTER COLUMN "{1}" {3} NOT NULL;)",
-                            FormatTableName(schemaName, tableName),
-                            actualCommand.columnName,
-                            ColumnType(actualCommand.columnType),
-                            actualCommand.nullable == SqlNullable::NotNull ? "SET" : "DROP");
+                        return std::format("ALTER TABLE {0} ALTER COLUMN {1} TYPE {2}, ALTER COLUMN {1} {3} NOT NULL;",
+                                           FormatTableName(schemaName, tableName),
+                                           QuoteIdentifier(actualCommand.columnName),
+                                           ColumnType(actualCommand.columnType),
+                                           actualCommand.nullable == SqlNullable::NotNull ? "SET" : "DROP");
                     },
                     [schemaName, tableName](RenameColumn const& actualCommand) -> std::string {
-                        return std::format(R"(ALTER TABLE {} RENAME COLUMN "{}" TO "{}";)",
+                        return std::format("ALTER TABLE {} RENAME COLUMN {} TO {};",
                                            FormatTableName(schemaName, tableName),
-                                           actualCommand.oldColumnName,
-                                           actualCommand.newColumnName);
+                                           QuoteIdentifier(actualCommand.oldColumnName),
+                                           QuoteIdentifier(actualCommand.newColumnName));
                     },
                     [schemaName, tableName](DropColumn const& actualCommand) -> std::string {
-                        return std::format(R"(ALTER TABLE {} DROP COLUMN "{}";)",
+                        return std::format("ALTER TABLE {} DROP COLUMN {};",
                                            FormatTableName(schemaName, tableName),
-                                           actualCommand.columnName);
+                                           QuoteIdentifier(actualCommand.columnName));
                     },
                     [schemaName, tableName](AddIndex const& actualCommand) -> std::string {
                         using namespace std::string_view_literals;
                         auto const uniqueStr = actualCommand.unique ? "UNIQUE "sv : ""sv;
-                        if (schemaName.empty())
-                            return std::format(R"(CREATE {2}INDEX "{0}_{1}_index" ON "{0}" ("{1}");)",
-                                               tableName,
-                                               actualCommand.columnName,
-                                               uniqueStr);
-                        else
-                            return std::format(R"(CREATE {3}INDEX "{0}_{1}_{2}_index" ON "{0}"."{1}" ("{2}");)",
-                                               schemaName,
-                                               tableName,
-                                               actualCommand.columnName,
-                                               uniqueStr);
+                        return std::format("CREATE {}INDEX {} ON {} ({});",
+                                           uniqueStr,
+                                           QuoteIdentifier(IndexName(schemaName, tableName, actualCommand.columnName)),
+                                           FormatTableName(schemaName, tableName),
+                                           QuoteIdentifier(actualCommand.columnName));
                     },
                     [schemaName, tableName](DropIndex const& actualCommand) -> std::string {
-                        if (schemaName.empty())
-                            return std::format(R"(DROP INDEX "{0}_{1}_index";)", tableName, actualCommand.columnName);
-                        else
-                            return std::format(
-                                R"(DROP INDEX "{0}_{1}_{2}_index";)", schemaName, tableName, actualCommand.columnName);
+                        return std::format("DROP INDEX {};",
+                                           QuoteIdentifier(IndexName(schemaName, tableName, actualCommand.columnName)));
                     },
                     [schemaName, tableName](AddForeignKey const& actualCommand) -> std::string {
                         // Idempotent ADD CONSTRAINT — re-applying a migration must be a no-op.
@@ -336,22 +349,23 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                             BuildForeignKeyConstraint(tableName, actualCommand.columnName, actualCommand.referencedColumn));
                     },
                     [schemaName, tableName](DropForeignKey const& actualCommand) -> std::string {
-                        return std::format(R"(ALTER TABLE {} DROP CONSTRAINT "{}";)",
+                        return std::format("ALTER TABLE {} DROP CONSTRAINT {};",
                                            FormatTableName(schemaName, tableName),
-                                           BuildForeignKeyConstraintName(
-                                               tableName, std::array { std::string_view { actualCommand.columnName } }));
+                                           QuoteIdentifier(BuildForeignKeyConstraintName(
+                                               tableName, std::array { std::string_view { actualCommand.columnName } })));
                     },
                     [schemaName, tableName](AddCompositeForeignKey const& actualCommand) -> std::string {
                         std::stringstream ss;
-                        ss << "ALTER TABLE " << FormatTableName(schemaName, tableName) << " ADD CONSTRAINT \""
-                           << BuildForeignKeyConstraintName(tableName, actualCommand.columns) << "\" FOREIGN KEY (";
+                        ss << "ALTER TABLE " << FormatTableName(schemaName, tableName) << " ADD CONSTRAINT "
+                           << QuoteIdentifier(BuildForeignKeyConstraintName(tableName, actualCommand.columns))
+                           << " FOREIGN KEY (";
 
                         size_t i = 0;
                         for (auto const& col: actualCommand.columns)
                         {
                             if (i++ > 0)
                                 ss << ", ";
-                            ss << '"' << col << '"';
+                            ss << QuoteIdentifier(col);
                         }
                         auto const referencedSchemaName = actualCommand.referencedSchemaName.empty()
                                                               ? schemaName
@@ -364,35 +378,29 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                         {
                             if (i++ > 0)
                                 ss << ", ";
-                            ss << '"' << col << '"';
+                            ss << QuoteIdentifier(col);
                         }
                         ss << ");";
                         return ss.str();
                     },
                     [schemaName, tableName, this](AddColumnIfNotExists const& actualCommand) -> std::string {
                         // PostgreSQL has native IF NOT EXISTS support for ADD COLUMN
-                        return std::format(R"(ALTER TABLE {} ADD COLUMN IF NOT EXISTS "{}" {} {};)",
+                        return std::format("ALTER TABLE {} ADD COLUMN IF NOT EXISTS {} {} {};",
                                            FormatTableName(schemaName, tableName),
-                                           actualCommand.columnName,
+                                           QuoteIdentifier(actualCommand.columnName),
                                            ColumnType(actualCommand.columnType),
                                            actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL");
                     },
                     [schemaName, tableName](DropColumnIfExists const& actualCommand) -> std::string {
                         // PostgreSQL has native IF EXISTS support for DROP COLUMN
-                        return std::format(R"(ALTER TABLE {} DROP COLUMN IF EXISTS "{}";)",
+                        return std::format("ALTER TABLE {} DROP COLUMN IF EXISTS {};",
                                            FormatTableName(schemaName, tableName),
-                                           actualCommand.columnName);
+                                           QuoteIdentifier(actualCommand.columnName));
                     },
                     [schemaName, tableName](DropIndexIfExists const& actualCommand) -> std::string {
                         // PostgreSQL has native IF EXISTS support for DROP INDEX
-                        if (schemaName.empty())
-                            return std::format(
-                                R"(DROP INDEX IF EXISTS "{0}_{1}_index";)", tableName, actualCommand.columnName);
-                        else
-                            return std::format(R"(DROP INDEX IF EXISTS "{0}_{1}_{2}_index";)",
-                                               schemaName,
-                                               tableName,
-                                               actualCommand.columnName);
+                        return std::format("DROP INDEX IF EXISTS {};",
+                                           QuoteIdentifier(IndexName(schemaName, tableName, actualCommand.columnName)));
                     },
                 },
                 command);
@@ -404,6 +412,55 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
     [[nodiscard]] std::string QueryServerVersion() const override
     {
         return "SELECT version()";
+    }
+
+    /// The value keywords a PostgreSQL catalog reports for a default.
+    static constexpr auto DefaultKeywords = std::array<std::string_view, 11> {
+        "NULL",           "TRUE",      "FALSE",        "CURRENT_TIMESTAMP", "CURRENT_DATE", "CURRENT_TIME",
+        "LOCALTIMESTAMP", "LOCALTIME", "CURRENT_USER", "SESSION_USER",      "CURRENT_ROLE",
+    };
+    /// Of those, the keywords that may take a precision, `CURRENT_TIMESTAMP(3)`.
+    static constexpr auto DefaultPrecisionKeywords =
+        std::array<std::string_view, 4> { "CURRENT_TIMESTAMP", "CURRENT_TIME", "LOCALTIMESTAMP", "LOCALTIME" };
+    /// The functions a PostgreSQL default may call.
+    static constexpr auto DefaultFunctions = std::array<std::string_view, 8> {
+        "now",     "clock_timestamp", "statement_timestamp", "transaction_timestamp", "gen_random_uuid", "uuid_generate_v4",
+        "nextval", "timezone",
+    };
+    /// The words a PostgreSQL type name may continue with (`character varying`, `timestamp without time zone`).
+    static constexpr auto DefaultTypeNameWords =
+        std::array<std::string_view, 6> { "varying", "precision", "without", "with", "time", "zone" };
+
+    /// Literals (`X'..'`, `B'..'`, `N'..'`; not `E'..'`, which psqlODBC's scan of a statement misreads and
+    /// pg_get_expr never writes), signed numbers, value keywords, calls of the clock,
+    /// uuid and sequence functions, `::type` casts, CAST and ARRAY constructors.
+    [[nodiscard]] std::optional<std::string> ColumnDefaultProblem(std::string_view expression) const override
+    {
+        return ColumnDefaultProblemIn(expression,
+                                      ColumnDefaultGrammar { .functions = DefaultFunctions,
+                                                             .keywords = DefaultKeywords,
+                                                             .precisionKeywords = DefaultPrecisionKeywords,
+                                                             .stringPrefixes = "XBN",
+                                                             .digitStringPrefixes = "XB",
+                                                             .typeNameWords = DefaultTypeNameWords,
+                                                             .typeCasts = true,
+                                                             .arrayConstructors = true,
+                                                             .castFunction = true,
+                                                             .bracketNames = BracketIdentifierQuoting() });
+    }
+
+    /// A backslash in a string literal is an ordinary character, whatever the server, database or role
+    /// default for @c standard_conforming_strings is; the defaults and literals restore writes rely on it.
+    [[nodiscard]] StringList RestoreSessionStatements(RestoreSession /*session*/, std::size_t /*cacheSizeKB*/) const override
+    {
+        return { "SET standard_conforming_strings = on" };
+    }
+
+    /// psqlODBC reports the default as declared: undoes the query inherited from the SQLite formatter.
+    [[nodiscard]] std::string DeclaredColumnDefaultsQuery(std::string_view /*schema*/,
+                                                          std::string_view /*table*/) const override
+    {
+        return {};
     }
 
     /// PostgreSQL has no SQLite settings: undoes the PRAGMAs inherited from the SQLite formatter.

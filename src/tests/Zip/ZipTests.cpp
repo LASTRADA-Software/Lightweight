@@ -757,3 +757,28 @@ TEST_CASE("ZipArchive functional chaining handles errors", "[Zip]")
 }
 
 // NOLINTEND(bugprone-unused-return-value)
+
+TEST_CASE("ZipArchive.ReadEntry refuses an entry larger than the size it is given", "[Zip]")
+{
+    TempFile temp;
+    std::string const content = "twenty bytes of text";
+    {
+        auto result = ZipArchive::CreateOrTruncate(temp.Path());
+        REQUIRE(result.has_value());
+        REQUIRE(result->AddString("entry.txt", content).has_value());
+        REQUIRE(result->Close().has_value());
+    }
+    auto archive = ZipArchive::Open(temp.Path());
+    REQUIRE(archive.has_value());
+
+    // The size the archive declares is checked before it sizes the buffer.
+    CHECK_FALSE(archive->ReadEntry(0, content.size() - 1).has_value());
+    CHECK_FALSE(archive->ReadEntryAsString(0, content.size() - 1).has_value());
+    auto entry = archive->OpenEntry(0);
+    REQUIRE(entry.has_value());
+    CHECK_FALSE(entry->ReadAll(content.size(), content.size() - 1).has_value());
+
+    auto const exact = archive->ReadEntryAsString(0, content.size());
+    REQUIRE(exact.has_value());
+    CHECK(*exact == content);
+}

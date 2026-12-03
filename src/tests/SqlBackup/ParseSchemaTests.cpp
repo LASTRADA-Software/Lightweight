@@ -5,8 +5,10 @@
 #include <Lightweight/SqlQuery/MigrationPlan.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -371,4 +373,42 @@ TEST_CASE("ParseSchema: primary_keys block does not downgrade AUTO_INCREMENT to 
     auto const& col = schema.at("users").columns.at(0);
     CHECK(col.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT);
     CHECK(col.primaryKeyIndex == 1);
+}
+
+// A required key missing from an archive's metadata refuses the archive; it is not read as whatever the
+// memory past the parsed object holds.
+TEST_CASE("ParseSchema: an archive entry without a required key is refused", "[SqlBackup][ParseSchema]")
+{
+    auto const [what, meta] = GENERATE(table<std::string_view, std::string_view>({
+        { "a table without its name", R"({"schema":[{"rows":0,"columns":[]}]})" },
+        { "a table without its columns", R"({"schema":[{"name":"t","rows":0}]})" },
+        { "a column without its name",
+          R"({"schema":[{"name":"t","columns":[{"is_primary_key":false,"is_auto_increment":false,"type":"integer"}]}]})" },
+        { "a column without its type",
+          R"({"schema":[{"name":"t","columns":[{"name":"a","is_primary_key":false,"is_auto_increment":false}]}]})" },
+        { "a column without its primary key flag",
+          R"({"schema":[{"name":"t","columns":[{"name":"a","is_auto_increment":false,"type":"integer"}]}]})" },
+        { "a column without its auto increment flag",
+          R"({"schema":[{"name":"t","columns":[{"name":"a","is_primary_key":false,"type":"integer"}]}]})" },
+        { "a foreign key without its columns",
+          R"({"schema":[{"name":"t","columns":[],"foreign_keys":[{"referenced_table":"u","referenced_columns":["id"]}]}]})" },
+        { "a foreign key without its referenced table",
+          R"({"schema":[{"name":"t","columns":[],"foreign_keys":[{"columns":["a"],"referenced_columns":["id"]}]}]})" },
+        { "a foreign key without its referenced columns",
+          R"({"schema":[{"name":"t","columns":[],"foreign_keys":[{"columns":["a"],"referenced_table":"u"}]}]})" },
+        { "an index without its name", R"({"schema":[{"name":"t","columns":[],"indexes":[{"columns":["a"]}]}]})" },
+        { "an index without its columns", R"({"schema":[{"name":"t","columns":[],"indexes":[{"name":"i"}]}]})" },
+    }));
+    INFO(what);
+    CHECK_THROWS_AS(ParseSchema(meta), std::exception);
+}
+
+// A deeply nested value is refused or ignored without being copied: a copy recurses once per level.
+TEST_CASE("ParseSchema: a deeply nested archive value is refused without recursing into it", "[SqlBackup][ParseSchema]")
+{
+    constexpr auto Depth = std::size_t { 200'000 };
+    auto const nested = std::string(Depth, '[') + std::string(Depth, ']');
+    CHECK_THROWS_AS(ParseSchema(R"({"schema":)" + nested + "}"), std::exception);
+    CHECK_THROWS_AS(ParseSchema(R"({"schema":[{"name":)" + nested + "}]}"), std::exception);
+    CHECK_THROWS_AS(ParseSchema(R"({"schema":{"t":)" + nested + "}}"), std::exception);
 }

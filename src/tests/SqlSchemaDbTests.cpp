@@ -850,7 +850,8 @@ TEST_CASE("SqlSchema::detail::EscapeSearchPattern escapes wildcards", "[SqlSchem
     using SqlSchema::detail::EscapeSearchPattern;
     CHECK(EscapeSearchPattern("A_B", "\\") == "A\\_B");
     CHECK(EscapeSearchPattern("50%", "\\") == "50\\%");
-    CHECK(EscapeSearchPattern("a\\b", "\\") == "a\\\\b");
+    // The escape itself becomes a one-character wildcard: psqlODBC does not match an escaped escape.
+    CHECK(EscapeSearchPattern("a\\b", "\\") == "a_b");
     CHECK(EscapeSearchPattern("Plain", "\\") == "Plain");
     CHECK(EscapeSearchPattern("A_B", "") == std::nullopt);
 }
@@ -1124,11 +1125,12 @@ std::vector<std::string> const QuotingTableNames {
     R"(Sn"); DROP TABLE "SnVictim"; --)", R"(SnParent") --)", R"(Sn"Quote)", "Sn'Apostrophe", "Sn Space", "Sn\xC3\x9Cmlaut",
 };
 
-/// Table names holding the two LIKE wildcards of a catalog search pattern.
-std::vector<std::string> const WildcardTableNames { "SnPct%x", "SnUnder_x" };
+/// Table names holding the two LIKE wildcards of a catalog search pattern, and its escape character.
+std::vector<std::string> const WildcardTableNames { "SnPct%x", "SnUnder_x", R"(SnSlash\x)" };
 
-/// Tables that the wildcard names, read as search patterns, would also match.
-std::vector<std::string> const DecoyTableNames { "SnPctDecoyx", "SnUnderYx" };
+/// Tables that the wildcard names, read as search patterns, would also match: the escape character
+/// is matched by a one-character wildcard, which also matches "SnSlashYx".
+std::vector<std::string> const DecoyTableNames { "SnPctDecoyx", "SnUnderYx", "SnSlashYx" };
 
 /// Drops every table the unusual-name tests create, children before the parent; the fixture's own
 /// sweep cannot drop a table whose name holds a double quote.
@@ -1282,4 +1284,26 @@ TEST_CASE_METHOD(SqlTestFixture,
         schemas.emplace_back(table.schema);
     dropAll();
     CHECK(schemas == std::vector<std::string> { "sn_a" });
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "SqlSchema reads a SQLite column default as the table declares it", "[SqlSchema][SQLite]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::SQLITE)
+        SKIP("SQLite-only: its driver reports a string default without its quotes");
+
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "SnDefaults" ("id" INTEGER PRIMARY KEY, "word" TEXT DEFAULT 'it''s',)"
+                              R"( "number" INTEGER DEFAULT -1, "stamp" TEXT DEFAULT (datetime('now')), "none" TEXT))");
+    auto const table = SqlSchema::ReadTable(
+        stmt, SqlSchema::FullyQualifiedTableName { .catalog = {}, .schema = {}, .table = "SnDefaults" });
+    REQUIRE(table.has_value());
+    auto const defaultOf = [&](std::string_view name) {
+        auto const column = std::ranges::find(table->columns, name, &SqlSchema::Column::name);
+        return column == table->columns.end() ? std::string { "<missing>" } : column->defaultValue;
+    };
+    CHECK(defaultOf("word") == "'it''s'");
+    CHECK(defaultOf("number") == "-1");
+    CHECK(defaultOf("stamp") == "datetime('now')");
+    CHECK(defaultOf("none").empty());
+    (void) stmt.ExecuteDirect(R"(DROP TABLE "SnDefaults")");
 }

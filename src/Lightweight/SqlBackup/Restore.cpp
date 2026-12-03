@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -67,18 +68,15 @@ namespace
         std::string _table;
     };
 
-    /// Applies the SQLite settings that speed up a restore to a (re)connected worker connection.
-    /// @param connection The worker connection.
-    /// @param settings The restore settings, for the page cache size.
-    void ApplySqliteRestorePragmas(SqlConnection& connection, RestoreSettings const& settings)
+    /// Applies the dialect's settings for a restore session of kind @p session to its (re)connected
+    /// connection (see SqlQueryFormatter::RestoreSessionStatements()).
+    /// @param connection The session's connection.
+    /// @param session The kind of session.
+    /// @param cacheSizeKB The page cache the session may use, in KiB; 0 for the database's default.
+    void ApplyRestoreSessionSettings(SqlConnection& connection, RestoreSession session, std::size_t cacheSizeKB)
     {
-        if (connection.ServerType() != SqlServerType::SQLITE)
-            return;
-        (void) SqlStatement { connection }.ExecuteDirect("PRAGMA synchronous = OFF");
-        (void) SqlStatement { connection }.ExecuteDirect("PRAGMA journal_mode = WAL");
-        (void) SqlStatement { connection }.ExecuteDirect("PRAGMA foreign_keys = OFF");
-        if (settings.cacheSizeKB > 0)
-            (void) SqlStatement { connection }.ExecuteDirect(std::format("PRAGMA cache_size = -{}", settings.cacheSizeKB));
+        for (auto const& statement: connection.QueryFormatter().RestoreSessionStatements(session, cacheSizeKB))
+            (void) SqlStatement { connection }.ExecuteDirect(statement);
     }
 
     /// Reads the next batch of @p reader into @p batch.
@@ -340,11 +338,13 @@ namespace
             },
             .classify = [&target](SqlErrorInfo const& error) { return ClassifyInsertError(target, error); },
             .onRowFailed =
-                [&target](
-                    std::size_t rowInChunk, std::string_view sqlState, std::string_view message, std::string sampleKey) {
+                [&target](std::size_t rowInChunk,
+                          std::string_view sqlState,
+                          std::string_view message,
+                          std::string const& sampleKey) {
                     target.state.hadFailures = true;
                     target.ctx.failureLog.RecordRowFailure(
-                        target.chunk.tableName, target.chunk.chunkPath, rowInChunk, sqlState, message, std::move(sampleKey));
+                        target.chunk.tableName, target.chunk.chunkPath, rowInChunk, sqlState, message, sampleKey);
                 },
             .onCellNulled =
                 [&target](std::string_view column, std::string_view reason) {
@@ -389,7 +389,7 @@ namespace
         try
         {
             // Zero-copy reader directly over the buffer.
-            reader = CreateMsgPackChunkReaderFromBuffer(chunk.content);
+            reader = CreateMsgPackChunkReaderFromBuffer(chunk.content, tableInfo.columns.size());
         }
         catch (std::exception const& e)
         {
@@ -519,8 +519,122 @@ namespace
                               .tableName = chunk.tableName,
                               .currentRows = 0,
                               .totalRows = 0,
-                              .message = std::format("Table failed: {} (chunk {})", reason, chunk.chunkPath) });
+                              .message = std::format("Table failed: {} (chunk {})", EscapedName(reason), chunk.chunkPath) });
         return ChunkRestoreOutcome::TableFailed;
+    }
+
+    /// Reads the indexes the target table has right after it was created: those the database made for
+    /// its UNIQUE constraints (SQLite's sqlite_autoindex_*, PostgreSQL's <table>_<column>_key). The
+    /// schema reader reported the same indexes of the source table, so the archive lists them as well.
+    /// @param conn The connection to the target database.
+    /// @param schema The target schema, or empty.
+    /// @param table The target table.
+    /// @return The table's indexes; none when the table cannot be read.
+    [[nodiscard]] std::vector<SqlSchema::IndexDefinition> IndexesOfCreatedTable(SqlConnection& conn,
+                                                                                std::string const& schema,
+                                                                                std::string const& table)
+    {
+        try
+        {
+            auto stmt = SqlStatement { conn };
+            auto const created = SqlSchema::ReadTable(
+                stmt, SqlSchema::FullyQualifiedTableName { .catalog = {}, .schema = schema, .table = table });
+            return created ? created->indexes : std::vector<SqlSchema::IndexDefinition> {};
+        }
+        catch (SqlException const&)
+        {
+            return {};
+        }
+    }
+
+    /// Tells whether SQLite reserves @p indexName: it names the indexes of UNIQUE and PRIMARY KEY
+    /// constraints sqlite_autoindex_*, and refuses a statement that creates any name starting with
+    /// "sqlite_", in any letter case.
+    /// @param indexName The index name.
+    /// @return Whether the name is reserved.
+    [[nodiscard]] bool IsSqliteReservedName(std::string_view indexName)
+    {
+        constexpr auto reservedPrefix = std::string_view { "sqlite_" };
+        return indexName.size() >= reservedPrefix.size()
+               && std::ranges::equal(indexName.substr(0, reservedPrefix.size()), reservedPrefix, [](char a, char b) {
+                      return std::tolower(static_cast<unsigned char>(a)) == b;
+                  });
+    }
+
+    /// The name restore creates @p index of table @p tableName under: its own, unless SQLite reserves
+    /// it, then one made of the table and column names - as an archive of a SQLite database names the
+    /// index of a multi-column UNIQUE constraint, which no column declaration carries.
+    /// @param tableName The name of the table the index is created on.
+    /// @param index The index.
+    /// @return The name to create the index under.
+    [[nodiscard]] std::string RestoredIndexName(std::string_view tableName, SqlSchema::IndexDefinition const& index)
+    {
+        if (!IsSqliteReservedName(index.name))
+            return index.name;
+        auto name = std::string { tableName };
+        for (auto const& column: index.columns)
+            name += std::format("_{}", column);
+        name += index.isUnique ? "_key" : "_index";
+        return name;
+    }
+
+    /// Tells whether @p index is named as a database names the index it makes for a UNIQUE constraint:
+    /// SQLite sqlite_autoindex_<table>_<n>, PostgreSQL <table>_<columns>_key, SQL Server UQ__<...>.
+    /// @param tableName The name of the table in the archive.
+    /// @param index An index from the archive.
+    /// @return Whether the name is such a constraint's.
+    [[nodiscard]] bool IsConstraintIndexName(std::string_view tableName, SqlSchema::IndexDefinition const& index)
+    {
+        auto postgreSqlName = std::string { tableName };
+        for (auto const& column: index.columns)
+            postgreSqlName += std::format("_{}", column);
+        postgreSqlName += "_key";
+        return IsSqliteReservedName(index.name) || index.name == postgreSqlName || index.name.starts_with("UQ__");
+    }
+
+    /// Returns the archive indexes of a table that creating the table did not make already. An index the
+    /// table has accounts for one archive index: first for the archive index of its name on the same
+    /// columns; then, if no archive index has its name, for a unique archive index on the same columns
+    /// that is named as a UNIQUE constraint's index (see IsConstraintIndexName()). Each database names
+    /// such an index its own way, so an archive taken on one database names it as the target does not;
+    /// an index of a name of its own is created, even when a constraint covers the same columns.
+    /// @param tableName The name of the table in the archive.
+    /// @param existing The indexes the target table has.
+    /// @param archived The table's indexes in the archive.
+    /// @return The archive indexes to create, in archive order.
+    [[nodiscard]] std::vector<SqlSchema::IndexDefinition> MissingIndexes(
+        std::string_view tableName,
+        std::vector<SqlSchema::IndexDefinition> existing,
+        std::vector<SqlSchema::IndexDefinition> const& archived)
+    {
+        // Takes the first index of `existing` that `matches`, and tells whether there was one.
+        auto const take = [&existing](auto const& matches) {
+            auto const found = std::ranges::find_if(existing, matches);
+            if (found == existing.end())
+                return false;
+            existing.erase(found);
+            return true;
+        };
+        auto unmatched = std::vector<SqlSchema::IndexDefinition> {};
+        for (auto const& index: archived)
+            if (!take([&index](SqlSchema::IndexDefinition const& candidate) {
+                    return candidate.name == index.name && candidate.columns == index.columns;
+                }))
+                unmatched.push_back(index);
+
+        auto const isArchivedName = [&archived](std::string const& name) {
+            return std::ranges::contains(archived, name, &SqlSchema::IndexDefinition::name);
+        };
+        auto missing = std::vector<SqlSchema::IndexDefinition> {};
+        for (auto const& index: unmatched)
+        {
+            auto const constraintIndex = index.isUnique && IsConstraintIndexName(tableName, index);
+            if (!constraintIndex || !take([&](SqlSchema::IndexDefinition const& candidate) {
+                    return candidate.isUnique && candidate.columns == index.columns && !isArchivedName(candidate.name);
+                }))
+                missing.push_back(index);
+        }
+        return missing;
     }
 } // namespace
 
@@ -603,7 +717,12 @@ std::expected<RestoreChunkInfo, FetchChunkError> FetchNextRestoreChunk(RestoreCo
     {
         ZoneScopedN("Restore::UnzipChunk");
         auto const lock = std::scoped_lock(ctx.fileMutex);
-        content = ReadZipEntry<std::vector<uint8_t>>(ctx.zip, entryInfo.index, entryInfo.size);
+        auto read =
+            ReadZipEntry<std::vector<uint8_t>>(ctx.zip, entryInfo.index, entryInfo.size, ctx.restoreSettings.maxEntryBytes);
+        if (!read)
+            return std::unexpected(FetchChunkError {
+                .tableName = tableName, .message = std::format("Unreadable chunk {}: {}", path, read.error()) });
+        content = std::move(*read);
     }
 
     // Verify checksum if available
@@ -616,10 +735,12 @@ std::expected<RestoreChunkInfo, FetchChunkError> FetchNextRestoreChunk(RestoreCo
             std::string const actualHash = Sha256::Hash(content.data(), content.size());
             if (actualHash != it->second)
             {
-                return std::unexpected(FetchChunkError {
-                    .tableName = tableName,
-                    .message = std::format(
-                        "Checksum mismatch for {}: expected {}, got {}", entryInfo.name, it->second, actualHash) });
+                return std::unexpected(
+                    FetchChunkError { .tableName = tableName,
+                                      .message = std::format("Checksum mismatch for {}: expected {}, got {}",
+                                                             detail::QuotedName(entryInfo.name),
+                                                             detail::QuotedName(it->second),
+                                                             actualHash) });
             }
         }
     }
@@ -690,18 +811,19 @@ ChunkRestoreOutcome RestoreChunkData(RestoreContext& ctx,
                                       .tableName = tableName,
                                       .currentRows = 0,
                                       .totalRows = 0,
-                                      .message = "Insert failed: "s + e.what() });
+                                      .message = "Insert failed: "s + EscapedName(e.what()) });
                 return ChunkRestoreOutcome::WorkerFailed;
             }
 
             ++retryCount;
-            ctx.progress.Update(
-                { .state = Progress::State::Warning,
-                  .tableName = tableName,
-                  .currentRows = 0,
-                  .totalRows = chunk.tableInfo->rowCount,
-                  .message =
-                      std::format("Transient error, retry {}/{}: {}", retryCount, ctx.retrySettings.maxRetries, e.what()) });
+            ctx.progress.Update({ .state = Progress::State::Warning,
+                                  .tableName = tableName,
+                                  .currentRows = 0,
+                                  .totalRows = chunk.tableInfo->rowCount,
+                                  .message = std::format("Transient error, retry {}/{}: {}",
+                                                         retryCount,
+                                                         ctx.retrySettings.maxRetries,
+                                                         EscapedName(e.what())) });
 
             // Reconnect before retry
             workerConn.Close();
@@ -716,7 +838,7 @@ ChunkRestoreOutcome RestoreChunkData(RestoreContext& ctx,
                                       .message = "Failed to reconnect after transient error" });
                 return ChunkRestoreOutcome::WorkerFailed;
             }
-            ApplySqliteRestorePragmas(workerConn, ctx.restoreSettings);
+            ApplyRestoreSessionSettings(workerConn, RestoreSession::LoadData, ctx.restoreSettings.cacheSizeKB);
 
             // Loop will re-process the same chunk, after its settled rows.
         }
@@ -738,7 +860,7 @@ void RestoreWorker(RestoreContext ctx, SqlConnection& workerConn)
     try
     {
         // SQLite optimization: Turn off synchronization for faster restore
-        ApplySqliteRestorePragmas(workerConn, ctx.restoreSettings);
+        ApplyRestoreSessionSettings(workerConn, RestoreSession::LoadData, ctx.restoreSettings.cacheSizeKB);
 
         while (true)
         {
@@ -797,6 +919,32 @@ void RestoreWorker(RestoreContext ctx, SqlConnection& workerConn)
     }
 }
 
+namespace
+{
+    /// Builds the statement that creates @p index on the restored table.
+    /// @param targetSchema The target schema, or empty.
+    /// @param targetTableName The target table.
+    /// @param index The index, as the archive describes it.
+    /// @return The CREATE INDEX statement.
+    [[nodiscard]] std::string CreateIndexStatement(std::string const& targetSchema,
+                                                   std::string const& targetTableName,
+                                                   SqlSchema::IndexDefinition const& index)
+    {
+        auto columnList = std::string {};
+        for (auto const& column: index.columns)
+        {
+            if (!columnList.empty())
+                columnList += ", ";
+            SqlQueryFormatter::AppendQuotedIdentifier(columnList, column);
+        }
+        return std::format("CREATE {}INDEX {} ON {} ({})",
+                           index.isUnique ? "UNIQUE " : "",
+                           SqlQueryFormatter::QuoteIdentifier(RestoredIndexName(targetTableName, index)),
+                           FormatTableName(targetSchema, targetTableName),
+                           columnList);
+    }
+} // namespace
+
 void RestoreIndexes(SqlConnectionString const& connectionString,
                     std::string const& schema,
                     std::map<std::string, TableInfo> const& tableMap,
@@ -812,38 +960,27 @@ void RestoreIndexes(SqlConnectionString const& connectionString,
                           .message = "Failed to connect for index restoration: " + conn.LastError().message });
         return;
     }
+    ApplyRestoreSessionSettings(conn, RestoreSession::CreateIndexes, 0);
 
-    // SQLite doesn't support schemas - skip schema prefix for SQLite
-    bool const isSQLite = conn.ServerType() == SqlServerType::SQLITE;
+    // A database without schemas (SQLite) gets no schema prefix.
+    bool const supportsSchemas = conn.QueryFormatter().SupportsSchemas();
 
     for (auto const& [tableName, info]: tableMap)
     {
         if (info.indexes.empty())
             continue;
 
-        for (auto const& idx: info.indexes)
+        auto const targetSchema = supportsSchemas ? TargetSchema(info, schema) : std::string {};
+        auto const targetTableName = TargetTableName(tableName, info);
+        for (auto const& idx: MissingIndexes(info.name.empty() ? tableName : info.name,
+                                             IndexesOfCreatedTable(conn, targetSchema, targetTableName),
+                                             info.indexes))
         {
             try
             {
-                // Build column list for the CREATE INDEX statement
-                std::string columnList;
-                for (size_t i = 0; i < idx.columns.size(); ++i)
-                {
-                    if (i > 0)
-                        columnList += ", ";
-                    columnList += std::format(R"("{}")", idx.columns[i]);
-                }
-
-                // Build the CREATE INDEX statement
-                std::string const uniqueKeyword = idx.isUnique ? "UNIQUE " : "";
-                auto const targetTableName = TargetTableName(tableName, info);
-                std::string const formattedTableName = isSQLite
-                                                           ? std::format(R"("{}")", targetTableName)
-                                                           : FormatTableName(TargetSchema(info, schema), targetTableName);
-                std::string const sql = std::format(
-                    R"(CREATE {}INDEX "{}" ON {} ({}))", uniqueKeyword, idx.name, formattedTableName, columnList);
-
-                SqlStatement { conn }.ExecuteDirect(sql).ConsumePendingResults();
+                SqlStatement { conn }
+                    .ExecuteDirect(CreateIndexStatement(targetSchema, targetTableName, idx))
+                    .ConsumePendingResults();
 
                 progress.Update({ .state = Progress::State::InProgress,
                                   .tableName = tableName,
@@ -855,11 +992,12 @@ void RestoreIndexes(SqlConnectionString const& connectionString,
             {
                 // Index may already exist or there might be other issues
                 // Log as warning but continue with other indexes
-                progress.Update({ .state = Progress::State::Warning,
-                                  .tableName = tableName,
-                                  .currentRows = 0,
-                                  .totalRows = std::nullopt,
-                                  .message = std::format("Failed to create index {}: {}", idx.name, e.what()) });
+                progress.Update(
+                    { .state = Progress::State::Warning,
+                      .tableName = tableName,
+                      .currentRows = 0,
+                      .totalRows = std::nullopt,
+                      .message = std::format("Failed to create index {}: {}", idx.name, EscapedName(e.what())) });
             }
         }
     }
@@ -882,6 +1020,7 @@ void ApplyDatabaseConstraints(SqlConnectionString const& connectionString,
     }
     if (conn.ServerType() == SqlServerType::SQLITE)
         return;
+    ApplyRestoreSessionSettings(conn, RestoreSession::AddForeignKeys, 0);
 
     auto const& formatter = conn.QueryFormatter(); // NOLINT(misc-const-correctness)
 
@@ -927,7 +1066,7 @@ void ApplyDatabaseConstraints(SqlConnectionString const& connectionString,
                               .tableName = tableName,
                               .currentRows = 0,
                               .totalRows = 0,
-                              .message = std::string("AddForeignKey failed: ") + e.what() });
+                              .message = std::string("AddForeignKey failed: ") + EscapedName(e.what()) });
         }
     }
 }
@@ -1007,6 +1146,50 @@ std::vector<std::string> ComputeTableCreationOrder(std::map<std::string, TableIn
     return tableOrder;
 }
 
+/// Returns the columns of @p info to create the table with, after applying @p policy to each default the
+/// target dialect does not accept from an archive (SqlQueryFormatter::ColumnDefaultProblem()).
+///
+/// @param formatter The target database's formatter.
+/// @param tableName The table's key, for the messages.
+/// @param info The table, as the archive describes it.
+/// @param policy What to do with a refused default.
+/// @param progress Receives an error per refused default (the table is not created), or a warning per
+///                 dropped default.
+/// @return The columns, or `std::nullopt` when the table is not to be created.
+std::optional<std::vector<SqlColumnDeclaration>> ColumnsWithAcceptedDefaults(SqlQueryFormatter const& formatter,
+                                                                             std::string const& tableName,
+                                                                             TableInfo const& info,
+                                                                             RefusedColumnDefault policy,
+                                                                             ProgressManager& progress)
+{
+    auto columns = info.columns;
+    auto refused = false;
+    for (auto& column: columns)
+    {
+        if (column.defaultValue.empty())
+            continue;
+        auto const problem = formatter.ColumnDefaultProblem(column.defaultValue);
+        if (!problem)
+            continue;
+        auto const drop = policy == RefusedColumnDefault::DropDefault;
+        progress.Update({ .state = drop ? Progress::State::Warning : Progress::State::Error,
+                          .tableName = tableName,
+                          .currentRows = 0,
+                          .totalRows = 0,
+                          .message = std::format("The default of column '{}' {}: {}",
+                                                 column.name,
+                                                 drop ? "is dropped" : "is refused, so the table is not restored",
+                                                 *problem) });
+        if (drop)
+            column.defaultValue.clear();
+        else
+            refused = true;
+    }
+    if (refused)
+        return std::nullopt;
+    return columns;
+}
+
 /// Creates tables from the backup metadata in the specified order.
 ///
 /// @param conn The database connection.
@@ -1014,6 +1197,7 @@ std::vector<std::string> ComputeTableCreationOrder(std::map<std::string, TableIn
 /// @param tableMap Map of table names to their metadata.
 /// @param tableOrder Vector of table names in creation order.
 /// @param isSQLite Whether the target database is SQLite.
+/// @param refusedDefault What to do with a column default the target dialect does not accept.
 /// @param progress Progress manager for reporting status.
 /// @return Set of successfully created table names.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -1022,10 +1206,18 @@ std::set<std::string> CreateTablesInOrder(SqlConnection& conn,
                                           std::map<std::string, TableInfo> const& tableMap,
                                           std::vector<std::string> const& tableOrder,
                                           bool isSQLite,
+                                          RefusedColumnDefault refusedDefault,
                                           ProgressManager& progress)
 {
     std::set<std::string> createdTables;
     auto const& formatter = conn.QueryFormatter();
+
+    // Before anything is dropped: a table whose default is refused is left alone, its constraints too.
+    auto acceptedColumns = std::map<std::string, std::vector<SqlColumnDeclaration>> {};
+    for (auto const& tableName: tableOrder)
+        if (auto columns =
+                ColumnsWithAcceptedDefaults(formatter, tableName, tableMap.at(tableName), refusedDefault, progress))
+            acceptedColumns.emplace(tableName, std::move(*columns));
 
     // Pass 0 (non-SQLite only): Drop all existing FK constraints that might prevent table drops.
     // This handles cases where tables from previous test runs have FKs pointing to tables we need to drop.
@@ -1033,6 +1225,8 @@ std::set<std::string> CreateTablesInOrder(SqlConnection& conn,
     {
         for (auto const& [tableName, info]: tableMap)
         {
+            if (!acceptedColumns.contains(tableName))
+                continue;
             for (auto const& fk: info.foreignKeys)
             {
                 // Construct FK constraint name (matching the format used in AddForeignKey)
@@ -1042,8 +1236,9 @@ std::set<std::string> CreateTablesInOrder(SqlConnection& conn,
                 std::string const formattedTableName = FormatTableName(TargetSchema(info, schema), targetTableName);
                 try
                 {
-                    (void) SqlStatement { conn }.ExecuteDirect(
-                        std::format("ALTER TABLE {} DROP CONSTRAINT IF EXISTS \"{}\"", formattedTableName, fkName));
+                    (void) SqlStatement { conn }.ExecuteDirect(std::format("ALTER TABLE {} DROP CONSTRAINT IF EXISTS {}",
+                                                                           formattedTableName,
+                                                                           SqlQueryFormatter::QuoteIdentifier(fkName)));
                 }
                 catch (...) // NOLINT(bugprone-empty-catch)
                 {
@@ -1059,6 +1254,11 @@ std::set<std::string> CreateTablesInOrder(SqlConnection& conn,
         auto const& info = tableMap.at(tableName);
         auto const targetSchema = TargetSchema(info, schema);
         auto const targetTableName = TargetTableName(tableName, info);
+
+        // A table whose default is refused leaves the existing one alone.
+        auto const columns = acceptedColumns.find(tableName);
+        if (columns == acceptedColumns.end())
+            continue;
 
         if (!DropTableIfExists(conn, targetSchema, targetTableName, progress))
             continue;
@@ -1080,7 +1280,7 @@ std::set<std::string> CreateTablesInOrder(SqlConnection& conn,
             std::vector<SqlCompositeForeignKeyConstraint> const& fksToCreate =
                 isSQLite ? foreignKeys : std::vector<SqlCompositeForeignKeyConstraint> {};
 
-            auto const createSqls = formatter.CreateTable(targetSchema, targetTableName, info.columns, fksToCreate);
+            auto const createSqls = formatter.CreateTable(targetSchema, targetTableName, columns->second, fksToCreate);
             for (auto const& sql: createSqls)
             {
                 try
@@ -1090,11 +1290,12 @@ std::set<std::string> CreateTablesInOrder(SqlConnection& conn,
                 catch (std::exception const& e)
                 {
                     tableCreated = false;
-                    progress.Update({ .state = Progress::State::Error,
-                                      .tableName = tableName,
-                                      .currentRows = 0,
-                                      .totalRows = 0,
-                                      .message = std::format("CreateTable failed: {} SQL: {}", e.what(), sql) });
+                    progress.Update(
+                        { .state = Progress::State::Error,
+                          .tableName = tableName,
+                          .currentRows = 0,
+                          .totalRows = 0,
+                          .message = std::format("CreateTable failed: {} SQL: {}", EscapedName(e.what()), sql) });
                 }
             }
         }
@@ -1138,11 +1339,12 @@ void CreateRecordedSchemas(SqlConnection& conn, std::map<std::string, TableInfo>
         }
         catch (std::exception const& e)
         {
-            progress.Update({ .state = Progress::State::Error,
-                              .tableName = "",
-                              .currentRows = 0,
-                              .totalRows = 0,
-                              .message = std::format("CreateSchema {} failed: {} SQL: {}", schemaName, e.what(), sql) });
+            progress.Update(
+                { .state = Progress::State::Error,
+                  .tableName = "",
+                  .currentRows = 0,
+                  .totalRows = 0,
+                  .message = std::format("CreateSchema {} failed: {} SQL: {}", schemaName, EscapedName(e.what()), sql) });
         }
     }
 }
@@ -1150,7 +1352,8 @@ void CreateRecordedSchemas(SqlConnection& conn, std::map<std::string, TableInfo>
 std::set<std::string> RecreateDatabaseSchema(SqlConnectionString const& connectionString,
                                              std::string const& schema,
                                              std::map<std::string, TableInfo> const& tableMap,
-                                             ProgressManager& progress)
+                                             ProgressManager& progress,
+                                             RefusedColumnDefault refusedDefault)
 {
     SqlConnection conn { std::nullopt };
     if (!conn.Connect(connectionString))
@@ -1165,19 +1368,14 @@ std::set<std::string> RecreateDatabaseSchema(SqlConnectionString const& connecti
 
     bool const isSQLite = conn.ServerType() == SqlServerType::SQLITE;
 
-    // Speed up restore (SQLite only)
-    if (isSQLite)
-    {
-        SqlStatement stmt { conn };
-        (void) stmt.ExecuteDirect("PRAGMA synchronous = OFF");
-        (void) stmt.ExecuteDirect("PRAGMA journal_mode = WAL");
-        (void) stmt.ExecuteDirect("PRAGMA foreign_keys = OFF"); // Disable FKs during restore
-    }
+    // What the statements below rely on (PostgreSQL: a backslash is an ordinary character in a literal),
+    // and on SQLite the bulk-load settings.
+    ApplyRestoreSessionSettings(conn, RestoreSession::CreateSchema, 0);
 
     CreateRecordedSchemas(conn, tableMap, progress);
 
     auto const tableOrder = ComputeTableCreationOrder(tableMap, isSQLite);
-    return CreateTablesInOrder(conn, schema, tableMap, tableOrder, isSQLite, progress);
+    return CreateTablesInOrder(conn, schema, tableMap, tableOrder, isSQLite, refusedDefault, progress);
 }
 
 } // namespace Lightweight::SqlBackup::detail

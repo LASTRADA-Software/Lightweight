@@ -61,9 +61,7 @@ SqlInsertQueryBuilder& SqlInsertQueryBuilder::Set(std::string_view columnName, C
     if (!m_fields.empty())
         m_fields += ", "sv;
 
-    m_fields += '"';
-    m_fields += columnName;
-    m_fields += '"';
+    SqlQueryFormatter::AppendQuotedIdentifier(m_fields, columnName);
 
     if (!m_values.empty())
         m_values += ", "sv;

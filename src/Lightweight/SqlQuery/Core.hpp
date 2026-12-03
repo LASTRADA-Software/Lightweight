@@ -134,11 +134,9 @@ namespace detail
         if constexpr (std::is_same_v<ColumnName, SqlQualifiedTableColumnName>)
         {
             output.reserve(columnName.tableName.size() + columnName.columnName.size() + 5);
-            output += '"';
-            output += columnName.tableName;
-            output += R"(".")"sv;
-            output += columnName.columnName;
-            output += '"';
+            SqlQueryFormatter::AppendQuotedIdentifier(output, columnName.tableName);
+            output += '.';
+            SqlQueryFormatter::AppendQuotedIdentifier(output, columnName.columnName);
         }
         else if constexpr (std::is_same_v<ColumnName, SqlWildcardType>)
         {
@@ -146,9 +144,7 @@ namespace detail
         }
         else
         {
-            output += '"';
-            output += columnName;
-            output += '"';
+            SqlQueryFormatter::AppendQuotedIdentifier(output, columnName);
         }
         return output;
     }
@@ -343,11 +339,9 @@ class SqlJoinConditionBuilder
 
     void AppendReferenceColumn(std::string_view joinColumnName)
     {
-        Condition() += '"';
-        Condition() += _referenceTable;
-        Condition() += "\".\"";
-        Condition() += joinColumnName;
-        Condition() += '"';
+        SqlQueryFormatter::AppendQuotedIdentifier(Condition(), _referenceTable);
+        Condition() += '.';
+        SqlQueryFormatter::AppendQuotedIdentifier(Condition(), joinColumnName);
     }
 
     template <typename T>
@@ -951,9 +945,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Or
     else
         _query.orderBy += ", ";
 
-    _query.orderBy += '"';
-    _query.orderBy += columnName;
-    _query.orderBy += '"';
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.orderBy, columnName);
 
     if (ordering == SqlResultOrdering::DESCENDING)
         _query.orderBy += " DESC";
@@ -972,11 +964,9 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Or
     else
         _query.orderBy += ", ";
 
-    _query.orderBy += '"';
-    _query.orderBy += columnName.tableName;
-    _query.orderBy += "\".\"";
-    _query.orderBy += columnName.columnName;
-    _query.orderBy += '"';
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.orderBy, columnName.tableName);
+    _query.orderBy += '.';
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.orderBy, columnName.columnName);
 
     if (ordering == SqlResultOrdering::DESCENDING)
         _query.orderBy += " DESC";
@@ -991,9 +981,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Gr
 {
     AppendGroupBySeparator();
 
-    _query.groupBy += '"';
-    _query.groupBy += columnName;
-    _query.groupBy += '"';
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.groupBy, columnName);
 
     return static_cast<Derived&>(*this);
 }
@@ -1004,11 +992,9 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Gr
 {
     AppendGroupBySeparator();
 
-    _query.groupBy += '"';
-    _query.groupBy += columnName.tableName;
-    _query.groupBy += "\".\"";
-    _query.groupBy += columnName.columnName;
-    _query.groupBy += '"';
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.groupBy, columnName.tableName);
+    _query.groupBy += '.';
+    SqlQueryFormatter::AppendQuotedIdentifier(_query.groupBy, columnName.columnName);
 
     return static_cast<Derived&>(*this);
 }
@@ -1659,11 +1645,9 @@ namespace detail
     {
         if constexpr (std::is_same_v<LiteralType, SqlQualifiedTableColumnName>)
         {
-            target += '"';
-            target += value.tableName;
-            target += "\".\"";
-            target += value.columnName;
-            target += '"';
+            SqlQueryFormatter::AppendQuotedIdentifier(target, value.tableName);
+            target += '.';
+            SqlQueryFormatter::AppendQuotedIdentifier(target, value.columnName);
         }
         else if constexpr (detail::OneOf<LiteralType, SqlNullType, std::nullopt_t>)
         {
@@ -1827,25 +1811,23 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Join(Jo
 
     if constexpr (std::is_same_v<std::remove_cvref_t<decltype(joinTable)>, AliasedTableName>)
     {
-        DerivedSearchCondition().tableJoins += std::format("\n"
-                                                           R"( {0} JOIN "{1}" AS "{2}"{6} ON "{2}"."{3}" = "{4}"."{5}")",
+        DerivedSearchCondition().tableJoins += std::format("\n {0} JOIN {1} AS {2}{6} ON {2}.{3} = {4}.{5}",
                                                            JoinTypeStrings[static_cast<std::size_t>(joinType)],
-                                                           joinTable.tableName,
-                                                           joinTable.alias,
-                                                           joinColumnName,
-                                                           onOtherColumn.tableName,
-                                                           onOtherColumn.columnName,
+                                                           SqlQueryFormatter::QuoteIdentifier(joinTable.tableName),
+                                                           SqlQueryFormatter::QuoteIdentifier(joinTable.alias),
+                                                           SqlQueryFormatter::QuoteIdentifier(joinColumnName),
+                                                           SqlQueryFormatter::QuoteIdentifier(onOtherColumn.tableName),
+                                                           SqlQueryFormatter::QuoteIdentifier(onOtherColumn.columnName),
                                                            DerivedSearchCondition().tableHint);
     }
     else
     {
-        DerivedSearchCondition().tableJoins += std::format("\n"
-                                                           R"( {0} JOIN "{1}"{5} ON "{1}"."{2}" = "{3}"."{4}")",
+        DerivedSearchCondition().tableJoins += std::format("\n {0} JOIN {1}{5} ON {1}.{2} = {3}.{4}",
                                                            JoinTypeStrings[static_cast<std::size_t>(joinType)],
-                                                           joinTable,
-                                                           joinColumnName,
-                                                           onOtherColumn.tableName,
-                                                           onOtherColumn.columnName,
+                                                           SqlQueryFormatter::QuoteIdentifier(joinTable),
+                                                           SqlQueryFormatter::QuoteIdentifier(joinColumnName),
+                                                           SqlQueryFormatter::QuoteIdentifier(onOtherColumn.tableName),
+                                                           SqlQueryFormatter::QuoteIdentifier(onOtherColumn.columnName),
                                                            DerivedSearchCondition().tableHint);
     }
     return static_cast<Derived&>(*this);
@@ -1885,18 +1867,19 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Join(Jo
     auto const referenceTable = [&]() -> std::string_view {
         if constexpr (std::is_same_v<std::remove_cvref_t<decltype(joinTable)>, AliasedTableName>)
         {
-            DerivedSearchCondition().tableJoins += std::format("\n"
-                                                               R"( {0} JOIN "{1}" AS "{2}"{3} ON )",
+            DerivedSearchCondition().tableJoins += std::format("\n {0} JOIN {1} AS {2}{3} ON ",
                                                                joinTypeString,
-                                                               joinTable.tableName,
-                                                               joinTable.alias,
+                                                               SqlQueryFormatter::QuoteIdentifier(joinTable.tableName),
+                                                               SqlQueryFormatter::QuoteIdentifier(joinTable.alias),
                                                                DerivedSearchCondition().tableHint);
             return joinTable.alias;
         }
         else
         {
-            DerivedSearchCondition().tableJoins +=
-                std::format("\n {0} JOIN \"{1}\"{2} ON ", joinTypeString, joinTable, DerivedSearchCondition().tableHint);
+            DerivedSearchCondition().tableJoins += std::format("\n {0} JOIN {1}{2} ON ",
+                                                               joinTypeString,
+                                                               SqlQueryFormatter::QuoteIdentifier(joinTable),
+                                                               DerivedSearchCondition().tableHint);
             return joinTable;
         }
     }();

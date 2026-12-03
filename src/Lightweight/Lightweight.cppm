@@ -43,8 +43,10 @@ export namespace Lightweight
 using Lightweight::AliasedTableName;
 using Lightweight::AutoDetectRelation;
 using Lightweight::BelongsTo;
+using Lightweight::BracketIdentifiers;
 using Lightweight::BuildConnectionString;
 using Lightweight::ClassifyOdbcResult;
+using Lightweight::ColumnDefaultGrammar;
 using Lightweight::CompositeForeignKey;
 using Lightweight::Connection;
 using Lightweight::ConnectionType;
@@ -135,6 +137,7 @@ using Lightweight::RelationError;
 using Lightweight::RelationResult;
 using Lightweight::RelationSelector;
 using Lightweight::RequireSuccess;
+using Lightweight::RestoreSession;
 using Lightweight::ServerTypeFromDriverName;
 using Lightweight::ServerTypeFromServerName;
 using Lightweight::SetDiagnosticSource;
@@ -366,6 +369,7 @@ namespace SqlAlterTableColumn
 
 namespace SqlBackup
 {
+    using Lightweight::SqlBackup::ArchiveSourceServerType;
     using Lightweight::SqlBackup::ArchiveVerification;
     using Lightweight::SqlBackup::Backup;
     using Lightweight::SqlBackup::BackupAttachment;
@@ -401,6 +405,7 @@ namespace SqlBackup
     using Lightweight::SqlBackup::ProgressManager;
     using Lightweight::SqlBackup::ReadArchiveAttachment;
     using Lightweight::SqlBackup::ReadArchiveSchemas;
+    using Lightweight::SqlBackup::RefusedColumnDefault;
     using Lightweight::SqlBackup::Restore;
     using Lightweight::SqlBackup::RestoreReport;
     using Lightweight::SqlBackup::RestoreSettings;

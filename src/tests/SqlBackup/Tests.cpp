@@ -431,7 +431,7 @@ TEST_CASE("SqlBackup: Schema Parsing with Unknown Type", "[SqlBackup]")
     LambdaProgressManager progress { [&](SqlBackup::Progress const& p) {
         if (p.state == SqlBackup::Progress::State::Warning)
         {
-            if (p.message.contains("Column 'unknown_col' has unknown type 'super_weird_type'"))
+            if (p.message.contains(R"(Column "unknown_col" has unknown type "super_weird_type")"))
                 warningReceived = true;
         }
     } };

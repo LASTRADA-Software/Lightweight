@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "Common.hpp"
 #include "RestoreFailureLog.hpp"
 
 #include <algorithm>
@@ -23,6 +24,13 @@ namespace
         while (length > 0 && (static_cast<unsigned char>(text[length]) & 0xC0U) == 0x80U)
             --length;
         return std::string(text.substr(0, length));
+    }
+
+    /// Returns @p text - a value from the archive, or a database message, which may echo one - for the
+    /// report: control characters escaped (see EscapedName()), then cut as BoundedText() cuts.
+    std::string ReportedText(std::string_view text)
+    {
+        return BoundedText(EscapedName(text));
     }
 
     /// Passes each character of @p message with every run of digits collapsed into a single '#' to
@@ -86,7 +94,7 @@ void RestoreFailureLog::RecordRowFailure(std::string_view table,
                                          std::uint64_t rowInChunk,
                                          std::string_view sqlState,
                                          std::string_view message,
-                                         std::string sampleKey)
+                                         std::string_view sampleKey)
 {
     auto const lock = std::scoped_lock { _mutex };
     auto& state = StateFor(table);
@@ -117,16 +125,16 @@ void RestoreFailureLog::RecordRowFailure(std::string_view table,
         auto& reason = report.reasons[*known];
         ++reason.occurrences;
         if (reason.sampleKeys.size() < MaxSampleKeysPerReason)
-            reason.sampleKeys.push_back(std::move(sampleKey));
+            reason.sampleKeys.push_back(ReportedText(sampleKey));
     }
     else if (report.reasons.size() < MaxReportedReasons)
     {
         state.reasonKeys.push_back(CollapseDigitRuns(message));
         report.reasons.push_back(FailureReason {
             .sqlState = std::string(sqlState),
-            .message = BoundedText(message),
+            .message = ReportedText(message),
             .occurrences = 1,
-            .sampleKeys = { std::move(sampleKey) },
+            .sampleKeys = { ReportedText(sampleKey) },
         });
     }
     else
@@ -145,7 +153,7 @@ void RestoreFailureLog::RecordNulledCell(std::string_view table, std::string_vie
     }
     state.columnIndex.emplace(std::string(column), state.report.valueFailures.size());
     state.report.valueFailures.push_back(
-        ColumnValueFailures { .column = std::string(column), .cellsSetToNull = 1, .sampleReason = BoundedText(reason) });
+        ColumnValueFailures { .column = std::string(column), .cellsSetToNull = 1, .sampleReason = ReportedText(reason) });
 }
 
 void RestoreFailureLog::RecordTableFailure(std::string_view table, std::string_view reason)
@@ -153,7 +161,7 @@ void RestoreFailureLog::RecordTableFailure(std::string_view table, std::string_v
     auto const lock = std::scoped_lock { _mutex };
     auto& report = StateFor(table).report;
     if (!report.tableFailure.has_value())
-        report.tableFailure = std::string(reason);
+        report.tableFailure = ReportedText(reason);
 }
 
 void RestoreFailureLog::SetFailedTableRowCount(std::string_view table, std::uint64_t missingRows)

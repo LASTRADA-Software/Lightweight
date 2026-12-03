@@ -588,3 +588,31 @@ TEST_CASE_METHOD(SqlTestFixture, "RowArrayCursor throws on a value truncated to 
     REQUIRE(fetched == 1);
     CHECK_THROWS_AS((void) cursor.GetString(0, 2), std::runtime_error);
 }
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "ExecuteBatchFetch forgets the parameter types described for the prepared query",
+                 "[batchfetch]")
+{
+    // A NULL bound by hand takes the type of its parameter from the statement (SQL Server refuses a NULL of the
+    // wrong type). The types described for a prepared query must not outlive it: here the first parameter was a
+    // VARBINARY of the INSERT, and is a DATE of the SELECT that ExecuteBatchFetch runs afterwards.
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("DescribedTypes")
+            .Column("Id", SqlColumnTypeDefinitions::Integer {})
+            .Column("Data", SqlColumnTypeDefinitions::VarBinary { .size = 16 })
+            .Column("Day", SqlColumnTypeDefinitions::Date {});
+    });
+
+    stmt.Prepare(R"(INSERT INTO "DescribedTypes" ("Data", "Id") VALUES (?, ?))");
+    (void) stmt.Execute(SqlNullValue, 1);
+
+    {
+        auto cursor = stmt.ExecuteBatchFetch(R"(SELECT "Id" FROM "DescribedTypes")", 4);
+        REQUIRE(cursor.FetchArray() == 1);
+    }
+
+    stmt.BindInputParameter(1, SqlNullValue);
+    auto cursor = stmt.ExecuteBatchFetch(R"(SELECT "Id" FROM "DescribedTypes" WHERE "Day" = ?)", 4);
+    CHECK(cursor.FetchArray() == 0);
+}

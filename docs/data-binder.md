@@ -273,9 +273,9 @@ column described as `SQL_BIT` through the same `bool` read):
 
 The block prefetch, including a prefetched `SqlVariant` of a bit column, applies the same rule to the number it
 holds, so a single read gives the same result with and without prefetch on every database: anything but 0 and 1
-(and -1 on PostgreSQL) fails with `22003`. Text goes through `SQL_C_BIT` because the drivers parse `'true'` only
+(and -1 on PostgreSQL) fails with `22003`. Text goes through `SQL_C_BIT` because the drivers parse ``'true'`` only
 there (through `SQL_C_SBIGINT` SQLite reports it as `NULL` and PostgreSQL as 0). On SQLite, text in a column
-described as integer or bit (`'true'` in a `BOOLEAN` column) therefore reads as `NULL`, per row as under prefetch;
+described as integer or bit (``'true'`` in a `BOOLEAN` column) therefore reads as `NULL`, per row as under prefetch;
 earlier versions read it as `true` per row. Choosing the C type costs a look-up of the column's type, which the
 statement asks the driver once per result set and column; a column bound before `Execute()` describes the prepared
 statement. A `NULL` read into a bound non-optional `bool` sets it to `false`, as the block prefetch does.
@@ -419,7 +419,7 @@ it cannot distinguish DATE from TIME from TIMESTAMP. The concise type does:
 
 ### SQLite: a cell whose value is not of its column's type
 
-SQLite lets a cell hold a value of another type than its column's, such as the text `'hello'` in
+SQLite lets a cell hold a value of another type than its column's, such as the text ``'hello'`` in
 an `INTEGER` column. The SQLite ODBC driver reports such a cell as NULL when it is read as the
 column's type. The per-row variant read then reads the cell again as text, so it comes back as
 the text, and a real NULL stays NULL.

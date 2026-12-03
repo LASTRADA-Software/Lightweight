@@ -7,10 +7,12 @@
 #include "../SqlRetryPolicy.hpp"
 #include "SqlBackup.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <expected>
 #include <format>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -183,29 +185,71 @@ LIGHTWEIGHT_API std::string CurrentDateTime();
 
 /// Reads a ZIP entry into a container.
 ///
+/// The entry's size is the uncompressed size the archive declares, which an untrusted archive may
+/// state at will: it is checked against @p maxBytes before it sizes the container, and the read
+/// never yields more than it.
+///
 /// @tparam Container The container type (e.g., std::string, std::vector<uint8_t>).
 /// @param zip The ZIP archive handle.
 /// @param index The index of the entry to read.
-/// @param size The size of the entry in bytes.
-/// @return The container with the entry contents, or empty on failure.
+/// @param size The size of the entry in bytes, as the archive declares it.
+/// @param maxBytes The largest size accepted (see RestoreSettings::maxEntryBytes).
+/// @return The entry's contents, or why they were not read.
 template <typename Container>
-Container ReadZipEntry(zip_t* zip, zip_int64_t index, zip_uint64_t size)
+std::expected<Container, std::string> ReadZipEntry(zip_t* zip, zip_int64_t index, zip_uint64_t size, std::size_t maxBytes)
 {
+    if (size > maxBytes)
+        return std::unexpected { std::format(
+            "the archive declares {} bytes for it, more than the {} bytes restore reads for one entry", size, maxBytes) };
+
     zip_file_t* file = zip_fopen_index(zip, static_cast<zip_uint64_t>(index), 0);
     if (!file)
-        return {}; // LCOV_EXCL_LINE - zip file open failure
+        return std::unexpected { std::string { "it cannot be opened" } }; // LCOV_EXCL_LINE
 
     Container data;
-    data.resize(size);
+    data.resize(static_cast<std::size_t>(size));
 
     zip_int64_t bytesRead = zip_fread(file, data.data(), size);
     zip_fclose(file);
 
     if (bytesRead < 0 || std::cmp_not_equal(bytesRead, size))
-        return {}; // LCOV_EXCL_LINE - zip file read failure
+        return std::unexpected { std::string { "it cannot be read in full" } }; // LCOV_EXCL_LINE
 
     return data;
 }
+
+/// The largest `metadata.json` or `checksums.json` restore reads, whatever RestoreSettings::maxEntryBytes
+/// allows: each is parsed into a document several times its size, and the metadata of a large schema
+/// stays far below it.
+inline constexpr std::size_t MaxMetadataEntryBytes = 64ULL * 1024 * 1024;
+
+/// The limit for `metadata.json` and `checksums.json` under @p maxEntryBytes.
+/// @param maxEntryBytes The limit for one archive entry (see RestoreSettings::maxEntryBytes).
+/// @return The smaller of @p maxEntryBytes and MaxMetadataEntryBytes.
+[[nodiscard]] constexpr std::size_t MetadataEntryLimit(std::size_t maxEntryBytes) noexcept
+{
+    return std::min(maxEntryBytes, MaxMetadataEntryBytes);
+}
+
+/// @p name for a message about an archive, without quotes: control characters (see
+/// Lightweight::detail::ControlCharacterLength()), and every byte above 0x7F of a name that is no
+/// well-formed UTF-8, are written as `\xHH`.
+/// @param name The name, as the archive holds it.
+/// @return The name for a message.
+[[nodiscard]] LIGHTWEIGHT_API std::string EscapedName(std::string_view name);
+
+/// Tells whether @p entryName ends in a data chunk file name as backup writes them: `NNNN.msgpack` or
+/// `NNNN_NN.msgpack`, digits only. Restore reads no other entry as a chunk.
+/// @param entryName The archive entry name.
+/// @return Whether its file name is a chunk's.
+[[nodiscard]] LIGHTWEIGHT_API bool IsChunkFileName(std::string_view entryName) noexcept;
+
+/// @p name in double quotes for a message about an archive. Control characters (see
+/// Lightweight::detail::ControlCharacterLength()), and every byte above 0x7F of a name that is no
+/// well-formed UTF-8, are written as `\xHH`, so a name from an archive cannot drive the terminal.
+/// @param name The name, as the archive holds it.
+/// @return The name for a message.
+[[nodiscard]] LIGHTWEIGHT_API std::string QuotedName(std::string_view name);
 
 /// Formats a table name with optional schema prefix.
 ///
@@ -289,5 +333,24 @@ LIGHTWEIGHT_API bool DropTableIfExists(SqlConnection& conn,
                                        std::string const& schema,
                                        std::string const& tableName,
                                        ProgressManager& progress);
+
+/// Throws if @p name, a name an archive's metadata gives, holds a control character (0x00-0x1F, 0x7F).
+///
+/// Such a name could not be quoted as an identifier (NUL), or would carry terminal control sequences into
+/// the progress and error messages that name it. No catalog of the supported databases needs one.
+///
+/// @param entry Which entry of the metadata it is, for the message.
+/// @param name The name.
+/// @throws std::invalid_argument naming the entry.
+LIGHTWEIGHT_API void ValidateArchiveName(std::string_view entry, std::string_view name);
+
+/// Checks the names the schema an archive's metadata describes before anything is created from it:
+/// no table, schema, column, key or index name may hold a control character (see ValidateArchiveName()).
+/// Column defaults are checked per table when it is created, against the target dialect
+/// (SqlQueryFormatter::ColumnDefaultProblem()).
+///
+/// @param tableMap The tables, as ParseSchema() read them.
+/// @throws std::invalid_argument naming the first entry that fails, and why.
+LIGHTWEIGHT_API void ValidateArchiveSchema(std::map<std::string, TableInfo> const& tableMap);
 
 } // namespace Lightweight::SqlBackup::detail

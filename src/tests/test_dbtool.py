@@ -1121,6 +1121,53 @@ def expect_exit(result, returncode, *fragments):
         sys.exit(1)
 
 
+def test_restore_entry_limit(dbtool, plugins_dir, connection_string):
+    """--max-entry-size limits what restore and its dry run read of one archive entry."""
+    print("--- 18c. restore reads no archive entry larger than --max-entry-size ---")
+    base_cmd = [dbtool, "--plugins-dir", plugins_dir, "--connection-string", connection_string]
+    table = "l7cli_entry_limit"
+
+    def drop():
+        run_command(base_cmd + ["exec", f'DROP TABLE IF EXISTS "{table}"'], check=False)
+
+    drop()
+    try:
+        run_command(base_cmd + ["exec", f'CREATE TABLE "{table}" ("id" INTEGER NOT NULL PRIMARY KEY)'])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            archive = os.path.join(tmpdir, "archive.zip")
+            run_command(base_cmd + ["backup", "--output", archive, "--filter-tables", table])
+            limited = run_command(base_cmd + ["restore", "--dry-run", "--max-entry-size", "16", "--input", archive],
+                                  check=False)
+            expect_exit(limited, 1, "metadata.json cannot be read")
+            unreadable = run_command(base_cmd + ["restore", "--max-entry-size=16", "--input", archive], check=False)
+            expect_exit(unreadable, 1, "metadata.json cannot be read")
+            allowed = run_command(base_cmd + ["restore", "--max-entry-size", "1M", "--input", archive], check=False)
+            expect_exit(allowed, 0)
+            too_large = run_command(base_cmd + ["restore", "--dry-run", "--max-entry-size", "99999999999999999999999G", "--input", archive],
+                                    check=False)
+            expect_exit(too_large, 1, "too large")
+
+            # The schema names of a multi-schema archive are archive text: a message writes a control
+            # character in them escaped.
+            schemas = os.path.join(tmpdir, "schemas.zip")
+            with zipfile.ZipFile(archive) as source, zipfile.ZipFile(schemas, "w") as target:
+                for item in source.infolist():
+                    data = source.read(item.filename)
+                    if item.filename == "metadata.json":
+                        metadata = json.loads(data)
+                        metadata["format_version"] = "2.0"
+                        metadata["schema_names"] = ["s\u001b[2J", "t"]
+                        data = json.dumps(metadata).encode()
+                    target.writestr(item.filename, data)
+            refused = run_command(base_cmd + ["restore", "--schema", "x", "--input", schemas], check=False)
+            expect_exit(refused, 1, "\\x1B[2J")
+            if "\x1b" in refused.stdout + refused.stderr:
+                print("a schema name reached the terminal with its control character")
+                sys.exit(1)
+    finally:
+        drop()
+
+
 def test_restore_failure_report(dbtool, plugins_dir, connection_string):
     """A restore whose archive holds rows the database rejects keeps going, prints a "Restore failures"
     block naming the table, its failed rows and the reason, and exits non-zero."""
@@ -1164,6 +1211,51 @@ def test_restore_failure_report(dbtool, plugins_dir, connection_string):
             clean = run_command(base_cmd + ["restore", "--input", plain])
             if "Restore failures:" in clean.stdout:
                 print(f"a clean restore printed a failure block:\n{clean.stdout}")
+                sys.exit(1)
+    finally:
+        drop()
+
+
+def test_restore_refused_default(dbtool, plugins_dir, connection_string):
+    """A column default the target refuses is a dry-run finding; restore leaves out that table, or with
+    --drop-refused-defaults restores it without the default."""
+    print("--- 19b. restore refuses a column default the target does not accept ---")
+    base_cmd = [dbtool, "--plugins-dir", plugins_dir, "--connection-string", connection_string]
+    table = "l7cli_default"
+
+    def drop():
+        run_command(base_cmd + ["exec", f'DROP TABLE IF EXISTS "{table}"'], check=False)
+
+    drop()
+    try:
+        run_command(base_cmd + ["exec", f'CREATE TABLE "{table}" ("id" INTEGER NOT NULL PRIMARY KEY, "name" VARCHAR(20))'])
+        run_command(base_cmd + ["exec", f"INSERT INTO \"{table}\" (\"id\", \"name\") VALUES (1, 'a')"])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plain = os.path.join(tmpdir, "plain.zip")
+            refused = os.path.join(tmpdir, "refused.zip")
+            run_command(base_cmd + ["backup", "--output", plain, "--filter-tables", table])
+
+            # A default that calls a function no catalog reports for a default.
+            with zipfile.ZipFile(plain) as source, zipfile.ZipFile(refused, "w") as target:
+                for item in source.infolist():
+                    data = source.read(item.filename)
+                    if item.filename == "metadata.json":
+                        metadata = json.loads(data)
+                        metadata["schema"][0]["columns"][1]["default_value"] = "lower('A')"
+                        data = json.dumps(metadata).encode()
+                    target.writestr(item.filename, data)
+
+            dry_run = run_command(base_cmd + ["restore", "--dry-run", "--input", refused], check=False)
+            expect_exit(dry_run, 0, "Column defaults a restore into", f"{table}.name:")
+
+            failed = run_command(base_cmd + ["restore", "--input", refused], check=False)
+            expect_exit(failed, 1, "The default of column 'name' is refused")
+
+            dropped = run_command(base_cmd + ["restore", "--drop-refused-defaults", "--input", refused], check=False)
+            expect_exit(dropped, 0, "The default of column 'name' is dropped")
+            restored = int(run_command(base_cmd + ["exec", f'SELECT COUNT(*) FROM "{table}"']).stdout.strip())
+            if restored != 1:
+                print(f"expected the row to be restored without the default, found {restored} rows")
                 sys.exit(1)
     finally:
         drop()
@@ -1994,7 +2086,9 @@ def main():
 
     test_backup_requirement(args.dbtool, args.plugins_dir, connection_string)
 
+    test_restore_entry_limit(args.dbtool, args.plugins_dir, connection_string)
     test_restore_failure_report(args.dbtool, args.plugins_dir, connection_string)
+    test_restore_refused_default(args.dbtool, args.plugins_dir, connection_string)
 
     if is_sqlite:
         test_unwritable_backup_records(args.dbtool, args.plugins_dir, connection_string)

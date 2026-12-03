@@ -14,17 +14,6 @@ namespace Lightweight
 
 class SqlServerQueryFormatter final: public SQLiteQueryFormatter
 {
-  protected:
-    [[nodiscard]] static std::string FormatFromTable(std::string_view table)
-    {
-        // If already quoted (starts with [ or "), return as-is
-        if (!table.empty() && (table.front() == '[' || table.front() == '"'))
-            return std::string(table);
-        // For backward compatibility, use double quotes for simple table names
-        // Square brackets are used for qualified names via QualifiedTableName
-        return std::format(R"("{}")", table);
-    }
-
   public:
     [[nodiscard]] bool RequiresTableRebuildForSchemaChange() const noexcept override
     {
@@ -83,6 +72,12 @@ class SqlServerQueryFormatter final: public SQLiteQueryFormatter
         return true;
     }
 
+    /// SQL Server reads `[name]` up to a `]` that is not doubled.
+    [[nodiscard]] BracketIdentifiers BracketIdentifierQuoting() const noexcept override
+    {
+        return BracketIdentifiers::DoubledClosingBracket;
+    }
+
     [[nodiscard]] std::string CreateSchemaIfNotExists(std::string_view schema) const override
     {
         // CREATE SCHEMA must be the only statement of its batch, hence the EXEC.
@@ -106,15 +101,15 @@ class SqlServerQueryFormatter final: public SQLiteQueryFormatter
             // unqualified DROP TABLE below resolves to — NOT a hard-coded 'dbo': for users whose
             // default schema differs (e.g. one named after the login), a 'dbo' filter matches
             // nothing, the referencing FKs survive, and the DROP TABLE fails.
-            std::string const schemaFilter = schemaName.empty() ? "SCHEMA_NAME()" : std::format("'{}'", schemaName);
+            std::string const schemaFilter = schemaName.empty() ? "SCHEMA_NAME()" : StringLiteral(schemaName);
 
             result.emplace_back(std::format(
                 R"(DECLARE @sql NVARCHAR(MAX) = N'';
 SELECT @sql = @sql + 'ALTER TABLE ' + QUOTENAME(OBJECT_SCHEMA_NAME(fk.parent_object_id)) + '.' + QUOTENAME(OBJECT_NAME(fk.parent_object_id)) + ' DROP CONSTRAINT ' + QUOTENAME(fk.name) + '; '
 FROM sys.foreign_keys fk
-WHERE OBJECT_NAME(fk.referenced_object_id) = '{}' AND OBJECT_SCHEMA_NAME(fk.referenced_object_id) = {};
+WHERE OBJECT_NAME(fk.referenced_object_id) = {} AND OBJECT_SCHEMA_NAME(fk.referenced_object_id) = {};
 EXEC sp_executesql @sql;)",
-                tableName,
+                StringLiteral(tableName),
                 schemaFilter));
         }
 
@@ -295,12 +290,21 @@ EXEC sp_executesql @sql;)",
         return out;
     }
 
+    /// Quotes @p table, qualified by @p schema unless it is empty, in SQL Server's bracket form.
+    /// @param schema The schema name, or empty.
+    /// @param table The table name.
+    /// @return The bracket-quoted, optionally schema-qualified name.
+    [[nodiscard]] static std::string QuoteBracketIdentifiers(std::string_view schema, std::string_view table)
+    {
+        if (schema.empty())
+            return QuoteBracketIdentifier(table);
+        return std::format("{}.{}", QuoteBracketIdentifier(schema), QuoteBracketIdentifier(table));
+    }
+
   public:
     [[nodiscard]] std::string QualifiedTableName(std::string_view schema, std::string_view table) const override
     {
-        if (schema.empty())
-            return std::format("[{}]", table);
-        return std::format("[{}].[{}]", schema, table);
+        return QuoteBracketIdentifiers(schema, table);
     }
 
     [[nodiscard]] std::string QueryLastInsertId(std::string_view /*tableName*/) const override
@@ -359,7 +363,7 @@ EXEC sp_executesql @sql;)",
         sqlQueryString << ' ' << fields;
         sqlQueryString << " FROM " << FormatFromTable(fromTable);
         if (!fromTableAlias.empty())
-            sqlQueryString << " AS [" << fromTableAlias << ']';
+            sqlQueryString << " AS " << QuoteBracketIdentifier(fromTableAlias);
         sqlQueryString << tableJoins;
         sqlQueryString << whereCondition;
         sqlQueryString << groupBy;
@@ -387,7 +391,7 @@ EXEC sp_executesql @sql;)",
         sqlQueryString << fields;
         sqlQueryString << " FROM " << FormatFromTable(fromTable);
         if (!fromTableAlias.empty())
-            sqlQueryString << " AS [" << fromTableAlias << ']';
+            sqlQueryString << " AS " << QuoteBracketIdentifier(fromTableAlias);
         sqlQueryString << tableJoins;
         sqlQueryString << whereCondition;
         sqlQueryString << groupBy;
@@ -463,7 +467,7 @@ EXEC sp_executesql @sql;)",
     [[nodiscard]] std::string BuildColumnDefinition(SqlColumnDeclaration const& column) const override
     {
         std::stringstream sqlQueryString;
-        sqlQueryString << '"' << column.name << "\" " << ColumnType(column.type);
+        sqlQueryString << QuoteIdentifier(column.name) << ' ' << ColumnType(column.type);
 
         if (column.required)
             sqlQueryString << " NOT NULL";
@@ -474,7 +478,7 @@ EXEC sp_executesql @sql;)",
             sqlQueryString << " UNIQUE";
 
         if (!column.defaultValue.empty())
-            sqlQueryString << " DEFAULT " << column.defaultValue;
+            sqlQueryString << " DEFAULT " << ParenthesizedDefault(column.defaultValue);
 
         return sqlQueryString.str();
     }
@@ -492,9 +496,9 @@ EXEC sp_executesql @sql;)",
         if (ifNotExists)
         {
             std::string schemaFilter = schema.empty() ? "dbo" : std::string(schema);
-            ss << std::format("IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = '{}' AND schema_id = SCHEMA_ID('{}'))\n",
-                              tableName,
-                              schemaFilter);
+            ss << std::format("IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = {} AND schema_id = SCHEMA_ID({}))\n",
+                              StringLiteral(tableName),
+                              StringLiteral(schemaFilter));
         }
 
         ss << std::format("CREATE TABLE {} (", FormatTableName(schema, tableName));
@@ -546,7 +550,7 @@ EXEC sp_executesql @sql;)",
                     if (!firstPk)
                         ss << ", ";
                     firstPk = false;
-                    ss << '"' << pk << '"';
+                    ss << QuoteIdentifier(pk);
                 }
                 ss << ")";
             }
@@ -556,7 +560,7 @@ EXEC sp_executesql @sql;)",
         {
             for (auto const& fk: foreignKeys)
             {
-                ss << ",\n    CONSTRAINT \"" << BuildForeignKeyConstraintName(tableName, fk.columns) << '"'
+                ss << ",\n    CONSTRAINT " << QuoteIdentifier(BuildForeignKeyConstraintName(tableName, fk.columns))
                    << " FOREIGN KEY (";
 
                 size_t i = 0;
@@ -564,7 +568,7 @@ EXEC sp_executesql @sql;)",
                 {
                     if (i++ > 0)
                         ss << ", ";
-                    ss << '"' << col << '"';
+                    ss << QuoteIdentifier(col);
                 }
 
                 ss << ") REFERENCES " << FormatTableName(schema, fk.referencedTableName) << " (";
@@ -574,7 +578,7 @@ EXEC sp_executesql @sql;)",
                 {
                     if (i++ > 0)
                         ss << ", ";
-                    ss << '"' << col << '"';
+                    ss << QuoteIdentifier(col);
                 }
                 ss << ")";
             }
@@ -601,38 +605,11 @@ EXEC sp_executesql @sql;)",
             if (column.index && column.primaryKey == SqlPrimaryKeyType::NONE)
             {
                 // primary keys are always indexed
-                if (column.unique)
-                {
-                    if (schema.empty())
-                        result.emplace_back(std::format(R"(CREATE UNIQUE INDEX "{}_{}_index" ON "{}" ("{}");)",
-                                                        tableName,
-                                                        column.name,
-                                                        tableName,
-                                                        column.name));
-                    else
-                        result.emplace_back(std::format(R"(CREATE UNIQUE INDEX "{}_{}_index" ON "{}"."{}" ("{}");)",
-                                                        tableName,
-                                                        column.name,
-                                                        schema,
-                                                        tableName,
-                                                        column.name));
-                }
-                else
-                {
-                    if (schema.empty())
-                        result.emplace_back(std::format(R"(CREATE INDEX "{}_{}_index" ON "{}" ("{}");)",
-                                                        tableName,
-                                                        column.name,
-                                                        tableName,
-                                                        column.name));
-                    else
-                        result.emplace_back(std::format(R"(CREATE INDEX "{}_{}_index" ON "{}"."{}" ("{}");)",
-                                                        tableName,
-                                                        column.name,
-                                                        schema,
-                                                        tableName,
-                                                        column.name));
-                }
+                result.emplace_back(std::format("CREATE {}INDEX {} ON {} ({});",
+                                                column.unique ? "UNIQUE " : "",
+                                                QuoteIdentifier(std::format("{}_{}_index", tableName, column.name)),
+                                                FormatTableName(schema, tableName),
+                                                QuoteIdentifier(column.name)));
             }
         }
 
@@ -657,114 +634,85 @@ EXEC sp_executesql @sql;)",
             sqlQueryString << std::visit(
                 detail::overloaded {
                     [schemaName, tableName](RenameTable const& actualCommand) -> std::string {
-                        return std::format(R"(ALTER TABLE {} RENAME TO "{}";)",
-                                           FormatTableName(schemaName, tableName),
-                                           actualCommand.newTableName);
+                        // SQL Server has no `ALTER TABLE ... RENAME TO`; `sp_rename` takes the bracket-quoted
+                        // object name and the new name as it is.
+                        return std::format("EXEC sp_rename N'{}', N'{}';",
+                                           DoubleQuoteCharacter(QuoteBracketIdentifiers(schemaName, tableName), '\''),
+                                           DoubleQuoteCharacter(actualCommand.newTableName, '\''));
                     },
                     [schemaName, tableName, this](AddColumn const& actualCommand) -> std::string {
-                        return std::format(R"(ALTER TABLE {} ADD "{}" {} {};)",
+                        return std::format("ALTER TABLE {} ADD {} {} {};",
                                            FormatTableName(schemaName, tableName),
-                                           actualCommand.columnName,
+                                           QuoteIdentifier(actualCommand.columnName),
                                            ColumnType(actualCommand.columnType),
                                            actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL");
                     },
                     [schemaName, tableName, this](AlterColumn const& actualCommand) -> std::string {
-                        return std::format(R"(ALTER TABLE {} ALTER COLUMN "{}" {} {};)",
+                        return std::format("ALTER TABLE {} ALTER COLUMN {} {} {};",
                                            FormatTableName(schemaName, tableName),
-                                           actualCommand.columnName,
+                                           QuoteIdentifier(actualCommand.columnName),
                                            ColumnType(actualCommand.columnType),
                                            actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL");
                     },
                     [schemaName, tableName](RenameColumn const& actualCommand) -> std::string {
                         // SQL Server has no `ALTER TABLE ... RENAME COLUMN`; `sp_rename` takes a
                         // bracket-quoted object name, with `]` doubled inside identifiers.
-                        auto const bracket = [](std::string_view name) {
-                            auto quoted = std::string { "[" };
-                            for (char const ch: name)
-                            {
-                                quoted += ch;
-                                if (ch == ']')
-                                    quoted += ']';
-                            }
-                            quoted += ']';
-                            return quoted;
-                        };
-                        auto objectName = std::string {};
-                        if (!schemaName.empty())
-                            objectName += bracket(schemaName) + '.';
-                        objectName += bracket(tableName) + '.' + bracket(actualCommand.oldColumnName);
-                        auto newName = std::string {};
-                        for (char const ch: actualCommand.newColumnName)
-                        {
-                            newName += ch;
-                            if (ch == '\'')
-                                newName += '\'';
-                        }
-                        auto escapedObject = std::string {};
-                        for (char const ch: objectName)
-                        {
-                            escapedObject += ch;
-                            if (ch == '\'')
-                                escapedObject += '\'';
-                        }
-                        return std::format("EXEC sp_rename N'{}', N'{}', N'COLUMN';", escapedObject, newName);
+                        auto const objectName = QuoteBracketIdentifiers(schemaName, tableName) + '.'
+                                                + QuoteBracketIdentifier(actualCommand.oldColumnName);
+                        return std::format("EXEC sp_rename N'{}', N'{}', N'COLUMN';",
+                                           DoubleQuoteCharacter(objectName, '\''),
+                                           DoubleQuoteCharacter(actualCommand.newColumnName, '\''));
                     },
                     [schemaName, tableName](DropColumn const& actualCommand) -> std::string {
-                        return std::format(R"(ALTER TABLE {} DROP COLUMN "{}";)",
+                        return std::format("ALTER TABLE {} DROP COLUMN {};",
                                            FormatTableName(schemaName, tableName),
-                                           actualCommand.columnName);
+                                           QuoteIdentifier(actualCommand.columnName));
                     },
                     [schemaName, tableName](AddIndex const& actualCommand) -> std::string {
                         using namespace std::string_view_literals;
                         auto const uniqueStr = actualCommand.unique ? "UNIQUE "sv : ""sv;
-                        if (schemaName.empty())
-                            return std::format(R"(CREATE {2}INDEX "{0}_{1}_index" ON "{0}" ("{1}");)",
-                                               tableName,
-                                               actualCommand.columnName,
-                                               uniqueStr);
-                        else
-                            return std::format(R"(CREATE {3}INDEX "{0}_{1}_{2}_index" ON "{0}"."{1}" ("{2}");)",
-                                               schemaName,
-                                               tableName,
-                                               actualCommand.columnName,
-                                               uniqueStr);
+                        return std::format("CREATE {}INDEX {} ON {} ({});",
+                                           uniqueStr,
+                                           QuoteIdentifier(IndexName(schemaName, tableName, actualCommand.columnName)),
+                                           FormatTableName(schemaName, tableName),
+                                           QuoteIdentifier(actualCommand.columnName));
                     },
                     [schemaName, tableName](DropIndex const& actualCommand) -> std::string {
-                        if (schemaName.empty())
-                            return std::format(R"(DROP INDEX "{0}_{1}_index";)", tableName, actualCommand.columnName);
-                        else
-                            return std::format(
-                                R"(DROP INDEX "{0}_{1}_{2}_index";)", schemaName, tableName, actualCommand.columnName);
+                        // SQL Server names an index within its table only.
+                        return std::format("DROP INDEX {} ON {};",
+                                           QuoteIdentifier(IndexName(schemaName, tableName, actualCommand.columnName)),
+                                           FormatTableName(schemaName, tableName));
                     },
-                    [schemaName, tableName](AddForeignKey const& actualCommand) -> std::string {
+                    [schemaName, tableName, this](AddForeignKey const& actualCommand) -> std::string {
                         // Idempotent ADD CONSTRAINT — re-applying a migration must be a no-op.
                         // SQL Server has no `ADD CONSTRAINT IF NOT EXISTS`, so the guard is
                         // expressed as `IF NOT EXISTS (SELECT … FROM sys.foreign_keys …)`.
                         auto const fkName = BuildForeignKeyConstraintName(
                             tableName, std::array { std::string_view { actualCommand.columnName } });
                         return std::format(
-                            R"(IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = '{0}') ALTER TABLE {1} ADD {2};)",
-                            fkName,
+                            "IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = {0}) ALTER TABLE {1} ADD {2};",
+                            StringLiteral(fkName),
                             FormatTableName(schemaName, tableName),
                             BuildForeignKeyConstraint(tableName, actualCommand.columnName, actualCommand.referencedColumn));
                     },
                     [schemaName, tableName](DropForeignKey const& actualCommand) -> std::string {
-                        return std::format(R"(ALTER TABLE {} DROP CONSTRAINT "{}";)",
+                        return std::format("ALTER TABLE {} DROP CONSTRAINT {};",
                                            FormatTableName(schemaName, tableName),
-                                           BuildForeignKeyConstraintName(
-                                               tableName, std::array { std::string_view { actualCommand.columnName } }));
+                                           QuoteIdentifier(BuildForeignKeyConstraintName(
+                                               tableName, std::array { std::string_view { actualCommand.columnName } })));
                     },
                     [schemaName, tableName](AddCompositeForeignKey const& actualCommand) -> std::string {
                         std::stringstream ss;
-                        ss << "ALTER TABLE " << FormatTableName(schemaName, tableName) << " ADD CONSTRAINT \""
-                           << BuildForeignKeyConstraintName(tableName, actualCommand.columns) << "\" FOREIGN KEY (";
+                        ss << "ALTER TABLE " << FormatTableName(schemaName, tableName) << " ADD CONSTRAINT "
+                           << QuoteIdentifier(BuildForeignKeyConstraintName(tableName, actualCommand.columns))
+                           << " FOREIGN KEY (";
 
                         size_t i = 0;
                         for (auto const& col: actualCommand.columns)
                         {
                             if (i++ > 0)
                                 ss << ", ";
-                            ss << '"' << col << '"';
+                            ss << QuoteIdentifier(col);
                         }
                         auto const referencedSchemaName = actualCommand.referencedSchemaName.empty()
                                                               ? schemaName
@@ -777,7 +725,7 @@ EXEC sp_executesql @sql;)",
                         {
                             if (i++ > 0)
                                 ss << ", ";
-                            ss << '"' << col << '"';
+                            ss << QuoteIdentifier(col);
                         }
                         ss << ");";
                         return ss.str();
@@ -785,39 +733,41 @@ EXEC sp_executesql @sql;)",
                     [schemaName, tableName, this](AddColumnIfNotExists const& actualCommand) -> std::string {
                         // SQL Server uses conditional IF NOT EXISTS
                         return std::format(
-                            R"(IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('{}') AND name = '{}')
-ALTER TABLE {} ADD "{}" {} {};)",
+                            R"(IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID({}) AND name = {})
+ALTER TABLE {} ADD {} {} {};)",
+                            StringLiteral(FormatTableName(schemaName, tableName)),
+                            StringLiteral(actualCommand.columnName),
                             FormatTableName(schemaName, tableName),
-                            actualCommand.columnName,
-                            FormatTableName(schemaName, tableName),
-                            actualCommand.columnName,
+                            QuoteIdentifier(actualCommand.columnName),
                             ColumnType(actualCommand.columnType),
                             actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL");
                     },
-                    [schemaName, tableName](DropColumnIfExists const& actualCommand) -> std::string {
+                    [schemaName, tableName, this](DropColumnIfExists const& actualCommand) -> std::string {
                         // SQL Server uses conditional IF EXISTS
                         return std::format(
-                            R"(IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('{}') AND name = '{}')
-ALTER TABLE {} DROP COLUMN "{}";)",
+                            R"(IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID({}) AND name = {})
+ALTER TABLE {} DROP COLUMN {};)",
+                            StringLiteral(FormatTableName(schemaName, tableName)),
+                            StringLiteral(actualCommand.columnName),
                             FormatTableName(schemaName, tableName),
-                            actualCommand.columnName,
-                            FormatTableName(schemaName, tableName),
-                            actualCommand.columnName);
+                            QuoteIdentifier(actualCommand.columnName));
                     },
-                    [schemaName, tableName](DropIndexIfExists const& actualCommand) -> std::string {
+                    [schemaName, tableName, this](DropIndexIfExists const& actualCommand) -> std::string {
+                        auto const indexName = IndexName(schemaName, tableName, actualCommand.columnName);
                         if (schemaName.empty())
                             return std::format(
-                                R"(IF EXISTS (SELECT * FROM sys.indexes WHERE name = '{0}_{1}_index' AND object_id = OBJECT_ID('{0}'))
-DROP INDEX "{0}_{1}_index" ON "{0}";)",
-                                tableName,
-                                actualCommand.columnName);
-                        else
-                            return std::format(
-                                R"(IF EXISTS (SELECT * FROM sys.indexes WHERE name = '{0}_{1}_{2}_index')
-DROP INDEX "{0}_{1}_{2}_index" ON "{0}"."{1}";)",
-                                schemaName,
-                                tableName,
-                                actualCommand.columnName);
+                                R"(IF EXISTS (SELECT * FROM sys.indexes WHERE name = {0} AND object_id = OBJECT_ID({1}))
+DROP INDEX {2} ON {3};)",
+                                StringLiteral(indexName),
+                                StringLiteral(FormatTableName(schemaName, tableName)),
+                                QuoteIdentifier(indexName),
+                                FormatTableName(schemaName, tableName));
+                        return std::format(
+                            R"(IF EXISTS (SELECT * FROM sys.indexes WHERE name = {0})
+DROP INDEX {1} ON {2};)",
+                            StringLiteral(indexName),
+                            QuoteIdentifier(indexName),
+                            FormatTableName(schemaName, tableName));
                     },
                 },
                 command);
@@ -829,6 +779,46 @@ DROP INDEX "{0}_{1}_{2}_index" ON "{0}"."{1}";)",
     [[nodiscard]] std::string QueryServerVersion() const override
     {
         return "SELECT @@VERSION";
+    }
+
+    /// The value keywords a SQL Server catalog reports for a default.
+    static constexpr auto DefaultKeywords = std::array<std::string_view, 2> { "NULL", "CURRENT_TIMESTAMP" };
+    /// The functions a SQL Server default may call.
+    static constexpr auto DefaultFunctions = std::array<std::string_view, 7> {
+        "getdate", "getutcdate", "sysdatetime", "sysutcdatetime", "sysdatetimeoffset", "newid", "newsequentialid",
+    };
+    /// The words a SQL Server type name may continue with (`double precision`).
+    static constexpr auto DefaultTypeNameWords = std::array<std::string_view, 2> { "varying", "precision" };
+
+    /// Literals (`N'..'`), signed and `0x` numbers, value keywords, calls of the clock and uuid functions,
+    /// CONVERT, CAST and NEXT VALUE FOR.
+    [[nodiscard]] std::optional<std::string> ColumnDefaultProblem(std::string_view expression) const override
+    {
+        return ColumnDefaultProblemIn(expression,
+                                      ColumnDefaultGrammar { .functions = DefaultFunctions,
+                                                             .keywords = DefaultKeywords,
+                                                             .precisionKeywords = {},
+                                                             .stringPrefixes = "N",
+                                                             .digitStringPrefixes = {},
+                                                             .typeNameWords = DefaultTypeNameWords,
+                                                             .convertFunction = true,
+                                                             .castFunction = true,
+                                                             .nextValueFor = true,
+                                                             .hexNumbers = true,
+                                                             .bracketNames = BracketIdentifierQuoting() });
+    }
+
+    /// SQL Server needs no session settings for a restore: undoes the PRAGMAs inherited from the SQLite formatter.
+    [[nodiscard]] StringList RestoreSessionStatements(RestoreSession /*session*/, std::size_t /*cacheSizeKB*/) const override
+    {
+        return {};
+    }
+
+    /// The SQL Server driver reports the default as declared: undoes the query inherited from the SQLite formatter.
+    [[nodiscard]] std::string DeclaredColumnDefaultsQuery(std::string_view /*schema*/,
+                                                          std::string_view /*table*/) const override
+    {
+        return {};
     }
 
     /// SQL Server has no SQLite settings: undoes the PRAGMAs inherited from the SQLite formatter.

@@ -32,6 +32,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -314,6 +316,12 @@ void PrintUsage()
     std::println("                            Accepts: bytes, K/KB, M/MB, G/GB suffixes");
     std::println("  {}--batch-size{} {}<N>{}          Batch size for restore (default: auto-calculated)",
                  c.option, c.reset, c.param, c.reset);
+    std::println("  {}--max-entry-size{} {}<SIZE>{}   Largest archive entry restore and backup-diff read (default: 1G)",
+                 c.option, c.reset, c.param, c.reset);
+    std::println("                            Accepts: bytes, K/KB, M/MB, G/GB suffixes");
+    std::println("  {}--drop-refused-defaults{}   Restore a table whose column default the target refuses without",
+                 c.option, c.reset);
+    std::println("                            that default, with a warning (default: the table is not restored)");
     std::println("  {}--progress{} {}<TYPE>{}         Progress output type: unicode (default), ascii, logline",
                  c.option, c.reset, c.param, c.reset);
     std::println("  {}--dry-run{}, {}-n{}             Show what would be done without doing it (`apply` rejects it)",
@@ -470,8 +478,9 @@ struct Options
     std::filesystem::path rightFile;    ///< Second archive for `backup-diff` (--right)
     std::set<std::string> ignoreTables; ///< `backup-diff` tables to report-but-not-fail (--ignore-table)
     ProgressType progressType = ProgressType::Unicode;
-    bool schemaSet = false;  ///< `--schema` was given on the command line (not taken from a profile)
-    bool allSchemas = false; ///< `--all-schemas`: back up every schema that holds user tables
+    bool schemaSet = false;           ///< `--schema` was given on the command line (not taken from a profile)
+    bool allSchemas = false;          ///< `--all-schemas`: back up every schema that holds user tables
+    bool dropRefusedDefaults = false; ///< Restore drops a refused column default instead of failing its table
     unsigned jobs = 1;
     unsigned maxRetries = 3; ///< Maximum retry attempts for transient errors
     std::string schema;
@@ -481,6 +490,7 @@ struct Options
     std::string chunkSize = "10M";             ///< Chunk size for backup (supports K/M/G suffixes)
     std::string memoryLimit;                   ///< Memory limit for restore (supports K/M/G suffixes)
     std::string batchSize;                     ///< Batch size for restore (rows per batch)
+    std::string maxEntrySize; ///< Largest archive entry restore and backup-diff read (supports K/M/G suffixes)
     bool pluginsDirSet = false;
     bool connectionStringSet = false;
     bool dryRun = false;                 ///< If true, show what would be done without actually doing it
@@ -1077,6 +1087,16 @@ std::expected<Options, std::string> ParseArguments(int argc, char** argv)
         {
             options.batchSize = arg.substr(13);
         }
+        else if (arg == "--max-entry-size")
+        {
+            if (i + 1 >= argc)
+                return std::unexpected { "Error: --max-entry-size requires an argument" };
+            options.maxEntrySize = argv[++i];
+        }
+        else if (arg.starts_with("--max-entry-size="))
+        {
+            options.maxEntrySize = arg.substr(17);
+        }
         else if (arg.starts_with("--filter-tables="))
         {
             options.filterTables = arg.substr(16);
@@ -1117,6 +1137,10 @@ std::expected<Options, std::string> ParseArguments(int argc, char** argv)
         else if (arg == "--without-backup")
         {
             options.withoutBackup = true;
+        }
+        else if (arg == "--drop-refused-defaults")
+        {
+            options.dropRefusedDefaults = true;
         }
         else if (arg == "--schema-only")
         {
@@ -2719,7 +2743,11 @@ std::expected<std::size_t, std::string> ParseSizeWithSuffix(std::string_view siz
     else
         return std::unexpected { std::format("Unknown size suffix '{}'. Use: K, KB, M, MB, G, GB", suffix) };
 
-    return static_cast<std::size_t>(value * static_cast<double>(multiplier));
+    // A value the size type cannot hold would make the conversion undefined.
+    auto const bytes = value * static_cast<double>(multiplier);
+    if (!(bytes < static_cast<double>(std::numeric_limits<std::size_t>::max())))
+        return std::unexpected { std::format("Invalid size '{}': too large", sizeStr) };
+    return static_cast<std::size_t>(bytes);
 }
 
 /// Parses backup settings from CLI options.
@@ -3241,9 +3269,28 @@ std::expected<Lightweight::SqlBackup::RestoreSettings, std::string> ParseRestore
         }
     }
 
+    if (!options.maxEntrySize.empty())
+    {
+        auto const maxEntryBytes = ParseSizeWithSuffix(options.maxEntrySize);
+        if (!maxEntryBytes)
+            return std::unexpected { std::format("Invalid maximum entry size: {}", maxEntryBytes.error()) };
+        settings.maxEntryBytes = *maxEntryBytes;
+    }
+
     settings.schemaOnly = options.schemaOnly;
+    if (options.dropRefusedDefaults)
+        settings.refusedColumnDefault = Lightweight::SqlBackup::RefusedColumnDefault::DropDefault;
 
     return settings;
+}
+
+/// @return @p names, each quoted for a message (see SqlBackup::detail::QuotedName()), joined by ", ".
+std::string QuotedArchiveNames(std::vector<std::string> const& names)
+{
+    auto quoted = std::vector<std::string> {};
+    quoted.reserve(names.size());
+    std::ranges::transform(names, std::back_inserter(quoted), Lightweight::SqlBackup::detail::QuotedName);
+    return Lightweight::SqlBackup::detail::JoinNames(quoted);
 }
 
 /// Decides the schema `restore` targets.
@@ -3278,7 +3325,36 @@ std::expected<std::string, std::string> ResolveRestoreSchema(Options const& opti
         "{} cannot be used with this archive: it holds several schemas ({}), and each table is restored into the "
         "schema it comes from",
         options.schemaSet ? std::string { "--schema" } : std::format("the profile's schema '{}'", schema),
-        Lightweight::SqlBackup::detail::JoinNames(*archiveSchemas)) };
+        QuotedArchiveNames(*archiveSchemas)) };
+}
+
+/// Lists the column defaults a restore of @p tableMap would refuse, judged by the dialect of the database
+/// the archive was taken from (a dry run does not connect to the target).
+/// @param metadataJson The archive's metadata.json, which names its source database.
+/// @param tableMap The tables the restore would create.
+/// @param dropRefused Whether the restore would drop a refused default rather than fail its table.
+void PrintRefusedColumnDefaults(std::string_view metadataJson,
+                                std::map<std::string, Lightweight::SqlBackup::TableInfo> const& tableMap,
+                                bool dropRefused)
+{
+    auto const sourceServerType = Lightweight::SqlBackup::ArchiveSourceServerType(metadataJson);
+    auto const* const formatter = SqlQueryFormatter::Get(sourceServerType);
+    if (!formatter)
+        return;
+    auto findings = std::vector<std::string> {};
+    for (auto const& [tableName, tableInfo]: tableMap)
+        for (auto const& column: tableInfo.columns)
+            if (!column.defaultValue.empty())
+                if (auto const problem = formatter->ColumnDefaultProblem(column.defaultValue))
+                    findings.push_back(std::format("  {}.{}: {}", tableName, column.name, *problem));
+    if (findings.empty())
+        return;
+    std::println("");
+    std::println("Column defaults a restore into {} refuses ({}):",
+                 sourceServerType,
+                 dropRefused ? "dropped, the tables restore without them" : "these tables are not restored");
+    for (auto const& finding: findings)
+        std::println("{}", finding);
 }
 
 /// Shows what `restore` would recreate, without touching the database.
@@ -3311,23 +3387,45 @@ int RestoreDryRun(Options const& options, std::string const& schema)
         return EXIT_FAILURE;
     }
 
-    auto const metadataIndexU = static_cast<zip_uint64_t>(metadataIndex);
+    auto const settings = ParseRestoreSettings(options);
+    if (!settings)
+    {
+        std::println(std::cerr, "Error: {}", settings.error());
+        zip_close(zip);
+        return EXIT_FAILURE;
+    }
     zip_stat_t metaStat;
-    zip_stat_index(zip, metadataIndexU, 0, &metaStat);
-
-    zip_file_t* file = zip_fopen_index(zip, metadataIndexU, 0);
-    if (!file)
+    if (zip_stat_index(zip, static_cast<zip_uint64_t>(metadataIndex), 0, &metaStat) < 0)
     {
         std::println(std::cerr, "Error: Failed to open metadata.json in backup.");
         zip_close(zip);
         return EXIT_FAILURE;
     }
-    std::string metadataStr(metaStat.size, '\0');
-    zip_fread(file, metadataStr.data(), metaStat.size);
-    zip_fclose(file);
+    // The archive states the entry's size itself: read no more than restore would.
+    auto const metadataRead = Lightweight::SqlBackup::detail::ReadZipEntry<std::string>(
+        zip, metadataIndex, metaStat.size, Lightweight::SqlBackup::detail::MetadataEntryLimit(settings->maxEntryBytes));
+    if (!metadataRead)
+    {
+        std::println(std::cerr, "Error: metadata.json cannot be read: {}", metadataRead.error());
+        zip_close(zip);
+        return EXIT_FAILURE;
+    }
+    auto const& metadataStr = *metadataRead;
 
     Lightweight::SqlBackup::NullProgressManager nullPm;
-    auto tableMap = Lightweight::SqlBackup::ParseSchema(metadataStr, &nullPm);
+    auto tableMap = std::map<std::string, Lightweight::SqlBackup::TableInfo> {};
+    try
+    {
+        tableMap = Lightweight::SqlBackup::ParseSchema(metadataStr, &nullPm);
+    }
+    catch (std::exception const& e)
+    {
+        std::println(std::cerr,
+                     "Error: the archive's metadata cannot be restored: {}",
+                     Lightweight::SqlBackup::detail::EscapedName(e.what()));
+        zip_close(zip);
+        return EXIT_FAILURE;
+    }
 
     // Apply filter
     auto const filter = Lightweight::SqlBackup::TableFilter::Parse(options.filterTables);
@@ -3352,6 +3450,7 @@ int RestoreDryRun(Options const& options, std::string const& schema)
     }
     std::println("");
     std::println("Total: {} tables, {} rows", tableMap.size(), totalRows);
+    PrintRefusedColumnDefaults(metadataStr, tableMap, options.dropRefusedDefaults);
 
     zip_close(zip);
     return EXIT_SUCCESS;
@@ -3460,27 +3559,29 @@ namespace
         {
             using Kind = Tools::BackupDiffEvent::Kind;
             auto const* const ignoredSuffix = event.ignored ? " (ignored)" : "";
+            // A table folder name from the archive: it must not drive the terminal.
+            auto const table = Lightweight::SqlBackup::detail::EscapedName(event.table);
             switch (event.kind)
             {
                 case Kind::OnlyInLeft:
-                    std::println("[{}] DIFFERENT: present only in left archive{}", event.table, ignoredSuffix);
+                    std::println("[{}] DIFFERENT: present only in left archive{}", table, ignoredSuffix);
                     break;
                 case Kind::OnlyInRight:
-                    std::println("[{}] DIFFERENT: present only in right archive{}", event.table, ignoredSuffix);
+                    std::println("[{}] DIFFERENT: present only in right archive{}", table, ignoredSuffix);
                     break;
                 case Kind::Identical:
-                    std::println("[{}] identical ({} rows)", event.table, event.leftRowCount);
+                    std::println("[{}] identical ({} rows)", table, event.leftRowCount);
                     break;
                 case Kind::ReadError:
                     std::println("[{}] ERROR: failed to read/decode chunk data (left ok={}, right ok={})",
-                                 event.table,
+                                 table,
                                  event.leftReadOk,
                                  event.rightReadOk);
                     break;
                 case Kind::Differing:
                     std::println(
                         "[{}] DIFFERENT: left={} rows, right={} rows; rows-only-in-left={}, rows-only-in-right={}{}",
-                        event.table,
+                        table,
                         event.leftRowCount,
                         event.rightRowCount,
                         event.onlyInLeft,
@@ -3514,8 +3615,16 @@ int BackupDiffCommand(Options const& options)
     std::println("  right (candidate): {}", options.rightFile.string());
     std::println("");
 
+    auto const settings = ParseRestoreSettings(options);
+    if (!settings)
+    {
+        std::println(std::cerr, "Error: {}", settings.error());
+        return EXIT_FAILURE;
+    }
+
     ConsoleBackupDiffObserver observer;
-    auto const result = Tools::BackupDiff(options.leftFile, options.rightFile, options.ignoreTables, &observer);
+    auto const result =
+        Tools::BackupDiff(options.leftFile, options.rightFile, options.ignoreTables, &observer, settings->maxEntryBytes);
 
     if (!result.archivesReadable)
     {

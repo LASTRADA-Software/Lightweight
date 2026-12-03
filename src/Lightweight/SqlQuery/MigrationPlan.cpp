@@ -61,8 +61,9 @@ namespace
     std::string FormatTableName(std::string_view schemaName, std::string_view tableName)
     {
         if (schemaName.empty())
-            return std::format(R"("{}")", tableName);
-        return std::format(R"("{}"."{}")", schemaName, tableName);
+            return SqlQueryFormatter::QuoteIdentifier(tableName);
+        return std::format(
+            "{}.{}", SqlQueryFormatter::QuoteIdentifier(schemaName), SqlQueryFormatter::QuoteIdentifier(tableName));
     }
 
     /// @brief Renders the trailing ` WHERE …` for an UPDATE/DELETE plan, or empty
@@ -80,7 +81,10 @@ namespace
         if (!whereExpression.empty())
             return std::format(" WHERE {}", whereExpression);
         if (!whereColumn.empty())
-            return std::format(R"( WHERE "{}" {} {})", whereColumn, whereOp, FormatSqlLiteral(formatter, whereValue));
+            return std::format(" WHERE {} {} {}",
+                               SqlQueryFormatter::QuoteIdentifier(whereColumn),
+                               whereOp,
+                               FormatSqlLiteral(formatter, whereValue));
         return {};
     }
 
@@ -120,7 +124,7 @@ namespace
                 columns += ", ";
                 values += ", ";
             }
-            columns += std::format(R"("{}")", columnName);
+            SqlQueryFormatter::AppendQuotedIdentifier(columns, columnName);
             values += formatValue(columnValue);
         }
 
@@ -133,7 +137,7 @@ namespace
         {
             if (!keyCondition.empty())
                 keyCondition += " AND ";
-            keyCondition += std::format(R"("{}" = {})", keyColumn, formatValue(*keyValue));
+            keyCondition += std::format("{} = {}", SqlQueryFormatter::QuoteIdentifier(keyColumn), formatValue(*keyValue));
         }
         return std::format("INSERT INTO {} ({}) SELECT {} WHERE NOT EXISTS (SELECT 1 FROM {} WHERE {})",
                            tableName,
@@ -193,13 +197,14 @@ namespace
             {
                 if (!result.empty())
                     result += ", ";
-                result += std::format(R"("{}" = {})", columnName, FormatSqlLiteral(formatter, columnValue));
+                result += std::format(
+                    "{} = {}", SqlQueryFormatter::QuoteIdentifier(columnName), FormatSqlLiteral(formatter, columnValue));
             }
             for (auto const& [columnName, expression]: step.setExpressions)
             {
                 if (!result.empty())
                     result += ", ";
-                result += std::format(R"("{}" = {})", columnName, expression);
+                result += std::format("{} = {}", SqlQueryFormatter::QuoteIdentifier(columnName), expression);
             }
             return result;
         }();
@@ -226,7 +231,7 @@ namespace
             {
                 if (!result.empty())
                     result += ", ";
-                result += std::format(R"("{}")", col);
+                SqlQueryFormatter::AppendQuotedIdentifier(result, col);
             }
             return result;
         }();
@@ -234,8 +239,7 @@ namespace
         auto tableName = FormatTableName(step.schemaName, step.tableName);
         std::string_view const uniqueStr = step.unique ? "UNIQUE " : "";
         std::string_view const ifNotExistsStr = step.ifNotExists ? "IF NOT EXISTS " : "";
-        std::string indexName = step.schemaName.empty() ? std::format(R"("{}")", step.indexName)
-                                                        : std::format(R"("{}"."{}")", step.schemaName, step.indexName);
+        std::string indexName = FormatTableName(step.schemaName, step.indexName);
 
         auto const whereClause =
             step.whereExpression.empty() ? std::string {} : std::format(" WHERE {}", step.whereExpression);

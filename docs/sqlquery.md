@@ -79,6 +79,15 @@ and then function `Insert()` to start construction of `SqlInsertQueryBuilder`
 
 ## Select elements
 
+Table, column and alias names given to the builders are quoted as identifiers, with a double quote they
+hold doubled, so a name cannot end its quotes early. A table name that already is a complete quoted
+identifier, or a dot-separated chain of them (`"sales"."Orders"`, `[dbo].[Orders]`, as `FromSchemaTable()`
+and `QualifiedTableName()` produce), is used as written; anything else, including a name that merely
+starts with a quote character, is quoted as one name. A bracketed part counts as quoted only on a database
+that reads it so: SQL Server (`]]` for a bracket inside), SQLite (up to the first `]`); on PostgreSQL,
+which has no bracket quoting, `[Orders]` is quoted as one name. Raw SQL fragments - `Having("...")`, `WhereRaw()`,
+expressions - are written into the statement as given and must not contain untrusted input.
+
 To select some elements from the Database you first need to specify which existing table you are going to use,
 for this use `FromTable(table)` function, it returns you an instance of a `SqlQueryBuilder` and then
 use `Select()` function to continue constructing select query that described by `SqlSelectQueryBuilder`

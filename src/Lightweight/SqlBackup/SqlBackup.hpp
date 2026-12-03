@@ -104,6 +104,17 @@ struct BackupSettings
 };
 
 /// @ingroup Backup
+/// What restore does with a column default the target database's dialect does not accept from an archive
+/// (see SqlQueryFormatter::ColumnDefaultProblem()).
+enum class RefusedColumnDefault : std::uint8_t
+{
+    /// The table is not restored: an error names the table and column; the other tables restore.
+    FailTable,
+    /// The column is created without the default: a warning names the table and column.
+    DropDefault,
+};
+
+/// @ingroup Backup
 /// Configuration for restore operations including memory management.
 struct RestoreSettings
 {
@@ -124,6 +135,20 @@ struct RestoreSettings
 
     /// Memory limit in bytes (0 = auto-detect from system).
     std::size_t memoryLimitBytes = 0;
+
+    /// The largest uncompressed size of one archive entry that restore reads into memory: a data
+    /// chunk, `metadata.json` or `checksums.json` (these two at most 64 MiB in any case). An archive
+    /// states each entry's size itself, so a larger one is refused before memory is set aside for it:
+    /// a data chunk as an unreadable chunk of its table, `metadata.json` or `checksums.json` by failing
+    /// the restore. dbtool sets it with `--max-entry-size`.
+    ///
+    /// Default: 1 GiB, 100 times the default BackupSettings::chunkSizeBytes. A chunk ends after
+    /// the row that reaches that limit, so a single large value can take it well past it; raise
+    /// this for archives of tables holding values near the limit, or taken with a larger chunk size.
+    std::size_t maxEntryBytes = 1024ULL * 1024 * 1024;
+
+    /// What to do with a column default the target dialect does not accept from an archive.
+    RefusedColumnDefault refusedColumnDefault = RefusedColumnDefault::FailTable;
 
     /// If true, only recreate schema without importing data.
     bool schemaOnly = false;
@@ -651,11 +676,22 @@ LIGHTWEIGHT_API std::string CreateMetadata(SqlConnectionString const& connection
                                            SqlSchema::TableList const& tables,
                                            std::string const& schema = {});
 
+/// Tells which DBMS an archive was taken from.
+///
+/// @param metadataJson The archive's metadata.json content.
+/// @return The type its `server.name` names; UNKNOWN when it names none, or the content is no JSON.
+[[nodiscard]] LIGHTWEIGHT_API SqlServerType ArchiveSourceServerType(std::string_view metadataJson);
+
 /// Parses the metadata JSON content and returns a map of table info.
 ///
 /// A single-schema archive keys each table by its name, a multi-schema archive by `schema.name`.
 ///
+/// The archive is untrusted input: a name holding a control character is refused (see
+/// detail::ValidateArchiveName()). Column defaults are checked when restore creates their table, against
+/// the target dialect (SqlQueryFormatter::ColumnDefaultProblem()).
+///
 /// @param metadataJson content of the metadata.json file.
+/// @throws std::invalid_argument naming the metadata entry that is refused, and why.
 LIGHTWEIGHT_API std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson,
                                                              ProgressManager* progress = nullptr);
 

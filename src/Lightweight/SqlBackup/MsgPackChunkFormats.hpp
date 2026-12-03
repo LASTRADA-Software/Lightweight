@@ -6,6 +6,8 @@
 
 #include <iosfwd>
 #include <memory>
+#include <optional>
+#include <span>
 
 namespace Lightweight::SqlBackup
 {
@@ -23,7 +25,10 @@ LIGHTWEIGHT_API std::unique_ptr<ChunkReader> CreateMsgPackChunkReader(std::istre
 /// for the lifetime of the reader.
 ///
 /// @param buffer The buffer containing MsgPack data to read from.
+/// @param columnCount The number of columns of the table the chunk belongs to, when known: a batch
+///                    declaring another number is refused before it sizes anything.
 /// @return A unique pointer to the chunk reader.
-LIGHTWEIGHT_API std::unique_ptr<ChunkReader> CreateMsgPackChunkReaderFromBuffer(std::span<uint8_t const> buffer);
+LIGHTWEIGHT_API std::unique_ptr<ChunkReader> CreateMsgPackChunkReaderFromBuffer(
+    std::span<uint8_t const> buffer, std::optional<std::size_t> columnCount = std::nullopt);
 
 } // namespace Lightweight::SqlBackup

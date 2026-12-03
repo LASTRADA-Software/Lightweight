@@ -2,6 +2,9 @@
 
 #pragma once
 
+#include <Lightweight/SqlBackup/SqlBackup.hpp>
+
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <set>
@@ -97,11 +100,14 @@ struct BackupDiffResult
 ///        Pass an empty set to treat every difference as a failure (no default — be explicit).
 ///        `schema_backups`, the backup bookkeeping table, is always treated as ignored.
 /// @param observer Streaming sink for per-table events, or nullptr to suppress streaming.
+/// @param maxEntryBytes The largest data chunk read (see SqlBackup::RestoreSettings::maxEntryBytes); a
+///        table with a larger one is reported as unreadable.
 /// @return The aggregate result. `differenceFound` is the authoritative pass/fail signal; it is
 ///         true when any non-ignored difference is found or either archive cannot be read.
 [[nodiscard]] BackupDiffResult BackupDiff(std::filesystem::path const& left,
                                           std::filesystem::path const& right,
                                           std::set<std::string> const& ignoreTables,
-                                          BackupDiffObserver* observer);
+                                          BackupDiffObserver* observer,
+                                          std::size_t maxEntryBytes = SqlBackup::RestoreSettings {}.maxEntryBytes);
 
 } // namespace Lightweight::Tools

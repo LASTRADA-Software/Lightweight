@@ -53,23 +53,22 @@ namespace Lightweight::SqlBackup::detail
 /// Appends the SELECT column projection list (no leading "SELECT", no trailing space) to @p sql.
 ///
 /// Decimal columns on MS SQL Server are wrapped in CONVERT(VARCHAR(precision+3), col) because the
-/// ODBC driver loses precision reading DECIMAL as string directly. Identifier quoting follows
-/// @p mssqlDecimalConvert: the MSSQL-decimal path uses bracket quoting ([col]) and applies the
-/// CONVERT wrapper, while the cross-DBMS path uses ANSI double quotes ("col") and no CONVERT. Both
-/// callers feed this single helper so the projection bytes (column quoting, comma handling, and the
-/// precision + 3 VARCHAR-size constant) never drift between them.
+/// ODBC driver loses precision reading DECIMAL as string directly. Every column name is quoted with
+/// SqlQueryFormatter::QuoteIdentifier() ("col", a double quote doubled); @p mssqlDecimalConvert only
+/// decides whether the CONVERT wrapper applies. Both callers feed this single helper so the projection
+/// bytes (column quoting, comma handling, and the precision + 3 VARCHAR-size constant) never drift
+/// between them.
 ///
 /// @param sql The SQL buffer to append the projection list to.
 /// @param columns The column definitions.
-/// @param mssqlDecimalConvert When true, use bracket quoting and the DECIMAL CONVERT workaround;
-///                            when false, use ANSI double-quote quoting and emit columns verbatim.
+/// @param mssqlDecimalConvert When true, apply the DECIMAL CONVERT workaround; when false, emit the
+///                            columns verbatim. Either way the names are quoted as identifiers.
 void AppendColumnProjection(std::string& sql, std::vector<SqlSchema::Column> const& columns, bool mssqlDecimalConvert)
 {
     using namespace SqlColumnTypeDefinitions;
 
-    // Identifier delimiters: brackets for the MSSQL DECIMAL path, ANSI quotes elsewhere.
-    auto const quoteId = [mssqlDecimalConvert](std::string_view id) {
-        return mssqlDecimalConvert ? std::format("[{}]", id) : std::format(R"("{}")", id);
+    auto const quoteId = [](std::string_view id) {
+        return SqlQueryFormatter::QuoteIdentifier(id);
     };
 
     for (size_t i = 0; i < columns.size(); ++i)
@@ -148,14 +147,10 @@ std::string BuildMssqlDecimalSelectQuery(std::string_view schema,
     sql.reserve(256);
     std::format_to(std::back_inserter(sql), "SELECT ");
 
-    // This builder is only ever used on the MSSQL DECIMAL path, so always use bracket quoting and
-    // the CONVERT workaround.
+    // This builder is only ever used on the MSSQL DECIMAL path, so always apply the CONVERT workaround.
     AppendColumnProjection(sql, columns, /*mssqlDecimalConvert=*/true);
 
-    if (schema.empty())
-        std::format_to(std::back_inserter(sql), " FROM [{}]", tableName);
-    else
-        std::format_to(std::back_inserter(sql), " FROM [{}].[{}]", schema, tableName);
+    std::format_to(std::back_inserter(sql), " FROM {}", FormatTableName(schema, tableName));
 
     // ORDER BY is required for OFFSET
     std::format_to(std::back_inserter(sql), " ORDER BY ");
@@ -165,13 +160,13 @@ std::string BuildMssqlDecimalSelectQuery(std::string_view schema,
         {
             if (i > 0)
                 std::format_to(std::back_inserter(sql), ", ");
-            std::format_to(std::back_inserter(sql), "[{}] ASC", primaryKeys[i]);
+            std::format_to(std::back_inserter(sql), "{} ASC", SqlQueryFormatter::QuoteIdentifier(primaryKeys[i]));
         }
     }
     else
     {
         // The DECIMAL column this query exists for can be sorted, so a column is always found.
-        std::format_to(std::back_inserter(sql), "[{}] ASC", FirstSortableColumn(columns));
+        std::format_to(std::back_inserter(sql), "{} ASC", SqlQueryFormatter::QuoteIdentifier(FirstSortableColumn(columns)));
     }
 
     if (offset > 0)
@@ -186,9 +181,8 @@ std::string BuildMssqlDecimalSelectQuery(std::string_view schema,
 /// workaround) but expresses the row window as a closed primary-key range rather than OFFSET/FETCH.
 /// A closed (inclusive) range is used so the final window can be clamped exactly to MAX(pk) without
 /// an off-by-one or an unrepresentable exclusive upper bound at INT64_MAX. Identifiers are quoted with
-/// ANSI double quotes (matching FormatTableName) for the cross-DBMS path and with MSSQL bracket quoting
-/// on the DECIMAL-CONVERT path (matching BuildMssqlDecimalSelectQuery). The bounds are plain integers,
-/// so no value escaping is required.
+/// ANSI double quotes on every path (SqlQueryFormatter::QuoteIdentifier(), as FormatTableName() does).
+/// The bounds are plain integers, so no value escaping is required.
 ///
 /// @param serverType The server type (selects the MSSQL DECIMAL workaround).
 /// @param schema The schema name (may be empty).
@@ -212,27 +206,16 @@ std::string BuildSelectQueryWithPkRange(SqlServerType serverType,
         serverType == SqlServerType::MICROSOFT_SQL
         && std::ranges::any_of(columns, [](auto const& c) { return std::holds_alternative<Decimal>(c.type); });
 
-    // Identifier delimiters: brackets for the MSSQL DECIMAL path, ANSI quotes elsewhere.
-    auto const quoteId = [needsMssqlDecimalConvert](std::string_view id) {
-        return needsMssqlDecimalConvert ? std::format("[{}]", id) : std::format(R"("{}")", id);
-    };
-
     std::string sql;
     sql.reserve(256);
     std::format_to(std::back_inserter(sql), "SELECT ");
 
     AppendColumnProjection(sql, columns, needsMssqlDecimalConvert);
 
-    std::string formattedTable;
-    if (schema.empty())
-        formattedTable = quoteId(tableName);
-    else
-        formattedTable = std::format("{}.{}", quoteId(schema), quoteId(tableName));
-
     std::format_to(std::back_inserter(sql),
                    " FROM {0} WHERE {1} >= {2} AND {1} <= {3} ORDER BY {1} ASC",
-                   formattedTable,
-                   quoteId(pkColumn),
+                   FormatTableName(schema, tableName),
+                   SqlQueryFormatter::QuoteIdentifier(pkColumn),
                    lo,
                    hi);
 
@@ -262,8 +245,8 @@ std::string BuildSelectQueryWithOffset(SqlQueryFormatter const& formatter,
     // not expose All/First/Range/OrderBy until at least one column is projected;
     // capture the first Field()'s return (a SqlSelectQueryBuilder& aliasing the
     // starter's storage) and continue from there.
-    auto starter = schema.empty() ? SqlQueryBuilder(formatter).FromTable(tableName).Select()
-                                  : SqlQueryBuilder(formatter).FromSchemaTable(schema, tableName).Select();
+    // FromSchemaTable quotes the name (FromTable would take it as written, or as already quoted).
+    auto starter = SqlQueryBuilder(formatter).FromSchemaTable(schema, tableName).Select();
 
     auto& query = starter.Field(columns[0].name);
     for (size_t i = 1; i < columns.size(); ++i)
@@ -331,7 +314,7 @@ std::optional<std::pair<int64_t, int64_t>> QueryPkBounds(SqlStatement& stmt,
     // which QUOTED_IDENTIFIER-on MSSQL, PostgreSQL, and SQLite all accept.
     ZoneScopedN("Backup::PkBounds");
     auto const formattedTableName = FormatTableName(table.schema, table.name);
-    auto const quotedPk = std::format(R"("{}")", pkColumn);
+    auto const quotedPk = SqlQueryFormatter::QuoteIdentifier(pkColumn);
     auto cursor = stmt.ExecuteDirect(std::format("SELECT MIN({0}), MAX({0}) FROM {1}", quotedPk, formattedTableName));
     if (!cursor.FetchRow())
         return std::nullopt;

@@ -79,11 +79,88 @@ Each object in the `schema` array represents a table:
 | `is_nullable` | Boolean | `true` if the column allows NULL values. |
 | `is_auto_increment` | Boolean | `true` if the column is auto-incrementing. |
 | `is_unique` | Boolean | `true` if the column has a unique constraint. |
-| `default_value` | String | (Optional) The default value expression. |
+| `default_value` | String | (Optional) The default value as SQL text, as the source database's catalog reports it. Restore applies it only in the forms of section 2.3.1; see there for what happens to any other. |
 | `size` | Integer | (Optional) Size for `varchar`, `binary`, etc. |
 | `legacyLob` | Boolean | (Optional) Present and `true` on a `varchar`, `nvarchar` or `varbinary` column that is `TEXT`, `NTEXT` or `IMAGE` on the SQL Server it was backed up from, so that restoring onto SQL Server recreates that type. Other databases ignore it. Missing means `false`. |
 | `precision` | Integer | (Optional) Precision for `decimal`. |
 | `scale` | Integer | (Optional) Scale for `decimal`. |
+
+#### 2.3.1 Column Defaults on Restore
+
+A default is SQL text that the target database evaluates on every insert that omits the column, with the
+rights of the inserting session; an archive is untrusted input. Restore therefore accepts a default only in
+the forms the target database's own catalog reports, checked against the target's dialect, and writes it
+into `CREATE TABLE` within parentheses (`DEFAULT (...)`). The check models two readers of the text: the
+database's lexer (quoted text, white space, comments, where a token ends) and the ODBC driver's own scan of
+the statement for `?` parameter markers and `{...}` escape sequences, which tracks plain ``'...'`` literals
+like the database but not every other quoted form (the SQLite driver does not read `[name]` as quoted;
+psqlODBC misreads some ``E'...'`` literals). Accepted text reads as one value to both, so the closing
+parenthesis ends it. The drivers' scans were measured on the SQLite ODBC driver 0.99991, psqlODBC 16.00.0000
+(PostgreSQL Unicode) and Microsoft ODBC Driver 18 for SQL Server (msodbcsql18.dll 2018.187.1.1); other drivers
+and versions - FreeTDS, ODBC Driver 17 for SQL Server, older psqlODBC - were not. What the check does not
+model: a driver that converts the statement text to another code page (Lightweight hands SQL Server and
+PostgreSQL the text as UTF-16 and the SQLite driver as UTF-8 bytes unchanged), and a PostgreSQL session
+whose `standard_conforming_strings` is not on - every restore session that runs statements (the one that
+creates the schema, the workers that load the data, the ones that create indexes and foreign keys) sets it
+on first, and psqlODBC follows the setting. On SQLite, the sessions that create the schema and load the data
+set `synchronous = OFF`, `journal_mode = WAL` and `foreign_keys = OFF` (the workers also the page cache);
+the sessions that create indexes and foreign keys keep the database's settings. All three databases report a default restored this way as they
+reported the original, so a later backup records the same text.
+
+Accepted, optionally within parentheses, with nothing after the value and only spaces and tabs between
+its tokens:
+
+- a string literal, ``'...'`` with ``''`` for a quote inside it; a backslash in it is an ordinary character
+  (restore sets PostgreSQL's `standard_conforming_strings` on for its sessions). Prefixes: ``X'..'`` on
+  SQLite; ``X'..'``, ``B'..'`` and ``N'..'`` on PostgreSQL (not ``E'..'``, which `pg_get_expr` never writes);
+  ``N'..'`` on SQL Server. ``X'..'`` and ``B'..'`` hold digits only. SQLite also takes its legacy `"text"`,
+  which restore writes as ``'text'``, without `{`, `}` and `?`;
+- a number, optionally signed, with fraction and exponent; on SQL Server also `0x...`;
+- `NULL`, `TRUE`, `FALSE`, `CURRENT_TIMESTAMP`, `CURRENT_DATE`, `CURRENT_TIME` (SQLite, PostgreSQL),
+  `LOCALTIMESTAMP`, `LOCALTIME`, `CURRENT_USER`, `SESSION_USER`, `CURRENT_ROLE` (PostgreSQL),
+  `NULL` and `CURRENT_TIMESTAMP` (SQL Server); on PostgreSQL `CURRENT_TIMESTAMP`, `CURRENT_TIME`,
+  `LOCALTIMESTAMP` and `LOCALTIME` also with a precision, `(3)`;
+- a call, with values of these forms as arguments, of `datetime`, `date`, `time`, `strftime`,
+  `julianday`, `unixepoch` (SQLite); `now`, `clock_timestamp`, `statement_timestamp`,
+  `transaction_timestamp`, `gen_random_uuid`, `uuid_generate_v4`, `nextval`, `timezone` (PostgreSQL);
+  `getdate`, `getutcdate`, `sysdatetime`, `sysutcdatetime`, `sysdatetimeoffset`, `newid`,
+  `newsequentialid` (SQL Server). Only these unqualified names: a schema-qualified call, such as
+  `extensions.uuid_generate_v4()`, and the functions that read the session's user or host (`suser_sname()`,
+  `user_name()`, `host_name()`) are refused;
+- `CAST(value AS type)`; on PostgreSQL also `value::type` and `ARRAY[value, ...]`; on SQL Server also
+  `CONVERT(type, value[, style])` and `NEXT VALUE FOR sequence`. A type or sequence is a name (quoted or
+  not, also qualified; `[name]` on SQL Server only), the words that continue it (`character varying`,
+  `timestamp without time zone`), an optional size and, on PostgreSQL, `[]`. A quoted name holds no `{`,
+  `}` or `?`.
+
+Any other default - a call of another function, an operator, a subquery, a second clause after the value,
+a comment (`--`, `/*`) or a control character anywhere in the text, a line break among them and inside a
+literal too, or `{`, `}` or `?` outside a plain string literal - is refused, with an error naming the table
+and column, and that table is not restored: an existing table of that name is left alone, with its own
+constraints (a foreign key of it that references a table the restore recreates goes with that table's
+cascading drop). The other tables restore, but a refused table makes the restore incomplete: foreign keys
+and indexes are then applied to no table, and the restore reports an error. `--drop-refused-defaults` gets
+a complete restore.
+
+With `RestoreSettings::refusedColumnDefault = RefusedColumnDefault::DropDefault` (`dbtool restore
+--drop-refused-defaults`) the table is restored without that default instead, with a warning.
+
+This refuses some defaults a database does report, which earlier versions restored:
+
+- a string default holding a line break or another control character (SQLite reports `dflt_value` as the
+  table declares it);
+- on SQLite, a type in brackets (`CAST(1 AS [INTEGER])`);
+- a quoted type or sequence name holding `{`, `}` or `?`;
+- a SQLite `"text"` default holding `{`, `}` or `?`;
+- on PostgreSQL, an ``E'...'`` literal.
+
+An archive holding one restores that table only with `--drop-refused-defaults`.
+
+Names (tables, schemas, columns, keys, indexes) may hold any character but a control character
+(0x00-0x1F, 0x7F, the C1 controls U+0080-U+009F, and the line and paragraph separators U+2028 and U+2029);
+an archive naming one is refused before anything is created. A message or a restore failure report that
+quotes archive text - a name, an entry name, a checksum, a value of a failed row, a database message
+echoing one, a JSON parse error - writes such a character as `\xHH`.
 
 ### 2.4 Foreign Key Definition
 
@@ -146,6 +223,27 @@ For performance, numeric types (`i64`, `f64`) are stored as a single binary blob
 - **Structure**: `[Value1][Value2]...[ValueN]`
 - **Endianness**: **Big-Endian**.
 - **Example**: 3 integers would be stored as a `3 * 8 = 24` byte blob.
+
+### 3.6 Limits on Restore
+
+An archive states every size and count it holds itself, so restore checks each one before it sets memory
+aside for it:
+
+- **One archive entry** may declare at most `RestoreSettings::maxEntryBytes` uncompressed bytes (default
+  1 GiB; dbtool: `--max-entry-size`). A larger data chunk is an unreadable chunk of its table; a value
+  larger than a chunk's usual size can make a chunk of a `VARBINARY(MAX)` or `TEXT` column legitimately
+  larger, so raise the limit for such archives.
+- **`metadata.json` and `checksums.json`** are read up to 64 MiB, or the entry limit if that is smaller; a
+  larger one fails the restore.
+- **A batch** must declare as many columns as its table has - or none, as the writer's empty batch of a
+  chunk without rows does - a column at most 100,000 values, the most the writer puts into one batch, and
+  every column as many rows as the first, as the writer writes them.
+- **A chunk** is only an entry named as backup names them, `data/<table folder>/NNNN.msgpack` or
+  `NNNN_NN.msgpack`; restore ignores any other entry of a table's folder, with a warning.
+- **`backup-diff`** reads every data chunk under the entry limit, and a batch of at most 32,767 columns,
+  as it does not know the tables' column counts.
+- **Verification** reads `metadata.json` and `checksums.json` up to 64 MiB, and hashes every other entry
+  piece by piece, reading no more than a piece into memory at a time, so it sets no limit on their size.
 
 ## 4. File Extension
 

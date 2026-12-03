@@ -1178,10 +1178,10 @@ namespace
             }
             return s;
         };
-        auto const quotedName = std::format(R"("{}")", tableName);
+        auto const quotedName = SqlQueryFormatter::QuoteIdentifier(tableName);
         std::string withTmpName = originalSql;
         if (auto const pos = withTmpName.find(quotedName); pos != std::string::npos)
-            withTmpName.replace(pos, quotedName.size(), std::format(R"("{}")", tmpName));
+            withTmpName.replace(pos, quotedName.size(), SqlQueryFormatter::QuoteIdentifier(tmpName));
         else // unquoted fallback for externally-created tables
             withTmpName = replaceFirstWord(originalSql, tableName, tmpName);
 
@@ -1205,20 +1205,25 @@ namespace
         };
 
         // Clear any leftover temp table from a previously-failed rebuild so the CREATE can't collide.
-        exec(std::format(R"(DROP TABLE IF EXISTS "{}")", tmpName), "DROP stale tmp");
+        exec(std::format("DROP TABLE IF EXISTS {}", SqlQueryFormatter::QuoteIdentifier(tmpName)), "DROP stale tmp");
         exec(newSql, "CREATE TABLE (tmp)");
 
         std::string columnList;
-        for (size_t i = 0; i < columns.size(); ++i)
+        for (auto const& column: columns)
         {
-            if (i != 0)
+            if (!columnList.empty())
                 columnList += ", ";
-            columnList += std::format(R"("{}")", columns[i]);
+            SqlQueryFormatter::AppendQuotedIdentifier(columnList, column);
         }
-        exec(std::format(R"(INSERT INTO "{}" ({}) SELECT {} FROM "{}")", tmpName, columnList, columnList, tableName),
+        exec(std::format("INSERT INTO {} ({}) SELECT {} FROM {}",
+                         SqlQueryFormatter::QuoteIdentifier(tmpName),
+                         columnList,
+                         columnList,
+                         quotedName),
              "INSERT SELECT");
-        exec(std::format(R"(DROP TABLE "{}")", tableName), "DROP TABLE");
-        exec(std::format(R"(ALTER TABLE "{}" RENAME TO "{}")", tmpName, tableName), "ALTER TABLE RENAME");
+        exec(std::format("DROP TABLE {}", quotedName), "DROP TABLE");
+        exec(std::format("ALTER TABLE {} RENAME TO {}", SqlQueryFormatter::QuoteIdentifier(tmpName), quotedName),
+             "ALTER TABLE RENAME");
 
         // Re-create the indexes and triggers dropped with the original table. Their stored DDL
         // names the table by its (now restored) original name, so it applies unchanged.
@@ -1231,11 +1236,11 @@ namespace
     {
         auto const fkName = SqlQueryFormatter::BuildForeignKeyConstraintName(
             guard.tableName, std::array { std::string_view { guard.columnName } });
-        auto const fk = std::format(R"(CONSTRAINT "{0}" FOREIGN KEY ("{1}") REFERENCES "{2}"("{3}"))",
-                                    fkName,
-                                    guard.columnName,
-                                    guard.referencedTable,
-                                    guard.referencedColumn);
+        auto const fk = std::format("CONSTRAINT {0} FOREIGN KEY ({1}) REFERENCES {2}({3})",
+                                    SqlQueryFormatter::QuoteIdentifier(fkName),
+                                    SqlQueryFormatter::QuoteIdentifier(guard.columnName),
+                                    SqlQueryFormatter::QuoteIdentifier(guard.referencedTable),
+                                    SqlQueryFormatter::QuoteIdentifier(guard.referencedColumn));
 
         RebuildSqliteTable(connection, guard.tableName, [&](std::string createSql) {
             auto const closeParen = createSql.rfind(')');
@@ -1254,23 +1259,21 @@ namespace
     /// (`SqlQueryFormatter::BuildForeignKeyConstraintName`) so DROP lookups remain consistent.
     void SqliteRebuildAddCompositeForeignKey(SqlConnection& connection, SqliteGuard const& guard)
     {
-        auto const joinQuoted = [](std::vector<std::string> const& v) {
+        auto const joinQuoted = [](std::vector<std::string> const& names) {
             std::string out;
-            for (size_t i = 0; i < v.size(); ++i)
+            for (auto const& name: names)
             {
-                if (i != 0)
+                if (!out.empty())
                     out += ", ";
-                out += '"';
-                out += v[i];
-                out += '"';
+                SqlQueryFormatter::AppendQuotedIdentifier(out, name);
             }
             return out;
         };
         auto const fkName = SqlQueryFormatter::BuildForeignKeyConstraintName(guard.tableName, guard.columns);
-        auto const fk = std::format(R"(CONSTRAINT "{0}" FOREIGN KEY ({1}) REFERENCES "{2}"({3}))",
-                                    fkName,
+        auto const fk = std::format("CONSTRAINT {0} FOREIGN KEY ({1}) REFERENCES {2}({3})",
+                                    SqlQueryFormatter::QuoteIdentifier(fkName),
                                     joinQuoted(guard.columns),
-                                    guard.referencedTable,
+                                    SqlQueryFormatter::QuoteIdentifier(guard.referencedTable),
                                     joinQuoted(guard.referencedColumns));
 
         RebuildSqliteTable(connection, guard.tableName, [&](std::string createSql) {
@@ -1446,11 +1449,12 @@ namespace
     ///      FKs inline without naming them.
     [[nodiscard]] size_t FindForeignKeyClause(std::string_view sql, std::string_view fkName, std::string_view columnName)
     {
-        if (auto const pos = sql.find(std::format(R"(CONSTRAINT "{}")", fkName)); pos != std::string_view::npos)
+        if (auto const pos = sql.find(std::format("CONSTRAINT {}", SqlQueryFormatter::QuoteIdentifier(fkName)));
+            pos != std::string_view::npos)
             return pos;
         if (auto const pos = sql.find(std::format(R"(CONSTRAINT {})", fkName)); pos != std::string_view::npos)
             return pos;
-        return sql.find(std::format(R"(FOREIGN KEY ("{}"))", columnName));
+        return sql.find(std::format("FOREIGN KEY ({})", SqlQueryFormatter::QuoteIdentifier(columnName)));
     }
 
     /// Rebuild a SQLite table to drop a foreign key constraint.
@@ -2004,15 +2008,15 @@ namespace
     auto MakeWidthLookup(SqlConnection& connection)
     {
         return [&connection](MigrationRenderContext& ctx, std::string_view schema, std::string_view table) {
-            auto const sql =
-                schema.empty()
-                    ? std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
-                                  "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{}'",
-                                  table)
-                    : std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
-                                  "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = '{}' AND TABLE_NAME = '{}'",
-                                  schema,
-                                  table);
+            auto const& formatter = connection.QueryFormatter();
+            auto const sql = schema.empty()
+                                 ? std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
+                                               "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = {}",
+                                               formatter.StringLiteral(table))
+                                 : std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
+                                               "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = {} AND TABLE_NAME = {}",
+                                               formatter.StringLiteral(schema),
+                                               formatter.StringLiteral(table));
 
             auto stmt = SqlStatement { connection };
             try
@@ -3547,7 +3551,7 @@ namespace
     {
         for (auto const& [col, newType]: newTypeByColumn)
         {
-            auto const needle = std::format(R"("{}" )", col);
+            auto const needle = SqlQueryFormatter::QuoteIdentifier(col) + ' ';
             auto const pos = createSql.find(needle);
             if (pos == std::string::npos)
                 continue;
