@@ -28,13 +28,16 @@ class PumpQueue
 {
   public:
     /// Enqueues @p work and notifies one blocked waiter.
+    ///
+    /// The waiter is notified while the lock is held. The consumer may destroy this queue as soon as it has
+    /// run the item (a coroutine's last continuation, say); it cannot get the item before this call has released
+    /// the lock, and after that this call touches the queue no more. Notifying after the unlock would leave a
+    /// window in which the queue is destroyed under the notify.
     /// @param work The work item to enqueue (consumed).
     void Push(Work work)
     {
-        {
-            std::scoped_lock const lock(_mutex);
-            _queue.push_back(std::move(work));
-        }
+        std::scoped_lock const lock(_mutex);
+        _queue.push_back(std::move(work));
         _condition.notify_one();
     }
 
@@ -73,14 +76,13 @@ class PumpQueue
 
     /// Wakes all blocked waiters so they re-evaluate their wake condition.
     ///
-    /// Briefly takes the lock before notifying so a waiter that has already evaluated its predicate
-    /// but not yet blocked cannot miss the notification — the flag that waiter reads must be
-    /// published (e.g. an atomic release store) before this call.
+    /// Takes the lock for the notification so a waiter that has already evaluated its predicate
+    /// but not yet blocked cannot miss it — the flag that waiter reads must be published (e.g. an
+    /// atomic release store) before this call. The lock is held across the notify for the reason
+    /// given at @ref Push: the woken thread may destroy this queue once it sees the flag.
     void Wake()
     {
-        {
-            std::scoped_lock const lock(_mutex);
-        }
+        std::scoped_lock const lock(_mutex);
         _condition.notify_all();
     }
 
