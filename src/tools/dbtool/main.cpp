@@ -3037,7 +3037,7 @@ std::optional<std::filesystem::path> ResolveBackupFile(Options const& options, s
 /// @param outputFile The archive to write.
 /// @param schemas The schemas to back up (see `ResolveBackupSchemas`).
 /// @param backupSettings The compression and chunking settings.
-/// @return EXIT_SUCCESS when every table was backed up, else EXIT_FAILURE.
+/// @return EXIT_SUCCESS when every table was backed up into a non-empty archive, else EXIT_FAILURE.
 int WriteBackupArchive(Options const& options,
                        std::filesystem::path const& outputFile,
                        std::vector<std::string> const& schemas,
@@ -3073,7 +3073,18 @@ int WriteBackupArchive(Options const& options,
         return EXIT_FAILURE;
     }
 
-    return pm->ErrorCount() > 0 ? EXIT_FAILURE : EXIT_SUCCESS;
+    if (pm->ErrorCount() > 0)
+        return EXIT_FAILURE;
+    // A command that goes on after the backup (migrate --backup-to) must not run on a backup that is not there.
+    if (auto ec = std::error_code {};
+        !std::filesystem::is_regular_file(outputFile, ec) || std::filesystem::file_size(outputFile, ec) == 0)
+    {
+        std::println(std::cerr,
+                     "Error: the backup reported no error but wrote no archive to {}",
+                     Lightweight::Zip::ZipPathUtf8(outputFile));
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
 }
 
 /// Why `backup` / `restore` writes no `schema_backups` record for this run; empty when it writes one.
