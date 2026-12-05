@@ -332,7 +332,8 @@ void PrintUsage()
                  c.option, c.reset);
     std::println("  {}--backup-to{} {}<FILE>{}        migrate/apply/migrate-to-release: back up the database first",
                  c.option, c.reset, c.param, c.reset);
-    std::println("                            (as backup --output) and record it");
+    std::println("                            (as backup --output) and record it; without --schema or");
+    std::println("                            --all-schemas only the schema the migrations run in");
     std::println("  {}--without-backup{}          migrate/apply/migrate-to-release: run although a required backup",
                  c.option, c.reset);
     std::println("                            is missing; recorded as waived");
@@ -3208,6 +3209,35 @@ int Backup(Options const& options)
     return EXIT_SUCCESS;
 }
 
+/// Resolves the schemas `--backup-to` covers: those `--schema` or `--all-schemas` name, else the one schema the
+/// migrations run in, so a table of the same name in another schema neither collides with it nor joins the archive.
+///
+/// @return The schemas (one possibly empty name for a single-schema backup), or an error message.
+std::expected<std::vector<std::string>, std::string> ResolveBackupToSchemas(Options const& options,
+                                                                            MigrationManager& manager)
+{
+    if (options.allSchemas || !options.schema.empty())
+        return ResolveBackupSchemas(options);
+    if (!manager.DefaultSchema().empty())
+        return std::vector { std::string { manager.DefaultSchema() } };
+
+    auto stmt = SqlStatement { manager.GetDataMapper().Connection() };
+    auto const query = [&]() -> std::string_view {
+        switch (stmt.Connection().ServerType())
+        {
+            case SqlServerType::MICROSOFT_SQL:
+                return "SELECT SCHEMA_NAME()";
+            case SqlServerType::POSTGRESQL:
+                return "SELECT current_schema()";
+            default:
+                return {};
+        }
+    }();
+    if (query.empty())
+        return std::vector { std::string {} };
+    return std::vector { stmt.ExecuteDirectScalar<std::string>(query).value_or(std::string {}) };
+}
+
 BackupToOutcome BackupBeforeMigrating(Options const& options, MigrationManager& manager)
 {
     auto const outputFile = ResolveBackupFile(options, options.backupTo);
@@ -3220,7 +3250,7 @@ BackupToOutcome BackupBeforeMigrating(Options const& options, MigrationManager& 
         std::println(std::cerr, "Error: {}", backupSettings.error());
         return { .exitCode = EXIT_FAILURE, .recordProblem = {} };
     }
-    auto const schemas = ResolveBackupSchemas(options);
+    auto const schemas = ResolveBackupToSchemas(options, manager);
     if (!schemas)
     {
         std::println(std::cerr, "Error: {}", schemas.error());
