@@ -2778,13 +2778,14 @@ namespace detail
 
     /// A scalar target type the block-prefetch reader can reconstruct faithfully (mirrors the non-throwing
     /// branches of @c SqlStatement::ConvertCell). Excludes types whose faithful reconstruction needs the
-    /// dedicated single-row binder (e.g. @c SqlNumeric, @c SqlTime, binary, user types), and @c char, whose
-    /// binder reads the column as text although the type is integral.
+    /// dedicated single-row binder (e.g. @c SqlNumeric, @c SqlTime, binary, user types and enumerations, which
+    /// bind only through a binder of their own), and @c char, whose binder reads the column as text although the
+    /// type is integral.
     template <typename T>
     concept PrefetchConvertibleScalar =
         std::same_as<T, SqlVariant> || std::same_as<T, SqlDate> || std::same_as<T, SqlDateTime> || std::same_as<T, SqlGuid>
         || std::same_as<T, SqlDateTime::native_type> || std::same_as<T, SqlDynamicNumeric> || StringLikeCell<T>
-        || std::is_floating_point_v<T> || (std::is_integral_v<T> && !std::same_as<T, char>) || std::is_enum_v<T>;
+        || std::is_floating_point_v<T> || (std::is_integral_v<T> && !std::same_as<T, char>);
 
     template <typename T>
     struct PrefetchConvertibleOptional: std::false_type
@@ -2998,7 +2999,7 @@ namespace detail
     /// instead). One compare, and only where @p T is narrower than the 64-bit cell: a 64-bit @p T takes the cell's
     /// bits, which is how a driver stores an unsigned 64-bit value (2^63 and above as negative). A @c bool takes 0 and
     /// 1 (and -1 where the driver reports a boolean true so, see @c BoolFromInteger) and fails with 22003 otherwise, as
-    /// its per-row read does; enumerations take the value as before. Where the dialect stages @c int8_t and
+    /// its per-row read does. Where the dialect stages @c int8_t and
     /// @c uint32_t (SQLite), those two take the decision of their per-row read, which accepts the form earlier
     /// versions stored as well (see @c SqlStagedIntegerDataBinder::NarrowStaged).
     /// @param value The cell's value.
@@ -3055,7 +3056,7 @@ namespace detail
         }
     }
 
-    /// @brief Reconstructs an arithmetic or enum cell from the block buffer, coercing whichever fixed-width
+    /// @brief Reconstructs an arithmetic cell from the block buffer, coercing whichever fixed-width
     /// representation the column was bound as (@c Int64 or @c Double) to @p T. Any other bound type throws
     /// (see @ref ThrowRestrictedPrefetchConversion).
     /// @param cb The statement, which answers the dialect questions of @ref IntegerCellAs.
@@ -3138,7 +3139,7 @@ inline T SqlStatement::ConvertCell(RowArrayCursor const& cursor, std::size_t row
             cursor, row, column, [this](SqlColumnIndex index) { return DeclaredDynamicNumericDigits(index); });
     else if constexpr (detail::StringLikeCell<T>)
         return detail::ReadStringLikeCell<T>(cursor, row, column);
-    else if constexpr (std::is_floating_point_v<T> || (std::is_integral_v<T> && !std::same_as<T, char>) || std::is_enum_v<T>)
+    else if constexpr (std::is_arithmetic_v<T> && !std::same_as<T, char>)
         return detail::ReadArithmeticCell<T>(cursor, row, column, *this);
     else
         // A target type the block buffer cannot reconstruct (e.g. a user type with a custom binder). The
