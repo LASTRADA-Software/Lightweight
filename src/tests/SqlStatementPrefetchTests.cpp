@@ -15,12 +15,14 @@
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <ranges>
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace Lightweight;
@@ -1184,6 +1186,159 @@ TEST_CASE_METHOD(SqlTestFixture, "Prefetch: SqlRowIterator of a record with a cu
     std::ranges::sort(degrees);
     std::ranges::sort(expected);
     CHECK(degrees == expected);
+}
+
+namespace PrefetchTests
+{
+
+/// An enumeration with its own binder, which stores ten times its value: read as a plain integer, it is off by a
+/// factor of ten.
+enum class Decade : std::uint8_t
+{
+    None = 0,
+    First = 1,
+    Second = 2,
+    Third = 3,
+};
+
+std::ostream& operator<<(std::ostream& os, Decade value)
+{
+    return os << std::format("Decade({})", std::to_underlying(value));
+}
+
+} // namespace PrefetchTests
+
+template <>
+struct Lightweight::SqlDataBinder<PrefetchTests::Decade>
+{
+    using Decade = PrefetchTests::Decade;
+
+    static constexpr auto ColumnType = SqlDataBinder<int>::ColumnType;
+
+    static constexpr int Stored(Decade value) noexcept
+    {
+        return std::to_underlying(value) * 10;
+    }
+
+    static constexpr Decade FromStored(int stored) noexcept
+    {
+        return static_cast<Decade>(stored / 10);
+    }
+
+    static SqlResult InputParameter(auto& stmt, SqlColumnIndex column, Decade const& value, SqlDataBinderCallback& cb)
+    {
+        auto const* const stored =
+            std::construct_at(reinterpret_cast<int*>(cb.ProvideBatchStagingBuffer(sizeof(int))), Stored(value));
+        return SqlDataBinder<int>::InputParameter(stmt, column, *stored, cb);
+    }
+
+    static SqlResult OutputColumn(
+        auto& stmt, SqlColumnIndex column, Decade* result, SqlIndicator* indicator, SqlDataBinderCallback& cb)
+    {
+        auto stored = std::make_shared<int>();
+        auto const bound = SqlDataBinder<int>::OutputColumn(stmt, column, stored.get(), indicator, cb);
+        cb.PlanPostProcessOutputColumn([stored, result, indicator] {
+            if (*indicator != SqlNullData)
+                *result = FromStored(*stored);
+        });
+        return bound;
+    }
+
+    static SqlResult GetColumn(
+        auto& stmt, SqlColumnIndex column, Decade* result, SqlIndicator* indicator, SqlDataBinderCallback const& cb)
+    {
+        auto stored = 0;
+        auto const read = SqlDataBinder<int>::GetColumn(stmt, column, &stored, indicator, cb);
+        if (Succeeded(read) && *indicator != SqlNullData)
+            *result = FromStored(stored);
+        return read;
+    }
+
+    static std::string Inspect(Decade value)
+    {
+        return std::format("Decade({})", std::to_underlying(value));
+    }
+};
+
+namespace
+{
+
+using PrefetchTests::Decade;
+
+constexpr auto DecadeValues = std::array { Decade::First, Decade::Third, Decade::Second };
+
+void CreateDecadeTable(SqlStatement& stmt)
+{
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("PrefetchDecade")
+            .PrimaryKey("Id", SqlColumnTypeDefinitions::Integer {})
+            .RequiredColumn("Stored", SqlColumnTypeDefinitions::Integer {});
+    });
+    stmt.Prepare(R"(INSERT INTO "PrefetchDecade" ("Id", "Stored") VALUES (?, ?))");
+    for (auto const index: std::views::iota(std::size_t { 0 }, DecadeValues.size()))
+        (void) stmt.Execute(static_cast<int>(index), DecadeValues.at(index));
+}
+
+} // namespace
+
+/// A record SqlRowIterator reads with GetColumn, one of whose members is an enumeration with a custom binder. At
+/// namespace scope, not in an anonymous namespace: MSVC cannot reflect a type with internal linkage.
+struct PrefetchDecadeRecord
+{
+    static constexpr std::string_view TableName = "PrefetchDecade";
+
+    Field<int> Id;
+    Field<Decade> Stored;
+};
+
+TEST_CASE_METHOD(SqlTestFixture, "Prefetch: an enumeration with a custom binder reads through that binder", "[prefetch]")
+{
+    auto stmt = SqlStatement {};
+    stmt.Connection().SetDefaultPrefetchDepth(PrefetchDepthDefault);
+    CreateDecadeTable(stmt);
+
+    REQUIRE(stmt.ExecuteDirectScalar<int>(R"(SELECT SUM("Stored") FROM "PrefetchDecade")") == 60);
+    auto const query = R"(SELECT "Stored" FROM "PrefetchDecade" ORDER BY "Id")"sv;
+    auto const expected = std::vector<Decade>(DecadeValues.begin(), DecadeValues.end());
+
+    SECTION("ExecuteDirectScalar")
+    {
+        CHECK(stmt.ExecuteDirectScalar<Decade>(R"(SELECT "Stored" FROM "PrefetchDecade" WHERE "Id" = 1)")
+              == std::optional { DecadeValues[1] });
+    }
+
+    SECTION("Bound output column")
+    {
+        auto decade = Decade {};
+        auto cursor = stmt.ExecuteDirect(query);
+        cursor.BindOutputColumns(&decade);
+        auto rows = std::vector<Decade> {};
+        while (cursor.FetchRow())
+            rows.push_back(decade);
+        CHECK(rows == expected);
+    }
+
+    SECTION("Read per row while the result set is block-prefetched")
+    {
+        auto cursor = stmt.ExecuteDirect(query);
+        REQUIRE(cursor.FetchRow());
+        if (stmt.Connection().SupportsNativeRowArrayFetch())
+            // The block buffer cannot run the binder; it must say so rather than hand back the stored integer.
+            CHECK_THROWS_AS(cursor.GetColumn<Decade>(1), SqlException);
+        else
+            CHECK(cursor.GetColumn<Decade>(1) == DecadeValues[0]);
+    }
+
+    SECTION("SqlRowIterator")
+    {
+        auto rows = std::vector<Decade> {};
+        for (auto const& record: SqlRowIterator<PrefetchDecadeRecord> { stmt.Connection() })
+            rows.push_back(record.Stored.Value());
+        auto sortedExpected = expected;
+        std::ranges::sort(rows);
+        std::ranges::sort(sortedExpected);
+        CHECK(rows == sortedExpected);
+    }
 }
 
 /// A record SqlRowIterator reads with GetColumn, whose members do not match their columns' SQL types:
