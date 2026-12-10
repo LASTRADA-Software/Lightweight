@@ -250,11 +250,16 @@ the pending migrations need one that does not exist yet
 - **The runner re-checks** — the alert judges every pending migration; an apply
   run checks the migrations it actually runs again under the migration lock,
   before the pre-migrate steps, and refuses when a backup is still missing.
-- **Which backups count** — *Back up now*, *Back up the database first* and the
-  Backup & restore panel's *Back up* and *Restore* record their verified archive
-  in `schema_backups` (a restore records the migration history it left). Managed
-  per-profile backups are recorded the same way, after the archive was verified;
-  a managed restore replaces no archive and is recorded once it finished. A
+- **Which backups count** — a backup is a read of the database, so only one
+  taken to cover pending migrations writes into it (#719): *Back up now* and
+  *Back up the database first* record their verified archive in
+  `schema_backups`, and a managed backup of the connected profile's database is
+  recorded the same way while a migration there requires a backup, as is the
+  Backup & restore panel's *Back up*. Otherwise those backups, and every other
+  managed backup, write nothing into the database. Every backup verifies its
+  archive, recorded or not. Restores always record (a restore records the migration history
+  it left; it writes into its target anyway); a managed restore replaces no
+  archive and is recorded once it finished. A
   backup whose record cannot be written still succeeds, logs a warning that it
   cannot satisfy the requirement and leaves the alert showing why; an archive
   that fails verification fails the backup.

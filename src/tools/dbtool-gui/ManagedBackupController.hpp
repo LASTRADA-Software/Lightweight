@@ -199,6 +199,18 @@ class ManagedBackupController: public QObject
     /// @param recorder New recorder; an unset function keeps its default (a record on a connection of its own).
     void setRecorder(BackupRunner::Recorder recorder);
 
+    /// Decides, when a backup run starts, which profiles' backups write a `schema_backups` record.
+    ///
+    /// A backup is a read of the database, so by default none does: only a backup taken to cover pending
+    /// migrations should (#719). Restores are recorded regardless, since they write into their target anyway.
+    /// @param profileName The profile about to be backed up.
+    /// @return Whether its backup is recorded.
+    using RecordPolicy = std::function<bool(std::string const& profileName)>;
+
+    /// Replaces the policy deciding which backups are recorded.
+    /// @param policy The new policy; an empty one records no backup.
+    void setRecordPolicy(RecordPolicy policy);
+
     /// Injects the handler told about plaintext passwords that a run has connected with. Must not be
     /// called while a run is in flight; the current value is copied into the worker task when a run starts.
     /// @param handler New handler; an empty callable disables the notification (the default).
@@ -355,6 +367,7 @@ class ManagedBackupController: public QObject
     BackupOperation _backupOperation;
     RestoreOperation _restoreOperation;
     BackupRunner::Recorder _recorder;
+    RecordPolicy _recordPolicy;
     PlaintextPasswordVerifiedHandler _onPlaintextPasswordVerified;
     ConnectionProbe _connectionProbe;
     std::atomic<Phase> _phase { Phase::Idle };

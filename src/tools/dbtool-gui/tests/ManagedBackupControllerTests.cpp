@@ -1366,6 +1366,7 @@ TEST_CASE("a managed backup records every successful profile once, with its fina
     auto calls = std::vector<RecorderCall> {};
     controller.setBackupOperation(&WriteArchiveOperation);
     controller.setRecorder(NotingRecorder(calls));
+    controller.setRecordPolicy([](std::string const&) { return true; });
 
     QSignalSpy done(&controller, &ManagedBackupController::finished);
     controller.backupAll();
@@ -1387,6 +1388,38 @@ TEST_CASE("a managed backup records every successful profile once, with its fina
     controller.setBackupFolder(QString {});
 }
 
+TEST_CASE("a managed backup records only the profiles its policy names, and by default none",
+          "[dbtool-gui][managed-backup-controller][recording]")
+{
+    // A backup is a read of the database (#719): without a policy naming the profile, its backup neither
+    // reads the migration history nor writes a schema_backups row.
+    QTemporaryDir dir;
+    ManagedBackupController controller;
+    controller.setBackupFolder(dir.path() + "/backups");
+    controller.setProfiles({ SqliteProfile(dir, "alpha"), SqliteProfile(dir, "beta") });
+    auto calls = std::vector<RecorderCall> {};
+    controller.setBackupOperation(&WriteArchiveOperation);
+    controller.setRecorder(NotingRecorder(calls));
+
+    QSignalSpy unrecorded(&controller, &ManagedBackupController::finished);
+    controller.backupAll();
+    REQUIRE(WaitFor(unrecorded));
+    CHECK(unrecorded.first().at(0).toBool());
+    CHECK(calls.empty());
+
+    controller.setRecordPolicy([](std::string const& profileName) { return profileName == "beta"; });
+    QSignalSpy recorded(&controller, &ManagedBackupController::finished);
+    controller.backupAll();
+    REQUIRE(WaitFor(recorded));
+    CHECK(recorded.first().at(0).toBool());
+    REQUIRE(calls.size() == 2);
+    CHECK(calls[0].what == "capture");
+    CHECK(calls[1].what == "backup");
+    CHECK(calls[1].archive == std::filesystem::path { (dir.path() + "/backups").toStdString() } / "beta.zip");
+
+    controller.setBackupFolder(QString {});
+}
+
 TEST_CASE("a managed backup that failed, collided or lost tables records nothing",
           "[dbtool-gui][managed-backup-controller][recording]")
 {
@@ -1398,6 +1431,7 @@ TEST_CASE("a managed backup that failed, collided or lost tables records nothing
     auto calls = std::vector<RecorderCall> {};
     controller.setBackupOperation(FailingOperation(2, /*writeOutput*/ true));
     controller.setRecorder(NotingRecorder(calls));
+    controller.setRecordPolicy([](std::string const&) { return true; });
 
     QSignalSpy done(&controller, &ManagedBackupController::finished);
     controller.backupAll();
@@ -1431,6 +1465,7 @@ TEST_CASE("a managed backup whose record cannot be written keeps the new archive
         NotingRecorder(calls,
                        Lightweight::Tools::BackupRecordError {
                            .kind = Lightweight::Tools::BackupRecordError::Kind::WriteFailed, .message = "disk full" }));
+    controller.setRecordPolicy([](std::string const&) { return true; });
     QSignalSpy warned(&controller, &ManagedBackupController::logLine);
     QSignalSpy done(&controller, &ManagedBackupController::finished);
     controller.backupAll();

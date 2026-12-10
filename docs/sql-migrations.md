@@ -697,8 +697,10 @@ Lightweight automatically creates a `schema_migrations` table to track applied m
 
 ### schema_backups Table
 
-`dbtool` and `dbtool-gui` append a row to `schema_backups` after a verified backup or a restore, and when
-a run goes ahead without a required backup because the user waived it. The table is created on first use
+`dbtool` and `dbtool-gui` append a row to `schema_backups` after a verified backup taken to cover a migration
+(`dbtool migrate --backup-to`, `dbtool backup --record`, dbtool-gui's "Back up now" and "back up first"), after
+a restore, and when a run goes ahead without a required backup because the user waived it. A plain backup
+is a read of the database and writes nothing into it. The table is created on first use
 and dropped by `HardReset` (its rows describe the migration state being discarded). Read and write it with
 `ReadLatestBackupRecord` / `WriteBackupRecord`; see [Backup requirement](#backup-requirement) for how it is used.
 
@@ -764,7 +766,7 @@ infrastructure — `dbtool hard-reset` drops it alongside
 
 6. **Use conditional operations** - Use `IfNotExists`/`IfExists` variants when idempotency is important.
 
-7. **Backup before migrating** - Use `dbtool backup` before applying migrations to production.
+7. **Backup before migrating** - Use `dbtool migrate --backup-to <file>` (or `dbtool backup --record` before `migrate`) when applying migrations to production.
 
 8. **Review dry-run output** - Always preview migrations with `--dry-run` before applying:
    ```bash

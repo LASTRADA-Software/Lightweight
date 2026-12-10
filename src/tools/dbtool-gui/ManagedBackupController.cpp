@@ -20,6 +20,7 @@
 #include <mutex>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <stdexcept>
 #include <system_error>
 #include <thread>
@@ -519,6 +520,11 @@ void ManagedBackupController::setRecorder(BackupRunner::Recorder recorder)
         _recorder.record = std::move(recorder.record);
 }
 
+void ManagedBackupController::setRecordPolicy(RecordPolicy policy)
+{
+    _recordPolicy = std::move(policy);
+}
+
 void ManagedBackupController::setRestoreOperation(RestoreOperation operation)
 {
     _restoreOperation = operation ? std::move(operation) : RestoreOperation { &RunSqlRestore };
@@ -711,10 +717,17 @@ void ManagedBackupController::RunBackups(std::vector<Lightweight::Config::Profil
     auto recorder = _recorder;
     auto onPlaintextPasswordVerified = _onPlaintextPasswordVerified;
     auto connectionProbe = _connectionProbe;
+    // Which backups are recorded is decided now, on the GUI thread, where the policy reads its state.
+    auto recordedProfiles = std::set<std::string> {};
+    if (_recordPolicy)
+        for (auto const& profile: profiles)
+            if (_recordPolicy(profile.name))
+                recordedProfiles.insert(profile.name);
     // QThreadPool::start() takes ownership of the raw pointer (it deletes
     // the task after run() returns, since setAutoDelete(true) is set in the
     // constructor); release() makes that ownership transfer explicit.
     auto task = std::make_unique<FunctionTask>([self,
+                                                recordedProfiles = std::move(recordedProfiles),
                                                 profiles = std::move(profiles),
                                                 plan = std::move(plan),
                                                 folder,
@@ -792,12 +805,15 @@ void ManagedBackupController::RunBackups(std::vector<Lightweight::Config::Profil
                                           Q_ARG(DbtoolGui::LogLevel, LogLevel::Warning));
                 reportRecord(message);
             };
-            // The record keeps the migration history as it was before the backup read any data.
+            // The record keeps the migration history as it was before the backup read any data. A backup the
+            // policy does not record reads nothing of it either (#719).
+            auto const recordBackup = recordedProfiles.contains(profile.name);
             auto start = std::optional<Lightweight::Tools::BackupStart> {};
             auto captureWarning = QString {};
             try
             {
-                start = recorder.captureStart(*cs, recordSchema);
+                if (recordBackup)
+                    start = recorder.captureStart(*cs, recordSchema);
             }
             catch (std::exception const& e)
             {
@@ -825,14 +841,18 @@ void ManagedBackupController::RunBackups(std::vector<Lightweight::Config::Profil
                     throw std::runtime_error(DescribeUnrecorded(BackupRunner::Operation::Backup, *failure).toStdString());
                 if (auto committed = ManagedBackup::CommitArchive(tmpPath, finalPath); !committed)
                     throw std::runtime_error(committed.error());
-                // The archive is in place either way, so a record that cannot be written only warns.
-                if (!start)
-                    warnUnrecorded(captureWarning);
-                else if (auto const failure =
-                             WriteRecord(recorder, BackupRunner::Operation::Backup, finalPath, *cs, recordSchema, *start))
-                    warnUnrecorded(DescribeUnrecorded(BackupRunner::Operation::Backup, *failure));
-                else
-                    reportRecord({});
+                // The archive is in place either way, so a record that cannot be written only warns. A backup
+                // not asked to record leaves the database as it found it.
+                if (recordBackup)
+                {
+                    if (!start)
+                        warnUnrecorded(captureWarning);
+                    else if (auto const failure = WriteRecord(
+                                 recorder, BackupRunner::Operation::Backup, finalPath, *cs, recordSchema, *start))
+                        warnUnrecorded(DescribeUnrecorded(BackupRunner::Operation::Backup, *failure));
+                    else
+                        reportRecord({});
+                }
                 ++okCount;
                 setState(QStringLiteral("ok"));
             }

@@ -989,7 +989,9 @@ Rectangle {
                                     // managed backup-all run competes for the
                                     // same database.
                                     enabled: customPathField.text.length > 0 && root._customReady
-                                    onClicked: AppController.backupRunner.runBackup(customPathField.text)
+                                    // A backup is a read of the database: it records itself in
+                                    // schema_backups only while a pending migration requires one.
+                                    onClicked: AppController.backupRunner.runBackup(customPathField.text, AppController.backupRequired)
                                 }
                                 LsButton {
                                     // Named so the QML test can assert the click

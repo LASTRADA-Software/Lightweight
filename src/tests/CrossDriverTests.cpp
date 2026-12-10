@@ -1634,13 +1634,15 @@ TEST_CASE("CrossDriver: SqlDate reads of timestamp text, per row and prefetched"
         auto const wellFormed = id <= 2;
         auto const native = outcomeOf(SqlDriverId::Sqlite3, false, id);
         auto const odbcPerRow = outcomeOf(SqlDriverId::Odbc, false, id);
-        // The SQLite ODBC driver (libsqliteodbc 0.99991, Linux) reads one byte past the cell's NUL when it converts to
+        // The SQLite ODBC driver (libsqliteodbc 0.99991) reads one byte past the cell's NUL when it converts to
         // SQL_C_TYPE_TIMESTAMP text whose time has minutes but no seconds (row 4, '2025-03-14 13:5'): its timestamp
-        // parser, reached here by the block prefetch. AddressSanitizer aborts the run on it, so that one read is left
-        // out there. Well-formed timestamps (row 1, and row 2 with its fraction) are not affected. It reproduces
-        // without Lightweight: through the driver alone, bind a SQL_C_TYPE_TIMESTAMP column with SQLBindCol, run
-        // SELECT '2025-03-14 13:5' with SQLExecDirect and SQLFetch it, in a program built with -fsanitize=address.
-        auto const prefetchReadable = !(id == 4 && UnderAddressSanitizer);
+        // parser, reached here by the block prefetch. What that read yields depends on whichever byte follows the
+        // value in memory - the date on one run, NULL on the next (#729) - and AddressSanitizer aborts the run on it.
+        // There is nothing stable to assert, so that one read is left out on every platform. Well-formed timestamps
+        // (row 1, and row 2 with its fraction) are not affected. It reproduces without Lightweight: through the driver
+        // alone, bind a SQL_C_TYPE_TIMESTAMP column with SQLBindCol, run SELECT '2025-03-14 13:5' with SQLExecDirect
+        // and SQLFetch it, in a program built with -fsanitize=address.
+        auto const prefetchReadable = id != 4;
         auto const odbcPrefetched = prefetchReadable ? outcomeOf(SqlDriverId::Odbc, true, id) : std::string { "not read" };
         INFO(std::format("row {}: native {}, ODBC per row {}, ODBC prefetched {}", id, native, odbcPerRow, odbcPrefetched));
         CHECK(native == (wellFormed ? date : "error 22007"));
