@@ -193,6 +193,37 @@ TEST_CASE_METHOD(SqlTestFixture, "Query", "[DataMapper]")
         CHECK(!notExist);
     }
 
+    SECTION("Exist() honors GroupBy and Having")
+    {
+        // Exist() selects a constant, so neither the record's columns nor its ORDER BY name a column
+        // that is not grouped - which SQL Server and PostgreSQL reject (#707).
+        auto const isActive = FieldNameOf<Member(Person::is_active)>;
+        auto const name = FieldNameOf<Member(Person::name)>;
+        CHECK(dm.Query<Person>().GroupBy(isActive).Exist());
+        CHECK(dm.Query<Person>().GroupBy(isActive).OrderBy(name).Exist());
+        CHECK(dm.Query<Person>().Distinct().GroupBy(isActive).Exist());
+        CHECK(dm.Query<Person>().GroupBy(isActive).Having(Aggregate::Count(), "=", 2).Exist());
+        CHECK(!dm.Query<Person>().GroupBy(isActive).Having(Aggregate::Count(), ">", 5).Exist());
+        CHECK(!dm.Query<Person>().Where(FieldNameOf<Member(Person::age)>, ">", 99).GroupBy(isActive).Exist());
+    }
+
+    SECTION("Whole-record finishers refuse GroupBy")
+    {
+        // The whole record is selected, and its columns are not grouped. Refused on every database alike,
+        // rather than SQLite reading an arbitrary row of each group while the others fail in the driver.
+        auto const isActive = FieldNameOf<Member(Person::is_active)>;
+        CHECK_THROWS_AS(dm.Query<Person>().GroupBy(isActive).All(), std::logic_error);
+        CHECK_THROWS_AS(dm.Query<Person>().GroupBy(isActive).First(), std::logic_error);
+        CHECK_THROWS_AS(dm.Query<Person>().GroupBy(isActive).First(2), std::logic_error);
+        CHECK_THROWS_AS(dm.Query<Person>().GroupBy(isActive).Range(0, 2), std::logic_error);
+
+        // Naming only the grouped field stays allowed. (Grouped by age: All<> of a bool field would read into a
+        // std::vector<bool>, whose proxy elements cannot be bound.)
+        auto const age = FieldNameOf<Member(Person::age)>;
+        auto const groups = dm.Query<Person>().GroupBy(age).All<Member(Person::age)>();
+        CHECK(groups.size() == 4);
+    }
+
     SECTION("All()")
     {
         auto const records = dm.Query<Person>()

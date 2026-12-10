@@ -121,8 +121,11 @@ class [[nodiscard]] SqlCoreDataMapperQueryBuilder: public SqlBasicSelectQueryBui
     // Async::Task (Asynchronous mode). The execution mode is carried by the Derived type
     // (Derived::QueryExecution), so the same fluent builder serves both Query() and QueryAsync().
 
-    /// Executes a SELECT 1 ... query and returns true if a record exists
-    /// We do not provide db specific syntax to check this but reuse the First() implementation
+    /// Executes a SELECT 1 ... query and returns true if a record exists.
+    ///
+    /// The query selects a constant instead of the record's columns and carries no ORDER BY, so a
+    /// preceding @c GroupBy (and @c Having) is honored on every database: it then tells whether any
+    /// group survives.
     [[nodiscard]] auto Exist()
     {
         return RunFinisher([this] { return ExistImpl(); });
@@ -141,6 +144,10 @@ class [[nodiscard]] SqlCoreDataMapperQueryBuilder: public SqlBasicSelectQueryBui
     }
 
     /// Executes a SELECT query and returns all records found.
+    ///
+    /// @throws std::logic_error if the query has a @c GroupBy: the whole record is selected, and
+    ///         SQL Server and PostgreSQL reject columns that are not grouped. Select the grouped
+    ///         fields with @c All<&Record::field...>() instead.
     [[nodiscard]] auto All()
     {
         return RunFinisher([this] { return AllImpl(); });
@@ -239,6 +246,8 @@ class [[nodiscard]] SqlCoreDataMapperQueryBuilder: public SqlBasicSelectQueryBui
     }
 
     /// Executes a SELECT query for the first record found and returns it.
+    ///
+    /// @throws std::logic_error if the query has a @c GroupBy, as @ref All() does.
     [[nodiscard]] auto First()
     {
         return RunFinisher([this] { return FirstImpl(); });
@@ -273,6 +282,8 @@ class [[nodiscard]] SqlCoreDataMapperQueryBuilder: public SqlBasicSelectQueryBui
     }
 
     /// Executes a SELECT query for the first n records found and returns them.
+    ///
+    /// @throws std::logic_error if the query has a @c GroupBy, as @ref All() does.
     [[nodiscard]] auto First(size_t n)
     {
         return RunFinisher([this, n] { return FirstImpl(n); });
@@ -286,6 +297,8 @@ class [[nodiscard]] SqlCoreDataMapperQueryBuilder: public SqlBasicSelectQueryBui
     }
 
     /// Executes a SELECT query for a range of records and returns them.
+    ///
+    /// @throws std::logic_error if the query has a @c GroupBy, as @ref All() does.
     [[nodiscard]] auto Range(size_t offset, size_t limit)
     {
         return RunFinisher([this, offset, limit] { return RangeImpl(offset, limit); });
@@ -320,6 +333,16 @@ class [[nodiscard]] SqlCoreDataMapperQueryBuilder: public SqlBasicSelectQueryBui
     ///
     /// @param records The records to resolve the requested relations for.
     void RunRelationPreloaders(std::span<Record> records);
+
+    /// Refuses a @c GroupBy for a finisher that selects the whole record.
+    ///
+    /// Such a query selects columns that are not grouped. SQLite accepts it and reads an arbitrary row
+    /// of each group, while SQL Server and PostgreSQL reject it in the driver; failing here gives the
+    /// same, explained result on every database.
+    ///
+    /// @param finisher The name of the refusing finisher, for the message.
+    /// @throws std::logic_error if the query has a @c GroupBy.
+    void RequireNoGroupByForWholeRecord(std::string_view finisher) const;
 
     [[nodiscard]] bool ExistImpl();
     [[nodiscard]] size_t CountImpl();

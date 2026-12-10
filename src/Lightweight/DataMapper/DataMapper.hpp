@@ -33,6 +33,8 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <stdexcept>
+#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -1520,17 +1522,33 @@ void SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::RunRelationPr
 }
 
 template <typename Record, typename Derived, DataMapperOptions QueryOptions>
+void SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::RequireNoGroupByForWholeRecord(
+    std::string_view finisher) const
+{
+    if (!this->_query.groupBy.empty())
+        throw std::logic_error { std::format(
+            "{}() cannot select whole records from a query with GroupBy(): their columns are not grouped, which SQL "
+            "Server and PostgreSQL reject. Select the grouped fields with {}<&Record::field...>(), or use Count() or "
+            "Exist().",
+            finisher,
+            finisher) };
+}
+
+template <typename Record, typename Derived, DataMapperOptions QueryOptions>
 bool SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::ExistImpl()
 {
     auto stmt = SqlStatement { _dm.Connection() };
 
-    auto const query = _formatter.SelectFirst(this->_query.distinct,
-                                              _fields,
+    // A constant rather than the record's columns, and no ORDER BY: neither matters for whether a row
+    // exists, and with a GroupBy both would name columns that are not grouped, which SQL Server and
+    // PostgreSQL reject (#707). DISTINCT is dropped too, as a distinct row exists whenever any row does.
+    auto const query = _formatter.SelectFirst(false,
+                                              "1",
                                               RecordTableName<Record>,
                                               this->_query.searchCondition.tableAlias,
                                               this->_query.searchCondition.tableJoins,
                                               this->_query.searchCondition.condition,
-                                              this->_query.orderBy,
+                                              {},
                                               this->_query.groupBy,
                                               1);
 
@@ -1561,6 +1579,7 @@ void SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::DeleteImpl()
 template <typename Record, typename Derived, DataMapperOptions QueryOptions>
 std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::AllImpl()
 {
+    RequireNoGroupByForWholeRecord("All");
 
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
@@ -1679,6 +1698,7 @@ auto SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::AllImpl() -> 
 template <typename Record, typename Derived, DataMapperOptions QueryOptions>
 std::optional<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::FirstImpl()
 {
+    RequireNoGroupByForWholeRecord("First");
     std::optional<Record> record {};
     auto stmt = SqlStatement { _dm.Connection() };
     stmt.Prepare(_formatter.SelectFirst(this->_query.distinct,
@@ -1782,6 +1802,7 @@ auto SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::FirstImpl() -
 template <typename Record, typename Derived, DataMapperOptions QueryOptions>
 std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::FirstImpl(size_t n)
 {
+    RequireNoGroupByForWholeRecord("First");
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
     records.reserve(n);
@@ -1809,6 +1830,7 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
 template <typename Record, typename Derived, DataMapperOptions QueryOptions>
 std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::RangeImpl(size_t offset, size_t limit)
 {
+    RequireNoGroupByForWholeRecord("Range");
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
     records.reserve(limit);
