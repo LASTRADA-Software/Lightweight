@@ -18,7 +18,7 @@ std::string FormatBackupRequirementRefusal(SqlMigration::BackupRequirement const
     if (!recordProblem.empty())
         std::format_to(std::back_inserter(message), "{}\n", recordProblem);
     std::format_to(std::back_inserter(message),
-                   "Run: dbtool backup --output <file>   or   dbtool {0} --backup-to <file>\n"
+                   "Run: dbtool {0} --backup-to <file>   or   dbtool backup --record --output <file>\n"
                    "Or, to migrate without a backup (recorded as waived): dbtool {0} --without-backup",
                    invocation);
     return message;

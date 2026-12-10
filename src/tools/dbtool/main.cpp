@@ -334,6 +334,9 @@ void PrintUsage()
                  c.option, c.reset, c.param, c.reset);
     std::println("                            (as backup --output) and record it; without --schema or");
     std::println("                            --all-schemas only the schema the migrations run in");
+    std::println("  {}--record{}                  backup: record the backup in schema_backups, so a later migrate",
+                 c.option, c.reset);
+    std::println("                            that requires a backup accepts it (default: a backup writes nothing)");
     std::println("  {}--without-backup{}          migrate/apply/migrate-to-release: run although a required backup",
                  c.option, c.reset);
     std::println("                            is missing; recorded as waived");
@@ -516,6 +519,7 @@ struct Options
     bool force = false;         ///< --force: replace an existing profile of the same name
 
     bool withoutBackup = false; ///< --without-backup: run although a required backup is missing (recorded as waived)
+    bool recordBackup = false;  ///< --record: `backup` records its archive in schema_backups (default: a pure read)
     std::filesystem::path
         outputDirectory; ///< --output-dir: where new-migration creates its file; empty for the current directory
 };
@@ -889,7 +893,7 @@ void EncryptPlaintextPasswordIfConnectable(Options const& options)
                      options.resolvedConfigPath.string());
 }
 
-/// Checks `--backup-to` and `--without-backup` against the command and the other options.
+/// Checks `--backup-to`, `--without-backup` and `--record` against the command and the other options.
 /// @return The error message; empty when the combination is valid.
 [[nodiscard]] std::string_view ValidateBackupOptions(Options const& options)
 {
@@ -900,6 +904,9 @@ void EncryptPlaintextPasswordIfConnectable(Options const& options)
         return "Error: --without-backup and --backup-to exclude each other";
     if (options.withoutBackup && !migrating)
         return "Error: --without-backup applies to migrate, apply and migrate-to-release only";
+    if (options.recordBackup && options.command != "backup")
+        return "Error: --record applies to backup only; migrate, apply and migrate-to-release record a --backup-to "
+               "backup themselves";
     if (options.backupTo.empty())
         return {};
     if (!migrating)
@@ -1140,6 +1147,10 @@ std::expected<Options, std::string> ParseArguments(int argc, char** argv)
         else if (arg == "--without-backup")
         {
             options.withoutBackup = true;
+        }
+        else if (arg == "--record")
+        {
+            options.recordBackup = true;
         }
         else if (arg == "--drop-refused-defaults")
         {
@@ -3099,6 +3110,15 @@ int WriteBackupArchive(Options const& options,
     return {};
 }
 
+/// Why `backup` writes no `schema_backups` record for this run; empty when it writes one. A backup is a read of
+/// the database, so it records only when `--record` asks for it (#719).
+[[nodiscard]] std::string_view BackupUnrecordedReason(Options const& options)
+{
+    if (!options.recordBackup)
+        return "pass --record to record the backup";
+    return UnrecordedReason(options);
+}
+
 /// The schema `schema_backups` is written to: the one `--schema` names, else the connection's default.
 [[nodiscard]] std::string RecordSchemaOf(Options const& options)
 {
@@ -3133,7 +3153,15 @@ void ReportUnrecorded(Options const& options, std::string_view policyReason, std
 {
     if (!problemMessage.empty())
         std::println(std::cerr, "Warning: {}", problemMessage);
-    else if (options.verbose && !policyReason.empty())
+    else if (policyReason.empty())
+        return;
+    else if (options.recordBackup) // Asked for a record it cannot have: say so even without --verbose.
+        std::println(std::cerr,
+                     "Warning: not recorded in {} despite --record: {}; the backup cannot satisfy a migration backup "
+                     "requirement.",
+                     SqlMigration::BackupRecordTableName,
+                     policyReason);
+    else if (options.verbose)
         std::println("Not recorded in {}: {}.", SqlMigration::BackupRecordTableName, policyReason);
 }
 
@@ -3187,7 +3215,7 @@ int Backup(Options const& options)
         return BackupDryRun(options, schemas, *outputFile);
 
     // The record keeps the migration history as it was before the backup read any data.
-    auto const policyReason = UnrecordedReason(options);
+    auto const policyReason = BackupUnrecordedReason(options);
     auto record = RecordConnection {};
     auto start = Tools::BackupStart {};
     if (policyReason.empty())
@@ -3211,6 +3239,12 @@ int Backup(Options const& options)
     if (record.dataMapper)
         return ReportRecord(Tools::RecordBackup(*record.dataMapper, *outputFile, start, Tools::ToolVersion("dbtool")),
                             options);
+    // Recording verifies the archive; an unrecorded backup is verified all the same, and a bad archive fails it.
+    if (auto const verification = Lightweight::SqlBackup::VerifyArchive(*outputFile); !verification)
+    {
+        std::println(std::cerr, "Error: the archive failed verification: {}", verification.error());
+        return EXIT_FAILURE;
+    }
     ReportUnrecorded(options,
                      policyReason,
                      record.problem.empty()

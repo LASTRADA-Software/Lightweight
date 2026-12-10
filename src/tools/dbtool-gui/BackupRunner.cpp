@@ -417,6 +417,25 @@ namespace
         return message;
     }
 
+    /// Verifies the archive of a clean backup that is not recorded (recording verifies it itself).
+    /// @param recorder Supplies the verification.
+    /// @param archive The archive the backup wrote.
+    /// @return Why the archive failed verification; empty when it passed.
+    std::optional<Lightweight::Tools::BackupRecordError> VerifyUnrecordedBackup(BackupRunner::Recorder const& recorder,
+                                                                                std::filesystem::path const& archive)
+    {
+        try
+        {
+            return recorder.verifyArchive(archive);
+        }
+        catch (std::exception const& e)
+        {
+            return Lightweight::Tools::BackupRecordError {
+                .kind = Lightweight::Tools::BackupRecordError::Kind::VerificationFailed, .message = e.what()
+            };
+        }
+    }
+
 } // namespace
 
 bool BackupRunner::WaitForDone(std::chrono::milliseconds timeout)
@@ -513,11 +532,12 @@ bool BackupRunner::CanStartRun(char const* what)
     return true;
 }
 
-void BackupRunner::runBackup(QString const& outputFile)
+void BackupRunner::runBackup(QString const& outputFile, bool record)
 {
     if (CanStartRun("Backup"))
         Run(Operation::Backup,
             outputFile,
+            record,
             [backup = _backupOperation](std::filesystem::path const& archive,
                                         std::string const& connectionString,
                                         Lightweight::SqlBackup::ProgressManager& progress) {
@@ -529,10 +549,10 @@ void BackupRunner::runBackup(QString const& outputFile)
 void BackupRunner::runRestore(QString const& inputFile)
 {
     if (CanStartRun("Restore"))
-        Run(Operation::Restore, inputFile, _restoreOperation);
+        Run(Operation::Restore, inputFile, true, _restoreOperation); // A restore writes into its target anyway.
 }
 
-void BackupRunner::Run(Operation operation, QString const& archiveFile, RestoreOperation const& operationFn)
+void BackupRunner::Run(Operation operation, QString const& archiveFile, bool record, RestoreOperation const& operationFn)
 {
     _operation = operation;
     _startedAt = QDateTime::currentDateTime();
@@ -553,15 +573,17 @@ void BackupRunner::Run(Operation operation, QString const& archiveFile, RestoreO
     auto* runner = this;
     auto const cs = _connectionString.toStdString();
     auto const target = _targetLabel;
+    auto const recordSchema = _recordSchema;
 
     _pool.start(new FunctionTask(
-        [runner, operation, archiveFile, operationFn, cs, target, recorder = _recorder, recordSchema = _recordSchema] {
+        [runner, operation, archiveFile, operationFn, cs, target, record, recorder = _recorder, recordSchema] {
             auto const archive = std::filesystem::path { archiveFile.toStdU16String() };
             auto const started = std::chrono::steady_clock::now();
-            // A backup's record keeps the migration history as it was before the backup read any data.
+            // A backup's record keeps the migration history as it was before the backup read any data. A backup
+            // not asked to record reads nothing of it either, and is left unrecorded below (no start).
             auto start = std::optional<Lightweight::Tools::BackupStart> {};
             auto recordError = QString {};
-            if (operation == Operation::Backup)
+            if (operation == Operation::Backup && record)
             {
                 try
                 {
@@ -607,6 +629,17 @@ void BackupRunner::Run(Operation operation, QString const& archiveFile, RestoreO
                                         outcome);
                 recorded = recordError.isEmpty();
             }
+            else if (auto const failure = VerifyUnrecordedBackup(recorder, archive))
+            {
+                // Recording verifies the archive; a backup left unrecorded is verified all the same, and a bad
+                // archive fails it.
+                auto const message = DescribeUnrecorded(operation, *failure);
+                outcome.ok = false;
+                outcome.summary = message;
+                outcome.result.insert(QStringLiteral("ok"), false);
+                outcome.result.insert(QStringLiteral("summary"), message);
+                recordError.clear();
+            }
             if (outcome.ok && !recordError.isEmpty())
                 QMetaObject::invokeMethod(runner,
                                           "logLine",
@@ -614,6 +647,7 @@ void BackupRunner::Run(Operation operation, QString const& archiveFile, RestoreO
                                           Q_ARG(QString, recordError),
                                           Q_ARG(DbtoolGui::LogLevel, LogLevel::Warning));
             outcome.result.insert(QStringLiteral("recorded"), recorded);
+            outcome.result.insert(QStringLiteral("recordRequested"), operation == Operation::Restore || record);
             outcome.result.insert(QStringLiteral("recordError"), recordError);
 
             QMetaObject::invokeMethod(

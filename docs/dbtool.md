@@ -468,14 +468,14 @@ predicate returns true demands a backup of the database taken after its last mig
 release, `apply <TIMESTAMP>` that one migration, and each of them the steps whose predicate is true.
 
 The requirement is met when the newest `backup` or `restore` record in `schema_backups` saw exactly
-the migration history the database has now (`dbtool backup` and `dbtool restore` write such records,
-see [backup](#backup)). Otherwise the command refuses before any step or migration runs, prints what
+the migration history the database has now (`dbtool migrate --backup-to`, `dbtool backup --record` and
+`dbtool restore` write such records, see [backup](#backup)). Otherwise the command refuses before any step or migration runs, prints what
 demands the backup and how to take one, and exits with code `4`:
 
 ```
 Error: release 3.0.0 requires a backup of this database taken after its last migration.
 The newest backup (before-upgrade.zip, 2026-10-18 09:00:00 UTC) does not match the current migration history.
-Run: dbtool backup --output <file>   or   dbtool migrate --backup-to <file>
+Run: dbtool migrate --backup-to <file>   or   dbtool backup --record --output <file>
 Or, to migrate without a backup (recorded as waived): dbtool migrate --without-backup
 ```
 
@@ -928,11 +928,16 @@ key's referenced schema. A single `--schema X`, and no `--schema` at all, write 
 they always wrote (format version `1.0`). One exception: a backup refuses tables whose archive
 name or folder would collide (see below), where it used to overwrite one with the other.
 
-**The backup is recorded.** After the archive is written, `backup` verifies it against its checksums
-and appends a `backup` record to `schema_backups` with the migration history it saw before it read
-any data (see [Backup requirement](#backup-requirement)). No record is written for `--schema-only`,
-for a `--filter-tables` other than `*`, or for a target taken from a discovered `dbtool.yml`;
-`--verbose` says why and, when one is written, prints its id. A `schema_backups` the user cannot
+**The backup writes nothing into the database, unless `--record` asks it to.** A backup is a read: by
+default it neither creates `schema_backups` nor adds a row to it, so it needs no write rights and works
+on a replica or a database no migration manages yet. With `--record`, after the archive is written,
+`backup` verifies it against its checksums and appends a `backup` record to `schema_backups` with the
+migration history it saw before it read any data, so that a later `migrate` whose work requires a
+backup accepts it (see [Backup requirement](#backup-requirement)). `migrate --backup-to` does the same
+under the migration lock, with no gap between backup and migration, and is the simpler way to back up
+right before migrating. Even with `--record`, no record is written for `--schema-only`, for a
+`--filter-tables` other than `*`, or for a target taken from a discovered `dbtool.yml`; `--verbose`
+says why a backup was not recorded and, when one is written, prints its id. A `schema_backups` the user cannot
 write only warns (the backup still exits `0`), and such a backup cannot satisfy a requirement. An
 archive that fails verification fails the command. The record lives in the connection's default
 schema, or in the schema a single `--schema` names. The archive leaves out the bookkeeping tables:
@@ -1280,8 +1285,8 @@ dbtool migrate --backup-to pre-migration-backup.zip --compression zstd
 The same in separate steps:
 
 ```bash
-# Create backup
-dbtool backup --output pre-migration-backup.zip --compression zstd
+# Create backup, recorded so that a migration requiring a backup accepts it
+dbtool backup --record --output pre-migration-backup.zip --compression zstd
 
 # Apply migrations
 dbtool migrate

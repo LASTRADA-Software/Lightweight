@@ -147,8 +147,9 @@ class BackupRunner: public QObject
     /// `ok`, `archive`, `target`, `summary`, `error` (set only when the run threw),
     /// `tables`, `failedCount`, `failedTables` (list of `{table, reason}`),
     /// `rows`, `durationMs`, `finishedAt`, `recorded` (whether the run wrote its
-    /// `schema_backups` record) and `recordError` (why it did not; empty when it did,
-    /// and for a failed run, which is never recorded). A backup whose archive fails
+    /// `schema_backups` record), `recordRequested` (whether it was asked to: every restore, and a
+    /// backup run with `record`) and `recordError` (why it did not; empty when it did,
+    /// for a backup not asked to record, and for a failed run, which is never recorded). A backup whose archive fails
     /// verification fails; a restore that fails it, or any run whose record cannot be
     /// written, stays ok with `recordError` set and a warning logged.
     Q_PROPERTY(QVariantMap lastResult READ lastResult NOTIFY lastResultChanged)
@@ -197,7 +198,15 @@ class BackupRunner: public QObject
     /// @param schema The schema name.
     Q_INVOKABLE void setRecordSchema(QString const& schema);
 
-    Q_INVOKABLE void runBackup(QString const& outputFile);
+    /// Backs the database up into @p outputFile.
+    ///
+    /// A backup is a read of the database, so by default it writes nothing into it. Only a backup taken to
+    /// cover pending migrations records itself in `schema_backups`, where a later migration that requires a
+    /// backup finds it (#719).
+    ///
+    /// @param outputFile The archive to write.
+    /// @param record Whether to record the backup in `schema_backups`.
+    Q_INVOKABLE void runBackup(QString const& outputFile, bool record = false);
     Q_INVOKABLE void runRestore(QString const& inputFile);
 
     /// Blocks until the run in flight, if any, has finished or @p timeout ran out.
@@ -271,7 +280,12 @@ class BackupRunner: public QObject
     void tableTotalKnown(int totalTables);
 
   private:
-    void Run(Operation operation, QString const& archiveFile, RestoreOperation const& operationFn);
+    /// Runs a backup or a restore on the pool.
+    /// @param operation The kind of run.
+    /// @param archiveFile The archive written or read.
+    /// @param record Whether a clean run writes its `schema_backups` record.
+    /// @param operationFn The operation to run.
+    void Run(Operation operation, QString const& archiveFile, bool record, RestoreOperation const& operationFn);
 
     /// Entry guard shared by runBackup()/runRestore(): refuses when a run is
     /// already in flight or the busy probe vetoes (logging a warning in the

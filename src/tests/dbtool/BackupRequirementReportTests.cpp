@@ -27,7 +27,7 @@ TEST_CASE("The refusal names the reasons and how to take a backup", "[dbtool][Ba
     };
     CHECK(FormatBackupRequirementRefusal(requirement, "migrate", {})
           == "release 3.0.0 requires a backup of this database taken after its last migration.\n"
-             "Run: dbtool backup --output <file>   or   dbtool migrate --backup-to <file>\n"
+             "Run: dbtool migrate --backup-to <file>   or   dbtool backup --record --output <file>\n"
              "Or, to migrate without a backup (recorded as waived): dbtool migrate --without-backup");
 }
 
@@ -53,7 +53,7 @@ TEST_CASE("The refusal says why the newest backup does not count", "[dbtool][Bac
              "The newest backup (Sicherung-M\xC3\xBCller.zip, 2026-10-18 09:00:00 UTC) does not match the current migration "
              "history.\n"
              "The backup could not be recorded in schema_backups (denied).\n"
-             "Run: dbtool backup --output <file>   or   dbtool migrate-to-release 3.0.0 --backup-to <file>\n"
+             "Run: dbtool migrate-to-release 3.0.0 --backup-to <file>   or   dbtool backup --record --output <file>\n"
              "Or, to migrate without a backup (recorded as waived): dbtool migrate-to-release 3.0.0 --without-backup");
 }
 

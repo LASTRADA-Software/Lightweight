@@ -1337,8 +1337,20 @@ def test_backup_requirement(dbtool, plugins_dir, connection_string):
             print("a dry run with --without-backup wrote a row")
             sys.exit(1)
 
-        # A backup taken now covers the database; migrate then applies the release.
-        expect_exit(run_command(cmd + ["backup", "--output", archive("a.zip")], check=False), 0)
+        # A plain backup is a read of the database (#719): it writes no record, so it does not cover the
+        # release, and the refusal names --record next to --backup-to.
+        expect_exit(run_command(cmd + ["backup", "--verbose", "--output", archive("plain.zip")], check=False), 0,
+                    "Not recorded in schema_backups: pass --record to record the backup.")
+        if run_command(cmd + ["exec", 'SELECT COUNT(*) FROM "schema_backups"'], check=False).stdout != rows_before:
+            print("a backup without --record wrote a row")
+            sys.exit(1)
+        expect_exit(run_command(cmd + ["migrate"], check=False), BACKUP_REQUIRED_EXIT_CODE,
+                    "dbtool migrate --backup-to <file>   or   dbtool backup --record --output <file>")
+        # --record belongs to backup only.
+        expect_exit(run_command(cmd + ["migrate", "--record"], check=False), 1, "--record applies to backup only")
+
+        # A backup recorded now covers the database; migrate then applies the release.
+        expect_exit(run_command(cmd + ["backup", "--record", "--output", archive("a.zip")], check=False), 0)
         expect_exit(run_command(cmd + ["migrate"], check=False), 0)
         if "Backup Required Fixture Migration" not in run_command(cmd + ["list-applied"]).stdout:
             print("migrate did not apply the release after the backup")
@@ -1374,8 +1386,8 @@ def test_backup_requirement(dbtool, plugins_dir, connection_string):
             sys.exit(1)
 
         # Two backups in a row compare equal: the record the first wrote is not in the second.
-        run_command(cmd + ["backup", "--output", archive("c.zip")])
-        run_command(cmd + ["backup", "--output", archive("d.zip")])
+        run_command(cmd + ["backup", "--record", "--output", archive("c.zip")])
+        run_command(cmd + ["backup", "--record", "--output", archive("d.zip")])
         expect_exit(run_command(cmd + ["backup-diff", "--left", archive("c.zip"), "--right", archive("d.zip")], check=False), 0)
 
         # A step that requires a backup counts like a release: with nothing pending, d.zip covers the
@@ -1431,7 +1443,7 @@ def test_unwritable_backup_records(dbtool, plugins_dir, connection_string):
         run_command(cmd + ["hard-reset", "--yes"])
         run_command(cmd + ["exec", 'CREATE VIEW "schema_backups" AS SELECT 1 AS "id"'])
         try:
-            expect_exit(run_command(cmd + ["backup", "--output", os.path.join(tmpdir, "e.zip")], check=False), 0,
+            expect_exit(run_command(cmd + ["backup", "--record", "--output", os.path.join(tmpdir, "e.zip")], check=False), 0,
                    "Warning: The backup could not be recorded in schema_backups")
             # Nothing requires a backup here, so the run goes on, and still says the backup does not count.
             expect_exit(run_command(cmd + ["migrate", "--backup-to", os.path.join(tmpdir, "h.zip")], check=False), 0,

@@ -76,11 +76,22 @@ void Failed(ProgressManager& progress, std::string table, std::string reason)
     return map.value(QString::fromLatin1(key)).toString();
 }
 
+/// A recorder whose verification accepts every archive, for runs whose archives are not real: a backup
+/// verifies its archive whether or not it is recorded.
+[[nodiscard]] BackupRunner::Recorder AcceptingRecorder()
+{
+    return { .captureStart = {},
+             .verifyArchive =
+                 [](std::filesystem::path const&) { return std::optional<Lightweight::Tools::BackupRecordError> {}; },
+             .record = {} };
+}
+
 } // namespace
 
 TEST_CASE("BackupRunner reports a clean run with its tables, rows and duration", "[dbtool-gui][backup-runner]")
 {
     BackupRunner runner;
+    runner.setRecorder(AcceptingRecorder());
     runner.setBackupOperation([](std::filesystem::path const&, std::string const&, ProgressManager& progress) {
         progress.SetTotalTables(3);
         Copied(progress, "orders", 100);
@@ -328,6 +339,7 @@ TEST_CASE("BackupRunner without an injected operation can still be constructed i
 TEST_CASE("BackupRunner ignores the library's phase events when tallying tables and rows", "[dbtool-gui][backup-runner]")
 {
     BackupRunner runner;
+    runner.setRecorder(AcceptingRecorder());
     runner.setBackupOperation([](std::filesystem::path const&, std::string const&, ProgressManager& progress) {
         progress.Update(Progress { .state = Progress::State::InProgress,
                                    .tableName = "Scanning schema",
@@ -666,7 +678,7 @@ TEST_CASE("BackupRunner records a successful backup with the state captured befo
     });
     QSignalSpy done(&runner, &BackupRunner::finished);
 
-    runner.runBackup(QStringLiteral("archive.zip"));
+    runner.runBackup(QStringLiteral("archive.zip"), true);
     REQUIRE(WaitFor(done));
 
     CHECK(calls == std::vector<std::string> { "start", "backup", "record" });
@@ -674,6 +686,75 @@ TEST_CASE("BackupRunner records a successful backup with the state captured befo
     CHECK(runner.lastResult().value("ok").toBool());
     CHECK(runner.lastResult().value("recorded").toBool());
     CHECK(Text(runner.lastResult(), "recordError").isEmpty());
+}
+
+TEST_CASE("BackupRunner leaves a backup not asked to record unrecorded, reading no migration history",
+          "[dbtool-gui][backup-runner][backup-record]")
+{
+    // A backup is a read of the database (#719): without `record` it neither captures the migration
+    // history nor writes a schema_backups row, and that is no problem to report. Its archive is verified
+    // all the same.
+    auto calls = std::vector<std::string> {};
+    BackupRunner runner;
+    runner.setBackupOperation(
+        [&calls](std::filesystem::path const& archive, std::string const& cs, ProgressManager& progress) {
+            calls.emplace_back("backup");
+            CopyOneTable(archive, cs, progress);
+        });
+    runner.setRecorder({
+        .captureStart =
+            [&calls](std::string const& cs, std::string const& schema) {
+                calls.emplace_back("start");
+                return NoStart(cs, schema);
+            },
+        .verifyArchive =
+            [&calls](std::filesystem::path const&) {
+                calls.emplace_back("verify");
+                return std::optional<Lightweight::Tools::BackupRecordError> {};
+            },
+        .record = [&calls](BackupRunner::Operation,
+                           std::filesystem::path const&,
+                           std::string const&,
+                           std::string const&,
+                           Lightweight::Tools::BackupStart const&) -> RecordResult {
+            calls.emplace_back("record");
+            return FakeRecord();
+        },
+    });
+    QSignalSpy done(&runner, &BackupRunner::finished);
+
+    runner.runBackup(QStringLiteral("archive.zip"));
+    REQUIRE(WaitFor(done));
+
+    CHECK(calls == std::vector<std::string> { "backup", "verify" });
+    CHECK(runner.lastResult().value("ok").toBool());
+    CHECK_FALSE(runner.lastResult().value("recorded").toBool());
+    CHECK(Text(runner.lastResult(), "recordError").isEmpty());
+}
+
+TEST_CASE("BackupRunner fails an unrecorded backup whose archive fails verification",
+          "[dbtool-gui][backup-runner][backup-record]")
+{
+    BackupRunner runner;
+    runner.setBackupOperation([](std::filesystem::path const& archive, std::string const& cs, ProgressManager& progress) {
+        CopyOneTable(archive, cs, progress);
+    });
+    auto recorder = AcceptingRecorder();
+    recorder.verifyArchive = [](std::filesystem::path const&) {
+        return std::optional { Lightweight::Tools::BackupRecordError {
+            .kind = Lightweight::Tools::BackupRecordError::Kind::VerificationFailed, .message = "bad checksum" } };
+    };
+    runner.setRecorder(std::move(recorder));
+    QSignalSpy done(&runner, &BackupRunner::finished);
+
+    runner.runBackup(QStringLiteral("archive.zip"));
+    REQUIRE(WaitFor(done));
+
+    CHECK_FALSE(done.first().at(0).toBool());
+    CHECK_FALSE(runner.lastResult().value("ok").toBool());
+    CHECK(Text(runner.lastResult(), "summary").contains("bad checksum"));
+    CHECK_FALSE(runner.lastResult().value("recorded").toBool());
+    CHECK_FALSE(runner.lastResult().value("recordRequested").toBool());
 }
 
 TEST_CASE("BackupRunner says so when a backup cannot be recorded, and the backup still succeeds",
@@ -696,7 +777,7 @@ TEST_CASE("BackupRunner says so when a backup cannot be recorded, and the backup
     QSignalSpy logs(&runner, &BackupRunner::logLine);
     QSignalSpy done(&runner, &BackupRunner::finished);
 
-    runner.runBackup(QStringLiteral("archive.zip"));
+    runner.runBackup(QStringLiteral("archive.zip"), true);
     REQUIRE(WaitFor(done));
 
     CHECK(done.first().at(0).toBool());
@@ -724,7 +805,7 @@ TEST_CASE("BackupRunner fails a backup whose archive fails verification", "[dbto
     });
     QSignalSpy done(&runner, &BackupRunner::finished);
 
-    runner.runBackup(QStringLiteral("archive.zip"));
+    runner.runBackup(QStringLiteral("archive.zip"), true);
     REQUIRE(WaitFor(done));
 
     CHECK_FALSE(done.first().at(0).toBool());
@@ -757,7 +838,7 @@ TEST_CASE("BackupRunner writes no record for a backup with table errors", "[dbto
     });
     QSignalSpy done(&runner, &BackupRunner::finished);
 
-    runner.runBackup(QStringLiteral("archive.zip"));
+    runner.runBackup(QStringLiteral("archive.zip"), true);
     REQUIRE(WaitFor(done));
 
     CHECK_FALSE(done.first().at(0).toBool());
@@ -815,7 +896,7 @@ TEST_CASE("BackupRunner records a real SQLite backup in schema_backups, a non-AS
     BackupRunner runner;
     runner.setConnectionString(QString::fromStdString(SqliteConnectionString(database)));
     QSignalSpy done(&runner, &BackupRunner::finished);
-    runner.runBackup(dir.path() + QString::fromUtf16(u"/Sicherung-Müller.zip"));
+    runner.runBackup(dir.path() + QString::fromUtf16(u"/Sicherung-Müller.zip"), true);
     REQUIRE(WaitFor(done, 30000));
     INFO(Text(runner.lastResult(), "summary").toStdString()
          << " / " << Text(runner.lastResult(), "recordError").toStdString());

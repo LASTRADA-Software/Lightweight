@@ -270,6 +270,13 @@ AppController::AppController(QObject* parent):
     _managedBackups.setBusyProbe([this] {
         return _runner.phase() != MigrationRunner::Phase::Idle || _backupRunner.phase() != BackupRunner::Phase::Idle;
     });
+    // A backup is a read of the database, so a managed one writes its schema_backups record only when it covers
+    // pending migrations: the connected profile's database, while a migration there requires a backup (#719). The
+    // Backups page's ad-hoc backup follows the same rule (BackupsPage.qml).
+    _managedBackups.setRecordPolicy([this](std::string const& profileName) {
+        return _connected && _backupRequired && _connectedMode == QLatin1String { "profile" }
+               && QString::fromStdString(profileName) == _connectedTarget;
+    });
     // Closing is refused while any of the three runners is in flight.
     QObject::connect(&_runner, &MigrationRunner::phaseChanged, this, &AppController::closeBlockedChanged);
     QObject::connect(&_backupRunner, &BackupRunner::phaseChanged, this, &AppController::closeBlockedChanged);
@@ -338,7 +345,9 @@ AppController::AppController(QObject* parent):
                      });
     // A recorded Back up or Restore can satisfy the backup requirement; one that could not be recorded says why.
     QObject::connect(&_backupRunner, &BackupRunner::finished, this, [this](bool /*ok*/, QString const& /*summary*/) {
-        _lastRecordError = _backupRunner.lastResult().value(QStringLiteral("recordError")).toString();
+        // A backup that was not asked to record says nothing about the record, so an earlier error stays shown.
+        if (_backupRunner.lastResult().value(QStringLiteral("recordRequested")).toBool())
+            _lastRecordError = _backupRunner.lastResult().value(QStringLiteral("recordError")).toString();
         RequestBackupRequirementCheck();
         UpdateActivity();
     });
@@ -1240,8 +1249,9 @@ void AppController::backUpNow()
             LogError(QStringLiteral("Back up now: %1").arg(prepared.error()));
             return;
         }
+        // Taken to cover the pending migrations that require it, so it is recorded (#719).
         if (!AnyRunInFlight())
-            _backupRunner.runBackup(*prepared);
+            _backupRunner.runBackup(*prepared, true);
     });
 }
 
@@ -1279,7 +1289,8 @@ void AppController::applyAfterBackup(QString const& archivePath,
             FailChainedBackup(QStringLiteral("another operation started in the meantime."));
             return;
         }
-        _backupRunner.runBackup(*prepared);
+        // "Back up first" covers the migration it precedes, so it is recorded, like dbtool's --backup-to (#719).
+        _backupRunner.runBackup(*prepared, true);
         if (_chainedBackupPending && _backupRunner.phase() == BackupRunner::Phase::Idle)
             FailChainedBackup(QStringLiteral("the backup could not start."));
     });
