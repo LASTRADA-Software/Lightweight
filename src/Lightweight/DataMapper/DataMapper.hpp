@@ -2058,7 +2058,7 @@ std::string DataMapper::Inspect(Record const& record)
     static_assert(DataMapperRecord<Record>, "Record must satisfy DataMapperRecord");
 
     std::string str;
-    Reflection::CallOnMembers(record, [&str]<typename Name, typename Value>(Name const& name, Value const& value) {
+    CallOnRecordMembers(record, [&str]<typename Name, typename Value>(Name const& name, Value const& value) {
         if (!str.empty())
             str += '\n';
 
@@ -2315,21 +2315,21 @@ RecordPrimaryKeyType<Record> DataMapper::CreateInternal(
         }
     }
 #else
-    Reflection::CallOnMembers(record,
-                              [this, &pkOverride, &now, i = std::int16_t { 1 }]<typename Name, typename FieldType>(
-                                  Name const& name, FieldType const& field) mutable {
-                                  if constexpr (SqlInputParameterBinder<FieldType> && !IsAutoIncrementPrimaryKey<FieldType>)
-                                  {
-                                      // The override replaces the generated member only; a Manual member is the caller's.
-                                      if constexpr (detail::IsAutoAssignPrimaryKeyField<FieldType>::value
-                                                    && UsePkOverride == PrimaryKeySource::Override)
-                                          _stmt.BindInputParameter(i++, *pkOverride, name);
-                                      else if (FillsTimestamp<Fill>(field))
-                                          _stmt.BindInputParameter(i++, now, name);
-                                      else
-                                          _stmt.BindInputParameter(i++, field, name);
-                                  }
-                              });
+    CallOnRecordMembers(record,
+                        [this, &pkOverride, &now, i = std::int16_t { 1 }]<typename Name, typename FieldType>(
+                            Name const& name, FieldType const& field) mutable {
+                            if constexpr (SqlInputParameterBinder<FieldType> && !IsAutoIncrementPrimaryKey<FieldType>)
+                            {
+                                // The override replaces the generated member only; a Manual member is the caller's.
+                                if constexpr (detail::IsAutoAssignPrimaryKeyField<FieldType>::value
+                                              && UsePkOverride == PrimaryKeySource::Override)
+                                    _stmt.BindInputParameter(i++, *pkOverride, name);
+                                else if (FillsTimestamp<Fill>(field))
+                                    _stmt.BindInputParameter(i++, now, name);
+                                else
+                                    _stmt.BindInputParameter(i++, field, name);
+                            }
+                        });
 #endif
     [[maybe_unused]] auto cursor = _stmt.Execute();
 
@@ -2533,7 +2533,7 @@ bool DataMapper::IsModified(Record const& record) const noexcept
         }
     }
 #else
-    Reflection::CallOnMembers(record, [&modified](auto const& /*name*/, auto const& field) {
+    EnumerateRecordMembers(record, [&modified]<size_t I>(auto const& field) {
         if constexpr (requires { field.IsModified(); })
         {
             modified = modified || field.IsModified();

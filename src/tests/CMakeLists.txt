@@ -312,6 +312,9 @@ endif()
 # translation unit there. It is still compiled and executed against every DBMS in all other builds.
 if(NOT LIGHTWEIGHT_CXX26_REFLECTION)
     list(APPEND SOURCE_FILES DocExampleTests.cpp)
+    # Guards the reflection-cpp-free paths for described records (#728). Its records inherit a column,
+    # which C++26 reflection's nonstatic_data_members_of() does not list, so it applies to reflection-cpp only.
+    list(APPEND SOURCE_FILES DataMapper/DescriptorOnlyRecordTests.cpp)
 endif()
 
 target_sources(LightweightTest PRIVATE ${SOURCE_FILES})

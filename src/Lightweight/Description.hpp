@@ -4,6 +4,8 @@
 
 #include <reflection-cpp/reflection.hpp>
 
+#include <algorithm>
+#include <array>
 #include <concepts>
 #include <cstddef>
 #include <type_traits>
@@ -69,6 +71,28 @@ namespace detail
     {
         using type = Member;
     };
+
+    /// Whether the pointers-to-member @p A and @p B name the same member.
+    ///
+    /// Pointers to members of different types cannot be compared with `==` at all, so the types are
+    /// checked first; two pointers of different types never name the same member.
+    template <auto A, auto B>
+    consteval bool SameMemberPointer()
+    {
+        if constexpr (std::same_as<decltype(A), decltype(B)>)
+            return A == B;
+        else
+            return false;
+    }
+
+    /// The index of @p Member within @p MemberPointers, or `sizeof...(MemberPointers)` if it is not listed.
+    template <auto Member, auto... MemberPointers>
+    consteval std::size_t IndexOfMemberPointer()
+    {
+        constexpr auto matches =
+            std::array<bool, sizeof...(MemberPointers)> { SameMemberPointer<MemberPointers, Member>()... };
+        return static_cast<std::size_t>(std::ranges::find(matches, true) - matches.begin());
+    }
 } // namespace detail
 
 /// @brief Compile-time list of a record's members, stored as pointers-to-member.
@@ -93,6 +117,12 @@ struct RecordMemberList
     /// accept as a type (it parses the bare identifier as a function template — error C7568).
     template <std::size_t I>
     using TypeAt = detail::MemberPointee<detail::NthType<I, decltype(MemberPointers)...>>::type;
+
+    /// The index of the pointer-to-member @p Member in the list, or `Count` if it is not listed.
+    ///
+    /// Found by comparing member pointers, so no aggregate decomposition of the record is needed.
+    template <auto Member>
+    static constexpr std::size_t IndexOf = detail::IndexOfMemberPointer<Member, MemberPointers...>();
 
     /// Invokes `callable<I>(record.member_I)` for every member, in order.
     ///
@@ -235,6 +265,30 @@ constexpr void EnumerateRecordMembers(Record& record, Callable&& callable)
         Description<std::remove_cvref_t<Record>>::Members::EnumerateValues(record, std::forward<Callable>(callable));
     else
         Reflection::EnumerateMembers(record, std::forward<Callable>(callable));
+}
+
+/// @brief Invokes @p callable as `callable(name, member)` for each member of @p record.
+///
+/// Mirrors `Reflection::CallOnMembers(object, callable)` but reads the descriptor when present: the
+/// name is then the descriptor's `FieldNames` entry (the SQL column name, or the C++ member name of a
+/// relation) and the member is reached through `EnumerateRecordMembers`, so the record is never
+/// decomposed into a `std::tuple`. Without a descriptor the name is the C++ member name, as before.
+///
+/// @param record The record whose members are visited.
+/// @param callable Invoked as `callable(name, member)` for each member, in declaration order.
+/// @ingroup DataMapper
+template <typename Record, typename Callable>
+constexpr void CallOnRecordMembers(Record& record, Callable&& callable)
+{
+    if constexpr (HasDescription<Record>)
+    {
+        auto&& visitor = std::forward<Callable>(callable);
+        EnumerateRecordMembers(record, [&visitor]<std::size_t I, typename MemberType>(MemberType& member) {
+            visitor(Description<std::remove_cvref_t<Record>>::FieldNames[I], member);
+        });
+    }
+    else
+        Reflection::CallOnMembers(record, std::forward<Callable>(callable));
 }
 
 /// @brief Invokes @p callable as `callable<I>(member)` for each member selected by @p ElementMask.

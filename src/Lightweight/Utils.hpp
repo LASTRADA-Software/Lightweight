@@ -234,11 +234,11 @@ namespace detail
         {
             static_assert(std::is_aggregate_v<T>,
                           "T must be default-constructible, constructible from UninitializedTag, a tuple or an aggregate.");
-            // Deliberately the aggregate's own layout rather than RecordMemberTypeOf: brace-initialization
-            // needs every member in declaration order, which a Description<> need not mirror.
+            // Brace-initialization needs every member in declaration order, which is exactly what a
+            // Description<> must list, so a described record is built without decomposing it.
             return []<std::size_t... I>(std::index_sequence<I...> /*indices*/) {
-                return T { MakeUninitialized<Reflection::MemberTypeOf<I, T>>()... };
-            }(std::make_index_sequence<Reflection::CountMembers<T>> {});
+                return T { MakeUninitialized<RecordMemberTypeOf<I, T>>()... };
+            }(std::make_index_sequence<RecordMemberCount<T>> {});
         }
     }
 
@@ -441,11 +441,27 @@ constexpr size_t MemberIndexOf = []() consteval -> size_t {
 template <auto ReferencedField>
 constexpr inline std::string_view FieldNameOf = detail::FieldNameOfImpl<decltype(ReferencedField), ReferencedField>::value;
 
-template <auto Member>
-constexpr size_t MemberIndexOf = Reflection::MemberIndexOf<Member>;
-
 template <typename T>
 using MemberClassType = detail::MemberClassTypeHelper<T>::type;
+
+/// @brief The index of the pointer-to-member @p Member among its record's members.
+///
+/// A record with a Description<> is looked up in the descriptor's member list, by comparing member
+/// pointers, so it is never decomposed into a `std::tuple`; other records fall back to reflection.
+///
+/// @ingroup DataMapper
+template <auto Member>
+constexpr size_t MemberIndexOf = []() consteval -> size_t {
+    using Record = MemberClassType<std::remove_cv_t<decltype(Member)>>;
+    if constexpr (HasDescription<Record>)
+    {
+        constexpr auto index = Description<Record>::Members::template IndexOf<Member>;
+        static_assert(index < Description<Record>::FieldCount, "The member is not listed in its record's Description<>");
+        return index;
+    }
+    else
+        return Reflection::MemberIndexOf<Member>;
+}();
 
 #endif // LIGHTWEIGHT_CXX26_REFLECTION
 
