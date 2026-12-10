@@ -160,7 +160,7 @@ var searchData=
   ['resyncendedtransactionstatement_157',['ResyncEndedTransactionStatement',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a447a6a179a2543ff9ce16808ef0fb63e',1,'Lightweight::SqlQueryFormatter']]],
   ['resyncendedtransactionstatementfor_158',['ResyncEndedTransactionStatementFor',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a7049e593ee11f0a38d62a48ab2b7c472',1,'Lightweight::SqlQueryFormatter']]],
   ['retirement_20is_20lazy_159',['Retirement is lazy',['../d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#retirement-is-lazy',1,'']]],
-  ['retried_160',['retried',['../d9/d5c/classLightweight_1_1SqlStatisticsScope.html#abaa323a20e34717fc4831c89dc67437e',1,'Lightweight::SqlStatisticsScope::Retried()'],['../d4/d7d/structLightweight_1_1SqlOperationStatistics.html#a327c97e76f35bc0417fa3e591be97d6c',1,'Lightweight::SqlOperationStatistics::retried']]],
+  ['retried_160',['retried',['../d4/d7d/structLightweight_1_1SqlOperationStatistics.html#a327c97e76f35bc0417fa3e591be97d6c',1,'Lightweight::SqlOperationStatistics::retried'],['../d9/d5c/classLightweight_1_1SqlStatisticsScope.html#abaa323a20e34717fc4831c89dc67437e',1,'Lightweight::SqlStatisticsScope::Retried()']]],
   ['retriesexhausted_161',['RetriesExhausted',['../d1/d7b/group__Retry.html#gga736570debff7c5c20bb31ef7b87a75e2a4ff23e928f5a3fb19ee4768446d8da93',1,'Lightweight']]],
   ['retriessofar_162',['retriesSoFar',['../da/def/structLightweight_1_1SqlRetryState.html#a0fc445febcec32eacd5275d181bca773',1,'Lightweight::SqlRetryState']]],
   ['retrieval_20via_20structs_163',['Simple row retrieval via structs',['../d9/d80/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2usage.html#simple-row-retrieval-via-structs',1,'']]],

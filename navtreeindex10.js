@@ -1,5 +1,7 @@
 var NAVTREEINDEX10 =
 {
+"de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#aa48d492721bbc7652d738c437988b72b":[24,0,1,105,35],
+"de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#aac85edf8a1f2ab0367a9488d58183359":[24,0,1,105,8],
 "de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#aae4fefe001ee5316395f9e475aca1a05":[24,0,1,105,20],
 "de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#ab515cc8acf45c6c5a2b5775eca95deed":[24,0,1,105,1],
 "de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#ab999c7e4572e60e907a06615d040bb2e":[24,0,1,105,26],
@@ -247,7 +249,5 @@ var NAVTREEINDEX10 =
 "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#sqlguid-and-sqltime-what-a-read-returns":[7,8],
 "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#sqlite-a-cell-whose-value-is-not-of-its-columns-type":[7,12,0],
 "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#sqlnumericprecision-scale-precision-limits":[7,11],
-"de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#the-binder-contract":[7,0],
-"de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#unwritableyear-optional":[7,6],
-"de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#what-each-accessor-delivers":[7,11,0]
+"de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#the-binder-contract":[7,0]
 };

@@ -1,5 +1,7 @@
 var NAVTREEINDEX8 =
 {
+"da/da6/structLightweight_1_1SqlPoolStatistics.html#ab94ec8b9865e5d838d4942cdbc45700a":[21,6,15,2],
+"da/da6/structLightweight_1_1SqlPoolStatistics.html#ad171570bc9e10521592308c76d33ef24":[21,6,15,8],
 "da/da6/structLightweight_1_1SqlPoolStatistics.html#ad30a6a72eb576012d6f75d00dc230055":[21,6,15,1],
 "da/da8/classLightweight_1_1SqlConnection.html":[21,6,4],
 "da/da8/classLightweight_1_1SqlConnection.html#a018f6190a7b4edc637f04ef4cf2948ae":[21,6,4,37],
@@ -247,7 +249,5 @@ var NAVTREEINDEX8 =
 "db/df6/group__SqlMigration.html#gaa69c7762f67912d76fe146c91015dff2":[21,7,25],
 "db/df6/group__SqlMigration.html#gab415a47817d1b44a0808abd62e28b32a":[21,7,31],
 "db/df6/group__SqlMigration.html#gabaf087901def790003ba389480c7a458":[21,7,26],
-"db/df6/group__SqlMigration.html#gad46d59bd6064a5ab5af5def81173ac6a":[21,7,33],
-"db/df6/group__SqlMigration.html#gae2b6bf04a649f9858eb4b9bc2689a2a8":[21,7,29],
-"db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73":[21,7,17]
+"db/df6/group__SqlMigration.html#gad46d59bd6064a5ab5af5def81173ac6a":[21,7,33]
 };

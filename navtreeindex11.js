@@ -1,5 +1,7 @@
 var NAVTREEINDEX11 =
 {
+"de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#unwritableyear-optional":[7,6],
+"de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#what-each-accessor-delivers":[7,11,0],
 "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#when-a-column-does-not-fit":[7,13,0],
 "de/db1/classLightweight_1_1Pool_1_1PooledDataMapper.html":[21,4,2],
 "de/db1/classLightweight_1_1Pool_1_1PooledDataMapper.html#a122267596e346b15d075ca4c347ac97d":[21,4,2,1],
@@ -247,7 +249,5 @@ var NAVTREEINDEX11 =
 "dir_20a36fc8a4949d7efb0c8c5bf02352ee.html":[25,0,2,4],
 "dir_4beb59c78768ffa1a54c55803c4c35c2.html":[25,0,2,7],
 "dir_5aee890ec1d0e82771cb7939f5eadfcf.html":[25,0,1,0,0],
-"dir_6d5ffb699f5cf69d1f74f24c0411e5f8.html":[25,0,2,5],
-"dir_6f1d6fa2b219487ffef8a5d5282640f4.html":[25,0,2,1],
-"dir_928313e3f834eaf7c2b65386b629cfde.html":[25,0,2,2]
+"dir_6d5ffb699f5cf69d1f74f24c0411e5f8.html":[25,0,2,5]
 };

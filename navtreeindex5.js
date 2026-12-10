@@ -1,5 +1,7 @@
 var NAVTREEINDEX5 =
 {
+"d7/d9a/classLightweight_1_1SqlDynamicString.html#a02be3f28ff302516bb8a6690464820f7":[21,1,5,29],
+"d7/d9a/classLightweight_1_1SqlDynamicString.html#a10dd315378c94f97d7a3c7431ba66a63":[21,1,5,36],
 "d7/d9a/classLightweight_1_1SqlDynamicString.html#a19e5bb98b44338dc3c316fd057a213c2":[21,1,5,0],
 "d7/d9a/classLightweight_1_1SqlDynamicString.html#a1e03f8cab91fedfdd8cf11c5c5e57adf":[21,1,5,15],
 "d7/d9a/classLightweight_1_1SqlDynamicString.html#a1fc1b3ec6aaa8d6a43f91185ad2370ab":[21,1,5,23],
@@ -247,7 +249,5 @@ var NAVTREEINDEX5 =
 "d8/d63/classLightweight_1_1SqlResultCursor.html#a29e6466421734eaed57d4e009abde3da":[21,6,12,17],
 "d8/d63/classLightweight_1_1SqlResultCursor.html#a2bb8b99ccecdb98d49a349c3fbff18f7":[21,6,12,12],
 "d8/d63/classLightweight_1_1SqlResultCursor.html#a2d160238db489271e7d4244109242b7c":[21,6,12,1],
-"d8/d63/classLightweight_1_1SqlResultCursor.html#a33db70d71e35b772223c734f900af966":[21,6,12,0],
-"d8/d63/classLightweight_1_1SqlResultCursor.html#a4d438ebb3df506c6357779bae58b0d11":[21,6,12,15],
-"d8/d63/classLightweight_1_1SqlResultCursor.html#a56c863e6f00149494c8add6112ac1407":[21,6,12,13]
+"d8/d63/classLightweight_1_1SqlResultCursor.html#a33db70d71e35b772223c734f900af966":[21,6,12,0]
 };

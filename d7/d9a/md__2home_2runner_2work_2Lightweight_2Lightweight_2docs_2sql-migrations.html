@@ -585,7 +585,7 @@ schema_migrations Table</h2>
 </table>
 <h2><a class="anchor" id="schema_backups-table"></a>
 schema_backups Table</h2>
-<p><code>dbtool</code> and <code>dbtool-gui</code> append a row to <code>schema_backups</code> after a verified backup or a restore, and when a run goes ahead without a required backup because the user waived it. The table is created on first use and dropped by <code>HardReset</code> (its rows describe the migration state being discarded). Read and write it with <code>ReadLatestBackupRecord</code> / <code>WriteBackupRecord</code>; see <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#backup-requirement">Backup requirement</a> for how it is used.</p>
+<p><code>dbtool</code> and <code>dbtool-gui</code> append a row to <code>schema_backups</code> after a verified backup taken to cover a migration (<code>dbtool migrate --backup-to</code>, <code>dbtool backup --record</code>, dbtool-gui's "Back up now" and "back up first"), after a restore, and when a run goes ahead without a required backup because the user waived it. A plain backup is a read of the database and writes nothing into it. The table is created on first use and dropped by <code>HardReset</code> (its rows describe the migration state being discarded). Read and write it with <code>ReadLatestBackupRecord</code> / <code>WriteBackupRecord</code>; see <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#backup-requirement">Backup requirement</a> for how it is used.</p>
 <table class="markdownTable">
 <tr class="markdownTableHead">
 <th class="markdownTableHeadNone">Column   </th><th class="markdownTableHeadNone">Type   </th><th class="markdownTableHeadNone">Description    </th></tr>
@@ -635,7 +635,7 @@ Best Practices</h1>
 <li><b>Keep migrations small</b> - One logical change per migration is easier to understand and rollback.</li>
 <li><b>Never modify applied migrations</b> - Instead of editing an existing migration, create a new one. Checksums will detect modifications.</li>
 <li><b>Use conditional operations</b> - Use <code>IfNotExists</code>/<code>IfExists</code> variants when idempotency is important.</li>
-<li><b>Backup before migrating</b> - Use <code>dbtool backup</code> before applying migrations to production.</li>
+<li><b>Backup before migrating</b> - Use <code>dbtool migrate --backup-to &lt;file&gt;</code> (or <code>dbtool backup --record</code> before <code>migrate</code>) when applying migrations to production.</li>
 <li><b>Review dry-run output</b> - Always preview migrations with <code>--dry-run</code> before applying: <div class="fragment"><div class="line">dbtool migrate --dry-run</div>
 </div><!-- fragment --></li>
 </ol>

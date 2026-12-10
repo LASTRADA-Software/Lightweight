@@ -278,6 +278,7 @@ var group__DataMapper =
     [ "Lightweight::GetPrimaryKeyField", "d7/d2f/group__DataMapper.html#ga0690ab017d7ae25c81a0889a6385ba33", null ],
     [ "Lightweight::GetRecordMemberAt", "d7/d2f/group__DataMapper.html#ga3803a99a6793b7b2dcd55824b002fc69", null ],
     [ "Lightweight::EnumerateRecordMembers", "d7/d2f/group__DataMapper.html#gaf264bb64d0d2c57aac9a058e4b9a2865", null ],
+    [ "Lightweight::CallOnRecordMembers", "d7/d2f/group__DataMapper.html#ga8fb7936f8426d8372e9422f11e6657a6", null ],
     [ "Lightweight::EnumerateRecordMembers", "d7/d2f/group__DataMapper.html#ga04a45404bac144fc1e6e60af1954cd32", null ],
     [ "Lightweight::EnumerateRecordMembers", "d7/d2f/group__DataMapper.html#gaed659f3e0250fbf17e02847b27900b1d", null ],
     [ "Lightweight::FoldRecordMembers", "d7/d2f/group__DataMapper.html#ga2975e6fdc555f7eb9883bee6f207d064", null ],
@@ -295,5 +296,6 @@ var group__DataMapper =
     [ "Lightweight::RecordMemberCount", "d7/d2f/group__DataMapper.html#ga655897a10b9ec0b5c558b0c91b20ff2a", null ],
     [ "Lightweight::FieldNameAt", "d7/d2f/group__DataMapper.html#ga6b1b90405a8cf10bbb8fd88789543f24", null ],
     [ "Lightweight::RecordTableName", "d7/d2f/group__DataMapper.html#ga2bf8fa94d9c5b41f9a1045395403ccab", null ],
+    [ "Lightweight::MemberIndexOf", "d7/d2f/group__DataMapper.html#gad7bcab66d8af7de58ea4a311b7e0b41f", null ],
     [ "Lightweight::FullyQualifiedNameOf", "d7/d2f/group__DataMapper.html#gaed63e2eb978095fa8298c02414f9ca03", null ]
 ];

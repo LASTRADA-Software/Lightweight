@@ -494,14 +494,14 @@ var NAVTREEINDEX =
 "d3/d9d/structLightweight_1_1SqlCreateIndexOptions.html#a609f2b5470a7c042008ef45c50f834ad",
 "d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a429279886981f52b46ed7339b3db2658",
 "d6/de4/group__ConnectionPool.html#ggadf7777be559a52bca78d24e4a99a4f0ca0dd97bbc519abce897d0dd2dc4774411",
-"d7/d9a/classLightweight_1_1SqlDynamicString.html#a19e5bb98b44338dc3c316fd057a213c2",
-"d8/d63/classLightweight_1_1SqlResultCursor.html#a5ea1e9b924db4690cd53663373b6a61b",
-"d9/d91/Sqlite3_2Statement_8hpp.html",
-"da/da6/structLightweight_1_1SqlPoolStatistics.html#ad30a6a72eb576012d6f75d00dc230055",
-"db/df6/group__SqlMigration.html#gga5af50b883bf2abc7126d3944fd4a99c5a40cd014b7b6251e3a22e6a45a73a64e1",
-"de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#aae4fefe001ee5316395f9e475aca1a05",
-"de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#when-a-column-does-not-fit",
-"dir_9dd9337d2d3be7dbf2796362a1015340.html"
+"d7/d9a/classLightweight_1_1SqlDynamicString.html#a02be3f28ff302516bb8a6690464820f7",
+"d8/d63/classLightweight_1_1SqlResultCursor.html#a4d438ebb3df506c6357779bae58b0d11",
+"d9/d8a/group__CoreApi.html#ggac575bf775e5877a5eeddbde62f8e8e67a0508624b46fa4785138cf2fdff6d7039",
+"da/da6/structLightweight_1_1SqlPoolStatistics.html#ab94ec8b9865e5d838d4942cdbc45700a",
+"db/df6/group__SqlMigration.html#gae2b6bf04a649f9858eb4b9bc2689a2a8",
+"de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#aa48d492721bbc7652d738c437988b72b",
+"de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#unwritableyear-optional",
+"dir_6f1d6fa2b219487ffef8a5d5282640f4.html"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';
