@@ -570,19 +570,6 @@ struct Variants
 #endif
 }
 
-/// Whether this build runs under AddressSanitizer.
-#if defined(__SANITIZE_ADDRESS__)
-inline constexpr bool UnderAddressSanitizer = true;
-#elif defined(__has_feature)
-    #if __has_feature(address_sanitizer)
-inline constexpr bool UnderAddressSanitizer = true;
-    #else
-inline constexpr bool UnderAddressSanitizer = false;
-    #endif
-#else
-inline constexpr bool UnderAddressSanitizer = false;
-#endif
-
 /// @param outcome What a @c SqlVariant read through ODBC gave.
 /// @param truncated The variant where the driver truncates the cell toward zero (@c int 1, @c true).
 /// @return Whether @p outcome is one of the outcomes of @ref OdbcSqliteSbigintConversionDependsOnDriverBuild: NULL, or
