@@ -2813,6 +2813,26 @@ namespace
                           && std::ranges::equal(key.primaryKey.columns, std::array { column.foreignKey->columnName });
                });
     }
+
+    /// @param column A column of a table.
+    /// @return What the column refers to; nothing if it does not, or only together with other columns.
+    std::optional<SqlForeignKeyReferenceDefinition> SingleColumnReference(Column const& column)
+    {
+        if (!column.foreignKeyConstraint)
+            return std::nullopt;
+
+        auto const& key = *column.foreignKeyConstraint;
+        if (key.foreignKey.columns.size() != 1 || key.primaryKey.columns.size() != 1)
+            return std::nullopt;
+
+        return SqlForeignKeyReferenceDefinition {
+            .tableName = key.primaryKey.table.table,
+            .columnName = key.primaryKey.columns.front(),
+            .onDelete = key.onDelete,
+            .onUpdate = key.onUpdate,
+            .schemaName = key.primaryKey.table.schema,
+        };
+    }
 } // namespace
 
 SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
@@ -2824,26 +2844,6 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
 
     for (auto const& columnDescription: tableDescription.columns)
     {
-        // Extract per-column foreign key reference for single-column foreign keys.
-        auto const foreignKeyRef = [&]() -> std::optional<SqlForeignKeyReferenceDefinition> {
-            if (!columnDescription.foreignKeyConstraint)
-                return std::nullopt;
-
-            auto const& fkConstraint = *columnDescription.foreignKeyConstraint;
-            // Only populate per-column foreign key for single-column constraints
-            if (fkConstraint.foreignKey.columns.size() == 1 && fkConstraint.primaryKey.columns.size() == 1)
-            {
-                return SqlForeignKeyReferenceDefinition {
-                    .tableName = fkConstraint.primaryKey.table.table,
-                    .columnName = fkConstraint.primaryKey.columns.front(),
-                    .onDelete = fkConstraint.onDelete,
-                    .onUpdate = fkConstraint.onUpdate,
-                    .schemaName = fkConstraint.primaryKey.table.schema,
-                };
-            }
-            return std::nullopt;
-        }();
-
         auto columnDecl = SqlColumnDeclaration {
             .name = columnDescription.name,
             .type = columnDescription.type,
@@ -2855,7 +2855,7 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
 
                     return SqlPrimaryKeyType::NONE;
                 }(),
-            .foreignKey = foreignKeyRef,
+            .foreignKey = SingleColumnReference(columnDescription),
             .required = !columnDescription.isNullable,
             .unique = columnDescription.isUnique,
             // The default of a column that counts itself up draws from a sequence that the new table brings itself.

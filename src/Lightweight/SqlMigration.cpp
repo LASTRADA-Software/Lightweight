@@ -3501,6 +3501,24 @@ namespace
         }
     }
 
+    /// @brief Rewrites the foreign keys of every table that refer to the table `oldName` to its new name.
+    void RenameReferencedTable(MigrationManager::PlanFoldingResult& result,
+                               std::string_view schema,
+                               std::string_view oldName,
+                               std::string_view newName)
+    {
+        for (auto& [key, otherState]: result.tables)
+        {
+            for (auto& fk: otherState.compositeForeignKeys)
+                if (RefersToTable(fk.referencedSchemaName, fk.referencedTableName, key.schema, schema, oldName))
+                    fk.referencedTableName = std::string(newName);
+            for (auto& col: otherState.columns)
+                if (col.foreignKey
+                    && RefersToTable(col.foreignKey->schemaName, col.foreignKey->tableName, key.schema, schema, oldName))
+                    col.foreignKey->tableName = std::string(newName);
+        }
+    }
+
     /// @brief Re-keys a table in `tables` and `creationOrder` from `oldName` → `newName`.
     /// Updates inbound FK references in every other table so they continue to point at
     /// the renamed table. Indexes hosted on the renamed table are also rewritten.
@@ -3522,17 +3540,7 @@ namespace
             if (entry == oldKey)
                 entry = newKey;
 
-        // Rewrite FK references in every table that points at oldName (composite FKs).
-        for (auto& [key, otherState]: result.tables)
-        {
-            for (auto& fk: otherState.compositeForeignKeys)
-                if (RefersToTable(fk.referencedSchemaName, fk.referencedTableName, key.schema, schema, oldName))
-                    fk.referencedTableName = std::string(newName);
-            for (auto& col: otherState.columns)
-                if (col.foreignKey
-                    && RefersToTable(col.foreignKey->schemaName, col.foreignKey->tableName, key.schema, schema, oldName))
-                    col.foreignKey->tableName = std::string(newName);
-        }
+        RenameReferencedTable(result, schema, oldName, newName);
 
         // The recorded data steps run once the table has its last name.
         for (auto& dataStep: result.dataSteps)

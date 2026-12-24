@@ -1369,10 +1369,10 @@ TEST_CASE_METHOD(SqlTestFixture,
         CHECK(batched->columns[2].decimalDigits == 3);
     }
 
-    auto const single = SqlSchema::ReadTable(stmt, { .catalog = {}, .schema = {}, .table = "SizedColumns" });
-    REQUIRE(single.has_value());
-    REQUIRE(single->columns.size() == batched->columns.size());
-    for (auto const& [one, other]: std::views::zip(single->columns, batched->columns))
+    auto const single =
+        SqlSchema::ReadTable(stmt, { .catalog = {}, .schema = {}, .table = "SizedColumns" }).value_or(SqlSchema::Table {});
+    REQUIRE(single.columns.size() == 3);
+    for (auto const& [one, other]: std::views::zip(single.columns, batched->columns))
     {
         CAPTURE(one.name);
         CHECK(one.size == other.size);
@@ -1392,9 +1392,10 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlSchema: money keeps its decimals", "[SqlSch
         .precision = 19,
         .scale = std::size_t { serverType == SqlServerType::MICROSOFT_SQL ? 4U : 2U },
     };
-    auto const single = SqlSchema::ReadTable(stmt, { .catalog = {}, .schema = {}, .table = "Prices" });
-    REQUIRE(single.has_value());
-    CHECK(single->columns.at(1).type == SqlColumnTypeDefinition { expected });
+    auto const single =
+        SqlSchema::ReadTable(stmt, { .catalog = {}, .schema = {}, .table = "Prices" }).value_or(SqlSchema::Table {});
+    REQUIRE(single.columns.size() == 2);
+    CHECK(single.columns.at(1).type == SqlColumnTypeDefinition { expected });
     auto const tables = SqlSchema::ReadAllTables(stmt, stmt.Connection().DatabaseName(), "");
     auto const batched = std::ranges::find(tables, std::string { "Prices" }, &SqlSchema::Table::name);
     REQUIRE(batched != tables.end());

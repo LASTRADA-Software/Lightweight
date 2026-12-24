@@ -464,45 +464,40 @@ namespace
         }
         return {};
     }
-} // namespace
 
-std::expected<void, std::string> AdaptTablesToTarget(std::map<std::string, TableInfo>& tableMap,
-                                                     SqlServerType sourceServerType,
-                                                     SqlQueryFormatter const& target,
-                                                     ProgressManager& progress)
-{
-    if (auto renamed = RenameSchemas(tableMap, target); !renamed)
-        return renamed;
-
-    auto const* const source = SqlQueryFormatter::Get(sourceServerType);
-    auto const isSameDialect = source == &target;
-    auto const widensText =
-        source != nullptr && !source->DistinguishesNarrowAndWideText() && target.DistinguishesNarrowAndWideText();
-
-    for (auto& [key, info]: tableMap)
+    /// Changes the type and the default of @p column to what the target has for them.
+    /// @param column The column of the archive, changed in place.
+    /// @param source The formatter of the database the archive comes from; null if that is not known.
+    /// @param target The formatter of the database that is restored into.
+    void AdaptColumn(SqlColumnDeclaration& column, SqlQueryFormatter const* source, SqlQueryFormatter const& target)
     {
-        for (auto& column: info.columns)
+        // An older archive holds the default of a PostgreSQL SERIAL column.
+        if (source != nullptr && source->DefaultDrawsFromSequence(column.defaultValue))
         {
-            // An older archive holds the default of a PostgreSQL SERIAL column.
-            if (source != nullptr && source->DefaultDrawsFromSequence(column.defaultValue))
-            {
-                column.defaultValue.clear();
-                if (column.primaryKey != SqlPrimaryKeyType::NONE)
-                    column.primaryKey = SqlPrimaryKeyType::AUTO_INCREMENT;
-                else if (!column.identity)
-                    column.identity = SqlIdentityDefinition {};
-            }
-            if (widensText)
-                column.type = WideTextType(column.type);
-            if (auto* const binary = std::get_if<VarBinary>(&column.type); binary != nullptr && !isSameDialect)
-                binary->rowVersion = false;
-            if (!isSameDialect && !column.defaultValue.empty())
-                column.defaultValue = TranslateColumnDefault(target, column.type, column.defaultValue);
+            column.defaultValue.clear();
+            if (column.primaryKey != SqlPrimaryKeyType::NONE)
+                column.primaryKey = SqlPrimaryKeyType::AUTO_INCREMENT;
+            else if (!column.identity)
+                column.identity = SqlIdentityDefinition {};
         }
+        if (source != nullptr && !source->DistinguishesNarrowAndWideText() && target.DistinguishesNarrowAndWideText())
+            column.type = WideTextType(column.type);
+        if (source == &target)
+            return;
+        if (auto* const binary = std::get_if<VarBinary>(&column.type))
+            binary->rowVersion = false;
+        if (!column.defaultValue.empty())
+            column.defaultValue = TranslateColumnDefault(target, column.type, column.defaultValue);
+    }
 
-        // Such a key refers to a table that is not in the archive, and could only find another one here.
-        if (target.SupportsSchemas())
-            continue;
+    /// Takes the foreign keys to tables of other schemas off a table, for a target without schemas.
+    ///
+    /// Such a key refers to a table that is not in the archive, and could only find another one in the target.
+    /// @param info The table, changed in place.
+    /// @param key The name of the table in the archive.
+    /// @param progress Receives a warning for each key.
+    void LeaveOutKeysToOtherSchemas(TableInfo& info, std::string const& key, ProgressManager& progress)
+    {
         std::erase_if(info.foreignKeys, [&](SqlSchema::ForeignKeyConstraint const& foreignKey) {
             auto const& referenced = foreignKey.primaryKey.table;
             auto const isForeign = !referenced.schema.empty() && referenced.schema != info.schema;
@@ -514,6 +509,24 @@ std::expected<void, std::string> AdaptTablesToTarget(std::map<std::string, Table
                                  QuotedName(referenced.table)));
             return isForeign;
         });
+    }
+} // namespace
+
+std::expected<void, std::string> AdaptTablesToTarget(std::map<std::string, TableInfo>& tableMap,
+                                                     SqlServerType sourceServerType,
+                                                     SqlQueryFormatter const& target,
+                                                     ProgressManager& progress)
+{
+    if (auto renamed = RenameSchemas(tableMap, target); !renamed)
+        return renamed;
+
+    auto const* const source = SqlQueryFormatter::Get(sourceServerType);
+    for (auto& [key, info]: tableMap)
+    {
+        for (auto& column: info.columns)
+            AdaptColumn(column, source, target);
+        if (!target.SupportsSchemas())
+            LeaveOutKeysToOtherSchemas(info, key, progress);
     }
     return {};
 }

@@ -69,7 +69,7 @@ void WriteForeignArchive(std::filesystem::path const& archive,
 }
 
 /// A nullable column of metadata.json.
-[[nodiscard]] nlohmann::json ArchivedColumn(std::string_view name, std::string_view type, nlohmann::json more = {})
+[[nodiscard]] nlohmann::json ArchivedColumn(std::string_view name, std::string_view type, nlohmann::json const& more = {})
 {
     auto column = nlohmann::json { { "name", name },        { "type", type },       { "is_primary_key", false },
                                    { "is_nullable", true }, { "is_unique", false }, { "is_auto_increment", false } };
@@ -79,9 +79,9 @@ void WriteForeignArchive(std::filesystem::path const& archive,
 }
 
 /// The key column `id` of metadata.json.
-[[nodiscard]] nlohmann::json ArchivedKey(nlohmann::json more = {})
+[[nodiscard]] nlohmann::json ArchivedKey(nlohmann::json const& more = {})
 {
-    auto key = ArchivedColumn("id", "integer", std::move(more));
+    auto key = ArchivedColumn("id", "integer", more);
     key["is_primary_key"] = true;
     key["is_nullable"] = false;
     return key;
@@ -226,7 +226,7 @@ TEST_CASE_METHOD(BackupRegressionFixture, "SQLite values of another type than de
     CHECK(Backup("odd").empty());
     CHECK(Restore().empty());
     CHECK(Scalar(R"(SELECT COUNT(*) FROM "odd")") == 4);
-    for (auto const column: { "i", "r", "d", "ts" })
+    for (auto const* const column: { "i", "r", "d", "ts" })
     {
         CAPTURE(column);
         CHECK(Scalar(std::format(R"(SELECT COUNT(*) FROM "odd" a JOIN "before" b ON a."id" = b."id"
@@ -492,7 +492,7 @@ TEST_CASE_METHOD(BackupRegressionFixture, "A schema with a non-ASCII name is bac
     if (Runs(SqlServerType::SQLITE))
         SKIP("SQLite has no schemas");
     auto const schema = "Схема"s;
-    auto const n = Runs(SqlServerType::MICROSOFT_SQL) ? "N" : "";
+    auto const* const n = Runs(SqlServerType::MICROSOFT_SQL) ? "N" : "";
     // The text is sent as UTF-16 by the statement's own conversion.
     auto const execute = [](std::string const& sql) {
         (void) SqlStatement {}.ExecuteDirect(sql);

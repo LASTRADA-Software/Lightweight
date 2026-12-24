@@ -613,11 +613,13 @@ TEST_CASE_METHOD(SqlTestFixture, "The callback of HasMany::Each can write", "[Da
         dm.Create(line);
     }
     auto loaded = dm.QuerySingle<RegressionBasket>(basket.id.Value()).value();
-    CHECK_NOTHROW(loaded.lines.Each([&](RegressionLine const& line) {
-        auto changed = line;
-        changed.amount = line.amount.Value() * 10;
-        dm.Update(changed);
-    }));
+    CHECK(loaded.lines
+              .Each([&](RegressionLine const& line) {
+                  auto changed = line;
+                  changed.amount = line.amount.Value() * 10;
+                  dm.Update(changed);
+              })
+              .has_value());
     CHECK(dm.Query<RegressionLine>().Where(FieldNameOf<Member(RegressionLine::amount)>, ">=", 10).Count() == 3);
 }
 

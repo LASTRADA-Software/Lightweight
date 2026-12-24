@@ -452,7 +452,7 @@ TEST_CASE_METHOD(SqlTestFixture, "A bound char is sent as text", "[SqlQueryBuild
 // Finding 28 of #734
 TEST_CASE("A comparison with a NULL literal is IS NULL", "[SqlQueryBuilder][regression]")
 {
-    auto const isNull = R"(SELECT "id" FROM "T" WHERE "d" IS NULL)";
+    auto const* const isNull = R"(SELECT "id" FROM "T" WHERE "d" IS NULL)";
     CheckEveryDialect(
         [](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("d", "=", std::nullopt).All(); },
         isNull);

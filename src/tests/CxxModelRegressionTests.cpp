@@ -166,7 +166,7 @@ TEST_CASE("A member named like the record it refers to names that record from th
     CHECK(inNamespace.contains("Light::BelongsTo<&::Shop::customer::id"));
     CHECK(printer.HeaderFileForTheTable("", "orders").contains("Light::BelongsTo<&::customer::id"));
     // The member of the parent has another name than the record of the child.
-    CHECK(printer.HeaderFileForTheTable("Shop", "customer").find('\x01') == std::string::npos);
+    CHECK_FALSE(printer.HeaderFileForTheTable("Shop", "customer").contains('\x01'));
 
     // A member with a name of its own leaves the name of the record as it was.
     auto other = Printed({ customer, Child("orders", "buyer", Key("orders", "buyer", "customer", "id")) });
@@ -241,6 +241,6 @@ TEST_CASE("Only a key that the database counts up is declared so", "[CxxModelPri
     uuid.type = Guid {};
     CHECK(memberOf(uuid, true).contains("PrimaryKey::AutoAssign> id"));
     auto text = Id();
-    text.type = Varchar { 10 };
+    text.type = Varchar { .size = 10 };
     CHECK(memberOf(text).contains("PrimaryKey::Manual> id"));
 }

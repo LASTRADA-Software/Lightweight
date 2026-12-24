@@ -628,7 +628,7 @@ TEST_CASE_METHOD(MigrationRegressionFixture, "A changed column keeps its collati
         SKIP("only SQL Server changes the collation along with the type");
     Execute("CREATE TABLE cs (id INT NOT NULL PRIMARY KEY, k VARCHAR(10) COLLATE Latin1_General_BIN2 NOT NULL UNIQUE)");
     Execute("INSERT INTO cs VALUES (1, 'a'), (2, 'A')");
-    auto const collation = "SELECT collation_name FROM sys.columns WHERE object_id = OBJECT_ID('cs') AND name = 'k'";
+    auto const* const collation = "SELECT collation_name FROM sys.columns WHERE object_id = OBJECT_ID('cs') AND name = 'k'";
 
     auto const alter = Migration<20260101000001>("alter", [](SqlMigrationQueryBuilder& plan) {
         plan.AlterTable("cs").AlterColumn("k", Varchar { .size = 20 }, SqlNullable::NotNull);
