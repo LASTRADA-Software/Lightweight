@@ -2305,10 +2305,10 @@ namespace
     struct CatalogEntry
     {
         std::string name;
-        std::vector<std::string> columns;
-        std::string referencedTable;                ///< Foreign keys only.
-        std::vector<std::string> referencedColumns; ///< Foreign keys only; empty when the clause names none.
-        bool referencesSameSchema = true;           ///< Foreign keys only.
+        std::vector<std::string> columns {};
+        std::string referencedTable {};                ///< Foreign keys only.
+        std::vector<std::string> referencedColumns {}; ///< Foreign keys only; empty when the clause names none.
+        bool referencesSameSchema = true;              ///< Foreign keys only.
     };
 
     /// @brief Finds the indexes and foreign keys that a migration names only by table and column.

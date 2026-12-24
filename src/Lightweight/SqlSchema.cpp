@@ -1043,7 +1043,7 @@ namespace
         /// Whether its type has a length or a precision that the declaration leaves out.
         bool isUnlimited = false;
         /// The declared digits after the second of a timestamp.
-        std::optional<std::uint8_t> fractionDigits;
+        std::optional<std::uint8_t> fractionDigits {};
     };
 
     /// Reads the identity columns of a SQL Server table.
