@@ -595,7 +595,10 @@ TEST_CASE_METHOD(MigrationRegressionFixture, "SQL Server puts back an index as i
         SKIP("the other databases keep the index of a column whose type changes");
     Execute("CREATE TABLE ix (id INT NOT NULL PRIMARY KEY, a VARCHAR(10), b INT, CONSTRAINT uq_a UNIQUE (a, id))");
     Execute("CREATE UNIQUE INDEX ix_a ON ix (a DESC, id) INCLUDE (b) WITH (IGNORE_DUP_KEY = ON, FILLFACTOR = 70)");
+    // Only created with this setting, which the migration below then lacks.
+    Execute("SET ANSI_WARNINGS ON");
     Execute("CREATE INDEX ix_filtered ON ix (a) WHERE b > 0");
+    Execute("SET ANSI_WARNINGS OFF");
     Execute("CREATE INDEX ix_off ON ix (a)");
     Execute("ALTER INDEX ix_off ON ix DISABLE");
     auto const alter = Migration<20260101000001>("alter", [](SqlMigrationQueryBuilder& plan) {
