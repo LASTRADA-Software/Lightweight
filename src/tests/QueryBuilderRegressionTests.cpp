@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <locale>
+#include <numeric>
 #include <ranges>
 #include <stdexcept>
 #include <string>
@@ -334,7 +335,8 @@ TEST_CASE("WhereIn refuses binary values it cannot write", "[SqlQueryBuilder][re
 TEST_CASE("Two sets of WhereIn stay within the parameters of a statement", "[SqlQueryBuilder][regression]")
 {
     auto bindings = std::vector<SqlVariant> {};
-    auto const values = std::views::iota(0, 1500) | std::ranges::to<std::vector<int>>();
+    auto values = std::vector<int>(1500);
+    std::iota(values.begin(), values.end(), 0);
     auto query = SqlQueryBuilder(SqlQueryFormatter::SqlServer());
     auto const sql = query.FromTable("T").Update(&bindings).Set("v", 1).WhereIn("a", values).WhereIn("b", values).ToSql();
     CHECK(bindings.size() == 1501);

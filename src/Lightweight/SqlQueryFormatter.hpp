@@ -567,12 +567,9 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @param table The table.
     /// @param name The constraint name.
     /// @return The query; empty when constraint names need not be unique.
-    [[nodiscard]] virtual std::string ConstraintNameUseQuery([[maybe_unused]] std::string_view schema,
-                                                             [[maybe_unused]] std::string_view table,
-                                                             [[maybe_unused]] std::string_view name) const
-    {
-        return {};
-    }
+    [[nodiscard]] virtual std::string ConstraintNameUseQuery(std::string_view schema,
+                                                             std::string_view table,
+                                                             std::string_view name) const = 0;
 
     /// @brief SQL expression for the schema that an unqualified table name refers to in this session.
     /// @param table The table.

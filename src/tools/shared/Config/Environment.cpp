@@ -47,7 +47,7 @@ std::filesystem::path HomeDirectory()
 #if defined(_WIN32)
     return {};
 #else
-    if (auto const home = EnvironmentValue("HOME"); !home.empty())
+    if (auto home = EnvironmentValue("HOME"); !home.empty())
         return home;
     if (passwd const* const user = getpwuid(getuid()); user != nullptr && user->pw_dir != nullptr)
         return user->pw_dir;

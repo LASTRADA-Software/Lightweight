@@ -517,17 +517,18 @@ EXEC sp_executesql @sql;)",
         return sqlQueryString.str();
     }
 
+    /// The type @p name with its size, or with MAX when it has none or one above @p limit.
+    [[nodiscard]] static std::string SizedType(std::string_view name, std::size_t size, std::size_t limit)
+    {
+        return size == 0 || size > limit ? std::format("{}(MAX)", name) : std::format("{}({})", name, size);
+    }
+
     [[nodiscard]] std::string ColumnType(SqlColumnTypeDefinition const& type) const override
     {
         using namespace SqlColumnTypeDefinitions;
         return std::visit(detail::overloaded {
                               [](Bigint const&) -> std::string { return "BIGINT"; },
-                              [](Binary const& type) -> std::string {
-                                  if (type.size == 0 || type.size > 8000)
-                                      return "VARBINARY(MAX)";
-                                  else
-                                      return std::format("VARBINARY({})", type.size);
-                              },
+                              [](Binary const& type) -> std::string { return SizedType("VARBINARY", type.size, 8000); },
                               [](Bool const&) -> std::string { return "BIT"; },
                               [](Char const& type) -> std::string { return std::format("CHAR({})", type.size); },
                               [](Date const&) -> std::string { return "DATE"; },
@@ -545,10 +546,7 @@ EXEC sp_executesql @sql;)",
                               [](NVarchar const& type) -> std::string {
                                   if (type.legacyLob)
                                       return "NTEXT";
-                                  if (type.size == 0 || type.size > SqlOptimalMaxColumnSize)
-                                      return "NVARCHAR(MAX)";
-                                  else
-                                      return std::format("NVARCHAR({})", type.size);
+                                  return SizedType("NVARCHAR", type.size, SqlOptimalMaxColumnSize);
                               },
                               [](Real const& type) -> std::string {
                                   // REAL is FLOAT(24) (float32); a Real with precision > 24 (e.g.
@@ -575,18 +573,12 @@ EXEC sp_executesql @sql;)",
                               [](VarBinary const& type) -> std::string {
                                   if (type.legacyLob)
                                       return "IMAGE";
-                                  if (type.size == 0 || type.size > 8000)
-                                      return "VARBINARY(MAX)";
-                                  else
-                                      return std::format("VARBINARY({})", type.size);
+                                  return SizedType("VARBINARY", type.size, 8000);
                               },
                               [](Varchar const& type) -> std::string {
                                   if (type.legacyLob)
                                       return "TEXT";
-                                  if (type.size == 0 || type.size > SqlOptimalMaxColumnSize)
-                                      return "VARCHAR(MAX)";
-                                  else
-                                      return std::format("VARCHAR({})", type.size);
+                                  return SizedType("VARCHAR", type.size, SqlOptimalMaxColumnSize);
                               },
                           },
                           type);

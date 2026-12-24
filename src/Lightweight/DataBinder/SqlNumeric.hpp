@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstring>
 #include <format>
+#include <memory>
 #include <new>
 #include <source_location>
 #include <string>
@@ -380,7 +381,8 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
             auto converted = ValueType::FromUnscaledValue(boundValue.ToUnscaledValue());
             if (NativeNumericSupportIsBroken(cb.ServerType()))
                 converted.nativeValue = boundValue.ToDouble();
-            source = new (cb.ProvideBatchStagingBuffer(sizeof(ValueType))) ValueType { converted };
+            source = std::construct_at(
+                static_cast<ValueType*>(static_cast<void*>(cb.ProvideBatchStagingBuffer(sizeof(ValueType)))), converted);
         }
         auto const& value = *source;
 

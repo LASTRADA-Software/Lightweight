@@ -250,7 +250,7 @@ struct [[nodiscard]] SqlSearchCondition
     }
 
   private:
-    void InsertBinding(std::size_t position, SqlVariant value)
+    void InsertBinding(std::size_t position, SqlVariant value) const
     {
         inputBindings->insert(inputBindings->begin() + static_cast<std::ptrdiff_t>(position), std::move(value));
     }

@@ -557,7 +557,9 @@ namespace
             {
                 auto& row = rows[index];
                 fk.foreignKey.columns.push_back(std::move(row.fkColumn));
-                fk.primaryKey.columns.push_back(index < primaryKey.size() ? primaryKey[index] : std::move(row.pkColumn));
+                if (index < primaryKey.size())
+                    row.pkColumn = primaryKey[index];
+                fk.primaryKey.columns.push_back(std::move(row.pkColumn));
             }
             result.push_back(std::move(fk));
         }
@@ -1429,7 +1431,8 @@ namespace
         {
             auto const indexes = collector.Take();
             auto const primaryKeys = data.primaryKeysByObject.find(objectId);
-            data.uniqueColumnsByObject[objectId] = UniqueColumnsOf(indexes) | std::ranges::to<std::set<std::string>>();
+            auto const uniqueColumns = UniqueColumnsOf(indexes);
+            data.uniqueColumnsByObject[objectId] = std::set<std::string>(uniqueColumns.begin(), uniqueColumns.end());
             data.indexesByObject[objectId] = ReportedIndexes(
                 indexes, primaryKeys != data.primaryKeysByObject.end() ? primaryKeys->second : std::vector<std::string> {});
         }

@@ -646,17 +646,15 @@ namespace
         });
     }
 
-} // namespace
+    /// The records each record needs complete, as far as decided.
+    using NeededRecords = std::unordered_map<std::string_view, std::vector<std::string_view>>;
 
-CxxModelPrinter::ForeignKeyColumns CxxModelPrinter::ForeignKeysWithoutBelongsTo(std::vector<SqlSchema::Table> const& tables)
-{
-    auto tablesByName = std::unordered_map<std::string_view, SqlSchema::Table const*> {};
-    for (auto const& table: tables)
-        tablesByName.emplace(table.name, &table);
-
-    // The records each record needs complete, as far as decided.
-    auto needs = std::unordered_map<std::string_view, std::vector<std::string_view>> {};
-    auto const isNeededBy = [&needs](std::string_view needed, std::string_view table) {
+    /// @param needs The needs decided so far.
+    /// @param needed A record.
+    /// @param table Another record.
+    /// @return Whether @p table needs @p needed complete, itself or through others.
+    [[nodiscard]] bool IsNeededBy(NeededRecords const& needs, std::string_view needed, std::string_view table)
+    {
         auto visited = std::unordered_set<std::string_view> { table };
         auto open = std::vector { table };
         while (!open.empty())
@@ -665,11 +663,38 @@ CxxModelPrinter::ForeignKeyColumns CxxModelPrinter::ForeignKeysWithoutBelongsTo(
             open.pop_back();
             if (current == needed)
                 return true;
-            for (auto const next: needs[current])
-                if (visited.insert(next).second)
-                    open.push_back(next);
+            auto const next = needs.find(current);
+            if (next == needs.end())
+                continue;
+            std::ranges::copy_if(
+                next->second, std::back_inserter(open), [&](auto name) { return visited.insert(name).second; });
         }
         return false;
+    }
+
+} // namespace
+
+CxxModelPrinter::ForeignKeyColumns CxxModelPrinter::ForeignKeysWithoutBelongsTo(std::vector<SqlSchema::Table> const& tables)
+{
+    auto tablesByName = std::unordered_map<std::string_view, SqlSchema::Table const*> {};
+    for (auto const& table: tables)
+        tablesByName.emplace(table.name, &table);
+
+    auto needs = NeededRecords {};
+    auto const keepsBelongsTo = [&](SqlSchema::Table const& table, SqlSchema::ForeignKeyConstraint const& constraint) {
+        if (!AllowsBelongsTo(table, constraint))
+            return false;
+        auto const parent = tablesByName.find(constraint.primaryKey.table.table);
+        if (parent == tablesByName.end() || parent->second == &table)
+            return true;
+        auto const& columns = parent->second->columns;
+        auto const referenced = std::ranges::find(columns, constraint.primaryKey.columns.front(), &SqlSchema::Column::name);
+        if (referenced != columns.end() && !referenced->isPrimaryKey)
+            return false;
+        if (IsNeededBy(needs, table.name, parent->first))
+            return false;
+        needs[table.name].push_back(parent->first);
+        return true;
     };
 
     auto plain = ForeignKeyColumns {};
@@ -677,25 +702,7 @@ CxxModelPrinter::ForeignKeyColumns CxxModelPrinter::ForeignKeysWithoutBelongsTo(
     {
         for (auto const& constraint: table.foreignKeys)
         {
-            if (!IsSingleColumn(constraint))
-                continue;
-            auto const keep = [&] {
-                if (!AllowsBelongsTo(table, constraint))
-                    return false;
-                auto const parent = tablesByName.find(constraint.primaryKey.table.table);
-                if (parent == tablesByName.end() || parent->second == &table)
-                    return true;
-                auto const& columns = parent->second->columns;
-                auto const referenced =
-                    std::ranges::find(columns, constraint.primaryKey.columns.front(), &SqlSchema::Column::name);
-                if (referenced != columns.end() && !referenced->isPrimaryKey)
-                    return false;
-                if (isNeededBy(table.name, parent->first))
-                    return false;
-                needs[table.name].push_back(parent->first);
-                return true;
-            }();
-            if (!keep)
+            if (IsSingleColumn(constraint) && !keepsBelongsTo(table, constraint))
                 plain.emplace(table.name, constraint.foreignKey.columns.front());
         }
     }

@@ -37,8 +37,8 @@ class BackupRegressionFixture: public SqlTestFixture
 {
   public:
     BackupRegressionFixture():
-        archive { UniqueTempPath("backup-regression", ".zip") },
-        _cleanup { archive }
+        _archive { UniqueTempPath("backup-regression", ".zip") },
+        _cleanup { _archive }
     {
     }
 
@@ -66,27 +66,27 @@ class BackupRegressionFixture: public SqlTestFixture
         return SqlStatement {}.ExecuteDirectScalar<T>(sql).value_or(T {});
     }
 
-    /// Backs up into `archive` and returns the errors it reported.
+    /// Backs up into the archive and returns the errors it reported.
     [[nodiscard]] std::vector<std::string> Backup(std::string const& filter = "*", unsigned jobs = 1) const
     {
         auto progress = RecordingProgressManager {};
-        SqlBackup::Backup(archive, SqlConnection::DefaultConnectionString(), jobs, progress, {}, filter);
+        SqlBackup::Backup(_archive, SqlConnection::DefaultConnectionString(), jobs, progress, {}, filter);
         return Errors(progress);
     }
 
-    /// Restores `archive` and returns the errors it reported.
+    /// Restores the archive and returns the errors it reported.
     [[nodiscard]] std::vector<std::string> Restore(std::string const& filter = "*") const
     {
         auto progress = RecordingProgressManager {};
-        (void) SqlBackup::Restore(archive, SqlConnection::DefaultConnectionString(), 1, progress, {}, filter);
+        (void) SqlBackup::Restore(_archive, SqlConnection::DefaultConnectionString(), 1, progress, {}, filter);
         return Errors(progress);
     }
 
     /// Backs up everything and restores it over the original tables; both must succeed.
     void RoundTrip() const
     {
-        CHECK(Backup() == std::vector<std::string> {});
-        CHECK(Restore() == std::vector<std::string> {});
+        CHECK(Backup().empty());
+        CHECK(Restore().empty());
     }
 
     [[nodiscard]] static SqlSchema::Table Read(std::string_view name)
@@ -98,7 +98,11 @@ class BackupRegressionFixture: public SqlTestFixture
         return *found;
     }
 
-    std::filesystem::path archive; ///< The archive the test writes.
+    /// @return The archive the test writes.
+    [[nodiscard]] std::filesystem::path const& Archive() const noexcept
+    {
+        return _archive;
+    }
 
   private:
     [[nodiscard]] static std::vector<std::string> Errors(RecordingProgressManager const& progress)
@@ -110,6 +114,7 @@ class BackupRegressionFixture: public SqlTestFixture
         return errors;
     }
 
+    std::filesystem::path _archive;
     ScopedFileRemoved _cleanup;
 };
 
@@ -222,10 +227,10 @@ TEST_CASE_METHOD(BackupRegressionFixture, "A damaged metadata.json is noticed", 
     auto const stored = ScopedFileRemoved { UniqueTempPath("backup-regression-stored", ".zip") };
     {
         auto error = 0;
-        auto* const source = zip_open(archive.string().c_str(), ZIP_RDONLY, &error);
+        auto* const source = zip_open(Archive().string().c_str(), ZIP_RDONLY, &error);
         REQUIRE(source != nullptr);
         zip_close(source);
-        std::filesystem::copy_file(archive, stored.path);
+        std::filesystem::copy_file(Archive(), stored.path);
         auto* const target = zip_open(stored.path.string().c_str(), 0, &error);
         REQUIRE(target != nullptr);
         auto const count = static_cast<zip_uint64_t>(zip_get_num_entries(target, 0));
@@ -288,17 +293,17 @@ TEST_CASE_METHOD(BackupRegressionFixture, "A descending index column stays desce
 TEST_CASE_METHOD(BackupRegressionFixture, "A failed backup leaves the archive before it", "[SqlBackup][regression]")
 {
     REQUIRES_ODBC_DRIVER();
-    std::ofstream { archive, std::ios::binary } << "the good archive of yesterday";
+    std::ofstream { Archive(), std::ios::binary } << "the good archive of yesterday";
     auto progress = RecordingProgressManager {};
     try
     {
-        SqlBackup::Backup(archive, SqlConnectionString { "DRIVER=NoSuchDriver;Database=x" }, 1, progress);
+        SqlBackup::Backup(Archive(), SqlConnectionString { "DRIVER=NoSuchDriver;Database=x" }, 1, progress);
     }
     catch (std::exception const&)
     {
         CHECK(true);
     }
-    auto file = std::ifstream { archive, std::ios::binary };
+    auto file = std::ifstream { Archive(), std::ios::binary };
     CHECK(std::string { std::istreambuf_iterator<char> { file }, {} } == "the good archive of yesterday");
 }
 
@@ -310,7 +315,7 @@ TEST_CASE_METHOD(BackupRegressionFixture, "A table filter with a schema finds th
         SKIP("this database has no schemas");
     Execute({ R"(CREATE TABLE "Users" ("id" INTEGER PRIMARY KEY))", R"(INSERT INTO "Users" VALUES (1))" });
     CHECK(Backup(Server() == SqlServerType::POSTGRESQL ? "public.Users" : "dbo.Users").empty());
-    CHECK(SqlBackup::Tests::ChunkNames(archive, "Users").size() == 1);
+    CHECK(SqlBackup::Tests::ChunkNames(Archive(), "Users").size() == 1);
 }
 
 // Finding 138

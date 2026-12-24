@@ -1364,10 +1364,12 @@ namespace
     [[nodiscard]] size_t SkipComment(std::string_view s, size_t from) noexcept
     {
         auto const rest = s.substr(std::min(from, s.size()));
-        auto const [end, length] = rest.starts_with("--")   ? std::pair { rest.find('\n'), size_t { 1 } }
-                                   : rest.starts_with("/*") ? std::pair { rest.find("*/", 2), size_t { 2 } }
-                                                            : std::pair { size_t { 0 }, size_t { 0 } };
-        return end == std::string_view::npos ? s.size() : from + end + length;
+        auto const isLine = rest.starts_with("--");
+        if (!isLine && !rest.starts_with("/*"))
+            return from;
+        auto const terminator = isLine ? std::string_view { "\n" } : std::string_view { "*/" };
+        auto const end = rest.find(terminator, 2);
+        return end == std::string_view::npos ? s.size() : from + end + terminator.size();
     }
 
     /// @brief Advance past a quoted text or a comment.
@@ -1644,6 +1646,67 @@ namespace
         return std::min(index, tokens.size());
     }
 
+    /// A foreign key in a `CREATE TABLE` statement: where it is, and whether its name is the one looked for.
+    struct ForeignKeyClause
+    {
+        size_t begin {};
+        size_t end {};
+        bool hasCanonicalName {};
+    };
+
+    /// @brief The name that `CONSTRAINT name` gives to the clause that starts at token @p at; empty without one.
+    [[nodiscard]] std::string ConstraintNameBefore(std::vector<SqlToken> const& tokens, size_t at)
+    {
+        if (at < 2 || !IEqualsAscii(tokens[at - 2].word, "CONSTRAINT"))
+            return {};
+        return UnquoteSqlIdentifier(tokens[at - 1].word);
+    }
+
+    /// @brief The foreign key that a table constraint is, when it is the one of @p columnName.
+    /// @param createSql The stored `CREATE TABLE` text.
+    /// @param tokens The tokens of the constraint.
+    /// @param columnName The column of the key.
+    /// @param fkName The canonical name of the constraint, by which a key of several columns is found.
+    /// @return Whether the key has that name, without its place; nothing for any other constraint.
+    [[nodiscard]] std::optional<ForeignKeyClause> ForeignKeyOfTable(std::string_view createSql,
+                                                                    std::vector<SqlToken> const& tokens,
+                                                                    std::string_view columnName,
+                                                                    std::string_view fkName)
+    {
+        auto const foreign =
+            std::ranges::find_if(tokens, [](SqlToken const& token) { return IEqualsAscii(token.word, "FOREIGN"); });
+        if (foreign == tokens.end())
+            return std::nullopt;
+        auto const at = static_cast<size_t>(foreign - tokens.begin());
+        auto const listOpen = createSql.find('(', tokens.at(at + 1).begin);
+        auto const listEnd = SkipMatchingParens(createSql, listOpen);
+        if (listOpen == std::string_view::npos || listEnd == std::string_view::npos)
+            return std::nullopt;
+        auto const columns = NamesInParens(createSql.substr(listOpen, listEnd - listOpen));
+        auto const canonical = IEqualsAscii(ConstraintNameBefore(tokens, at), fkName);
+        if (columns.size() == 1 ? !IEqualsAscii(columns.front(), columnName) : !canonical)
+            return std::nullopt;
+        return ForeignKeyClause { .begin = {}, .end = {}, .hasCanonicalName = canonical };
+    }
+
+    /// @brief The `REFERENCES` clause in the definition of a column.
+    /// @param tokens The tokens of the definition.
+    /// @param fkName The canonical name of the constraint.
+    /// @return The clause; nothing when the column refers to no other.
+    [[nodiscard]] std::optional<ForeignKeyClause> ForeignKeyOfColumn(std::vector<SqlToken> const& tokens,
+                                                                     std::string_view fkName)
+    {
+        auto const references =
+            std::ranges::find_if(tokens, [](SqlToken const& token) { return IEqualsAscii(token.word, "REFERENCES"); });
+        if (references == tokens.end())
+            return std::nullopt;
+        auto const at = static_cast<size_t>(references - tokens.begin());
+        auto const name = ConstraintNameBefore(tokens, at);
+        return ForeignKeyClause { .begin = tokens[name.empty() ? at : at - 2].begin,
+                                  .end = tokens[SkipReferencesClause(tokens, at) - 1].end,
+                                  .hasCanonicalName = IEqualsAscii(name, fkName) };
+    }
+
     /// @brief Removes the foreign key of @p columnName from a `CREATE TABLE` statement.
     ///
     /// The key is found by its column, because the name of its constraint is that of the table and column when it
@@ -1659,63 +1722,33 @@ namespace
                                                std::string_view columnName,
                                                std::string_view fkName)
     {
-        /// A clause to remove: where it is, and how well it fits.
-        struct Candidate
-        {
-            size_t begin;
-            size_t end;
-            bool hasCanonicalName;
-        };
-        auto candidates = std::vector<Candidate> {};
-
+        auto candidates = std::vector<ForeignKeyClause> {};
         auto const entries = SplitColumnList(createSql);
         for (auto const index: std::views::iota(size_t { 0 }, entries.size()))
         {
             auto const& entry = entries[index];
             auto const tokens = TokenizeSql(createSql, entry.begin, entry.end);
-            auto const nameBefore = [&](size_t at) {
-                return at >= 2 && IEqualsAscii(tokens[at - 2].word, "CONSTRAINT") ? UnquoteSqlIdentifier(tokens[at - 1].word)
-                                                                                  : std::string {};
-            };
+            auto clause = std::optional<ForeignKeyClause> {};
             if (IsTableConstraint(tokens))
             {
-                auto const foreign =
-                    std::ranges::find_if(tokens, [](SqlToken const& token) { return IEqualsAscii(token.word, "FOREIGN"); });
-                if (foreign == tokens.end())
-                    continue;
-                auto const at = static_cast<size_t>(foreign - tokens.begin());
-                auto const listOpen = createSql.find('(', tokens.at(at + 1).begin);
-                auto const listEnd = SkipMatchingParens(createSql, listOpen);
-                if (listOpen == std::string::npos || listEnd == std::string::npos)
-                    continue;
-                auto const columns = NamesInParens(std::string_view { createSql }.substr(listOpen, listEnd - listOpen));
-                auto const canonical = IEqualsAscii(nameBefore(at), fkName);
-                if (columns.size() == 1 ? !IEqualsAscii(columns.front(), columnName) : !canonical)
-                    continue;
+                clause = ForeignKeyOfTable(createSql, tokens, columnName, fkName);
                 // The whole entry goes, actions included, with the comma before it.
-                candidates.push_back({ .begin = index == 0 ? entry.begin : entry.begin - 1,
-                                       .end = entry.end,
-                                       .hasCanonicalName = canonical });
+                if (clause)
+                {
+                    clause->begin = index == 0 ? entry.begin : entry.begin - 1;
+                    clause->end = entry.end;
+                }
             }
             else if (!tokens.empty() && IEqualsAscii(UnquoteSqlIdentifier(tokens.front().word), columnName))
-            {
-                auto const references = std::ranges::find_if(
-                    tokens, [](SqlToken const& token) { return IEqualsAscii(token.word, "REFERENCES"); });
-                if (references == tokens.end())
-                    continue;
-                auto const at = static_cast<size_t>(references - tokens.begin());
-                auto const name = nameBefore(at);
-                auto const last = SkipReferencesClause(tokens, at) - 1;
-                candidates.push_back({ .begin = tokens[name.empty() ? at : at - 2].begin,
-                                       .end = tokens[last].end,
-                                       .hasCanonicalName = IEqualsAscii(name, fkName) });
-            }
+                clause = ForeignKeyOfColumn(tokens, fkName);
+            if (clause)
+                candidates.push_back(*clause);
         }
         if (candidates.empty())
             throw std::runtime_error(
                 std::format("SQLite rebuild: cannot locate FK for '{}.{}' in CREATE TABLE", tableName, columnName));
 
-        auto const named = std::ranges::find(candidates, true, &Candidate::hasCanonicalName);
+        auto const named = std::ranges::find(candidates, true, &ForeignKeyClause::hasCanonicalName);
         auto const& clause = named != candidates.end() ? *named : candidates.front();
         createSql.erase(clause.begin, clause.end - clause.begin);
         return createSql;
@@ -2109,8 +2142,9 @@ namespace
                 return;
             for (auto const& [tables, count]: ReadSqliteForeignKeyViolations(_connection))
             {
-                auto const& [child, parent] = tables;
-                if (std::ranges::any_of(droppedTables, [&](auto const& name) { return IEqualsAscii(name, parent); }))
+                auto const& child = tables.first;
+                auto const& parent = tables.second;
+                if (std::ranges::any_of(droppedTables, [&](std::string_view name) { return IEqualsAscii(name, parent); }))
                     continue;
                 // Those that were there before are not the fault of this migration.
                 auto const before = _violationsBefore.find(tables);
@@ -3548,6 +3582,30 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    /// The applied ones of @p migrations: those a hard reset undoes.
+    /// @param migrations The registered migrations.
+    /// @param appliedIds The migrations that are applied.
+    /// @param history The migrations the database records, or nothing without a history.
+    /// @return The applied migrations.
+    /// @throws std::runtime_error when the database records migrations and none of them is registered.
+    template <typename History>
+    [[nodiscard]] MigrationManager::MigrationList MigrationsToReset(MigrationManager::MigrationList const& migrations,
+                                                                    std::vector<MigrationTimestamp> const& appliedIds,
+                                                                    History const& history)
+    {
+        auto applied = MigrationManager::MigrationList {};
+        std::ranges::copy_if(migrations, std::back_inserter(applied), [&](MigrationBase const* migration) {
+            return std::ranges::contains(appliedIds, migration->GetTimestamp());
+        });
+        if (applied.empty() && history && !history->empty())
+            throw std::runtime_error("Refusing the hard reset: none of the applied migrations is registered, so the tables "
+                                     "to drop are not known. Check the plugins directory.");
+        return applied;
+    }
+} // namespace
+
 MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode)
 {
     auto const dryRun = mode == ExecutionMode::DryRun;
@@ -3558,15 +3616,7 @@ MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode
     auto const& formatter = dm.Connection().QueryFormatter();
 
     // Only what is applied made tables: a pending migration may create one of the name of a user's table.
-    auto const history = ReadMigrationHistory(dm.Connection());
-    auto const appliedIds = GetAppliedMigrationIds();
-    auto applied = MigrationList {};
-    std::ranges::copy_if(_migrations, std::back_inserter(applied), [&](MigrationBase const* migration) {
-        return std::ranges::contains(appliedIds, migration->GetTimestamp());
-    });
-    if (applied.empty() && history && !history->empty())
-        throw std::runtime_error("Refusing the hard reset: none of the applied migrations is registered, so the tables to "
-                                 "drop are not known. Check the plugins directory.");
+    auto const applied = MigrationsToReset(_migrations, GetAppliedMigrationIds(), ReadMigrationHistory(dm.Connection()));
     auto const fold = FoldMigrations(formatter, applied);
 
     // Discover live tables. SchemaMigration handling is separate.

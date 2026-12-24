@@ -625,6 +625,7 @@ namespace
                 .failure = kind, .code = std::error_code(errno != 0 ? errno : EIO, std::generic_category()) });
         };
         auto const disposition = mode == WriteMode::CreateNew ? O_CREAT | O_EXCL : O_TRUNC;
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg) -- POSIX declares open() that way only
         auto const descriptor = ::open(path.c_str(), O_WRONLY | O_CLOEXEC | disposition, S_IRUSR | S_IWUSR);
         if (descriptor < 0)
             return failure(WriteFailure::NotOpened);

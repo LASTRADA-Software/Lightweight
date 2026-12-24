@@ -28,6 +28,7 @@
 #include <optional>
 #include <print>
 #include <string>
+#include <utility>
 #include <variant>
 
 namespace Lightweight
@@ -317,12 +318,13 @@ struct SqlVariant
     {
         if constexpr (std::same_as<ResultType, bool>)
             return source != SourceType {};
+        else if constexpr (std::same_as<SourceType, bool>)
+            return static_cast<ResultType>(source);
         else
         {
-            auto const converted = static_cast<ResultType>(source);
-            if (static_cast<SourceType>(converted) != source || (converted < ResultType {}) != (source < SourceType {}))
+            if (!std::in_range<ResultType>(source))
                 return std::nullopt;
-            return converted;
+            return static_cast<ResultType>(source);
         }
     }
 

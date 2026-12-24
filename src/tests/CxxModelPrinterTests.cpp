@@ -931,7 +931,7 @@ TEST_CASE("CxxModelPrinter::PrintToFiles writes one header per known table", "[C
                                                            { .name = "id", .type = Integer {}, .isNullable = false },
                                                        } });
 
-    printer.PrintToFiles("Models", tempDir.string());
+    REQUIRE(printer.PrintToFiles("Models", tempDir.string()).has_value());
 
     CHECK(std::filesystem::exists(tempDir / "alpha.hpp"));
     CHECK(std::filesystem::exists(tempDir / "beta.hpp"));
@@ -1001,7 +1001,7 @@ TEST_CASE("CxxModelPrinter::PrintToFiles emits instantiation sources and CMakeLi
         .primaryKeys = { "id" },
     });
 
-    printer.PrintToFiles("Models", tempDir.string());
+    REQUIRE(printer.PrintToFiles("Models", tempDir.string()).has_value());
 
     CHECK(std::filesystem::exists(tempDir / "alpha.hpp"));
     REQUIRE(std::filesystem::exists(tempDir / "alpha.cpp"));

@@ -112,7 +112,7 @@ TEST_CASE_METHOD(SqlTestFixture, "Move assignment takes over the column count of
     auto cursor = stmt.Execute();
     CHECK(cursor.NumColumnsAffected() == 4);
     auto values = std::array<int, 4> {};
-    cursor.BindOutputColumns(&values[0], &values[1], &values[2], &values[3]);
+    cursor.BindOutputColumns(values.data(), &values[1], &values[2], &values[3]);
     REQUIRE(cursor.FetchRow());
     CHECK(values == std::array { 1, 2, 3, 4 });
 }
@@ -449,7 +449,9 @@ TEST_CASE_METHOD(SqlTestFixture, "Long text of a code page is read whole, row by
         SKIP("this is about text that the server keeps in a code page");
 
     auto const umlaut = std::string { "\xC3\xA4" };
-    auto const umlauts = std::views::repeat(umlaut, 9000) | std::views::join | std::ranges::to<std::string>();
+    auto umlauts = std::string {};
+    for ([[maybe_unused]] auto const i: std::views::iota(0, 9000))
+        umlauts += umlaut;
     auto cursor = stmt.ExecuteDirect("SELECT 1, REPLICATE(CAST(CHAR(228) AS varchar(max)), 9000) "
                                      "UNION ALL SELECT 2, REPLICATE(CAST('a' AS varchar(max)), 9000) + CHAR(228) "
                                      "UNION ALL SELECT 3, REPLICATE('b', 14) UNION ALL SELECT 4, 'c' ORDER BY 1");

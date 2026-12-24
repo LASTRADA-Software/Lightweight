@@ -229,6 +229,13 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                            DoubleQuoteCharacter(table, '\''));
     }
 
+    [[nodiscard]] std::string ConstraintNameUseQuery(std::string_view /*schema*/,
+                                                     std::string_view /*table*/,
+                                                     std::string_view /*name*/) const override
+    {
+        return {}; // Constraint names need not be unique.
+    }
+
     [[nodiscard]] std::string Insert(std::string_view intoTable,
                                      std::string_view fields,
                                      std::string_view values) const override

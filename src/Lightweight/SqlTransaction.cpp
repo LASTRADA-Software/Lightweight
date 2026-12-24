@@ -77,11 +77,11 @@ SqlTransaction::SqlTransaction(SqlConnection& connection,
     m_connection { &connection },
     m_defaultMode { defaultMode },
     m_isolationMode { isolationMode },
+    m_open { true }, // When the constructor throws, nothing ends the transaction that has not begun.
     m_location { location }
 {
     connection.SetTransactionIsolation(isolationMode);
     connection.RequireSuccess(Driver::SetAutoCommit(connection.MutableDriverHandle(), false), m_location);
-    m_open = true;
 }
 
 SqlTransaction::SqlTransaction(SqlTransaction&& other) noexcept:

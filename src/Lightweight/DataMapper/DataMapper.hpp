@@ -983,6 +983,11 @@ class DataMapper
     std::optional<RecordPrimaryKeyType<Record>> GenerateAutoAssignPrimaryKey(
         Record const& record, KeyGeneration generation = KeyGeneration::WhenUnset);
 
+    /// Prepares @p insertSql, together with reading the generated key where the dialect can do that in one statement.
+    /// @return Whether the statement returns the key.
+    template <typename Record>
+    bool PrepareInsert(std::string const& insertSql);
+
     template <PrimaryKeySource UsePkOverride, TimestampFill Fill, typename Record>
     RecordPrimaryKeyType<Record> CreateInternal(
         Record const& record,
@@ -2318,6 +2323,18 @@ std::optional<RecordPrimaryKeyType<Record>> DataMapper::GenerateAutoAssignPrimar
     return result;
 }
 
+template <typename Record>
+bool DataMapper::PrepareInsert(std::string const& insertSql)
+{
+    auto insertReturningKey = std::string {};
+    if constexpr (HasAutoIncrementPrimaryKey<Record>)
+        insertReturningKey =
+            _connection.QueryFormatter().InsertReturningKey(insertSql, FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>);
+
+    _stmt.Prepare(insertReturningKey.empty() ? insertSql : insertReturningKey);
+    return !insertReturningKey.empty();
+}
+
 template <DataMapper::PrimaryKeySource UsePkOverride, DataMapper::TimestampFill Fill, typename Record>
 RecordPrimaryKeyType<Record> DataMapper::CreateInternal(
     Record const& record,
@@ -2345,13 +2362,7 @@ RecordPrimaryKeyType<Record> DataMapper::CreateInternal(
 
     // Where the statement itself can return the key that the database generated, it does. Asking afterwards
     // is wrong when a trigger inserted into another table with generated keys in the meantime.
-    auto const insertSql = query.ToSql();
-    auto insertReturningKey = std::string {};
-    if constexpr (HasAutoIncrementPrimaryKey<Record>)
-        insertReturningKey =
-            _connection.QueryFormatter().InsertReturningKey(insertSql, FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>);
-
-    _stmt.Prepare(insertReturningKey.empty() ? insertSql : insertReturningKey);
+    [[maybe_unused]] auto const returnsKey = PrepareInsert<Record>(query.ToSql());
 
     // The time generated timestamps are inserted with: read once, and alive until the statement has run,
     // as the driver reads the bound parameter on execution.
@@ -2401,7 +2412,7 @@ RecordPrimaryKeyType<Record> DataMapper::CreateInternal(
         // a narrowing conversion in brace-init, which is ill-formed and fails under warnings-as-errors
         // (MSVC C2397). The narrowing is deliberate here: the caller already chose that column's
         // width when declaring the record.
-        if (insertReturningKey.empty())
+        if (!returnsKey)
             return static_cast<RecordPrimaryKeyType<Record>>(_stmt.LastInsertId(RecordTableName<Record>));
         if (!cursor.FetchRow())
             throw std::runtime_error { std::format("Inserting into {} returned no key", RecordTableName<Record>) };

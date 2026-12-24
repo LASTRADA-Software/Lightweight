@@ -949,8 +949,9 @@ template <std::unsigned_integral Number>
 [[nodiscard]] std::optional<Number> ParseNumber(std::string_view text) noexcept
 {
     auto number = Number {};
-    auto const* const end = text.data() + text.size();
-    auto const [parsedTo, error] = std::from_chars(text.data(), end, number);
+    auto const* const begin = std::to_address(text.begin());
+    auto const* const end = begin + text.size();
+    auto const [parsedTo, error] = std::from_chars(begin, end, number);
     return error == std::errc {} && parsedTo == end ? std::optional { number } : std::nullopt;
 }
 

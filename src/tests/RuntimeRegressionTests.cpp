@@ -53,7 +53,7 @@ TEST_CASE_METHOD(SqlTestFixture, "A failed connect is no acquisition of the pool
     auto& stats = SqlStatistics::Instance();
     auto pool = Pool<PoolConfig { .initialSize = 0, .maxSize = 1, .growthStrategy = GrowthStrategy::BoundedWait }> {};
     stats.Reset();
-    auto const good = SqlConnection::DefaultConnectInfo();
+    auto good = SqlConnection::DefaultConnectInfo();
     auto const restore = Lightweight::detail::Finally([&] { SqlConnection::SetDefaultConnectInfo(good); });
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
     SqlConnection::SetDefaultConnectInfo(SqlConnectionString { "DRIVER=NoSuchDriver;Database=x" });
