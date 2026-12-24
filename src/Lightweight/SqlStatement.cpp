@@ -885,8 +885,7 @@ bool SqlStatement::RetryStalePreparedStatement(SqlResult result)
     // `SELECT *` has another number of columns than at its prepare. It has no SQLSTATE of its own for that.
     auto const isBrokenResultSet =
         errorInfo.sqlState == "HY000" && std::string_view { errorInfo.message }.contains("broken result set");
-    if (!isBrokenResultSet
-        && !std::ranges::contains(StalePreparedStatementStates, std::string_view { errorInfo.sqlState }))
+    if (!isBrokenResultSet && !std::ranges::contains(StalePreparedStatementStates, std::string_view { errorInfo.sqlState }))
         return false;
 
     SqlLogger::GetLogger().OnWarning(std::format(

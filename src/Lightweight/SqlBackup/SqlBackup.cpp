@@ -12,6 +12,7 @@
 #include "../TracyProfiler.hpp"
 #include "../Zip/ZipArchive.hpp"
 #include "../Zip/ZipPath.hpp"
+#include "ArchiveAdaption.hpp"
 #include "Backup.hpp"
 #include "ChunkPlanner.hpp"
 #include "Common.hpp"
@@ -556,9 +557,8 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
         try
         {
             t["rows"] = static_cast<size_t>(
-                stmt
-                    .ExecuteDirectScalar<int64_t>(std::format(
-                        "SELECT COUNT(*) FROM {}", detail::FormatTableName(multiSchema ? table.schema : schema, table.name)))
+                stmt.ExecuteDirectScalar<int64_t>(
+                        std::format("SELECT COUNT(*) FROM {}", detail::SourceTableReference(conn.QueryFormatter(), table)))
                     .value_or(0));
         }
         catch (...)
@@ -581,7 +581,13 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
                                   { "always", col.identity->generatedAlways } };
             if (!col.defaultValue.empty())
                 c["default_value"] = col.defaultValue;
+            if (!col.collation.empty())
+                c["collation"] = col.collation;
             auto const& type = col.type;
+            if (col.holdsForeignValues
+                || (detail::IsReadVerbatim(conn.QueryFormatter(), col)
+                    && !std::holds_alternative<SqlColumnTypeDefinitions::Real>(type)))
+                c["verbatim_values"] = true;
             if (std::holds_alternative<SqlColumnTypeDefinitions::Integer>(type))
                 c["type"] = "integer";
             else if (std::holds_alternative<SqlColumnTypeDefinitions::Bigint>(type))
@@ -637,6 +643,8 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
                 c["size"] = std::get<SqlColumnTypeDefinitions::VarBinary>(type).size;
                 if (std::get<SqlColumnTypeDefinitions::VarBinary>(type).legacyLob)
                     c["legacyLob"] = true;
+                if (std::get<SqlColumnTypeDefinitions::VarBinary>(type).rowVersion)
+                    c["row_version"] = true;
             }
             else if (std::holds_alternative<SqlColumnTypeDefinitions::Date>(type))
                 c["type"] = "date";
@@ -678,8 +686,15 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
             f["referenced_columns"] = fk.primaryKey.columns;
             f["on_delete"] = ForeignKeyActionName(fk.onDelete);
             f["on_update"] = ForeignKeyActionName(fk.onUpdate);
+            auto const& referenced = fk.primaryKey.table;
             if (multiSchema)
-                f["referenced_schema"] = fk.primaryKey.table.schema.empty() ? table.schema : fk.primaryKey.table.schema;
+                f["referenced_schema"] = referenced.schema.empty() ? table.schema : referenced.schema;
+            else if (!referenced.schema.empty() && referenced.schema != table.schema
+                     && std::ranges::none_of(tables, [&](SqlSchema::Table const& other) {
+                            return other.schema == referenced.schema && other.name == referenced.table;
+                        }))
+                // The key leaves the archive, whose tables all go into one schema.
+                f["referenced_schema"] = referenced.schema;
             t["foreign_keys"].push_back(f);
         }
 
@@ -966,6 +981,10 @@ void BackupSchemas(std::filesystem::path const& outputFile,
 
         progress.SetMaxTableNameLength(maxTableNameLength.load());
 
+        detail::AdaptTablesToArchive(stmt, completedTables, progress);
+        if (!backupSettings.schemaOnly)
+            detail::FindForeignValues(stmt, completedTables, progress);
+
         for (auto const& table: completedTables)
             WarnAboutUndescribed(table, progress);
 
@@ -1251,6 +1270,18 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
             col.required = !colJson.value("is_nullable", true);
             col.unique = colJson.value("is_unique", false);
             col.defaultValue = colJson.value("default_value", "");
+            col.collation = colJson.value("collation", "");
+            info.isVerbatimColumn.push_back(colJson.value("verbatim_values", false));
+
+            // An older archive holds the default of a PostgreSQL SERIAL column.
+            if (col.defaultValue.contains("nextval("))
+            {
+                col.defaultValue.clear();
+                if (isPk)
+                    col.primaryKey = SqlPrimaryKeyType::AUTO_INCREMENT;
+                else if (!col.identity)
+                    col.identity = SqlIdentityDefinition {};
+            }
 
             auto const typeStr = colJson.at("type").get<std::string>();
 
@@ -1287,7 +1318,8 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
             {
                 auto s = colJson.value<size_t>("size", 8192);
                 col.type = SqlColumnTypeDefinitions::VarBinary { .size = s ? s : 65535,
-                                                                 .legacyLob = colJson.value("legacyLob", false) };
+                                                                 .legacyLob = colJson.value("legacyLob", false),
+                                                                 .rowVersion = colJson.value("row_version", false) };
             }
             else if (typeStr == "date")
                 col.type = SqlColumnTypeDefinitions::Date {};
@@ -1664,6 +1696,7 @@ namespace
     [[nodiscard]] std::size_t CountUnrestoredTables(RestoreReport const& report)
     {
         auto tables = std::set<std::string_view>(report.incompleteTables.begin(), report.incompleteTables.end());
+        tables.insert(report.refusedTables.begin(), report.refusedTables.end());
         for (auto const& table: report.tables)
         {
             if (table.tableFailure.has_value())
@@ -1878,7 +1911,7 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         return {};
     }
 
-    std::string const effectiveSchema = !schema.empty() ? schema : StringValue(metadata, "schema_name");
+    std::string effectiveSchema = !schema.empty() ? schema : StringValue(metadata, "schema_name");
 
     // Load checksums if available
     std::map<std::string, std::string> checksums;
@@ -1985,7 +2018,7 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     }
     auto const refusedReport = [&refusedTables] {
         auto report = RestoreReport {};
-        report.incompleteTables = refusedTables;
+        report.refusedTables = refusedTables;
         return report;
     };
     if (tableMap.empty() && !refusedTables.empty())
@@ -2028,6 +2061,23 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
             for (auto& [directory, key]: chunkTables)
                 key = tableMap.at(key).name;
             tableMap = std::move(*flattened);
+        }
+    }
+
+    // The tables go into another database than they come from, perhaps. One that cannot be asked is reported below.
+    if (SqlConnection probe { std::nullopt }; probe.Connect(connectionString))
+    {
+        auto const& target = probe.QueryFormatter();
+        if (schema.empty())
+            effectiveSchema = std::string { target.RestoredSchemaName(effectiveSchema) };
+        if (auto const adapted = detail::AdaptTablesToTarget(tableMap, sourceServerType, target, progress); !adapted)
+        {
+            progress.Update({ .state = Progress::State::Error,
+                              .tableName = "",
+                              .currentRows = 0,
+                              .totalRows = std::nullopt,
+                              .message = "Restore refused: " + adapted.error() });
+            return {};
         }
     }
 
@@ -2200,6 +2250,7 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     effectiveSettings.maxEntryBytes = restoreSettings.maxEntryBytes; // a limit, not a memory-derived tuning
 
     detail::FailedTables failedDataTables;
+    detail::FailedTables roundedColumns;
     detail::RestoreFailureLog failureLog;
     detail::RestoreContext ctx {
         .connectionString = connectionString,
@@ -2221,6 +2272,7 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         .failedTables = failedDataTables,
         .failureLog = failureLog,
         .sourceServerType = sourceServerType,
+        .roundedColumns = roundedColumns,
     };
 
     // All databases restore multi-threaded. (Historically MS SQL Server was clamped to a single
@@ -2254,7 +2306,7 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     for (auto const& tableName: chunksProcessed | std::views::keys)
         detail::SettleFailedTableRows(ctx, tableName);
     auto report = failureLog.Snapshot();
-    report.incompleteTables = refusedTables;
+    report.refusedTables = refusedTables;
 
     // Whether or not every row went in: the next insert must not meet a value that is there.
     detail::FinishLoadingIdentityColumns(connectionString, effectiveSchema, filteredTableMap, progress);

@@ -3,9 +3,8 @@
 // Regression tests for the backup and restore findings of the bug review (#732). The number in a test's comment is
 // the finding's.
 
-#include "../UniqueTempPath.hpp"
 #include "../Utils.hpp"
-#include "TestHelpers.hpp"
+#include "BackupRegressionSupport.hpp"
 
 #include <Lightweight/SqlBackup.hpp>
 #include <Lightweight/SqlConnection.hpp>
@@ -26,103 +25,9 @@
 
 using namespace Lightweight;
 using namespace std::string_literals;
+using SqlBackup::Tests::BackupRegressionFixture;
 using SqlBackup::Tests::RecordingProgressManager;
 using SqlBackup::Tests::ScopedFileRemoved;
-
-namespace
-{
-
-/// A database whose tables a test makes with SQL of its own, and one archive.
-class BackupRegressionFixture: public SqlTestFixture
-{
-  public:
-    BackupRegressionFixture():
-        _archive { UniqueTempPath("backup-regression", ".zip") },
-        _cleanup { _archive }
-    {
-    }
-
-    [[nodiscard]] static SqlServerType Server()
-    {
-        return SqlConnection {}.ServerType();
-    }
-
-    /// Whether the tests run on @p server.
-    [[nodiscard]] static bool Runs(SqlServerType server)
-    {
-        return Server() == server;
-    }
-
-    static void Execute(std::vector<std::string> const& statements)
-    {
-        auto stmt = SqlStatement {};
-        for (auto const& sql: statements)
-            (void) stmt.ExecuteDirect(sql);
-    }
-
-    template <typename T = int64_t>
-    [[nodiscard]] static T Scalar(std::string_view sql)
-    {
-        return SqlStatement {}.ExecuteDirectScalar<T>(sql).value_or(T {});
-    }
-
-    /// Backs up into the archive and returns the errors it reported.
-    [[nodiscard]] std::vector<std::string> Backup(std::string const& filter = "*", unsigned jobs = 1) const
-    {
-        auto progress = RecordingProgressManager {};
-        SqlBackup::Backup(_archive, SqlConnection::DefaultConnectionString(), jobs, progress, {}, filter);
-        return Errors(progress);
-    }
-
-    /// Restores the archive and returns the errors it reported.
-    [[nodiscard]] std::vector<std::string> Restore(std::string const& filter = "*") const
-    {
-        auto progress = RecordingProgressManager {};
-        (void) SqlBackup::Restore(_archive, SqlConnection::DefaultConnectionString(), 1, progress, {}, filter);
-        return Errors(progress);
-    }
-
-    /// Backs up everything and restores it over the original tables; both must succeed.
-    void RoundTrip() const
-    {
-        CHECK(Backup().empty());
-        CHECK(Restore().empty());
-    }
-
-    [[nodiscard]] static SqlSchema::Table Read(std::string_view name)
-    {
-        auto stmt = SqlStatement {};
-        auto const tables = SqlSchema::ReadAllTables(stmt, stmt.Connection().DatabaseName(), "");
-        auto const found = std::ranges::find(tables, name, &SqlSchema::Table::name);
-        REQUIRE(found != tables.end());
-        return *found;
-    }
-
-    /// @return The archive the test writes.
-    [[nodiscard]] std::filesystem::path const& Archive() const noexcept
-    {
-        return _archive;
-    }
-
-  private:
-    [[nodiscard]] static std::vector<std::string> Errors(RecordingProgressManager const& progress)
-    {
-        auto errors = std::vector<std::string> {};
-        for (auto const& [state, message]: std::views::zip(progress.states, progress.messages))
-            if (state == SqlBackup::Progress::State::Error)
-                errors.push_back(message);
-        return errors;
-    }
-
-    std::filesystem::path _archive;
-    ScopedFileRemoved _cleanup;
-};
-
-} // namespace
-
-#define ONLY_ON(server) \
-    if (!Runs(server))  \
-    SKIP("this finding is about another database system")
 
 // ------------------------------------------------------------------------------------------------ SQLite
 

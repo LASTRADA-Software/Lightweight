@@ -15,6 +15,8 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <format>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -51,6 +53,32 @@ class SqlBinary final: public std::vector<uint8_t>
     /// unused, so the type has the same layout in every build.
     [[maybe_unused]] mutable SqlIndicator _indicator = 0;
 };
+
+} // namespace Lightweight
+
+/// Formats the bytes as SqlDynamicBinary does: printable ASCII characters as they are, others as `\xHH`.
+template <>
+struct std::formatter<Lightweight::SqlBinary>: std::formatter<std::string>
+{
+    /// @param value The bytes.
+    /// @param ctx The context to write to.
+    /// @return The end of what is written.
+    auto format(Lightweight::SqlBinary const& value, format_context& ctx) const
+    {
+        auto text = std::string {};
+        for (auto const byte: value)
+        {
+            if (byte >= 0x20 && byte <= 0x7E)
+                text += static_cast<char>(byte);
+            else
+                text += std::format("\\x{:02X}", byte);
+        }
+        return std::formatter<std::string>::format(text, ctx);
+    }
+};
+
+namespace Lightweight
+{
 
 template <>
 struct SqlDataBinder<SqlBinary>

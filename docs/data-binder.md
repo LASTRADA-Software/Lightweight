@@ -535,10 +535,11 @@ value obtained by fetching (i.e. one whose mantissa arrived intact):
 | `ToUnscaledValue()` | up to `Precision` | Returns `Lightweight::Int128`. The only accessor that yields the raw integer. |
 | `ToString()` | up to `Precision` | Rendered from the unscaled integer, not by formatting a `long double`, so every digit survives on every toolchain. |
 | `ToLongDouble()` | 15 guaranteed; up to 19 in practice | Bounded by `long double`: at most 19 (x87 80-bit); **15 where `long double` is a `double`** (MSVC, Clang on Apple Silicon). |
-| `ToDouble()`, `operator<=>` | 15 | `std::numeric_limits<double>::digits10`. |
-| `ToFloat()`, `operator==` | **7** | `std::numeric_limits<float>::digits10`. `operator==` compares via `ToFloat()`, so `SqlNumeric<19, 4>` values `1234567890.1234` and `1234567890.9999` compare **equal**. Compare `ToUnscaledValue()` if you need exactness. |
+| `ToDouble()` | 15 | `std::numeric_limits<double>::digits10`. |
+| `ToFloat()` | **7** | `std::numeric_limits<float>::digits10`. |
+| `operator==`, `operator<=>` | up to `Precision` | Compare the unscaled integers, so different numbers never compare equal. `operator==` also takes a `SqlNumeric` of another scale: `1.5` equals `1.50`. |
 
-So `ToUnscaledValue()` and `ToString()` are exact to the declared precision everywhere,
+So the comparisons, `ToUnscaledValue()` and `ToString()` are exact to the declared precision everywhere,
 including MSVC; the floating-point accessors are not. If you need more than 15 digits out
 of a `SqlNumeric`, use one of those two rather than `ToDouble()`.
 

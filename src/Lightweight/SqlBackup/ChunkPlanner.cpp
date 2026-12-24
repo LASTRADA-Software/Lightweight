@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "../SqlQueryFormatter.hpp"
+#include "ArchiveAdaption.hpp"
 #include "ChunkPlanner.hpp"
 
 #include <algorithm>
@@ -66,7 +68,12 @@ bool TableIsArrayFetchable(SqlSchema::Table const& table, SqlServerType serverTy
     // its single-row path goes through TryParse — it stays single-row there.
     bool const guidIsNative = serverType == SqlServerType::POSTGRESQL || serverType == SqlServerType::MICROSOFT_SQL;
 
+    auto const* const formatter = SqlQueryFormatter::Get(serverType);
+
     auto const isSafe = [&](SqlSchema::Column const& column) {
+        // Text of a length the driver does not know.
+        if (column.holdsForeignValues || (formatter != nullptr && IsReadVerbatim(*formatter, column)))
+            return false;
         return std::visit(
             [&](auto const& t) -> bool {
                 using T = std::decay_t<decltype(t)>;
@@ -116,7 +123,8 @@ std::optional<std::string> SingleNumericPrimaryKey(SqlSchema::Table const& table
         return std::nullopt;
     auto const& pkName = table.primaryKeys.front();
     auto const isNumericPrimaryKey = [&](SqlSchema::Column const& column) {
-        return column.name == pkName
+        // A key that is no number is in no range of numbers.
+        return column.name == pkName && !column.holdsForeignValues
                && std::visit(
                    [](auto const& t) -> bool {
                        using T = std::decay_t<decltype(t)>;

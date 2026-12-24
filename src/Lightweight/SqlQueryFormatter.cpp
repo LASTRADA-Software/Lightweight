@@ -76,7 +76,8 @@ std::string SqlQueryFormatter::IndexName(std::string_view schema, std::string_vi
     constexpr std::string_view Suffix = "_index";
     if (schema.empty())
         return ShortenName(std::format("{}_{}", table, column), MaxConstraintNameLength - Suffix.size()).append(Suffix);
-    return ShortenName(std::format("{}_{}_{}", schema, table, column), MaxConstraintNameLength - Suffix.size()).append(Suffix);
+    return ShortenName(std::format("{}_{}_{}", schema, table, column), MaxConstraintNameLength - Suffix.size())
+        .append(Suffix);
 }
 
 std::string SqlQueryFormatter::ForeignKeyActionClauses(SqlForeignKeyAction onDelete,

@@ -56,20 +56,10 @@ struct BackupContext
 /// full precision, as the ODBC driver loses precision when reading DECIMAL as SQL_C_CHAR.
 ///
 /// @param formatter The SQL query formatter for the database.
-/// @param serverType The type of database server.
-/// @param schema The schema name.
-/// @param tableName The table name.
-/// @param columns The table columns.
-/// @param primaryKeys The primary key columns.
+/// @param table The table.
 /// @param offset The row offset for pagination.
 /// @return The SQL SELECT query string.
-std::string BuildSelectQueryWithOffset(SqlQueryFormatter const& formatter,
-                                       SqlServerType serverType,
-                                       std::string_view schema,
-                                       std::string const& tableName,
-                                       std::vector<SqlSchema::Column> const& columns,
-                                       std::vector<std::string> const& primaryKeys,
-                                       size_t offset);
+std::string BuildSelectQueryWithOffset(SqlQueryFormatter const& formatter, SqlSchema::Table const& table, size_t offset);
 
 /// Queries the inclusive [MIN(pk), MAX(pk)] bounds of @p table's @p pkColumn.
 /// @param stmt The statement to execute the scalar queries on.

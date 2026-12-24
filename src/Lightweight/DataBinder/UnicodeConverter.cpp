@@ -120,8 +120,8 @@ bool detail::IsValidUtf8(std::string_view text) noexcept
     while (!text.empty())
     {
         auto const lead = static_cast<unsigned char>(text.front());
-        auto const sequence = std::ranges::find_if(
-            Sequences, [lead](Sequence const& s) { return s.firstLead <= lead && lead <= s.lastLead; });
+        auto const sequence =
+            std::ranges::find_if(Sequences, [lead](Sequence const& s) { return s.firstLead <= lead && lead <= s.lastLead; });
         if (sequence == Sequences.end() || text.size() < sequence->length)
             return false;
         if (sequence->length > 1)

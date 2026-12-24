@@ -380,7 +380,7 @@ void StandardProgressManager::PrintLine(int lineIndex, SqlBackup::Progress const
     auto const timeStr = FormatElapsed(elapsed);
 
     // Icon + Time + Name + Bar + Load + Message
-    _output->writeRaw(
+    _output->WriteFittingLine(
         std::format("{} {} {:<{}} {}{} {}", statusIcon, timeStr, p.tableName, _maxTableNameLength, bar, load, p.message));
     _output->moveDown(linesUp);
     _output->carriageReturn();
@@ -541,7 +541,7 @@ void StandardProgressManager::PrintSummaryLine()
     auto const elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - _startTime);
     auto const timeStr = FormatElapsed(elapsed);
 
-    _output->writeRaw(std::format(
+    _output->WriteFittingLine(std::format(
         "📊 {} {:<{}} {}{:5.2f}% ({}, ETA: {})", timeStr, "progress ", _maxTableNameLength, bar, pct, rateStr, etaStr));
 
     _output->moveDown(linesUp);

@@ -446,6 +446,16 @@ Finally, compile and run the example
 cmake --build build && ./build/src/examples/example
 ```
 
+A few properties of the generated records follow from the schema:
+
+- A single-column primary key that the database counts up is `PrimaryKey::ServerSideAutoIncrement`. Another integer or
+  GUID key is `PrimaryKey::AutoAssign`, and any other key `PrimaryKey::Manual`. The `PrimaryKeyAssignment` setting
+  overrides that.
+- Of tables with the same name in several schemas, the one in the connection's default schema keeps the name. The
+  records of the others are called `<schema>_<table>`, and the report lists them. A record for a table outside the
+  default schema names the schema in its `TableName`.
+- A `DECIMAL` of more than 19 digits, or a PostgreSQL `NUMERIC` without a precision, becomes a `SqlDynamicNumeric`.
+
 `ddl2cpp` also infers relationships from the schema's foreign keys — see
 [ddl2cpp-relation-generation.md](docs/ddl2cpp-relation-generation.md).
 

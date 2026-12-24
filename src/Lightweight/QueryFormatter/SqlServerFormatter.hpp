@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "../AsciiCase.hpp"
 #include "../DataBinder/UnicodeConverter.hpp"
 #include "../SqlQueryFormatter.hpp"
 #include "SQLiteFormatter.hpp"
@@ -79,6 +80,95 @@ class SqlServerQueryFormatter final: public SQLiteQueryFormatter
             timestamp != nullptr && timestamp->withTimeZone)
             return std::format("CONVERT(VARCHAR(34), {}, 121)", quotedColumn);
         return {};
+    }
+
+    /// Undoes the SQLite formatter's answer: every value of a column has its type.
+    [[nodiscard]] std::string VerbatimColumnExpression(std::string_view /*quotedColumn*/) const override
+    {
+        return {};
+    }
+
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] std::string ForeignValuesCondition(SqlColumnTypeDefinition const& /*type*/,
+                                                     std::string_view /*quotedColumn*/) const override
+    {
+        return {};
+    }
+
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] bool AcceptsForeignValues(SqlColumnTypeDefinition const& /*type*/) const noexcept override
+    {
+        return false;
+    }
+
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] bool StoresExactDecimals() const noexcept override
+    {
+        return true;
+    }
+
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] bool IntegerPrimaryKeyCountsUp() const noexcept override
+    {
+        return false;
+    }
+
+    [[nodiscard]] std::string CurrentSchemaQuery() const override
+    {
+        return "SELECT SCHEMA_NAME()";
+    }
+
+    [[nodiscard]] std::string UndescribedPropertiesQuery() const override
+    {
+        return "SELECT SCHEMA_NAME(t.schema_id), t.name, f.finding FROM sys.tables AS t JOIN ("
+               "SELECT parent_object_id AS id, CONCAT('the constraint \"', name, '\", CHECK ', definition, "
+               "', is not archived') AS finding FROM sys.check_constraints "
+               "UNION ALL SELECT i.object_id, CONCAT('the index \"', i.name, '\" is archived without its INCLUDE columns') "
+               "FROM sys.indexes AS i WHERE i.type IN (1, 2) AND EXISTS (SELECT 1 FROM sys.index_columns AS ic "
+               "WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1) "
+               "UNION ALL SELECT object_id, CONCAT('the ', LOWER(type_desc), ' index \"', name, "
+               "'\" is not archived as such') FROM sys.indexes WHERE type NOT IN (0, 1, 2) "
+               "UNION ALL SELECT object_id, CONCAT('the column \"', name, '\" has the type time(', scale, "
+               "'), which is archived without its precision') FROM sys.columns "
+               "WHERE system_type_id = TYPE_ID('time') AND scale <> 7 "
+               "UNION ALL SELECT object_id, 'the table is system-versioned, which its restored copy is not' "
+               "FROM sys.tables WHERE OBJECTPROPERTY(object_id, 'TableTemporalType') = 2"
+               ") AS f ON f.id = t.object_id ORDER BY 1, 2, 3";
+    }
+
+    [[nodiscard]] bool DefaultDrawsFromSequence(std::string_view expression) const override
+    {
+        return detail::ToAsciiLower(expression).contains("next value for");
+    }
+
+    [[nodiscard]] std::string_view CommonDefaultLiteral(CommonDefault value) const noexcept override
+    {
+        switch (value)
+        {
+            case CommonDefault::CurrentTimestamp:
+                return "SYSDATETIME()";
+            case CommonDefault::CurrentUtcTimestamp:
+                return "SYSUTCDATETIME()";
+            case CommonDefault::CurrentDate:
+                return "CONVERT(DATE, GETDATE())";
+            case CommonDefault::CurrentTime:
+                return "CONVERT(TIME, GETDATE())";
+            case CommonDefault::NewUuid:
+                return "NEWID()";
+        }
+        return {};
+    }
+
+    [[nodiscard]] std::string_view SystemPeriodDefault(bool isEnd) const noexcept override
+    {
+        return isEnd ? "'9999-12-31 23:59:59'" : "SYSUTCDATETIME()";
+    }
+
+    /// `public` is a role of every SQL Server database, so that no schema can have the name. Both are where a table
+    /// goes that names no schema.
+    [[nodiscard]] std::string_view RestoredSchemaName(std::string_view schema) const noexcept override
+    {
+        return schema == "public" ? std::string_view { "dbo" } : schema;
     }
 
     [[nodiscard]] bool DistinguishesNarrowAndWideText() const noexcept override
@@ -168,6 +258,18 @@ EXEC sp_executesql @sql;)",
                 StringLiteral(tableName),
                 schemaFilter));
         }
+
+        // Neither a system-versioned table nor its history can be dropped while they belong together.
+        if (cascade && ifExists)
+            result.emplace_back(std::format(
+                R"(DECLARE @id INT = OBJECT_ID({}), @versioned NVARCHAR(MAX);
+IF OBJECTPROPERTY(@id, 'TableTemporalType') IN (1, 2)
+BEGIN
+    EXEC sp_executesql N'SELECT @versioned = QUOTENAME(SCHEMA_NAME(schema_id)) + ''.'' + QUOTENAME(name) FROM sys.tables WHERE temporal_type = 2 AND @id IN (object_id, history_table_id)', N'@id INT, @versioned NVARCHAR(MAX) OUTPUT', @id, @versioned OUTPUT;
+    SET @versioned = N'ALTER TABLE ' + @versioned + N' SET (SYSTEM_VERSIONING = OFF)';
+    EXEC sp_executesql @versioned;
+END;)",
+                StringLiteral(FormatTableName(schemaName, tableName))));
 
         // Then drop the table
         if (ifExists)
@@ -579,8 +681,8 @@ EXEC sp_executesql @sql;)",
                                                   std::string_view tableJoins,
                                                   std::string_view whereCondition) const override
     {
-        auto query = SQLiteQueryFormatter::SelectCountDistinct(
-            fields, fromTable, fromTableAlias, tableJoins, whereCondition);
+        auto query =
+            SQLiteQueryFormatter::SelectCountDistinct(fields, fromTable, fromTableAlias, tableJoins, whereCondition);
         auto const count = CountSelectedColumns(fields);
         if (!count || *count < 2)
             return query;
@@ -650,6 +752,8 @@ EXEC sp_executesql @sql;)",
                               [](VarBinary const& type) -> std::string {
                                   if (type.legacyLob)
                                       return "IMAGE";
+                                  if (type.rowVersion)
+                                      return "ROWVERSION";
                                   return SizedType("VARBINARY", type.size, 8000);
                               },
                               [](Varchar const& type) -> std::string {
@@ -661,10 +765,22 @@ EXEC sp_executesql @sql;)",
                           type);
     }
 
+    /// Whether @p name can be a collation: these are no quoted identifiers, and a backup archive names some.
+    /// @param name The name.
+    /// @return False for an empty name, too.
+    [[nodiscard]] static constexpr bool IsCollationName(std::string_view name) noexcept
+    {
+        return !name.empty() && std::ranges::all_of(name, [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+        });
+    }
+
     [[nodiscard]] std::string BuildColumnDefinition(SqlColumnDeclaration const& column) const override
     {
         std::stringstream sqlQueryString;
         sqlQueryString << QuoteIdentifier(column.name) << ' ' << ColumnType(column.type);
+        if (IsCollationName(column.collation) && IsCharacterType(column.type))
+            sqlQueryString << " COLLATE " << column.collation;
 
         if (column.required)
             sqlQueryString << " NOT NULL";
@@ -827,7 +943,6 @@ EXEC sp_executesql @sql;)",
         return result;
     }
 
-  private:
     /// @brief The T-SQL expression of the `WITH (...)` clause that repeats the options of the index `i`, a row of
     /// `sys.indexes`: fill factor, padding, duplicate handling, locking, statistics and compression.
     static constexpr std::string_view IndexOptionsExpression =
@@ -842,6 +957,7 @@ EXEC sp_executesql @sql;)",
         " AND p.index_id = i.index_id) WHEN 1 THEN N', DATA_COMPRESSION = ROW' WHEN 2 THEN N', DATA_COMPRESSION = PAGE'"
         " ELSE N'' END + N')'";
 
+  private:
     /// @brief The condition that `ALTER COLUMN` to @p type only makes a text or binary column longer, which SQL Server
     /// does without touching its indexes and its default.
     /// @param type The new type.
@@ -853,18 +969,41 @@ EXEC sp_executesql @sql;)",
         auto const condition = [](std::string_view name, std::size_t size, std::size_t limit, std::size_t bytes) {
             if (size == 0 || size > limit)
                 return std::string {};
-            return std::format(
-                "TYPE_NAME(c.system_type_id) = N'{}' AND c.max_length BETWEEN 0 AND {}", name, size * bytes);
+            return std::format("TYPE_NAME(c.system_type_id) = N'{}' AND c.max_length BETWEEN 0 AND {}", name, size * bytes);
         };
-        return std::visit(detail::overloaded {
-                              [&](Varchar const& text) { return condition("varchar", text.size, MaxVarcharLength, 1); },
-                              [&](NVarchar const& text) {
-                                  return condition("nvarchar", text.size, SqlOptimalMaxColumnSize, 2);
-                              },
-                              [&](VarBinary const& data) { return condition("varbinary", data.size, 8000, 1); },
-                              [](auto const&) { return std::string {}; },
-                          },
-                          type);
+        return std::visit(
+            detail::overloaded {
+                [&](Varchar const& text) { return condition("varchar", text.size, MaxVarcharLength, 1); },
+                [&](NVarchar const& text) { return condition("nvarchar", text.size, SqlOptimalMaxColumnSize, 2); },
+                [&](VarBinary const& data) { return condition("varbinary", data.size, 8000, 1); },
+                [](auto const&) { return std::string {}; },
+            },
+            type);
+    }
+
+    /// @brief The statement that changes the type of a column within the batch of WithoutColumnDependents().
+    ///
+    /// `ALTER COLUMN` gives a text column the collation of the database unless it names one, so the statement repeats the
+    /// one that the column has, which is known when it runs.
+    /// @param table The quoted name of the table.
+    /// @param command The column and its new type.
+    /// @param number The number of the command in its batch, which keeps the variables apart.
+    /// @return The statement.
+    [[nodiscard]] std::string AlterColumnStatement(std::string_view table,
+                                                   SqlAlterTableCommands::AlterColumn const& command,
+                                                   int number) const
+    {
+        auto const type = std::format(
+            "ALTER TABLE {} ALTER COLUMN {} {}", table, QuoteIdentifier(command.columnName), ColumnType(command.columnType));
+        auto const* const nullable = command.nullable == SqlNullable::NotNull ? " NOT NULL;" : " NULL;";
+        if (!IsCharacterType(command.columnType))
+            return type + nullable;
+        return std::format("DECLARE @alter{0} NVARCHAR(MAX) = {1} + ISNULL(N' COLLATE ' + (SELECT c.collation_name"
+                           " FROM sys.columns AS c WHERE c.object_id = OBJECT_ID(@table{0}) AND c.name = @column{0}), N'')"
+                           " + N'{2}';\nEXEC sp_executesql @alter{0};",
+                           number,
+                           StringLiteral(type),
+                           nullable);
     }
 
     /// @brief A T-SQL batch that takes the default and the indexes off a column, which otherwise keep the server from
@@ -922,9 +1061,10 @@ EXEC sp_executesql @drop{0};
             IndexOptionsExpression,
             statement,
             // An index with a filter is only created with ANSI_WARNINGS, which the setting inside of the batch gives it.
-            restores ? std::format("\nSET @create{0} = N'SET ANSI_WARNINGS ON;' + @create{0};\nEXEC sp_executesql @create{0};",
-                                   number)
-                     : std::string {});
+            restores
+                ? std::format("\nSET @create{0} = N'SET ANSI_WARNINGS ON;' + @create{0};\nEXEC sp_executesql @create{0};",
+                              number)
+                : std::string {});
     }
 
   public:
@@ -964,11 +1104,7 @@ EXEC sp_executesql @drop{0};
                             schemaName,
                             tableName,
                             actualCommand.columnName,
-                            std::format("ALTER TABLE {} ALTER COLUMN {} {} {};",
-                                        FormatTableName(schemaName, tableName),
-                                        QuoteIdentifier(actualCommand.columnName),
-                                        ColumnType(actualCommand.columnType),
-                                        actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL"),
+                            AlterColumnStatement(FormatTableName(schemaName, tableName), actualCommand, currentCommand),
                             &actualCommand.columnType,
                             currentCommand);
                     },

@@ -105,6 +105,21 @@ enum class RestoreSession : std::uint8_t
     AddForeignKeys,
 };
 
+/// A value of a column default that every dialect has, but under a name of its own.
+enum class CommonDefault : std::uint8_t
+{
+    /// The date and time of the session.
+    CurrentTimestamp,
+    /// The date and time in UTC.
+    CurrentUtcTimestamp,
+    /// The date of the session.
+    CurrentDate,
+    /// The time of the session.
+    CurrentTime,
+    /// A new UUID.
+    NewUuid,
+};
+
 /// The forms of column default a dialect accepts from an untrusted source, a backup archive (see
 /// SqlQueryFormatter::ColumnDefaultProblem()): a value, optionally within parentheses, and nothing after it.
 ///
@@ -606,7 +621,8 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// One row per column: 1 the name, 2 whether the column is computed from others (0/1), 3 how it counts itself up
     /// (0 not, 1 unless the insert gives a value, 2 always), 4 the first value and 5 the step of that (NULL for none),
     /// 6 whether its type has a length or a precision that the declaration leaves out (0/1), 7 the declared digits after
-    /// the second of a timestamp (NULL for none).
+    /// the second of a timestamp (NULL for none), 8 the type as it is declared where the driver may describe another one
+    /// (NULL otherwise), 9 whether the default draws from a sequence that belongs to the column (0/1).
     /// @param schema The schema of the table; empty for the default one.
     /// @param table The table.
     /// @return The query; empty when there is nothing to add for this dialect.
@@ -632,6 +648,119 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @return The expression; empty to read the column as it is.
     [[nodiscard]] virtual std::string LosslessColumnExpression([[maybe_unused]] SqlColumnTypeDefinition const& type,
                                                                [[maybe_unused]] std::string_view quotedColumn) const
+    {
+        return {};
+    }
+
+    /// @brief The expression a backup reads a column with whose values its type cannot represent (see
+    /// @ref ForeignValuesCondition): as text that the database reads as the same value again.
+    /// @param quotedColumn The quoted column name.
+    /// @return The expression; empty where every value of a column has its type.
+    [[nodiscard]] virtual std::string VerbatimColumnExpression([[maybe_unused]] std::string_view quotedColumn) const
+    {
+        return {};
+    }
+
+    /// @brief The condition for a row whose value in a column is none that the column's type stands for elsewhere: SQLite
+    /// stores a text in an INTEGER column, PostgreSQL the date `infinity`.
+    /// @param type The type of the column.
+    /// @param quotedColumn The quoted column name.
+    /// @return The condition; empty when there can be no such value.
+    [[nodiscard]] virtual std::string ForeignValuesCondition([[maybe_unused]] SqlColumnTypeDefinition const& type,
+                                                             [[maybe_unused]] std::string_view quotedColumn) const
+    {
+        return {};
+    }
+
+    /// @brief Whether a column of a type stores a value that its type does not represent (see
+    /// @ref ForeignValuesCondition) when it is given as text.
+    /// @param type The type of the column.
+    /// @return Whether it does.
+    [[nodiscard]] virtual bool AcceptsForeignValues([[maybe_unused]] SqlColumnTypeDefinition const& type) const noexcept
+    {
+        return false;
+    }
+
+    /// @brief Whether a decimal keeps all its digits in the database. SQLite stores one as a `double`.
+    /// @return Whether it does.
+    [[nodiscard]] virtual bool StoresExactDecimals() const noexcept
+    {
+        return true;
+    }
+
+    /// @brief How a FROM clause names a table to read the rows it holds itself, without those of tables that inherit
+    /// from it.
+    /// @param table The quoted table name.
+    /// @return The reference; @p table where tables do not inherit.
+    [[nodiscard]] virtual std::string OwnRowsReference(std::string_view table) const
+    {
+        return std::string { table };
+    }
+
+    /// @brief Builds a query that lists the tables that inherit from another one, for a backup.
+    ///
+    /// One row per pair: 1 the schema and 2 the name of the inheriting table, 3 the schema and 4 the name of the table
+    /// it inherits from, 5 whether the first is a partition of the second (0/1).
+    /// @return The query; empty where tables do not inherit.
+    [[nodiscard]] virtual std::string InheritanceQuery() const
+    {
+        return {};
+    }
+
+    /// @brief Builds a query that lists what the tables of the database have that SqlSchema does not describe, for a
+    /// backup, whose archive lacks it.
+    ///
+    /// One row per finding: 1 the schema (empty where the dialect has none), 2 the table, 3 a sentence about it.
+    /// @return The query; empty when there is nothing to look for.
+    [[nodiscard]] virtual std::string UndescribedPropertiesQuery() const
+    {
+        return {};
+    }
+
+    /// @brief Whether a column default draws from a sequence, which is an object of its own.
+    /// @param expression The default as SQL text.
+    /// @return Whether the default needs a sequence that the table does not bring itself.
+    [[nodiscard]] virtual bool DefaultDrawsFromSequence([[maybe_unused]] std::string_view expression) const
+    {
+        return false;
+    }
+
+    /// @brief How this dialect writes a value that the others write otherwise, as a column default.
+    /// @param value The value.
+    /// @return The SQL text; empty when the dialect has no such value.
+    [[nodiscard]] virtual std::string_view CommonDefaultLiteral([[maybe_unused]] CommonDefault value) const noexcept
+    {
+        return {};
+    }
+
+    /// @brief The default that gives a column what the database fills in by itself for a bound of a row's validity in a
+    /// system-versioned table.
+    /// @param isEnd Whether it is the bound until which the row is valid.
+    /// @return The default as SQL text; empty for a dialect without such tables.
+    [[nodiscard]] virtual std::string_view SystemPeriodDefault([[maybe_unused]] bool isEnd) const noexcept
+    {
+        return {};
+    }
+
+    /// @brief The schema that the tables of a schema of another database are restored into.
+    /// @param schema The schema a backup archive names.
+    /// @return The schema of this database; @p schema unless it cannot have one of that name.
+    [[nodiscard]] virtual std::string_view RestoredSchemaName(std::string_view schema) const noexcept
+    {
+        return schema;
+    }
+
+    /// @brief Whether a table's sole primary key counts itself up when it is an `INTEGER`, whatever its declaration says,
+    /// as the row number of SQLite does.
+    /// @return Whether it does.
+    [[nodiscard]] virtual bool IntegerPrimaryKeyCountsUp() const noexcept
+    {
+        return false;
+    }
+
+    /// @brief Builds the query for the schema that a name without one stands for on the connection.
+    /// @return The query; empty where tables have no schemas.
+    [[nodiscard]] virtual std::string CurrentSchemaQuery() const
     {
         return {};
     }

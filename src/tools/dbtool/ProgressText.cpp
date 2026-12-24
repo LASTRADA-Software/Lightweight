@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "ProgressText.hpp"
+#include "TextColumns.hpp"
 
 #include <format>
 #include <iostream>
@@ -24,6 +25,18 @@ void OStreamTerminalOutput::writeToDestination(std::string_view bytes)
 {
     _out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     _out.flush();
+}
+
+void OStreamTerminalOutput::WriteFittingLine(std::string_view line)
+{
+    // Only the process's standard output has a width to ask for.
+    if (!isTerminal() || &_out != &std::cout)
+    {
+        writeRaw(line);
+        return;
+    }
+    updateDimensions(); // The window may have been resized.
+    writeRaw(CutToColumns(line, columns()));
 }
 
 ProgressDestination DestinationOf(std::ostream const& out)

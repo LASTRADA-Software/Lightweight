@@ -149,3 +149,98 @@ TEST_CASE("The example includes the generated files and escapes its strings", "[
     CHECK(printer.TableIncludes().contains("#include \"OrderLine.hpp\""));
     CHECK(CxxModelPrinter::StringLiteral(R"(Server=.\SQL;Pwd="x")") == R"("Server=.\\SQL;Pwd=\"x\"")");
 }
+
+// The findings of the second bug review (#734) start here.
+
+// Finding 11 of #734
+TEST_CASE("A member named like the record it refers to names that record from the global namespace on",
+          "[CxxModelPrinter][regression]")
+{
+    auto const customer = Table { .schema = {}, .name = "customer", .columns = { Id() }, .primaryKeys = { "id" } };
+    auto const tables =
+        std::vector { customer, Child("orders", "customer_id", Key("orders", "customer_id", "customer", "id")) };
+    auto printer = Printed(tables);
+
+    auto const inNamespace = printer.HeaderFileForTheTable("Shop", "orders");
+    CAPTURE(inNamespace);
+    CHECK(inNamespace.contains("Light::BelongsTo<&::Shop::customer::id"));
+    CHECK(printer.HeaderFileForTheTable("", "orders").contains("Light::BelongsTo<&::customer::id"));
+    // The member of the parent has another name than the record of the child.
+    CHECK(printer.HeaderFileForTheTable("Shop", "customer").find('\x01') == std::string::npos);
+
+    // A member with a name of its own leaves the name of the record as it was.
+    auto other = Printed({ customer, Child("orders", "buyer", Key("orders", "buyer", "customer", "id")) });
+    CHECK(other.HeaderFileForTheTable("Shop", "orders").contains("Light::BelongsTo<&customer::id"));
+}
+
+// Finding 37 of #734
+TEST_CASE("A decimal of any precision is a type that compiles", "[CxxModelPrinter][regression]")
+{
+    auto const typeOf = [](Decimal const& type) {
+        return CxxModelPrinter::MakeType({ .name = "x", .type = type, .isNullable = false }, "t", false, {}, 100);
+    };
+    CHECK(typeOf({ .precision = 19, .scale = 4 }) == "Light::SqlNumeric<19, 4>");
+    CHECK(typeOf({ .precision = 20, .scale = 4 }) == "Light::SqlDynamicNumeric");
+    CHECK(typeOf({ .precision = 0, .scale = 0 }) == "Light::SqlDynamicNumeric");
+    STATIC_CHECK(Lightweight::FieldElementType<Lightweight::SqlDynamicNumeric>);
+    STATIC_CHECK(Lightweight::FieldElementType<Lightweight::SqlTrimmedWideFixedString<1>>); // finding 36
+    CHECK(CxxModelPrinter::MakeDecimalPrecisionNote({ .name = "x", .type = Decimal {}, .isNullable = false })
+              .contains("DECIMAL without a precision"));
+}
+
+// Finding 38 of #734
+TEST_CASE("Tables of the same name in two schemas each get a record", "[CxxModelPrinter][regression]")
+{
+    auto const inSchema = [](std::string schema, std::string name) {
+        return Table { .schema = std::move(schema), .name = std::move(name), .columns = { Id() }, .primaryKeys = { "id" } };
+    };
+    auto key = Key("invoice", "buyer", "customer", "id");
+    key.foreignKey.table.schema = "sales";
+    key.primaryKey.table.schema = "sales";
+    auto invoice = Child("invoice", "buyer", key);
+    invoice.schema = "sales";
+
+    auto config = CxxModelPrinter::Config {};
+    config.defaultSchema = "public";
+    auto printer = Printed({ inSchema("sales", "customer"), inSchema("public", "customer"), invoice }, config);
+
+    auto const ofPublic = printer.HeaderFileForTheTable("N", "customer");
+    CAPTURE(ofPublic);
+    CHECK(ofPublic.contains("struct customer final"));
+    CHECK_FALSE(ofPublic.contains("TableName"));
+
+    auto const ofSales = printer.HeaderFileForTheTable("N", "sales_customer");
+    CAPTURE(ofSales);
+    CHECK(ofSales.contains("struct sales_customer final"));
+    CHECK(ofSales.contains(R"(TableName = "\"sales\".\"customer\"";)"));
+
+    // The key refers to the record of the table in its schema, and a table of its own name has the schema, too.
+    auto const ofInvoice = printer.HeaderFileForTheTable("N", "invoice");
+    CAPTURE(ofInvoice);
+    CHECK(ofInvoice.contains("Light::BelongsTo<&sales_customer::id"));
+    CHECK(ofInvoice.contains(R"(TableName = "\"sales\".\"invoice\"";)"));
+}
+
+// Finding 39 of #734
+TEST_CASE("Only a key that the database counts up is declared so", "[CxxModelPrinter][regression]")
+{
+    auto const memberOf = [](Column key, bool integerPrimaryKeyCountsUp = false) {
+        auto config = CxxModelPrinter::Config {};
+        config.integerPrimaryKeyCountsUp = integerPrimaryKeyCountsUp;
+        return Printed({ Table { .schema = {}, .name = "t", .columns = { std::move(key) }, .primaryKeys = { "id" } } },
+                       config)
+            .HeaderFileForTheTable("N", "t");
+    };
+    auto counted = Id();
+    counted.isAutoIncrement = true;
+    CHECK(memberOf(counted).contains("PrimaryKey::ServerSideAutoIncrement> id"));
+    CHECK(memberOf(Id()).contains("PrimaryKey::AutoAssign> id"));
+    CHECK(memberOf(Id(), true).contains("PrimaryKey::ServerSideAutoIncrement> id"));
+
+    auto uuid = Id();
+    uuid.type = Guid {};
+    CHECK(memberOf(uuid, true).contains("PrimaryKey::AutoAssign> id"));
+    auto text = Id();
+    text.type = Varchar { 10 };
+    CHECK(memberOf(text).contains("PrimaryKey::Manual> id"));
+}

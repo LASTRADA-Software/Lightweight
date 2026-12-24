@@ -428,8 +428,11 @@ std::expected<Configuration, std::string> LoadConfigFromFileAndCLI(std::string_v
     if (!config.outputDirectory.empty() && config.outputDirectory != "-")
     {
         auto const outputPath = std::filesystem::absolute(config.outputDirectory);
-        if (!std::filesystem::exists(outputPath))
-            std::filesystem::create_directories(outputPath);
+        auto error = std::error_code {};
+        std::filesystem::create_directories(outputPath, error);
+        if (error)
+            return std::unexpected(
+                std::format("Cannot create the output directory {}: {}", outputPath.string(), error.message()));
         config.outputDirectory = outputPath.string();
     }
 
@@ -540,6 +543,12 @@ int main(int argc, char const* argv[])
             });
     });
 
+    auto const& formatter = stmt.Connection().QueryFormatter();
+    auto const currentSchemaQuery = formatter.CurrentSchemaQuery();
+    auto const defaultSchema = currentSchemaQuery.empty()
+                                   ? std::string {}
+                                   : stmt.ExecuteDirectScalar<std::string>(currentSchemaQuery).value_or(std::string {});
+
     auto cxxModelPrinter = Lightweight::Tools::CxxModelPrinter { Lightweight::Tools::CxxModelPrinter::Config {
         .makeAliases = config.makeAliases,
         .formatType = config.formatType,
@@ -551,6 +560,8 @@ int main(int argc, char const* argv[])
         .sqlFixedStringMaxSize = config.sqlFixedStringMaxSize,
         .generateInstantiations = config.generateInstantiations,
         .instantiationTargetName = config.instantiationTargetName,
+        .defaultSchema = defaultSchema,
+        .integerPrimaryKeyCountsUp = formatter.IntegerPrimaryKeyCountsUp(),
     } };
 
     TimedExecution("Resolving Order and print tables", [&] { cxxModelPrinter.ResolveOrderAndPrintTable(tables); });

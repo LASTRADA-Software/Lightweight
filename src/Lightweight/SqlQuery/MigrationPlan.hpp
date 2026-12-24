@@ -310,6 +310,10 @@ struct SqlColumnDeclaration
     /// How the column counts itself up, for a column that does so without being the whole primary key, or that does not
     /// count 1, 2, 3, ... SQLite counts its integer primary key only and ignores this.
     std::optional<SqlIdentityDefinition> identity {};
+
+    /// The collation of a text column, by the name SQL Server knows it under; empty for the default of the database.
+    /// The other databases, which name their collations otherwise, ignore this.
+    std::string collation {};
 };
 
 /// @brief Represents a composite foreign key constraint.

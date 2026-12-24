@@ -30,6 +30,8 @@ class CxxModelPrinter
         std::vector<std::string> stripSuffixes = { "_id", "_nr" };
         bool makeAliases = false;
         FormatType formatType = FormatType::camelCase;
+        /// How a record gets its primary key. Of @c ServerSideAutoIncrement, a key that the database does not count up
+        /// itself gets @c AutoAssign if the DataMapper can make up a value of its type, else @c Manual.
         PrimaryKey primaryKeyAssignment = PrimaryKey::ServerSideAutoIncrement;
         ColumnNameOverrides columnNameOverrides;
         bool forceUnicodeTextColumns = false;
@@ -43,6 +45,12 @@ class CxxModelPrinter
         bool generateInstantiations = false;
         /// Name of the CMake library target emitted alongside the instantiation sources.
         std::string instantiationTargetName = "LightweightEntities";
+        /// The schema that a table name without one stands for. The records of tables in another one name it. Empty when
+        /// it is not known.
+        std::string defaultSchema {};
+        /// Whether the database counts an INTEGER primary key up that is not declared so; see
+        /// SqlQueryFormatter::IntegerPrimaryKeyCountsUp().
+        bool integerPrimaryKeyCountsUp = false;
     };
 
     explicit CxxModelPrinter(Config config) noexcept;
@@ -109,7 +117,10 @@ class CxxModelPrinter
     [[nodiscard]] std::optional<std::string> MapColumnNameOverride(SqlSchema::FullyQualifiedTableName const& tableName,
                                                                    std::string const& columnName) const;
 
-    void ResolveOrderAndPrintTable(std::vector<SqlSchema::Table> const& tables);
+    /// Prints the records of all tables of a database, each after those it needs.
+    /// @param schemaTables The tables. Of those with the same name in several schemas, the one in Config::defaultSchema,
+    ///                     or else the first, gives its record that name; the names of the others get the schema in front.
+    void ResolveOrderAndPrintTable(std::vector<SqlSchema::Table> const& schemaTables);
 
     /// @brief One inverse or through relation to emit on a record.
     ///
@@ -238,6 +249,23 @@ class CxxModelPrinter
     // The name of the member that was, or will be, generated for a column of a referenced table.
     [[nodiscard]] std::string ReferencedMemberName(std::string const& table, std::string const& column) const;
 
+    // The text of a record, in which the names of other records reach these; see RecordNameMark.
+    [[nodiscard]] static std::string WithRecordNames(std::string_view modelNamespace, TableInfo const& info);
+
+    // Gives each table a name of its own, in the foreign keys to it, too, and fills _databaseTables.
+    [[nodiscard]] std::vector<SqlSchema::Table> WithDistinctNames(std::vector<SqlSchema::Table> const& tables);
+
+    // The name in the database of a table that WithDistinctNames() may have renamed.
+    [[nodiscard]] std::string const& DatabaseTableName(std::string const& table) const;
+
+    struct DatabaseTable
+    {
+        std::string name;      //< Its name.
+        std::string reference; //< Its quoted name with the schema.
+    };
+
+    std::map<std::string, DatabaseTable> _databaseTables; // Those that a record has to name with the schema.
+    std::vector<std::string> _warningOnSharedTableName;
     std::map<std::string, TableInfo> _definitions;
     ForeignKeyColumns _plainForeignKeys; // Of the schema being printed; see ForeignKeysWithoutBelongsTo().
     Config _config;

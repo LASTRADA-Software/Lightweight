@@ -141,3 +141,15 @@ TEST_CASE("RestoreReportFormat: the restore block names tables, run-level proble
     CHECK(std::ranges::count(text, '\n') + 1 == static_cast<std::ptrdiff_t>(lines.size()));
     CHECK(Tools::JoinedReportText({}).empty());
 }
+
+// Finding 42 of the second bug review (#734)
+TEST_CASE("RestoreReportFormat: a table that is incomplete in the archive stopped no worker", "[RestoreReportFormat]")
+{
+    auto report = RestoreReport {};
+    report.refusedTables = { "Lines" };
+    auto const lines = Tools::DescribeRestoreReport(report);
+
+    CHECK(Contains(lines, "incomplete in the archive: Lines"));
+    CHECK_FALSE(Contains(lines, "worker stopped early"));
+    CHECK_FALSE(report.WorkerStopped());
+}

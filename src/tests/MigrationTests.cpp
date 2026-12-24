@@ -4310,7 +4310,7 @@ TEST_CASE("fk-match-referenced-text: an existing FK column is retyped with ALTER
         auto const alterAt = sql.find("ALTER COLUMN");
         REQUIRE(alterAt != std::string::npos);
         CHECK(sql.contains("NVARCHAR(30)"));
-        CHECK(sql.contains(nullable == SqlNullable::NotNull ? "NVARCHAR(30) NOT NULL" : "NVARCHAR(30) NULL"));
+        CHECK(sql.contains(nullable == SqlNullable::NotNull ? "N' NOT NULL;'" : "N' NULL;'"));
         CHECK(alterAt < sql.find("FOREIGN KEY"));
         // The retyped column is remembered, so a second FK step doesn't alter it again.
         CHECK(std::get<NVarchar>(context.textColumnTypes.at(ordersKey("USER_NAME"))).size == 30);
@@ -5262,7 +5262,7 @@ TEST_CASE("ToBoundSql binds the values of an IfNotExists insert", "[SqlMigration
     builder.Insert("Categories").Set("Id", 8);
     auto const plan = std::move(builder).GetPlan();
 
-    auto const bound = ToBoundSql(plan.steps.at(0)).value_or(SqlBoundStatement {});
+    auto const bound = ToBoundSql(SqlQueryFormatter::Sqlite(), plan.steps.at(0)).value_or(SqlBoundStatement {});
     CHECK(bound.sql
           == R"(INSERT INTO "sales"."Categories" ("Id", "Name", "Note") SELECT ?, ?, ? )"
              R"(WHERE NOT EXISTS (SELECT 1 FROM "sales"."Categories" WHERE "Id" = ?))");
@@ -5275,7 +5275,7 @@ TEST_CASE("ToBoundSql binds the values of an IfNotExists insert", "[SqlMigration
     CHECK(bound.parameters[3] == SqlVariant { 7 });
 
     // A plain insert has no bound form; it keeps running as its literal rendering.
-    CHECK_FALSE(ToBoundSql(plan.steps.at(1)).has_value());
+    CHECK_FALSE(ToBoundSql(SqlQueryFormatter::Sqlite(), plan.steps.at(1)).has_value());
 }
 
 TEST_CASE_METHOD(SqlMigrationTestFixture, "Insert IfNotExists skips an existing row", "[SqlMigration]")
@@ -6217,7 +6217,7 @@ TEST_CASE("ToBoundSql binds a GUID, date, time and timestamp as their literal te
     insert.IfNotExists({ "Ref" });
     auto const plan = std::move(builder).GetPlan();
 
-    auto const bound = ToBoundSql(plan.steps.at(0)).value_or(SqlBoundStatement {});
+    auto const bound = ToBoundSql(SqlQueryFormatter::Sqlite(), plan.steps.at(0)).value_or(SqlBoundStatement {});
     REQUIRE(bound.parameters.size() == TypedSeedColumns().size() + 1);
     auto const boundText = [&](std::size_t index) {
         auto const* text = std::get_if<std::u16string>(&bound.parameters[index].value);

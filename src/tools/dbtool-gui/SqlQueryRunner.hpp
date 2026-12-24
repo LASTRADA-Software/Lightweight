@@ -17,6 +17,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <stop_token>
 
 #include <QtCore/QObject>
@@ -82,17 +83,23 @@ class SqlQueryRunner: public QObject
   private:
     void SetBusy(bool busy);
 
+    /// Sets the statement that `cancel()` interrupts.
+    /// @param handle Its native handle, or `nullptr` for none.
+    void PublishActiveStatement(void* handle) noexcept;
+
     QThreadPool _pool;
     std::atomic<bool> _busy { false };
     /// Replaced with a fresh source on every `execute()` so a stop request
     /// from a previous run does not leak into the next query.
     std::stop_source _stopSource;
     /// Native ODBC statement handle of the currently-executing query, or
-    /// `nullptr` when no query is in flight. Atomic so `cancel()` can read
-    /// it from the GUI thread while the worker thread writes/clears it.
+    /// `nullptr` when no query is in flight. Guarded by `_activeStmtMutex`,
+    /// which `cancel()` on the GUI thread holds while it uses the handle, so
+    /// that the worker thread cannot free the statement meanwhile.
     /// Stored as `void*` to keep `<sql.h>` out of the public header — the
     /// `.cpp` reinterpret-casts to `SQLHSTMT` before invoking `SQLCancel`.
-    std::atomic<void*> _activeStmt { nullptr };
+    void* _activeStmt { nullptr };
+    std::mutex _activeStmtMutex;
     SqlResultModel _model;
 };
 

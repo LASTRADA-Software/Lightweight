@@ -8,6 +8,7 @@
 #include "../SqlStatement.hpp"
 #include "../SqlTransaction.hpp"
 #include "../TracyProfiler.hpp"
+#include "ArchiveAdaption.hpp"
 #include "BatchManager.hpp"
 #include "Common.hpp"
 #include "MsgPackChunkFormats.hpp"
@@ -362,6 +363,81 @@ namespace
         };
     }
 
+    /// The columns of a table that a restore writes: all but those whose values the database gives itself.
+    struct LoadedColumns
+    {
+        std::vector<SqlColumnDeclaration> columns;
+        std::vector<bool> isVerbatim;
+        /// Their quoted names, separated by commas.
+        std::string fields;
+        /// The indices of the other columns in the archive, the last one first.
+        std::vector<std::size_t> others;
+
+        /// @param table The table.
+        /// @return Its columns to write.
+        [[nodiscard]] static LoadedColumns Of(TableInfo const& table)
+        {
+            auto result = LoadedColumns {};
+            for (auto const index: std::views::iota(std::size_t { 0 }, table.columns.size()))
+            {
+                auto const& column = table.columns[index];
+                auto const* const binary = std::get_if<SqlColumnTypeDefinitions::VarBinary>(&column.type);
+                if (binary != nullptr && binary->rowVersion)
+                {
+                    result.others.insert(result.others.begin(), index);
+                    continue;
+                }
+                if (!result.columns.empty())
+                    result.fields += ",";
+                SqlQueryFormatter::AppendQuotedIdentifier(result.fields, column.name);
+                result.columns.push_back(column);
+                result.isVerbatim.push_back(index < table.isVerbatimColumn.size() && table.isVerbatimColumn[index]);
+            }
+            return result;
+        }
+
+        /// Takes the values of the other columns out of a batch of the archive.
+        /// @param batch The batch.
+        void EraseOthersFrom(ColumnBatch& batch) const
+        {
+            for (auto const index: others)
+            {
+                batch.columns.erase(batch.columns.begin() + static_cast<std::ptrdiff_t>(index));
+                batch.nullIndicators.erase(batch.nullIndicators.begin() + static_cast<std::ptrdiff_t>(index));
+            }
+        }
+    };
+
+    /// Warns, once per column, about decimals that lose digits in a database that stores them as `double`.
+    /// @param ctx The restore context.
+    /// @param tableName The table.
+    /// @param columns The columns of @p batch.
+    /// @param batch The values.
+    void WarnAboutRoundedDecimals(RestoreContext& ctx,
+                                  std::string const& tableName,
+                                  std::vector<SqlColumnDeclaration> const& columns,
+                                  ColumnBatch const& batch)
+    {
+        for (auto const index: std::views::iota(std::size_t { 0 }, columns.size()))
+        {
+            auto const* const texts = std::get_if<std::vector<std::string>>(&batch.columns[index]);
+            if (texts == nullptr || !std::holds_alternative<SqlColumnTypeDefinitions::Decimal>(columns[index].type))
+                continue;
+            auto const rounded =
+                std::ranges::find_if_not(*texts, [](std::string const& text) { return SurvivesAsDouble(text); });
+            if (rounded == texts->end() || !ctx.roundedColumns.Add(std::format("{}.{}", tableName, columns[index].name)))
+                continue;
+            ctx.progress.Update({ .state = Progress::State::Warning,
+                                  .tableName = tableName,
+                                  .currentRows = 0,
+                                  .totalRows = std::nullopt,
+                                  .message = std::format("Values of the column {} lose digits, as the database stores a "
+                                                         "decimal as a floating-point number: the first is {}",
+                                                         QuotedName(columns[index].name),
+                                                         EscapedName(*rounded)) });
+        }
+    }
+
     /// Inserts the rows of @p chunk that @p state does not mark settled, as `state.mode` says: in one
     /// transaction, or one committed batch at a time. The watermark `state.settledRows` advances only
     /// with a commit.
@@ -415,13 +491,14 @@ namespace
             chunkTransaction.emplace(workerConn, SqlTransactionMode::ROLLBACK);
 
         SqlStatement stmt { workerConn };
+        auto const loaded = LoadedColumns::Of(tableInfo);
         auto const placeholders = std::ranges::fold_left(
-            std::views::iota(0UZ, tableInfo.columns.size()), std::string {}, [](std::string const& acc, size_t) {
+            std::views::iota(0UZ, loaded.columns.size()), std::string {}, [](std::string const& acc, size_t) {
                 return acc.empty() ? std::string("?") : acc + ", ?";
             });
         {
             ZoneScopedN("Restore::Prepare");
-            stmt.Prepare(workerConn.QueryFormatter().Insert(targetSchema, targetTableName, tableInfo.fields, placeholders));
+            stmt.Prepare(workerConn.QueryFormatter().Insert(targetSchema, targetTableName, loaded.fields, placeholders));
         }
 
         auto target = ChunkInsertTarget {
@@ -440,11 +517,12 @@ namespace
         auto hooks =
             state.mode == ChunkInsertMode::SingleTransaction ? SingleTransactionHooks(target) : IsolatingHooks(target);
         ::Lightweight::detail::BatchManager batchManager(std::move(hooks),
-                                                         tableInfo.columns,
+                                                         loaded.columns,
                                                          batchCapacity,
                                                          workerConn.ServerType(),
                                                          ctx.sourceServerType,
-                                                         workerConn.NarrowTextBindingMode());
+                                                         workerConn.NarrowTextBindingMode(),
+                                                         loaded.isVerbatim);
 
         // This attempt counts the rows after the settled ones: those an earlier attempt counted are
         // uncounted, and the settled ones it did not count (it failed before counting them) counted.
@@ -470,6 +548,9 @@ namespace
                 break;
             if (batch.rowCount == 0)
                 continue;
+            loaded.EraseOthersFrom(batch);
+            if (!workerConn.QueryFormatter().StoresExactDecimals())
+                WarnAboutRoundedDecimals(ctx, tableName, loaded.columns, batch);
 
             // Rows an earlier attempt settled are not inserted again.
             auto const skipRows =

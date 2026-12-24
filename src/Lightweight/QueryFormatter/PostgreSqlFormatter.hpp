@@ -187,11 +187,8 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
 
         sqlQueryString << QuoteIdentifier(column.name) << ' ';
 
-        // Detect PostgreSQL auto-increment columns by checking for nextval() in default value.
-        // This handles restore of backed-up tables where SERIAL columns have their default
-        // value captured as nextval('"TableName_id_seq"'::regclass).
-        bool const isAutoIncrementViaDefault = column.defaultValue.contains("nextval(");
-        bool const isAutoIncrement = column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT || isAutoIncrementViaDefault;
+        // A default of nextval() is one like any other: its sequence may be shared with other tables.
+        bool const isAutoIncrement = column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT;
 
         if (column.identity)
             sqlQueryString << std::format("{} GENERATED {} AS IDENTITY (START WITH {} INCREMENT BY {})",
@@ -207,10 +204,7 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         if (column.required)
             sqlQueryString << " NOT NULL";
 
-        // Only add inline PRIMARY KEY for explicitly marked AUTO_INCREMENT columns.
-        // For columns detected via nextval() default, the table-level PRIMARY KEY constraint
-        // will handle it to avoid "multiple primary keys" error.
-        if (column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT)
+        if (isAutoIncrement)
             sqlQueryString << " PRIMARY KEY";
         else if (column.primaryKey == SqlPrimaryKeyType::NONE && !column.index && column.unique)
             sqlQueryString << " UNIQUE";
@@ -245,8 +239,7 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                                                          std::string_view table,
                                                          SqlColumnDeclaration const& column) const override
     {
-        auto const counts = column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT || column.identity.has_value()
-                            || column.defaultValue.contains("nextval(");
+        auto const counts = column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT || column.identity.has_value();
         if (!counts)
             return {};
         auto const identity = column.identity.value_or(SqlIdentityDefinition {});
@@ -399,8 +392,14 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         return std::format("SELECT a.attname, CASE WHEN COALESCE(to_jsonb(a)->>'attgenerated', '') <> '' THEN 1 ELSE 0 END, "
                            "CASE a.attidentity WHEN 'a' THEN 2 WHEN 'd' THEN 1 ELSE 0 END, s.seqstart, s.seqincrement, "
                            "CASE WHEN a.atttypmod = -1 AND t.typlen = -1 THEN 1 ELSE 0 END, "
-                           "CASE WHEN a.atttypmod >= 0 AND t.typname IN ('timestamp', 'timestamptz') THEN a.atttypmod END "
+                           "CASE WHEN a.atttypmod >= 0 AND t.typname IN ('timestamp', 'timestamptz') THEN a.atttypmod END, "
+                           "format_type(a.atttypid, a.atttypmod), "
+                           "CASE WHEN pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%' AND EXISTS ("
+                           "SELECT 1 FROM pg_depend AS o WHERE o.classid = 'pg_attrdef'::regclass AND o.objid = d.oid "
+                           "AND o.refclassid = 'pg_class'::regclass "
+                           "AND o.refobjid = to_regclass(pg_get_serial_sequence({0}, a.attname::text))) THEN 1 ELSE 0 END "
                            "FROM pg_attribute AS a JOIN pg_type AS t ON t.oid = a.atttypid "
+                           "LEFT JOIN pg_attrdef AS d ON d.adrelid = a.attrelid AND d.adnum = a.attnum "
                            "LEFT JOIN pg_sequence AS s ON a.attidentity <> '' "
                            "AND s.seqrelid = to_regclass(pg_get_serial_sequence({0}, a.attname::text)) "
                            "WHERE a.attrelid = to_regclass({0}) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
@@ -424,11 +423,123 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                                                        std::string_view quotedColumn) const override
     {
         auto const* const timestamp = std::get_if<SqlColumnTypeDefinitions::Timestamp>(&type);
+        // As text, the driver would hand out a money with its currency sign.
+        if (auto const* const decimal = std::get_if<SqlColumnTypeDefinitions::Decimal>(&type);
+            decimal != nullptr && decimal->precision != 0)
+            return std::format("CAST({} AS NUMERIC({}, {}))", quotedColumn, decimal->precision, decimal->scale);
         if (timestamp == nullptr || !timestamp->withTimeZone)
             return {};
-        return std::format("CASE WHEN isfinite({0}) THEN to_char({0} AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') "
+        return std::format("CASE WHEN isfinite({0}) AND EXTRACT(YEAR FROM {0}) BETWEEN 1 AND 9999 THEN to_char({0} AT TIME "
+                           "ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') "
                            "|| '+00:00' ELSE {0}::text END",
                            quotedColumn);
+    }
+
+    /// PostgreSQL's own text of a value, which it reads as the same value again.
+    [[nodiscard]] std::string VerbatimColumnExpression(std::string_view quotedColumn) const override
+    {
+        return std::format("{}::text", quotedColumn);
+    }
+
+    /// A date may be `infinity`, or lie before the year 1 or after 9999. The driver makes another date of those.
+    [[nodiscard]] std::string ForeignValuesCondition(SqlColumnTypeDefinition const& type,
+                                                     std::string_view quotedColumn) const override
+    {
+        if (!PostgreSqlFormatter::AcceptsForeignValues(type))
+            return {};
+        return std::format("NOT isfinite({0}) OR EXTRACT(YEAR FROM {0}) NOT BETWEEN 1 AND 9999", quotedColumn);
+    }
+
+    /// The dates and the times without a zone. One with a zone is always read as text.
+    [[nodiscard]] bool AcceptsForeignValues(SqlColumnTypeDefinition const& type) const noexcept override
+    {
+        using namespace SqlColumnTypeDefinitions;
+        auto const* const timestamp = std::get_if<Timestamp>(&type);
+        return std::holds_alternative<Date>(type) || std::holds_alternative<DateTime>(type)
+               || (timestamp != nullptr && !timestamp->withTimeZone);
+    }
+
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] bool StoresExactDecimals() const noexcept override
+    {
+        return true;
+    }
+
+    [[nodiscard]] std::string OwnRowsReference(std::string_view table) const override
+    {
+        return std::format("ONLY {}", table);
+    }
+
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] bool IntegerPrimaryKeyCountsUp() const noexcept override
+    {
+        return false;
+    }
+
+    [[nodiscard]] std::string CurrentSchemaQuery() const override
+    {
+        return "SELECT current_schema()";
+    }
+
+    [[nodiscard]] std::string InheritanceQuery() const override
+    {
+        // to_jsonb: servers before PostgreSQL 10 have no partitions, and no such column.
+        return "SELECT cn.nspname, c.relname, pn.nspname, p.relname, "
+               "CASE WHEN to_jsonb(c)->>'relispartition' = 'true' THEN 1 ELSE 0 END "
+               "FROM pg_inherits AS i JOIN pg_class AS c ON c.oid = i.inhrelid JOIN pg_class AS p ON p.oid = i.inhparent "
+               "JOIN pg_namespace AS cn ON cn.oid = c.relnamespace JOIN pg_namespace AS pn ON pn.oid = p.relnamespace "
+               "WHERE c.relkind IN ('r', 'p', 'f') AND p.relkind IN ('r', 'p')";
+    }
+
+    [[nodiscard]] std::string UndescribedPropertiesQuery() const override
+    {
+        return "SELECT n.nspname, c.relname, f.finding FROM ("
+               "SELECT conrelid, CASE contype "
+               "WHEN 'c' THEN 'the constraint \"' || conname || '\", ' || pg_get_constraintdef(oid) || ', is not archived' "
+               "WHEN 'x' THEN 'the exclusion constraint \"' || conname || '\" is not archived' "
+               "ELSE 'the foreign key \"' || conname || '\" is archived without its ' || concat_ws(' and ', "
+               "CASE WHEN confmatchtype = 'f' THEN 'MATCH FULL' END, CASE WHEN condeferrable THEN 'DEFERRABLE' END) END "
+               "FROM pg_constraint WHERE contype IN ('c', 'x') OR (contype = 'f' AND (confmatchtype = 'f' OR "
+               "condeferrable)) "
+               "UNION ALL SELECT i.indrelid, 'the index \"' || x.relname || '\" is archived without its INCLUDE columns' "
+               "FROM pg_index AS i JOIN pg_class AS x ON x.oid = i.indexrelid "
+               "WHERE (to_jsonb(i)->>'indnkeyatts')::int < i.indnatts "
+               "UNION ALL SELECT i.indrelid, 'the ' || m.amname || ' index \"' || x.relname || '\" is archived as a plain "
+               "one' "
+               "FROM pg_index AS i JOIN pg_class AS x ON x.oid = i.indexrelid JOIN pg_am AS m ON m.oid = x.relam "
+               "WHERE m.amname <> 'btree' AND i.indexprs IS NULL AND i.indpred IS NULL "
+               "UNION ALL SELECT a.attrelid, 'the column \"' || a.attname || '\" has the type ' "
+               "|| format_type(a.atttypid, a.atttypmod) || ', which is archived without its precision' "
+               "FROM pg_attribute AS a JOIN pg_type AS t ON t.oid = a.atttypid "
+               "WHERE a.attnum > 0 AND NOT a.attisdropped AND a.atttypmod >= 0 AND t.typname IN ('time', 'timetz') "
+               "UNION ALL SELECT a.attrelid, 'the column \"' || a.attname || '\" is archived without its collation' "
+               "FROM pg_attribute AS a JOIN pg_type AS t ON t.oid = a.atttypid "
+               "WHERE a.attnum > 0 AND NOT a.attisdropped AND a.attcollation <> 0 AND a.attcollation <> t.typcollation"
+               ") AS f(id, finding) JOIN pg_class AS c ON c.oid = f.id JOIN pg_namespace AS n ON n.oid = c.relnamespace "
+               "WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1, 2, 3";
+    }
+
+    [[nodiscard]] bool DefaultDrawsFromSequence(std::string_view expression) const override
+    {
+        return expression.contains("nextval(");
+    }
+
+    [[nodiscard]] std::string_view CommonDefaultLiteral(CommonDefault value) const noexcept override
+    {
+        switch (value)
+        {
+            case CommonDefault::CurrentTimestamp:
+                return "CURRENT_TIMESTAMP";
+            case CommonDefault::CurrentUtcTimestamp:
+                return "timezone('utc'::text, now())";
+            case CommonDefault::CurrentDate:
+                return "CURRENT_DATE";
+            case CommonDefault::CurrentTime:
+                return "LOCALTIME";
+            case CommonDefault::NewUuid:
+                return "gen_random_uuid()";
+        }
+        return {};
     }
 
     [[nodiscard]] std::string ForeignKeyColumnsQuery(std::string_view schema, std::string_view table) const override

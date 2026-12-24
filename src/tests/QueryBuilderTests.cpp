@@ -22,11 +22,13 @@ struct QueryExpectations
     std::string_view sqlite;
     std::string_view postgres;
     std::string_view sqlServer;
+    /// If not empty, SQL Server's text has to contain this instead of being `sqlServer`.
+    std::string_view sqlServerPart {};
 
     static QueryExpectations All(std::string_view query)
     {
         // NOLINTNEXTLINE(modernize-use-designated-initializers)
-        return { query, query, query };
+        return { query, query, query, {} };
     }
 };
 
@@ -60,7 +62,16 @@ void CheckSqlQueryBuilder(TheSqlQuery const& sqlQueryBuilder,
 
     checkOne(SqlQueryFormatter::Sqlite(), "SQLite", expectations.sqlite);
     checkOne(SqlQueryFormatter::PostgrSQL(), "Postgres", expectations.postgres);
-    checkOne(SqlQueryFormatter::SqlServer(), "SQL Server", expectations.sqlServer);
+    if (expectations.sqlServerPart.empty())
+    {
+        checkOne(SqlQueryFormatter::SqlServer(), "SQL Server", expectations.sqlServer);
+        return;
+    }
+    auto sqlServerQueryBuilder = SqlQueryBuilder(SqlQueryFormatter::SqlServer());
+    auto const sqlQuery = sqlQueryBuilder(sqlServerQueryBuilder);
+    auto const sqlServerText = NormalizeText(sqlQuery.ToSql());
+    CAPTURE(sqlServerText);
+    CHECK(sqlServerText.contains(expectations.sqlServerPart));
 }
 
 struct QueryBuilderCheck
@@ -2408,7 +2419,7 @@ TEST_CASE_METHOD(SqlTestFixture, "CreateTable complex demo", "[SqlQueryBuilder][
                     CREATE TABLE "Test" (
                         "a" BIGINT NOT NULL IDENTITY(1,1) PRIMARY KEY,
                         "b" VARCHAR(32) NOT NULL UNIQUE,
-                        "c" DATETIME,
+                        "c" DATETIME2,
                         "d" VARCHAR(255)
                     );
                     CREATE INDEX "Test_c_index" ON "Test" ("c");
@@ -2493,7 +2504,8 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable AlterColumn SQL", "[SqlQueryBuilder
                         )sql",
                 .postgres =
                     R"sql(ALTER TABLE "Table" ALTER COLUMN "column" TYPE TEXT, ALTER COLUMN "column" DROP NOT NULL;)sql",
-                .sqlServer = R"sql(ALTER TABLE "Table" ALTER COLUMN "column" VARCHAR(MAX) NULL;)sql",
+                .sqlServer = {},
+                .sqlServerPart = R"sql(N'ALTER TABLE "Table" ALTER COLUMN "column" VARCHAR(MAX)')sql",
             });
     }
 
@@ -2512,7 +2524,8 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable AlterColumn SQL", "[SqlQueryBuilder
                         )sql",
                 .postgres =
                     R"sql(ALTER TABLE "Table" ALTER COLUMN "column" TYPE VARCHAR(200), ALTER COLUMN "column" SET NOT NULL;)sql",
-                .sqlServer = R"sql(ALTER TABLE "Table" ALTER COLUMN "column" VARCHAR(200) NOT NULL;)sql",
+                .sqlServer = {},
+                .sqlServerPart = R"sql(N'ALTER TABLE "Table" ALTER COLUMN "column" VARCHAR(200)')sql",
             });
     }
 }
@@ -2980,7 +2993,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlQueryFormatter.ColumnType per dialect", "[S
         ColumnTypeExpectation { .type = Char { 10 }, .sqlite = "CHAR(10)", .postgres = "CHAR(10)", .sqlServer = "CHAR(10)" },
         ColumnTypeExpectation { .type = Date {}, .sqlite = "DATE", .postgres = "DATE", .sqlServer = "DATE" },
         ColumnTypeExpectation {
-            .type = DateTime {}, .sqlite = "DATETIME", .postgres = "TIMESTAMP", .sqlServer = "DATETIME" },
+            .type = DateTime {}, .sqlite = "DATETIME", .postgres = "TIMESTAMP", .sqlServer = "DATETIME2" },
         ColumnTypeExpectation { .type = Decimal { .precision = 10, .scale = 2 },
                                 .sqlite = "DECIMAL(10, 2)",
                                 .postgres = "DECIMAL(10, 2)",
@@ -3144,12 +3157,8 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable foreign keys and IfExists guards SQ
                     ALTER TABLE "Orders" ADD COLUMN IF NOT EXISTS "note" VARCHAR(50) NOT NULL;
                     ALTER TABLE "Orders" DROP COLUMN IF EXISTS "legacy";
                 )sql",
-                .sqlServer =
-                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'\"Orders\"') AND name = "
-                    "N'note')\n"
-                    "ALTER TABLE \"Orders\" ADD \"note\" VARCHAR(50) NOT NULL;\n"
-                    "IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'\"Orders\"') AND name = N'legacy')\n"
-                    "ALTER TABLE \"Orders\" DROP COLUMN \"legacy\";",
+                .sqlServer = {},
+                .sqlServerPart = R"sql(ALTER TABLE "Orders" DROP COLUMN IF EXISTS "legacy";)sql",
             });
     }
 

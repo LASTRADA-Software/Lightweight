@@ -2323,8 +2323,7 @@ SqlResultCursor SqlStatement::ExecuteBatch(Rows const& rows, ColumnAccessors con
                 return std::ranges::all_of(std::span { rowData, rowCount }, [&](RowElem const& row) {
                     auto const& value = accessor(row);
                     if constexpr (IsSpecializationOf<std::optional, ValueType>)
-                        return !value
-                               || SqlDataBinder<typename ValueType::value_type>::BindsInPlace(*value, serverType);
+                        return !value || SqlDataBinder<typename ValueType::value_type>::BindsInPlace(*value, serverType);
                     else
                         return SqlDataBinder<ValueType>::BindsInPlace(value, serverType);
                 });

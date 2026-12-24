@@ -12,6 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -40,6 +41,14 @@ void CreateNumbers(SqlStatement& stmt, std::initializer_list<int> ids)
 int CountOf(SqlStatement& stmt, std::string_view condition = "1 = 1")
 {
     return stmt.ExecuteDirectScalar<int>(std::format(R"(SELECT COUNT(*) FROM "Numbers" WHERE {})", condition)).value_or(-1);
+}
+
+/// Runs the prepared statement with @p parameter and returns the number it selects.
+[[nodiscard]] int FirstNumber(SqlStatement& stmt, auto const& parameter)
+{
+    auto cursor = stmt.Execute(parameter);
+    REQUIRE(cursor.FetchRow());
+    return cursor.template GetColumn<int>(1);
 }
 
 /// A logger that throws from the calls made while rows are fetched and cursors closed.
@@ -472,4 +481,165 @@ TEST_CASE_METHOD(SqlTestFixture, "Long text of a code page is read whole, row by
         CHECK(cursor.GetColumn<int>(1) > 0);
         CHECK(cursor.GetColumn<std::string>(2) == expected);
     }
+}
+
+// The findings of the second bug review (#734) start here.
+
+// Finding 9 of #734
+TEST_CASE_METHOD(SqlTestFixture, "A date-time finds the row it was stored in", "[SqlDataBinder][regression]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("Moments").Column("at", detail::SqlColumnTypeDefinitionOf<SqlDateTime>::value);
+    });
+    auto const at = SqlDateTime { std::chrono::year { 2024 } / 2 / 29, SqlTime { 1h, 2min, 3s, 123ms } };
+    stmt.Prepare(R"(INSERT INTO "Moments" ("at") VALUES (?))");
+    (void) stmt.Execute(at);
+    stmt.Prepare(R"(SELECT COUNT(*) FROM "Moments" WHERE "at" = ?)");
+    CHECK(FirstNumber(stmt, at) == 1);
+}
+
+// Findings 22, 23 of #734
+TEST_CASE_METHOD(SqlTestFixture, "Bound text keeps its characters and compares", "[SqlDataBinder][regression]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("Wide")
+            .PrimaryKey("id", SqlColumnTypeDefinitions::Integer {})
+            .Column("v", SqlColumnTypeDefinitions::NVarchar { .size = 0 })
+            .Column("n", SqlColumnTypeDefinitions::Varchar { .size = 0 });
+    });
+    auto const text = "é漢😀"s;
+    stmt.Prepare(R"(INSERT INTO "Wide" ("id", "v") VALUES (?, ?))");
+    (void) stmt.Execute(1, text);
+    (void) stmt.Execute(2, SqlVariant { text });
+    (void) stmt.Execute(3, SqlText { text });
+    for (auto const id: { 1, 2, 3 })
+    {
+        CAPTURE(id);
+        CHECK(stmt.ExecuteDirectScalar<std::string>(std::format(R"(SELECT "v" FROM "Wide" WHERE "id" = {})", id)) == text);
+    }
+    // A variant that was read can be written back.
+    auto const read = stmt.ExecuteDirectScalar<SqlVariant>(R"(SELECT "v" FROM "Wide" WHERE "id" = 1)");
+    REQUIRE(read.has_value());
+    stmt.Prepare(R"(UPDATE "Wide" SET "v" = ? WHERE "id" = 3)");
+    (void) stmt.Execute(read.value_or(SqlVariant {}));
+    CHECK(stmt.ExecuteDirectScalar<std::string>(R"(SELECT "v" FROM "Wide" WHERE "id" = 3)") == text);
+
+    auto const longText = std::string(9000, 'x');
+    auto const longWideText = std::u16string(9000, u'x');
+    stmt.Prepare(R"(INSERT INTO "Wide" ("id", "v", "n") VALUES (4, ?, ?))");
+    (void) stmt.Execute(longWideText, longText);
+    stmt.Prepare(R"(SELECT COUNT(*) FROM "Wide" WHERE "v" = ?)");
+    CHECK(FirstNumber(stmt, longWideText) == 1);
+    CHECK(FirstNumber(stmt, longText) == 1);
+    stmt.Prepare(R"(SELECT COUNT(*) FROM "Wide" WHERE "n" = ?)");
+    CHECK(FirstNumber(stmt, longText) == 1);
+}
+
+// Finding 24 of #734
+TEST_CASE_METHOD(SqlTestFixture, "A numeric that does not fit is not cut", "[SqlNumeric][regression]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("Prices").Column("v", SqlColumnTypeDefinitions::Decimal { .precision = 5, .scale = 2 });
+    });
+    stmt.Prepare(R"(INSERT INTO "Prices" ("v") VALUES (?))");
+    auto const quiet = ScopedSqlNullLogger {};
+    try
+    {
+        (void) stmt.Execute(SqlNumeric<5, 2>(1234.5));
+    }
+    catch (std::exception const&)
+    {
+        SUCCEED("the value is refused");
+    }
+    CHECK(SqlStatement {}.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "Prices" WHERE "v" = 234.5)") == 0);
+}
+
+// Finding 25 of #734
+TEST_CASE_METHOD(SqlTestFixture, "SqlVariant reads the types only SQL Server has", "[SqlVariant][regression]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::MICROSOFT_SQL)
+        SKIP("this finding is about SQL Server");
+    (void) stmt.ExecuteDirect("CREATE TABLE odd (o DATETIMEOFFSET, x XML, h HIERARCHYID, v SQL_VARIANT, g GEOGRAPHY)");
+    (void) stmt.ExecuteDirect("INSERT INTO odd VALUES ('2024-01-02 03:04:05 +05:30', N'<a>1</a>', '/1/', 42, "
+                              "geography::Point(1, 2, 4326)), (NULL, NULL, NULL, NULL, NULL)");
+    auto cursor = stmt.ExecuteDirect("SELECT * FROM odd ORDER BY CASE WHEN o IS NULL THEN 1 ELSE 0 END");
+    REQUIRE(cursor.FetchRow());
+    for (auto const column: std::views::iota(1, 6))
+    {
+        CAPTURE(column);
+        CHECK_FALSE(cursor.GetColumn<SqlVariant>(static_cast<SqlColumnIndex>(column)).IsNull());
+    }
+    REQUIRE(cursor.FetchRow());
+    for (auto const column: std::views::iota(1, 6))
+    {
+        CAPTURE(column);
+        CHECK(cursor.GetColumn<SqlVariant>(static_cast<SqlColumnIndex>(column)).IsNull());
+    }
+}
+
+// Finding 53 of #734
+TEST_CASE("UTF-8 text becomes a wide string of the same characters", "[UnicodeConverter][regression]")
+{
+    CHECK(ToStdWideString("ä漢"s) == L"ä漢");
+    CHECK(ToStdWideString("ä漢"s).size() == 2);
+    CHECK(ToStdWideString(""s).empty());
+}
+
+// Finding 60 of #734
+TEST_CASE_METHOD(SqlTestFixture, "A cached SELECT * sees a column that was added", "[SqlStatement][regression]")
+{
+    auto connection = SqlConnection {};
+    connection.SetPreparedStatementCacheCapacity(8);
+    auto const select = [&] {
+        auto stmt = SqlStatement { connection };
+        stmt.Prepare(R"(SELECT * FROM "Growing")");
+        auto cursor = stmt.Execute();
+        REQUIRE(cursor.FetchRow());
+        return cursor.NumColumnsAffected();
+    };
+    {
+        auto stmt = SqlStatement { connection };
+        (void) stmt.ExecuteDirect(R"(CREATE TABLE "Growing" ("a" INTEGER, "b" INTEGER))");
+        (void) stmt.ExecuteDirect(R"(INSERT INTO "Growing" VALUES (1, 2))");
+    }
+    CHECK(select() == 2);
+    (void) SqlStatement { connection }.ExecuteDirect(R"(ALTER TABLE "Growing" ADD "c" INTEGER)");
+    CHECK(select() == 3);
+}
+
+// Finding 61 of #734
+TEST_CASE_METHOD(SqlTestFixture, "A commit of a transaction the server ended fails", "[SqlTransaction][regression]")
+{
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::MICROSOFT_SQL)
+        SKIP("only SQL Server ends a transaction by itself");
+    CreateNumbers(stmt, {});
+    auto connection = SqlConnection {};
+    auto worker = SqlStatement { connection };
+    (void) worker.ExecuteDirect("SET XACT_ABORT ON");
+    auto const quiet = ScopedSqlNullLogger {};
+    {
+        auto transaction = SqlTransaction { connection, SqlTransactionMode::ROLLBACK };
+        (void) worker.ExecuteDirect(R"(INSERT INTO "Numbers" ("id", "v") VALUES (1, 0))");
+        CHECK_THROWS(worker.ExecuteDirect(R"(INSERT INTO "Numbers" ("id", "v") VALUES (1, 0))"));
+        CHECK_FALSE(transaction.TryCommit());
+    }
+    CHECK(CountOf(stmt) == 0);
+    // The connection is as good as before.
+    {
+        auto transaction = SqlTransaction { connection, SqlTransactionMode::ROLLBACK };
+        (void) worker.ExecuteDirect(R"(INSERT INTO "Numbers" ("id", "v") VALUES (2, 0))");
+        CHECK(transaction.TryCommit());
+    }
+    CHECK(CountOf(stmt) == 1);
+}
+
+// Finding 64 of #734
+TEST_CASE("A binary value can be formatted", "[SqlBinary][regression]")
+{
+    CHECK(std::format("{}", SqlBinary { 0x01, 0xAB }) == std::format("{}", SqlDynamicBinary<8> { 0x01, 0xAB }));
 }

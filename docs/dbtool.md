@@ -741,7 +741,8 @@ On SQL Server a column cannot change between narrow and wide text while anything
 The command therefore reads every dependent object from the catalog — primary-key, unique,
 foreign-key (on either side, composite included), default and check constraints, indexes (with
 their included columns and filters) and statistics — drops them, alters the columns and recreates
-each object under its original name with its original definition. The dry run lists those
+each object under its original name with its original definition, the options of an index (fill factor,
+compression, duplicate handling, disabled) among them. The columns keep their collation. The dry run lists those
 objects. Objects it cannot recreate safely — schema-bound views or functions, computed columns,
 columnstore, XML, spatial and full-text indexes — stop the command before anything changes; drop
 them, run it, and recreate them yourself.
@@ -974,6 +975,17 @@ never brings back old records or a held lock.
 name only when the backup is done, so a backup that stops early never replaces the good archive of the day
 before. A table whose rows could not all be read is marked in the archive, and `restore` refuses that table.
 
+**What is not archived is named.** The backup warns about each part of the schema that a restore will not bring
+back: `CHECK` and exclusion constraints, `INCLUDE` columns and special methods of indexes, the precision of a
+PostgreSQL `TIME(n)`, `MATCH FULL` and `DEFERRABLE` of foreign keys, defaults that draw from a sequence,
+partitioning and system versioning. The rows of a partition are archived once, with the partitioned table, and
+those of an inheriting table with that table.
+
+**Values that their column's type cannot represent** are archived as text and come back in a database of the same
+kind: a text in an `INTEGER` column of SQLite, `infinity` and dates before Christ of PostgreSQL. The backup finds
+them with one query per table that reads the table once, except on SQL Server, which has no such values. The one
+exception are binary values in a text column of SQLite: they are archived as text, with a warning.
+
 **A filter that matches nothing is an error**, for `backup` and for `restore`.
 
 ### restore
@@ -1035,6 +1047,12 @@ of database, or into a padding one, keep them. See [SQL Backup](sql-backup.md#ch
 **Restoring into PostgreSQL.** Tables are created in the schema the restore targets: the archive's
 `schema_name`, or `--schema`. A single-schema archive from SQL Server records `dbo`, which a
 PostgreSQL database usually lacks, so restore it with `--schema public` (or another existing schema).
+
+**Restoring into another kind of database.** Text of SQLite and PostgreSQL, which is Unicode, goes into `NVARCHAR`
+and `NCHAR` columns on SQL Server. The PostgreSQL schema `public` of a multi-schema archive becomes `dbo` there, as
+SQL Server cannot have a schema of that name. Column defaults are
+[translated](sql-backup-format.md#231-column-defaults-on-restore). SQLite stores a decimal of more than 15 digits as
+the nearest `double`; the restore warns once per column whose values lose digits that way.
 
 **A restore keeps going past values and rows that do not restore.** A GUID column takes any
 well-formed `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` value, whatever its version digit, and restores the same
@@ -1381,6 +1399,16 @@ The release that fixes the findings of issue #732 changes the SQL of these steps
   object now looks at the table it belongs to;
 - foreign keys, and `DROP TABLE` and `DROP INDEX`, of migrations with `WithSchema(...)`;
 - dropping and altering columns, foreign keys and indexes, which now looks their names up in the catalog.
+
+The release that fixes the findings of issue #734 changes the SQL of these steps:
+
+- on SQL Server, dropping and altering columns, which now takes the default and the indexes of the column off
+  first and puts them back; `DateTime()` columns, which are `DATETIME2` now; `VARCHAR(4001)` to `VARCHAR(8000)`,
+  which was `VARCHAR(MAX)`; and text that is not plain ASCII;
+- on PostgreSQL, altering the type of a column, which now converts text to numbers;
+- on SQLite, dropping a column, and date and time literals in `Insert`, `Update` and `Delete`;
+- on every database, columns made from `uint16_t` and `uint32_t` fields, which are one size wider, and the names
+  of indexes that are longer than 63 bytes.
 
 **2. A migration really was modified after it was applied.** Then the database schema may genuinely be
 out of sync with the code. Review the change and create a new migration instead of editing the old one;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "QueryFormatter/SqlServerFormatter.hpp"
 #include "SqlColumnText.hpp"
 #include "SqlServerDependentObjects.hpp"
 #include "SqlStatement.hpp"
@@ -178,7 +179,7 @@ namespace
             auto const notTrusted = Flag(cursor, 10);
             auto const disabled = Flag(cursor, 11);
             auto const notForReplication = Flag(cursor, 12);
-            if (keys.empty() || keys.back().name != name || keys.back().table != table)
+            if (keys.empty() || keys.back().name != name || keys.back().table != table || keys.back().schema != schema)
                 keys.push_back(ForeignKey { .name = std::move(name),
                                             .schema = std::move(schema),
                                             .table = std::move(table),
@@ -221,8 +222,10 @@ namespace
     struct KeyOrIndex
     {
         std::string name, schema, table, kind, typeDesc, filter;
+        /// Its ` WITH (...)` clause.
+        std::string options;
         std::vector<std::string> keyColumns, includedColumns;
-        bool unique = false;
+        bool unique = false, disabled = false;
     };
 
     /// Primary-key and unique constraints whose index uses an affected column.
@@ -232,8 +235,10 @@ namespace
         auto cursor = stmt.ExecuteDirect(
             cte
             + "SELECT kc.name, OBJECT_SCHEMA_NAME(kc.parent_object_id), OBJECT_NAME(kc.parent_object_id), kc.type, "
-              "i.type_desc, COL_NAME(ic.object_id, ic.column_id), CAST(ic.is_descending_key AS INT) "
-              "FROM sys.key_constraints kc "
+              "i.type_desc, COL_NAME(ic.object_id, ic.column_id), CAST(ic.is_descending_key AS INT), "
+              "CAST(i.is_disabled AS INT), "
+            + std::string { SqlServerQueryFormatter::IndexOptionsExpression }
+            + " FROM sys.key_constraints kc "
               "JOIN sys.indexes i ON i.object_id = kc.parent_object_id AND i.index_id = kc.unique_index_id "
               "JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id "
               "AND ic.key_ordinal > 0 "
@@ -249,16 +254,20 @@ namespace
             auto typeDesc = Text(cursor, 5);
             auto const column = Text(cursor, 6);
             auto const descending = Flag(cursor, 7);
-            if (keys.empty() || keys.back().name != name || keys.back().table != table)
+            auto const disabled = Flag(cursor, 8);
+            auto options = Text(cursor, 9);
+            if (keys.empty() || keys.back().name != name || keys.back().table != table || keys.back().schema != schema)
                 keys.push_back(KeyOrIndex { .name = std::move(name),
                                             .schema = std::move(schema),
                                             .table = std::move(table),
                                             .kind = std::move(kind),
                                             .typeDesc = std::move(typeDesc),
                                             .filter = {},
+                                            .options = std::move(options),
                                             .keyColumns = {},
                                             .includedColumns = {},
-                                            .unique = true });
+                                            .unique = true,
+                                            .disabled = disabled });
             keys.back().keyColumns.push_back(std::format("{} {}", Bracket(column), descending ? "DESC" : "ASC"));
         }
         return keys;
@@ -272,8 +281,10 @@ namespace
             cte
             + "SELECT i.name, OBJECT_SCHEMA_NAME(i.object_id), OBJECT_NAME(i.object_id), i.type_desc, "
               "CAST(i.is_unique AS INT), i.filter_definition, COL_NAME(ic.object_id, ic.column_id), "
-              "CAST(ic.is_descending_key AS INT), CAST(ic.is_included_column AS INT) "
-              "FROM sys.indexes i "
+              "CAST(ic.is_descending_key AS INT), CAST(ic.is_included_column AS INT), "
+              "CAST(i.is_disabled AS INT), "
+            + std::string { SqlServerQueryFormatter::IndexOptionsExpression }
+            + " FROM sys.indexes i "
               "JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id "
               // Neither a key nor an included column: the partitioning column the server adds by itself.
               "WHERE (ic.key_ordinal > 0 OR ic.is_included_column = 1) "
@@ -293,16 +304,21 @@ namespace
             auto const column = Text(cursor, 7);
             auto const descending = Flag(cursor, 8);
             auto const included = Flag(cursor, 9);
-            if (indexes.empty() || indexes.back().name != name || indexes.back().table != table)
+            auto const disabled = Flag(cursor, 10);
+            auto options = Text(cursor, 11);
+            if (indexes.empty() || indexes.back().name != name || indexes.back().table != table
+                || indexes.back().schema != schema)
                 indexes.push_back(KeyOrIndex { .name = std::move(name),
                                                .schema = std::move(schema),
                                                .table = std::move(table),
                                                .kind = "INDEX",
                                                .typeDesc = std::move(typeDesc),
                                                .filter = std::move(filter),
+                                               .options = std::move(options),
                                                .keyColumns = {},
                                                .includedColumns = {},
-                                               .unique = unique });
+                                               .unique = unique,
+                                               .disabled = disabled });
             if (included)
                 indexes.back().includedColumns.push_back(Bracket(column));
             else
@@ -311,8 +327,22 @@ namespace
         return indexes;
     }
 
-    void ScriptKeysAndIndexes(SqlStatement& stmt, std::string const& cte, DependentObjectScript& script)
+    /// @param stmt The statement that reads the catalog.
+    /// @param cte The affected columns, see AffectedCte().
+    /// @param script Receives the statements that drop and recreate the keys and indexes.
+    /// @param disabling Receives the statements that disable again what was disabled. They run after everything else: no
+    /// foreign key can be created that references a disabled key.
+    void ScriptKeysAndIndexes(SqlStatement& stmt,
+                              std::string const& cte,
+                              DependentObjectScript& script,
+                              DependentObjectScript& disabling)
     {
+        auto const disableAgain = [&](KeyOrIndex const& index) {
+            if (index.disabled)
+                disabling.recreate.push_back(std::format(
+                    "ALTER INDEX {} ON {} DISABLE", Bracket(index.name), QualifiedTable(index.schema, index.table)));
+        };
+
         // Indexes are dropped before the keys (a clustered key rebuilds every other index
         // when it goes) and recreated after them, in reverse.
         auto const indexes = ReadIndexes(stmt, cte);
@@ -327,26 +357,30 @@ namespace
 
         for (auto const& key: keys)
         {
-            script.recreate.push_back(std::format("ALTER TABLE {} ADD CONSTRAINT {} {} {} ({})",
+            script.recreate.push_back(std::format("ALTER TABLE {} ADD CONSTRAINT {} {} {} ({}){}",
                                                   QualifiedTable(key.schema, key.table),
                                                   Bracket(key.name),
                                                   key.kind == "PK" ? "PRIMARY KEY" : "UNIQUE",
                                                   key.typeDesc,
-                                                  Join(key.keyColumns)));
+                                                  Join(key.keyColumns),
+                                                  key.options));
+            disableAgain(key);
             script.descriptions.push_back(
                 std::format("{} {} on {}.{}", key.kind == "PK" ? "PRIMARY KEY" : "UNIQUE", key.name, key.schema, key.table));
         }
         for (auto const& index: indexes)
         {
             script.recreate.push_back(std::format(
-                "CREATE {}{} INDEX {} ON {} ({}){}{}",
+                "CREATE {}{} INDEX {} ON {} ({}){}{}{}",
                 index.unique ? "UNIQUE " : "",
                 index.typeDesc,
                 Bracket(index.name),
                 QualifiedTable(index.schema, index.table),
                 Join(index.keyColumns),
                 index.includedColumns.empty() ? std::string {} : std::format(" INCLUDE ({})", Join(index.includedColumns)),
-                index.filter.empty() ? std::string {} : std::format(" WHERE {}", index.filter)));
+                index.filter.empty() ? std::string {} : std::format(" WHERE {}", index.filter),
+                index.options));
+            disableAgain(index);
             script.needsAnsiWarnings = script.needsAnsiWarnings || !index.filter.empty();
             script.descriptions.push_back(std::format("INDEX {} on {}.{}", index.name, index.schema, index.table));
         }
@@ -380,7 +414,7 @@ namespace
             auto table = Text(cursor, 3);
             auto const column = Text(cursor, 4);
             auto const userCreated = Flag(cursor, 5);
-            if (stats.empty() || stats.back().name != name || stats.back().table != table)
+            if (stats.empty() || stats.back().name != name || stats.back().table != table || stats.back().schema != schema)
                 stats.push_back(Statistics { .name = std::move(name),
                                              .schema = std::move(schema),
                                              .table = std::move(table),
@@ -475,21 +509,22 @@ DependentObjectScript ScriptSqlServerDependentObjects(SqlStatement& stmt, std::v
 
     // Collected separately so the drop order is: foreign keys (they pin the keys they
     // reference), statistics, indexes, keys, defaults, checks — and the recreate order is
-    // the reverse dependency order, with foreign keys last.
+    // the reverse dependency order, with foreign keys last, before disabled indexes are disabled again.
     auto foreignKeys = DependentObjectScript {};
     auto keysAndIndexes = DependentObjectScript {};
+    auto disabledIndexes = DependentObjectScript {};
     auto statistics = DependentObjectScript {};
     auto defaults = DependentObjectScript {};
     auto checks = DependentObjectScript {};
     ScriptForeignKeys(stmt, cte, foreignKeys);
-    ScriptKeysAndIndexes(stmt, cte, keysAndIndexes);
+    ScriptKeysAndIndexes(stmt, cte, keysAndIndexes, disabledIndexes);
     ScriptStatistics(stmt, cte, statistics);
     ScriptDefaultConstraints(stmt, cte, defaults);
     ScriptCheckConstraints(stmt, cte, checks);
 
     for (auto const* part: { &foreignKeys, &statistics, &keysAndIndexes, &defaults, &checks })
         script.drop.insert(script.drop.end(), part->drop.begin(), part->drop.end());
-    for (auto const* part: { &checks, &defaults, &keysAndIndexes, &statistics, &foreignKeys })
+    for (auto const* part: { &checks, &defaults, &keysAndIndexes, &statistics, &foreignKeys, &disabledIndexes })
     {
         script.recreate.insert(script.recreate.end(), part->recreate.begin(), part->recreate.end());
         script.descriptions.insert(script.descriptions.end(), part->descriptions.begin(), part->descriptions.end());

@@ -250,6 +250,7 @@ namespace
             for (auto const& table: report.tables)
                 tables.insert(table.tableName);
             tables.insert(report.incompleteTables.begin(), report.incompleteTables.end());
+            tables.insert(report.refusedTables.begin(), report.refusedTables.end());
             // The report counts errors that name no table itself (unattributedChunkErrors); only
             // without a report, such as after an early exit, do their messages stand in for it.
             auto const unnamedErrors = report.HasFailures() ? std::size_t { 0 } : _unnamedErrors.size();

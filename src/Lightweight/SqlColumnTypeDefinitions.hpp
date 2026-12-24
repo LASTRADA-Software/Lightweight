@@ -51,7 +51,7 @@ struct Text { std::size_t size {}; auto operator<=>(Text const&) const = default
 struct Time { auto operator<=>(Time const&) const = default; };
 struct Timestamp { std::optional<std::uint8_t> fractionDigits {}; bool withTimeZone = false; auto operator<=>(Timestamp const&) const = default; };
 struct Tinyint { auto operator<=>(Tinyint const&) const = default; };
-struct VarBinary { std::size_t size = 255; bool legacyLob = false; auto operator<=>(VarBinary const&) const = default; };
+struct VarBinary { std::size_t size = 255; bool legacyLob = false; bool rowVersion = false; auto operator<=>(VarBinary const&) const = default; };
 struct Varchar { std::size_t size = 255; bool legacyLob = false; auto operator<=>(Varchar const&) const = default; };
     // clang-format on
 

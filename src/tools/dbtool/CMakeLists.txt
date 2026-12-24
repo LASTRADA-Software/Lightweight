@@ -13,6 +13,8 @@ add_library(dbtool_lib STATIC
     StandardProgressManager.hpp
     TaskProgressRenderer.cpp
     TaskProgressRenderer.hpp
+    TextColumns.cpp
+    TextColumns.hpp
     UnicodeUpgradeReport.cpp
     UnicodeUpgradeReport.hpp
 )

@@ -9,6 +9,8 @@
 #include "../SqlQueryFormatter.hpp"
 #include "../SqlStatement.hpp"
 #include "../TracyProfiler.hpp"
+#include "../Utils.hpp"
+#include "ArchiveAdaption.hpp"
 #include "Backup.hpp"
 #include "Common.hpp"
 #include "MsgPackChunkFormats.hpp"
@@ -18,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <charconv>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -52,7 +55,8 @@ namespace Lightweight::SqlBackup::detail
 {
 
 /// Appends the SELECT column projection list (no leading "SELECT", no trailing space) to @p sql: each column
-/// quoted, or the expression that reads it without losing anything (SqlQueryFormatter::LosslessColumnExpression()).
+/// quoted, or the expression that reads it without losing anything (SqlQueryFormatter::LosslessColumnExpression(), or
+/// SqlQueryFormatter::VerbatimColumnExpression() where IsReadVerbatim()).
 ///
 /// @param sql The SQL buffer to append the projection list to.
 /// @param formatter The formatter of the source database.
@@ -65,7 +69,9 @@ static void AppendColumnProjection(std::string& sql,
     for (auto const& column: columns)
     {
         auto quotedName = SqlQueryFormatter::QuoteIdentifier(column.name);
-        auto const expression = formatter.LosslessColumnExpression(column.type, quotedName);
+        auto const expression = IsReadVerbatim(formatter, column)
+                                    ? formatter.VerbatimColumnExpression(quotedName)
+                                    : formatter.LosslessColumnExpression(column.type, quotedName);
         sql += std::exchange(separator, ", ");
         sql += expression.empty() ? quotedName : expression;
     }
@@ -101,30 +107,23 @@ static std::string_view FirstSortableColumn(std::vector<SqlSchema::Column> const
 /// with ANSI double quotes on every path (SqlQueryFormatter::QuoteIdentifier(), as FormatTableName() does). The bounds are
 /// plain integers, so no value escaping is required.
 ///
-/// @param serverType The server type of the source database.
-/// @param schema The schema name (may be empty).
-/// @param tableName The table name.
-/// @param columns The column definitions.
+/// @param formatter The formatter of the source database.
+/// @param table The table.
 /// @param pkColumn The single numeric primary-key column name.
 /// @param lo Inclusive lower bound of the window.
 /// @param hi Inclusive upper bound of the window.
 /// @return The SQL query string.
-std::string BuildSelectQueryWithPkRange(SqlServerType serverType,
-                                        std::string_view schema,
-                                        std::string const& tableName,
-                                        std::vector<SqlSchema::Column> const& columns,
-                                        std::string const& pkColumn,
-                                        int64_t lo,
-                                        int64_t hi)
+static std::string BuildSelectQueryWithPkRange(
+    SqlQueryFormatter const& formatter, SqlSchema::Table const& table, std::string const& pkColumn, int64_t lo, int64_t hi)
 {
     std::string sql;
     sql.reserve(256);
     sql += "SELECT ";
-    AppendColumnProjection(sql, *SqlQueryFormatter::Get(serverType), columns);
+    AppendColumnProjection(sql, formatter, table.columns);
 
     std::format_to(std::back_inserter(sql),
                    " FROM {0} WHERE {1} >= {2} AND {1} <= {3} ORDER BY {1} ASC",
-                   FormatTableName(schema, tableName),
+                   SourceTableReference(formatter, table),
                    SqlQueryFormatter::QuoteIdentifier(pkColumn),
                    lo,
                    hi);
@@ -132,36 +131,30 @@ std::string BuildSelectQueryWithPkRange(SqlServerType serverType,
     return sql;
 }
 
-std::string BuildSelectQueryWithOffset(SqlQueryFormatter const& formatter,
-                                       [[maybe_unused]] SqlServerType serverType,
-                                       std::string_view schema,
-                                       std::string const& tableName,
-                                       std::vector<SqlSchema::Column> const& columns,
-                                       std::vector<std::string> const& primaryKeys,
-                                       size_t offset)
+std::string BuildSelectQueryWithOffset(SqlQueryFormatter const& formatter, SqlSchema::Table const& table, size_t offset)
 {
     // An order is what makes the rows already read known when the query is resumed, and SQL Server
     // takes an OFFSET with one only: that of the key, or else of the first sortable column (less reliable).
     auto orderBy = std::string {};
-    for (auto const& key: primaryKeys)
+    for (auto const& key: table.primaryKeys)
         orderBy += std::format("{}{} ASC", orderBy.empty() ? "" : ", ", SqlQueryFormatter::QuoteIdentifier(key));
     if (orderBy.empty())
-        if (auto const sortable = FirstSortableColumn(columns); !sortable.empty())
+        if (auto const sortable = FirstSortableColumn(table.columns); !sortable.empty())
             orderBy = std::format("{} ASC", SqlQueryFormatter::QuoteIdentifier(sortable));
     if (offset > 0 && orderBy.empty())
         throw std::runtime_error(
-            std::format("Cannot resume the backup of table '{}': it has no primary key and no sortable column", tableName));
+            std::format("Cannot resume the backup of table '{}': it has no primary key and no sortable column", table.name));
     if (!orderBy.empty())
         orderBy = std::format("\n ORDER BY {}", orderBy);
 
     auto fields = std::string {};
-    AppendColumnProjection(fields, formatter, columns);
-    auto const table = FormatTableName(schema, tableName);
+    AppendColumnProjection(fields, formatter, table.columns);
+    auto const source = SourceTableReference(formatter, table);
 
     if (offset == 0)
-        return formatter.SelectAll(/*distinct=*/false, fields, table, {}, {}, {}, orderBy, {});
+        return formatter.SelectAll(/*distinct=*/false, fields, source, {}, {}, {}, orderBy, {});
     return formatter.SelectRange(
-        /*distinct=*/false, fields, table, {}, {}, {}, orderBy, {}, offset, (std::numeric_limits<size_t>::max)());
+        /*distinct=*/false, fields, source, {}, {}, {}, orderBy, {}, offset, (std::numeric_limits<size_t>::max)());
 }
 
 /// Builds the zip entry name of a window sub-chunk: data/<folder>/<window+1>_<subChunk>.msgpack,
@@ -199,7 +192,7 @@ std::optional<std::pair<int64_t, int64_t>> QueryPkBounds(SqlStatement& stmt,
     // round-trip. The pk column is quoted the same way as the table name (ANSI double quotes),
     // which QUOTED_IDENTIFIER-on MSSQL, PostgreSQL, and SQLite all accept.
     ZoneScopedN("Backup::PkBounds");
-    auto const formattedTableName = FormatTableName(table.schema, table.name);
+    auto const formattedTableName = SourceTableReference(stmt.Connection().QueryFormatter(), table);
     auto const quotedPk = SqlQueryFormatter::QuoteIdentifier(pkColumn);
     auto cursor = stmt.ExecuteDirect(std::format("SELECT MIN({0}), MAX({0}) FROM {1}", quotedPk, formattedTableName));
     if (!cursor.FetchRow())
@@ -216,7 +209,7 @@ bool HasNullKey(SqlStatement& stmt, SqlSchema::Table const& table, std::string c
     // An aggregate over no row is NULL; over a row without a key it is 1.
     return stmt
         .ExecuteDirectScalar<int64_t>(std::format("SELECT MAX(1) FROM {} WHERE {} IS NULL",
-                                                  FormatTableName(table.schema, table.name),
+                                                  SourceTableReference(stmt.Connection().QueryFormatter(), table),
                                                   SqlQueryFormatter::QuoteIdentifier(pkColumn)))
         .has_value();
 }
@@ -255,6 +248,29 @@ std::optional<bool> ReadBatchedBool(RowArrayCursor const& cursor, std::size_t ro
     });
 }
 
+// Decodes the text that SqlQueryFormatter::VerbatimColumnExpression() gives for a value: as the number it is where the
+// column is one of numbers, else as it stands.
+BackupValue DecodeVerbatimValue(SqlSchema::Column const& column, std::string text)
+{
+    using namespace SqlColumnTypeDefinitions;
+    if (std::holds_alternative<Real>(column.type))
+    {
+        if (auto const value = Lightweight::detail::ParseFloat<double>(text.data(), text.data() + text.size()))
+            return *value;
+        return text;
+    }
+    auto const isInteger = std::holds_alternative<Integer>(column.type) || std::holds_alternative<Bigint>(column.type)
+                           || std::holds_alternative<Smallint>(column.type) || std::holds_alternative<Tinyint>(column.type);
+    if (isInteger || std::holds_alternative<Bool>(column.type))
+    {
+        auto value = int64_t {};
+        auto const [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+        if (error == std::errc {} && end == text.data() + text.size())
+            return value;
+    }
+    return text;
+}
+
 // Decodes one column cell of the current row from the single-row (SqlResultCursor) path into the
 // BackupValue variant. Extracted from ProcessChunkBackup's per-row lambda so that decode ladder is
 // not inlined into the lambda (keeping the lambda's cognitive complexity bounded). The branch order
@@ -264,7 +280,8 @@ BackupValue DecodeSingleRowColumn(SqlResultCursor& cursor,
                                   SqlSchema::Column const& colDef,
                                   SqlColumnIndex columnIndex,
                                   SqlServerType serverType,
-                                  bool guidStoredAsText)
+                                  bool guidStoredAsText,
+                                  bool isReadVerbatim)
 {
     using namespace SqlColumnTypeDefinitions;
     auto const i = columnIndex;
@@ -275,6 +292,9 @@ BackupValue DecodeSingleRowColumn(SqlResultCursor& cursor,
         return std::monostate {};
     };
 
+    if (isReadVerbatim)
+        return orNull(cursor.GetNullableColumn<std::string>(i),
+                      [&](auto& v) -> BackupValue { return DecodeVerbatimValue(colDef, std::move(v)); });
     if (std::holds_alternative<Binary>(colDef.type) || std::holds_alternative<VarBinary>(colDef.type))
     {
         auto valOpt = cursor.GetNullableColumn<SqlDynamicBinary<MaxBinaryLobBufferSize>>(i);
@@ -417,6 +437,7 @@ void DecodeRowSingle(SqlResultCursor& cursor,
                      SqlServerType serverType,
                      std::string_view tableName,
                      std::vector<bool> const& guidStoredAsText,
+                     std::vector<bool> const& isReadVerbatim,
                      std::vector<BackupValue>& row)
 {
     ZoneScopedN("Backup::DecodeRow");
@@ -429,8 +450,8 @@ void DecodeRowSingle(SqlResultCursor& cursor,
         {
             if constexpr (DebugBackupWorker)
                 std::println(stderr, "DEBUG: Processing col {} ({}) type index: {}", i, colDef.name, colDef.type.index());
-            row.emplace_back(
-                DecodeSingleRowColumn(cursor, colDef, i, serverType, IsGuidStoredAsText(guidStoredAsText, i - 1)));
+            row.emplace_back(DecodeSingleRowColumn(
+                cursor, colDef, i, serverType, IsGuidStoredAsText(guidStoredAsText, i - 1), isReadVerbatim[i - 1]));
         }
         catch ([[maybe_unused]] std::exception const& e)
         {
@@ -471,7 +492,7 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
     SqlStatement stmt { conn };
     auto const& formatter = conn.QueryFormatter();
 
-    auto const formattedTableName = FormatTableName(table.schema, tableName);
+    auto const formattedTableName = SourceTableReference(formatter, table);
     bool const usePkRange = chunk.strategy == detail::ChunkStrategy::PrimaryKeyRange && !chunk.pkColumn.empty();
 
     if (!usePkRange)
@@ -582,6 +603,10 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
         }();
 
         auto const guidStoredAsText = DescribeGuidStoredAsText(cursor, table);
+        auto isReadVerbatim = std::vector<bool> {};
+        std::ranges::transform(table.columns, std::back_inserter(isReadVerbatim), [&](SqlSchema::Column const& column) {
+            return IsReadVerbatim(formatter, column);
+        });
 
         while (true)
         {
@@ -595,7 +620,7 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
 
             if constexpr (DebugBackupWorker)
                 std::println(stderr, "DEBUG: FetchRow returned true for {}", tableName);
-            DecodeRowSingle(cursor, table, conn.ServerType(), tableName, guidStoredAsText, row);
+            DecodeRowSingle(cursor, table, conn.ServerType(), tableName, guidStoredAsText, isReadVerbatim, row);
 
             try
             {
@@ -752,8 +777,7 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
                 std::string selectQuery;
                 {
                     ZoneScopedN("Backup::BuildQuery");
-                    selectQuery = BuildSelectQueryWithPkRange(
-                        conn.ServerType(), table.schema, tableName, table.columns, chunk.pkColumn, chunk.lo, chunk.hi);
+                    selectQuery = BuildSelectQueryWithPkRange(formatter, table, chunk.pkColumn, chunk.lo, chunk.hi);
                 }
                 // Array-fetch simple-column tables; everything else (and any table the cursor can't
                 // bind) keeps the proven single-row path.
@@ -800,8 +824,7 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
         std::string selectQuery;
         {
             ZoneScopedN("Backup::BuildQuery");
-            selectQuery = BuildSelectQueryWithOffset(
-                formatter, conn.ServerType(), table.schema, tableName, table.columns, table.primaryKeys, processedRows);
+            selectQuery = BuildSelectQueryWithOffset(formatter, table, processedRows);
         }
         runChunk(selectQuery);
     }
@@ -816,13 +839,7 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
                 std::string selectQuery;
                 {
                     ZoneScopedN("Backup::BuildQuery");
-                    selectQuery = BuildSelectQueryWithOffset(formatter,
-                                                             conn.ServerType(),
-                                                             table.schema,
-                                                             tableName,
-                                                             table.columns,
-                                                             table.primaryKeys,
-                                                             processedRows);
+                    selectQuery = BuildSelectQueryWithOffset(formatter, table, processedRows);
                 }
                 processQuery(selectQuery);
 

@@ -176,6 +176,11 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         return false;
     }
 
+    [[nodiscard]] bool IntegerPrimaryKeyCountsUp() const noexcept override
+    {
+        return true;
+    }
+
     /// The indexes of a table and of its rowid: an INTEGER PRIMARY KEY has no index of its own and is listed as the
     /// unique index @c sqlite_autoindex_0, the name the SQLite ODBC driver gives it (no user index can have it).
     [[nodiscard]] std::string IndexDefinitionsQuery(std::string_view schema, std::string_view table) const override
@@ -194,8 +199,80 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
 
     [[nodiscard]] std::string ColumnDetailsQuery(std::string_view schema, std::string_view table) const override
     {
-        return std::format(R"(SELECT "name", "hidden" IN (2, 3), 0, NULL, NULL, 0, NULL FROM pragma_table_xinfo({}))",
-                           PragmaArguments(schema, table));
+        return std::format(
+            R"(SELECT "name", "hidden" IN (2, 3), 0, NULL, NULL, 0, NULL, NULL, 0 FROM pragma_table_xinfo({}))",
+            PragmaArguments(schema, table));
+    }
+
+    /// The driver hands out a REAL with 15 digits, and a date that is none it can read as NULL.
+    [[nodiscard]] std::string LosslessColumnExpression(SqlColumnTypeDefinition const& type,
+                                                       std::string_view quotedColumn) const override
+    {
+        using namespace SqlColumnTypeDefinitions;
+        auto const isRewritten = std::holds_alternative<Real>(type) || std::holds_alternative<Decimal>(type)
+                                 || std::holds_alternative<Date>(type) || std::holds_alternative<Time>(type)
+                                 || std::holds_alternative<DateTime>(type) || std::holds_alternative<Timestamp>(type);
+        return isRewritten ? SQLiteQueryFormatter::VerbatimColumnExpression(quotedColumn) : std::string {};
+    }
+
+    /// 15 digits identify most REAL values, 17 every one; everything else is cast without a loss.
+    [[nodiscard]] std::string VerbatimColumnExpression(std::string_view quotedColumn) const override
+    {
+        return std::format("CASE WHEN typeof({0}) <> 'real' THEN CAST({0} AS TEXT) "
+                           "WHEN CAST(printf('%.15g', {0}) AS REAL) = {0} THEN printf('%.15g', {0}) "
+                           "ELSE printf('%!.17g', {0}) END",
+                           quotedColumn);
+    }
+
+    /// Any column holds any value.
+    [[nodiscard]] bool AcceptsForeignValues(SqlColumnTypeDefinition const& /*type*/) const noexcept override
+    {
+        return true;
+    }
+
+    [[nodiscard]] bool StoresExactDecimals() const noexcept override
+    {
+        return false;
+    }
+
+    /// Any column holds any value; the declared type is a recommendation.
+    [[nodiscard]] std::string ForeignValuesCondition(SqlColumnTypeDefinition const& type,
+                                                     std::string_view quotedColumn) const override
+    {
+        using namespace SqlColumnTypeDefinitions;
+        if (std::holds_alternative<Integer>(type) || std::holds_alternative<Bigint>(type)
+            || std::holds_alternative<Smallint>(type) || std::holds_alternative<Tinyint>(type))
+            return std::format("typeof({}) NOT IN ('integer', 'null')", quotedColumn);
+        if (std::holds_alternative<Bool>(type))
+            return std::format("typeof({0}) NOT IN ('integer', 'null') OR {0} NOT IN (0, 1)", quotedColumn);
+        if (std::holds_alternative<Real>(type))
+            return std::format("typeof({}) NOT IN ('real', 'integer', 'null')", quotedColumn);
+        if (IsCharacterType(type))
+            return std::format("typeof({}) NOT IN ('text', 'null')", quotedColumn);
+        return {};
+    }
+
+    [[nodiscard]] std::string UndescribedPropertiesQuery() const override
+    {
+        return "SELECT '', name, 'a CHECK constraint is not archived' FROM sqlite_master WHERE type = 'table' "
+               "AND (sql LIKE '%CHECK(%' OR sql LIKE '%CHECK (%')";
+    }
+
+    [[nodiscard]] std::string_view CommonDefaultLiteral(CommonDefault value) const noexcept override
+    {
+        switch (value)
+        {
+            case CommonDefault::CurrentTimestamp:
+            case CommonDefault::CurrentUtcTimestamp:
+                return "CURRENT_TIMESTAMP";
+            case CommonDefault::CurrentDate:
+                return "CURRENT_DATE";
+            case CommonDefault::CurrentTime:
+                return "CURRENT_TIME";
+            case CommonDefault::NewUuid:
+                break;
+        }
+        return {};
     }
 
     /// Builds the SQL query used to check whether a column exists on a SQLite table.

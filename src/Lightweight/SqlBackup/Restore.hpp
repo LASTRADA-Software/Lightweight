@@ -133,6 +133,8 @@ struct RestoreContext
     RestoreFailureLog& failureLog;
     /// The DBMS the archive was taken from (`server.name` in its metadata); UNKNOWN if not recorded.
     SqlServerType sourceServerType = SqlServerType::UNKNOWN;
+    /// The columns, as `table.column`, whose decimals were reported to lose digits.
+    FailedTables& roundedColumns;
 };
 
 /// Counts one more chunk of @p tableName as processed; once all are, reports the table's single

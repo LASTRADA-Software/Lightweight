@@ -764,6 +764,19 @@ void BulkInsert(DataMapper& dm, std::vector<Person> const& people)
 > records (treat them as write-only inputs), and `UpdateAll` writes a uniform set of columns for every
 > row rather than only the per-record modified ones. The range must be contiguous.
 
+### Changing a primary key
+
+`Update` writes a primary key that was changed, too. A key field remembers the value it was loaded with, and `Update`
+finds the row by that value:
+
+```cpp
+auto country = dm.QuerySingle<Country>("DE").value();
+country.code = "AT";
+dm.Update(country); // UPDATE ... SET "code" = 'AT' WHERE "code" = 'DE'
+```
+
+When no row has the key, `Update` changes nothing and logs a warning.
+
 ### Automatic `created_at` / `updated_at` timestamps
 
 Mark a `SqlDateTime` (or `std::optional<SqlDateTime>`) field with `FieldTimestamp::CreatedAt` or

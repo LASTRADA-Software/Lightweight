@@ -82,6 +82,8 @@ std::vector<std::string> DescribeRestoreReport(SqlBackup::RestoreReport const& r
             "  A restore worker stopped early after losing its connection; the rest of its work was not done.");
     for (auto const& table: report.incompleteTables)
         lines.push_back(std::format("  incomplete: {}", table));
+    for (auto const& table: report.refusedTables)
+        lines.push_back(std::format("  not restored, as it is incomplete in the archive: {}", table));
     if (report.unattributedChunkErrors > 0)
         lines.push_back(
             report.unattributedChunkErrors == 1

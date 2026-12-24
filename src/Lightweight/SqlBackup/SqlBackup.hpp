@@ -224,6 +224,10 @@ struct TableInfo
     /// not say, and for a database without schemas. Only a table filter looks at it.
     std::string sourceSchema;
 
+    /// Per column: whether the archive holds its values as text that the source database reads as the same values
+    /// again. One entry per column, or none.
+    std::vector<bool> isVerbatimColumn {};
+
     /// Whether the table failed while it was backed up, so that the archive lacks rows of it.
     bool backupFailed = false;
 };
@@ -617,6 +621,9 @@ struct RestoreReport
     std::vector<std::string> incompleteTables;
     /// Unreadable archive entries no table could be named for.
     std::uint64_t unattributedChunkErrors {};
+    /// Tables left as they are in the database, because they failed while they were backed up, so that the archive
+    /// lacks rows of them.
+    std::vector<std::string> refusedTables {};
 
     /// @return The sum of TableRestoreReport::failedRowCount over all tables.
     [[nodiscard]] std::uint64_t TotalFailedRows() const noexcept
@@ -645,7 +652,7 @@ struct RestoreReport
     /// @return true if anything failed during the restore.
     [[nodiscard]] bool HasFailures() const noexcept
     {
-        return !tables.empty() || !incompleteTables.empty() || unattributedChunkErrors != 0;
+        return !tables.empty() || !incompleteTables.empty() || !refusedTables.empty() || unattributedChunkErrors != 0;
     }
 };
 

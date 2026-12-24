@@ -2808,9 +2808,8 @@ void DataMapper::UpdateModifiedFields(Record const& record)
 
     auto const cursor = _stmt.Execute();
     if (cursor.NumRowsAffected() == 0)
-        SqlLogger::GetLogger().OnWarning(
-            std::format("The update of a record of table {} matched no row: no row has its primary key.",
-                        RecordTableName<Record>));
+        SqlLogger::GetLogger().OnWarning(std::format(
+            "The update of a record of table {} matched no row: no row has its primary key.", RecordTableName<Record>));
 }
 
 template <std::ranges::range Records>

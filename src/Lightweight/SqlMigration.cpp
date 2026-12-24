@@ -2562,7 +2562,8 @@ namespace
         auto const executeStep = [&](std::size_t stepIndex, SqlMigrationPlanElement const& step) {
             auto const sqlScripts =
                 RenderForMigration(migration, [&] { return ToSql(connection.QueryFormatter(), step, context); });
-            auto const bound = RenderForMigration(migration, [&] { return ToBoundSql(connection.QueryFormatter(), step, context); });
+            auto const bound =
+                RenderForMigration(migration, [&] { return ToBoundSql(connection.QueryFormatter(), step, context); });
             for (auto const& sqlScript: sqlScripts)
             {
                 try

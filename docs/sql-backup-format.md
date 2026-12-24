@@ -88,6 +88,9 @@ Each object in the `schema` array represents a table:
 | `default_value` | String | (Optional) The default value as SQL text, as the source database's catalog reports it. Restore applies it only in the forms of section 2.3.1; see there for what happens to any other. |
 | `size` | Integer | (Optional) Size for `varchar`, `binary`, etc. |
 | `legacyLob` | Boolean | (Optional) Present and `true` on a `varchar`, `nvarchar` or `varbinary` column that is `TEXT`, `NTEXT` or `IMAGE` on the SQL Server it was backed up from, so that restoring onto SQL Server recreates that type. Other databases ignore it. Missing means `false`. |
+| `collation` | String | (Optional) The collation of a text column on SQL Server, when it is another one than that of the database it was backed up from. Restore applies it on SQL Server; other databases ignore it. |
+| `row_version` | Boolean | (Optional) Present and `true` on a `varbinary` column that is a `ROWVERSION` on the SQL Server it was backed up from. Restore creates the same type on SQL Server and leaves its archived values out, because the server fills it. |
+| `verbatim_values` | Boolean | (Optional) Present and `true` on a column whose values are archived as text, whatever its type is, because the type cannot hold all of them: a text in an `INTEGER` column of SQLite, `infinity` in a `DATE` column of PostgreSQL. A restore into the same kind of database gives the database that text to read; any other restore converts it like every value, and reports what does not convert. |
 | `precision` | Integer | (Optional) Precision for `decimal`. `0` is a PostgreSQL `NUMERIC` declared without a precision, which keeps every digit. |
 | `scale` | Integer | (Optional) Scale for `decimal`. |
 
@@ -162,6 +165,16 @@ This refuses some defaults a database does report, which earlier versions restor
 
 An archive holding one restores that table only with `--drop-refused-defaults`.
 
+**From another kind of database.** Before that check, a restore into another kind of database than the archive
+comes from writes a default the way the target does: it takes the casts of PostgreSQL (``'x'::character varying``)
+and the parentheses of SQL Server off, and translates booleans, string prefixes, and the functions for the
+current time, date and a new UUID. What it does not know stays as it is, and is checked like any other.
+
+**Defaults that draw from a sequence.** Sequences are not archived. A PostgreSQL column with a sequence of its
+own (`SERIAL`) is archived as one that counts up, and is one in every target. A default that draws from any other
+sequence (`nextval`, `NEXT VALUE FOR`) is left out, and the backup warns about it. The `nextval` default in an
+archive of an earlier version is read as a column that counts up.
+
 Names (tables, schemas, columns, keys, indexes) may hold any character but a control character
 (0x00-0x1F, 0x7F, the C1 controls U+0080-U+009F, and the line and paragraph separators U+2028 and U+2029);
 an archive naming one is refused before anything is created. A message or a restore failure report that
@@ -177,7 +190,7 @@ Each object in the `foreign_keys` array represents a foreign key constraint:
 | `name` | String | The name of the foreign key constraint (may be empty). |
 | `columns` | Array | List of column names in the local table. |
 | `referenced_table` | String | The name of the referenced (parent) table. |
-| `referenced_schema` | String | (Multi-schema archives only) The schema of the referenced table, which may differ from the table's own. |
+| `referenced_schema` | String | (Optional) The schema of the referenced table. Always present in a multi-schema archive. In any other one, present only when the referenced table is in another schema and not in the archive; the key then refers to that schema after the restore, too. |
 | `referenced_columns` | Array | List of column names in the referenced table. |
 | `on_delete`, `on_update` | String | The referential actions, such as `CASCADE` or `SET NULL`. Missing means `NO ACTION`. |
 

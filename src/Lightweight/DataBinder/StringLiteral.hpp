@@ -36,16 +36,8 @@ struct SqlDataBinder<char[N]>
             return detail::BindNarrowTextAsUtf16(stmt, column, std::string_view { value }, binding, cb);
 
         auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), N - 1, false);
-        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
-                                                       column,
-                                                       SQL_PARAM_INPUT,
-                                                       SQL_C_CHAR,
-                                                       sqlType,
-                                                       columnSize,
-                                                       0,
-                                                       (SQLPOINTER) value,
-                                                       0,
-                                                       nullptr));
+        return Driver::Odbc::ToResult(SQLBindParameter(
+            stmt.handle, column, SQL_PARAM_INPUT, SQL_C_CHAR, sqlType, columnSize, 0, (SQLPOINTER) value, 0, nullptr));
     }
 #endif
 
@@ -87,16 +79,8 @@ struct SqlDataBinder<T[N]>
                                                              SqlDataBinderCallback& cb) noexcept
     {
         auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), N - 1, true);
-        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
-                                                       column,
-                                                       SQL_PARAM_INPUT,
-                                                       SQL_C_WCHAR,
-                                                       sqlType,
-                                                       columnSize,
-                                                       0,
-                                                       (SQLPOINTER) value,
-                                                       0,
-                                                       nullptr));
+        return Driver::Odbc::ToResult(SQLBindParameter(
+            stmt.handle, column, SQL_PARAM_INPUT, SQL_C_WCHAR, sqlType, columnSize, 0, (SQLPOINTER) value, 0, nullptr));
     }
 #endif
 

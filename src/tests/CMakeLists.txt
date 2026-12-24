@@ -149,6 +149,7 @@ set(SOURCE_FILES
     SqlVariantAccessorTests.cpp
     SqlVariantDbTests.cpp
     SqlBackup/ArchivePathTests.cpp
+    SqlBackup/BackupFidelityTests.cpp
     SqlBackup/BackupRegressionTests.cpp
     SqlBackup/ArchiveVerificationTests.cpp
     SqlBackup/AttachmentsTests.cpp
@@ -196,6 +197,7 @@ set(SOURCE_FILES
     dbtool/CommandAccessTests.cpp
     dbtool/NewMigrationTests.cpp
     dbtool/TaskProgressRendererTests.cpp
+    dbtool/TextColumnsTests.cpp
     dbtool/UnicodeUpgradeReportTests.cpp
     UnicodeConverterTests.cpp
     Utils.cpp
@@ -210,6 +212,7 @@ set(ODBC_ONLY_TEST_SOURCES
     BackupRecordingTests.cpp
     RestoreReportFormatTests.cpp
     SqlBackup/ArchivePathTests.cpp
+    SqlBackup/BackupFidelityTests.cpp
     SqlBackup/BackupRegressionTests.cpp
     SqlBackup/ArchiveVerificationTests.cpp
     SqlBackup/AttachmentsTests.cpp
@@ -272,6 +275,7 @@ set(ODBC_ONLY_TEST_SOURCES
     dbtool/CommandAccessTests.cpp
     dbtool/NewMigrationTests.cpp
     dbtool/TaskProgressRendererTests.cpp
+    dbtool/TextColumnsTests.cpp
     dbtool/UnicodeUpgradeReportTests.cpp
     # The ODBC driver itself: its API, handles, diagnostics, data sources, fault seams and block cursor.
     NarrowTextCodePageTests.cpp

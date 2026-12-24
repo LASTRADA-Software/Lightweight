@@ -72,12 +72,16 @@ struct LIGHTWEIGHT_API BatchManager
     ///        @p serverType does not, the trailing pad of CHAR/NCHAR values is stripped.
     /// @param narrowTextBinding How the target connection binds narrow text (see
     ///        @c SqlConnection::NarrowTextBindingMode); narrow text columns follow it.
+    /// @param verbatimColumns Per column, whether its values are text that the source database reads as the same values
+    ///        again. They are passed on so where the target accepts such values
+    ///        (SqlQueryFormatter::AcceptsForeignValues()). Empty when there is no such column.
     explicit BatchManager(BatchManagerHooks hooks,
                           std::vector<SqlColumnDeclaration> const& colDecls,
                           size_t capacity,
                           SqlServerType serverType = SqlServerType::UNKNOWN,
                           SqlServerType sourceServerType = SqlServerType::UNKNOWN,
-                          NarrowTextBinding narrowTextBinding = NarrowTextBinding::Narrow);
+                          NarrowTextBinding narrowTextBinding = NarrowTextBinding::Narrow,
+                          std::vector<bool> const& verbatimColumns = {});
 
     ~BatchManager();
 

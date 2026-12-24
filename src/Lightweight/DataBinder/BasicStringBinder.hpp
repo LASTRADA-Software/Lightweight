@@ -664,8 +664,7 @@ struct SqlDataBinder<AnsiStringType>
             return BatchInputParameterAsUtf16(stmt, column, values, rowCount, binding, cb);
         if (!std::ranges::all_of(texts, [&](auto const& value) { return BindsInPlace(value, cb.ServerType()); })
             && std::ranges::all_of(texts, [](auto const& value) { return detail::IsValidUtf8(TextOf(value)); }))
-            return BatchInputParameterAsUtf16(
-                stmt, column, values, rowCount, detail::NarrowTextBinding::WideFromUtf8, cb);
+            return BatchInputParameterAsUtf16(stmt, column, values, rowCount, detail::NarrowTextBinding::WideFromUtf8, cb);
 
         size_t maxLen = 0;
         SQLLEN* indicators = cb.ProvideInputIndicators(rowCount);
