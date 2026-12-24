@@ -226,7 +226,7 @@ struct SqlNumeric
     /// @return The numeric; only its @c sqlValue is filled.
     [[nodiscard]] static SqlNumeric FromUnscaledValue(Int128 unscaledValue) noexcept
     {
-        auto const negative = unscaledValue < Int128 { 0 };
+        auto const negative = unscaledValue < Int128 {};
         auto const magnitude = negative ? -unscaledValue : unscaledValue;
         auto result = SqlNumeric {};
         result.sqlValue.sign = negative ? 0 : 1;
