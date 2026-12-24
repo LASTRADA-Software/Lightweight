@@ -289,7 +289,7 @@ std::vector<ColumnTypeCase> const& ColumnTypeCases()
                                    .cxxType = SqliteText("Light::SqlAnsiString<8>", "Light::SqlDynamicUtf16String<8>"),
                                    .reason = SqliteHasOneTextType },
                                  { .serverType = SqlServerType::POSTGRESQL,
-                                   .cxxType = "Light::SqlTrimmedFixedString<8, wchar_t>",
+                                   .cxxType = "Light::SqlTrimmedWideFixedString<8>",
                                    .reason = PostgresReportsTextAsUnicode } } },
         { .columnName = "varcharColumn",
           .declaredType = Varchar { .size = 30 },
@@ -305,7 +305,7 @@ std::vector<ColumnTypeCase> const& ColumnTypeCases()
         // ------------------------------------------------------------------------- Unicode text
         { .columnName = "nCharColumn",
           .declaredType = NChar { .size = 8 },
-          .expectedCxxType = "Light::SqlTrimmedFixedString<8, wchar_t>",
+          .expectedCxxType = "Light::SqlTrimmedWideFixedString<8>",
           .sample = SampleOf(SqlDynamicUtf16String<8> { u"nchar008" }),
           .dialectExceptions = { { .serverType = SqlServerType::SQLITE,
                                    .cxxType = SqliteText("Light::SqlAnsiString<8>", "Light::SqlDynamicUtf16String<8>"),

@@ -238,6 +238,9 @@ TEST_CASE_METHOD(SqlTestFixture,
         auto renamed = name;
         if (auto const position = renamed.find("records_stand_in"); position != std::string::npos)
             renamed.replace(position, std::string_view { "records_stand_in" }.size(), "schema_backups");
+        // The metadata names the table too.
+        if (auto const position = content.find("records_stand_in"); name == "metadata.json" && position != std::string::npos)
+            content.replace(position, std::string_view { "records_stand_in" }.size(), "schema_backups");
         return std::optional { std::pair { std::move(renamed), std::move(content) } };
     };
     SqlBackup::Tests::RewriteArchive(sourceA, fileA, renameTable);

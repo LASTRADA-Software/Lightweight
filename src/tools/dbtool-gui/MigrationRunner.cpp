@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -40,20 +41,34 @@ namespace
     void PostMigrationFailureLines(class MigrationRunner* runner, Lightweight::SqlMigration::MigrationException const& ex);
 
     /// Collects the list of pending migration pointers whose timestamp is
-    /// `<= targetTs` (0 means no upper bound). Returned in timestamp-ascending
+    /// `<= upTo` (none means no upper bound). Returned in timestamp-ascending
     /// order — `MigrationManager::GetPending()` already produces that order.
     std::vector<Lightweight::SqlMigration::MigrationBase const*> CollectPendingUpTo(
-        Lightweight::SqlMigration::MigrationManager& manager, uint64_t targetTs)
+        Lightweight::SqlMigration::MigrationManager& manager, std::optional<uint64_t> upTo)
     {
         std::vector<Lightweight::SqlMigration::MigrationBase const*> out;
         for (auto const* migration: manager.GetPending())
         {
             auto const ts = migration->GetTimestamp().value;
-            if (targetTs != 0 && ts > targetTs)
+            if (upTo && ts > *upTo)
                 continue;
             out.push_back(migration);
         }
         return out;
+    }
+
+    /// Reads the target of an apply or dry run: a decimal timestamp, or nothing for every pending migration.
+    /// @param target The target as the GUI passes it.
+    /// @return The upper bound, none for an empty target, or why @p target is no timestamp.
+    std::expected<std::optional<uint64_t>, QString> ParseTarget(QString const& target)
+    {
+        if (target.isEmpty())
+            return std::nullopt;
+        auto ok = false;
+        auto const value = target.toULongLong(&ok);
+        if (!ok)
+            return std::unexpected(QStringLiteral("'%1' is not a migration timestamp; no migration ran.").arg(target));
+        return value;
     }
 
     /// Collects the list of migration pointers matching the explicit timestamp
@@ -130,8 +145,19 @@ bool MigrationRunner::CanStartMutatingRun(char const* what)
     return true;
 }
 
-void MigrationRunner::BeginRun()
+std::optional<std::optional<uint64_t>> MigrationRunner::TargetOrRefusal(QString const& target)
 {
+    auto const parsed = ParseTarget(target);
+    if (parsed)
+        return *parsed;
+    emit logLine(QStringLiteral("!! %1").arg(parsed.error()), LogLevel::Error);
+    emit finished(false, parsed.error());
+    return std::nullopt;
+}
+
+void MigrationRunner::BeginRun(RunKind kind)
+{
+    _runKind = kind;
     SetPhase(Phase::Running);
     _cancelRequested.store(false, std::memory_order_release);
     _tasks.clear();
@@ -570,13 +596,22 @@ namespace
                 release.highestTimestamp,
                 [runner](Lightweight::SqlMigration::MigrationBase const& migration, size_t i, size_t n) {
                     PostProgress(runner, migration, i, n, QStringLiteral("rolling back"));
-                });
+                },
+                [runner] { return runner->phase() == MigrationRunner::Phase::Cancelling; });
 
             // RevertToMigration hands us the list of successfully reverted
             // timestamps; mirror that into per-row `pending` updates so the
             // main list flips without waiting for a full refresh.
             for (auto const& ts: result.revertedTimestamps)
                 PostMigrationCompleted(runner, ts.value, QStringLiteral("pending"));
+
+            if (result.stopped)
+            {
+                PostLogLine(runner, QStringLiteral("-- Cancelled."), LogLevel::Warning);
+                return { .ok = false,
+                         .summary = QStringLiteral("Rollback cancelled after %1 migration(s).")
+                                        .arg(result.revertedTimestamps.size()) };
+            }
 
             if (!result.failedAt.has_value())
                 return { .ok = true,
@@ -648,12 +683,15 @@ void MigrationRunner::dryRunUpTo(QString const& targetTimestamp)
 {
     if (!_manager || phase() != Phase::Idle)
         return;
-    BeginRun();
+    auto const parsedTarget = TargetOrRefusal(targetTimestamp);
+    if (!parsedTarget)
+        return;
+    BeginRun(RunKind::DryRun);
 
     auto* runner = this;
     auto* manager = _manager;
     auto* tasks = &_tasks;
-    auto const targetTs = targetTimestamp.toULongLong();
+    auto const targetTs = *parsedTarget;
 
     Enqueue([runner, manager, tasks, targetTs, targetLabel = targetTimestamp, waiver = _backupWaiver] {
         ReportBackupRequirement(runner, *manager, CollectPendingUpTo(*manager, targetTs), waiver);
@@ -667,7 +705,7 @@ void MigrationRunner::dryRunUpTo(QString const& targetTimestamp)
         if (toRun.empty())
         {
             PostLogLine(runner,
-                        targetTs == 0 ? QStringLiteral("No pending migrations to dry-run.")
+                        !targetTs ? QStringLiteral("No pending migrations to dry-run.")
                                       : QStringLiteral("No pending migrations up to %1.").arg(targetLabel),
                         LogLevel::Warning);
             PostFinished(runner, true, QStringLiteral("Dry-run produced 0 migrations."));
@@ -676,7 +714,7 @@ void MigrationRunner::dryRunUpTo(QString const& targetTimestamp)
 
         PostLogLine(
             runner,
-            targetTs == 0
+            !targetTs
                 ? QStringLiteral("-- Dry-run: would apply %1 pending migration(s).").arg(toRun.size())
                 : QStringLiteral("-- Dry-run: would apply %1 migration(s) up to %2.").arg(toRun.size()).arg(targetLabel),
             LogLevel::Info);
@@ -699,12 +737,15 @@ void MigrationRunner::applyUpTo(QString const& targetTimestamp)
 {
     if (!CanStartMutatingRun("Apply migrations"))
         return;
-    BeginRun();
+    auto const parsedTarget = TargetOrRefusal(targetTimestamp);
+    if (!parsedTarget)
+        return;
+    BeginRun(RunKind::Apply);
 
     auto* runner = this;
     auto* manager = _manager;
     auto* tasks = &_tasks;
-    auto const targetTs = targetTimestamp.toULongLong();
+    auto const targetTs = *parsedTarget;
 
     Enqueue([runner,
              manager,
@@ -725,7 +766,7 @@ void MigrationRunner::applyUpTo(QString const& targetTimestamp)
             if (toRun.empty())
             {
                 PostLogLine(runner,
-                            targetTs == 0 ? QStringLiteral("No pending migrations to apply.")
+                            !targetTs ? QStringLiteral("No pending migrations to apply.")
                                           : QStringLiteral("No pending migrations up to %1.").arg(targetLabel),
                             LogLevel::Warning);
                 return ApplyOutcome { .ok = true, .summary = QStringLiteral("Applied 0 migrations.") };
@@ -741,7 +782,7 @@ void MigrationRunner::dryRunSelected(QStringList const& timestamps)
 {
     if (!_manager || phase() != Phase::Idle)
         return;
-    BeginRun();
+    BeginRun(RunKind::DryRun);
 
     auto* runner = this;
     auto* manager = _manager;
@@ -774,7 +815,7 @@ void MigrationRunner::applySelected(QStringList const& timestamps)
 {
     if (!CanStartMutatingRun("Apply migrations"))
         return;
-    BeginRun();
+    BeginRun(RunKind::Apply);
 
     auto* runner = this;
     auto* manager = _manager;
@@ -810,7 +851,7 @@ void MigrationRunner::rollbackToRelease(QString const& version)
 {
     if (!CanStartMutatingRun("Rollback"))
         return;
-    BeginRun();
+    BeginRun(RunKind::Rollback);
 
     auto* runner = this;
     auto* manager = _manager;

@@ -92,7 +92,7 @@ TEST_CASE("BackupRunner reports a clean run with its tables, rows and duration",
 {
     BackupRunner runner;
     runner.setRecorder(AcceptingRecorder());
-    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, ProgressManager& progress) {
+    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) {
         progress.SetTotalTables(3);
         Copied(progress, "orders", 100);
         Copied(progress, "invoices", 250);
@@ -130,7 +130,7 @@ TEST_CASE("BackupRunner treats a restore that lost tables as failed and lists th
     // runner that looked at exceptions alone would call this a success.
     BackupRunner runner;
     runner.setRestoreOperation(
-        [](std::filesystem::path const&, std::string const&, ProgressManager& progress) -> RestoreReport {
+        [](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) -> RestoreReport {
             progress.SetTotalTables(4);
             Copied(progress, "orders", 10);
             Failed(progress, "KUNDE", "FOREIGN KEY constraint failed (547)");
@@ -169,7 +169,7 @@ TEST_CASE("BackupRunner shows the failed rows and nulled cells of a restore once
 {
     // A table that fails reports an error per skipped chunk and then one terminal error: it still counts once.
     BackupRunner runner;
-    runner.setRestoreOperation([](std::filesystem::path const&, std::string const&, ProgressManager& progress) {
+    runner.setRestoreOperation([](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) {
         progress.SetTotalTables(2);
         Copied(progress, "invoices", 20);
         Failed(progress, "orders", "Unreadable chunk data/orders/0001_00.msgpack: truncated");
@@ -214,7 +214,7 @@ TEST_CASE("BackupRunner shows the failed rows and nulled cells of a restore once
 TEST_CASE("BackupRunner words a partial backup differently from a partial restore", "[dbtool-gui][backup-runner]")
 {
     BackupRunner runner;
-    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, ProgressManager& progress) {
+    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) {
         progress.SetTotalTables(2);
         Copied(progress, "orders", 1);
         Failed(progress, "KUNDE", "locked");
@@ -233,7 +233,7 @@ TEST_CASE("BackupRunner words a partial backup differently from a partial restor
 TEST_CASE("BackupRunner reports an aborted run with the exception text", "[dbtool-gui][backup-runner]")
 {
     BackupRunner runner;
-    runner.setRestoreOperation([](std::filesystem::path const&, std::string const&, ProgressManager&) -> RestoreReport {
+    runner.setRestoreOperation([](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager&) -> RestoreReport {
         throw std::runtime_error("cannot open archive");
     });
     QSignalSpy done(&runner, &BackupRunner::finished);
@@ -251,7 +251,7 @@ TEST_CASE("BackupRunner counts every failure but keeps the listed ones bounded",
 {
     BackupRunner runner;
     runner.setRestoreOperation(
-        [](std::filesystem::path const&, std::string const&, ProgressManager& progress) -> RestoreReport {
+        [](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) -> RestoreReport {
             progress.SetTotalTables(200);
             for (int i = 0; i < 120; ++i)
                 Failed(progress, "T" + std::to_string(i), "boom");
@@ -271,7 +271,7 @@ TEST_CASE("BackupRunner counts every failure but keeps the listed ones bounded",
 TEST_CASE("BackupRunner exposes live progress and clears the last outcome when a run starts", "[dbtool-gui][backup-runner]")
 {
     BackupRunner runner;
-    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, ProgressManager& progress) {
+    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) {
         progress.SetTotalTables(1);
         Copied(progress, "orders", 5);
     });
@@ -284,7 +284,7 @@ TEST_CASE("BackupRunner exposes live progress and clears the last outcome when a
     std::promise<void> release;
     auto gate = release.get_future().share();
     runner.setRestoreOperation(
-        [gate](std::filesystem::path const&, std::string const&, ProgressManager& progress) -> RestoreReport {
+        [gate](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) -> RestoreReport {
             progress.SetTotalTables(4);
             Copied(progress, "orders", 7);
             gate.wait();
@@ -340,7 +340,7 @@ TEST_CASE("BackupRunner ignores the library's phase events when tallying tables 
 {
     BackupRunner runner;
     runner.setRecorder(AcceptingRecorder());
-    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, ProgressManager& progress) {
+    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) {
         progress.Update(Progress { .state = Progress::State::InProgress,
                                    .tableName = "Scanning schema",
                                    .currentRows = 1,
@@ -378,7 +378,7 @@ TEST_CASE("BackupRunner counts a table that fails repeatedly once", "[dbtool-gui
     // One Error per failed chunk: three events, one table.
     BackupRunner runner;
     runner.setRestoreOperation(
-        [](std::filesystem::path const&, std::string const&, ProgressManager& progress) -> RestoreReport {
+        [](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) -> RestoreReport {
             progress.SetTotalTables(3);
             Copied(progress, "orders", 1);
             Failed(progress, "KUNDE", "chunk 1 failed");
@@ -404,7 +404,7 @@ TEST_CASE("BackupRunner fails a run on an error that names no table", "[dbtool-g
     // no table. It must still be a failed run, and be shown rather than lost.
     BackupRunner runner;
     runner.setRestoreOperation(
-        [](std::filesystem::path const&, std::string const&, ProgressManager& progress) -> RestoreReport {
+        [](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) -> RestoreReport {
             Failed(progress, "", "Restore aborted: No tables could be created");
             return {};
         });
@@ -431,7 +431,7 @@ TEST_CASE("BackupRunner fills the per-table model the detail panel shows", "[dbt
 {
     BackupRunner runner;
     runner.setRestoreOperation(
-        [](std::filesystem::path const&, std::string const&, ProgressManager& progress) -> RestoreReport {
+        [](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) -> RestoreReport {
             progress.Update(Progress { .state = Progress::State::Finished,
                                        .tableName = "Scanning schema",
                                        .currentRows = 2,
@@ -478,7 +478,7 @@ TEST_CASE("BackupRunner fills the per-table model the detail panel shows", "[dbt
 TEST_CASE("BackupRunner treats the library's \"Unknown\" table name as a run-level error", "[dbtool-gui][backup-runner]")
 {
     BackupRunner runner;
-    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, ProgressManager& progress) {
+    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) {
         progress.SetTotalTables(2);
         Copied(progress, "orders", 1);
         Copied(progress, "invoices", 1);
@@ -511,7 +511,7 @@ TEST_CASE("BackupRunner treats the library's \"Unknown\" table name as a run-lev
 TEST_CASE("BackupRunner starts every run with an empty per-table model", "[dbtool-gui][backup-runner]")
 {
     BackupRunner runner;
-    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, ProgressManager& progress) {
+    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) {
         progress.SetTotalTables(1);
         Copied(progress, "orders", 1);
     });
@@ -522,7 +522,7 @@ TEST_CASE("BackupRunner starts every run with an empty per-table model", "[dbtoo
 
     std::promise<void> release;
     auto gate = release.get_future().share();
-    runner.setBackupOperation([gate](std::filesystem::path const&, std::string const&, ProgressManager&) { gate.wait(); });
+    runner.setBackupOperation([gate](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager&) { gate.wait(); });
     QSignalSpy second(&runner, &BackupRunner::finished);
     runner.runBackup(QStringLiteral("b.zip"));
 
@@ -534,7 +534,7 @@ TEST_CASE("BackupRunner starts every run with an empty per-table model", "[dbtoo
 TEST_CASE("BackupRunner records the database each run was against", "[dbtool-gui][backup-runner]")
 {
     BackupRunner runner;
-    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, ProgressManager&) {});
+    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager&) {});
     QSignalSpy done(&runner, &BackupRunner::finished);
 
     runner.setTargetLabel(QStringLiteral("staging-postgres"));
@@ -641,6 +641,7 @@ using RecordResult = std::expected<Lightweight::SqlMigration::BackupRecord, Ligh
 /// A backup operation that copies one table.
 RestoreReport CopyOneTable(std::filesystem::path const& /*archive*/,
                            std::string const& /*connectionString*/,
+                           std::string const& /*schema*/,
                            ProgressManager& progress)
 {
     progress.SetTotalTables(1);
@@ -656,9 +657,9 @@ TEST_CASE("BackupRunner records a successful backup with the state captured befo
     auto calls = std::vector<std::string> {};
     BackupRunner runner;
     runner.setBackupOperation(
-        [&calls](std::filesystem::path const& archive, std::string const& cs, ProgressManager& progress) {
+        [&calls](std::filesystem::path const& archive, std::string const& cs, std::string const& schema, ProgressManager& progress) {
             calls.emplace_back("backup");
-            CopyOneTable(archive, cs, progress);
+            CopyOneTable(archive, cs, schema, progress);
         });
     runner.setRecorder({
         .captureStart =
@@ -697,9 +698,9 @@ TEST_CASE("BackupRunner leaves a backup not asked to record unrecorded, reading 
     auto calls = std::vector<std::string> {};
     BackupRunner runner;
     runner.setBackupOperation(
-        [&calls](std::filesystem::path const& archive, std::string const& cs, ProgressManager& progress) {
+        [&calls](std::filesystem::path const& archive, std::string const& cs, std::string const& schema, ProgressManager& progress) {
             calls.emplace_back("backup");
-            CopyOneTable(archive, cs, progress);
+            CopyOneTable(archive, cs, schema, progress);
         });
     runner.setRecorder({
         .captureStart =
@@ -736,8 +737,8 @@ TEST_CASE("BackupRunner fails an unrecorded backup whose archive fails verificat
           "[dbtool-gui][backup-runner][backup-record]")
 {
     BackupRunner runner;
-    runner.setBackupOperation([](std::filesystem::path const& archive, std::string const& cs, ProgressManager& progress) {
-        CopyOneTable(archive, cs, progress);
+    runner.setBackupOperation([](std::filesystem::path const& archive, std::string const& cs, std::string const& schema, ProgressManager& progress) {
+        CopyOneTable(archive, cs, schema, progress);
     });
     auto recorder = AcceptingRecorder();
     recorder.verifyArchive = [](std::filesystem::path const&) {
@@ -819,7 +820,7 @@ TEST_CASE("BackupRunner writes no record for a backup with table errors", "[dbto
 {
     auto recordCalls = 0;
     BackupRunner runner;
-    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, ProgressManager& progress) {
+    runner.setBackupOperation([](std::filesystem::path const&, std::string const&, std::string const&, ProgressManager& progress) {
         progress.SetTotalTables(2);
         Copied(progress, "orders", 1);
         Failed(progress, "invoices", "locked");

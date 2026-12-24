@@ -2,6 +2,7 @@
 
 #include "BackupRequirementSupport.hpp"
 #include "BackupRunner.hpp"
+#include "ManagedBackupCore.hpp"
 #include "TableState.hpp"
 
 #include <Lightweight/DataMapper/DataMapper.hpp>
@@ -360,19 +361,24 @@ namespace
     /// Default backup operation: the real `SqlBackup::Backup` call.
     void RunSqlBackup(std::filesystem::path const& archive,
                       std::string const& connectionString,
+                      std::string const& schema,
                       Lightweight::SqlBackup::ProgressManager& progress)
     {
         Lightweight::SqlBackup::Backup(
-            archive, Lightweight::SqlConnectionString { connectionString }, BackupConcurrency(), progress);
+            archive, Lightweight::SqlConnectionString { connectionString }, BackupConcurrency(), progress, schema);
     }
 
     /// Default restore operation: the real `SqlBackup::Restore` call.
     Lightweight::SqlBackup::RestoreReport RunSqlRestore(std::filesystem::path const& archive,
                                                         std::string const& connectionString,
+                                                        std::string const& schema,
                                                         Lightweight::SqlBackup::ProgressManager& progress)
     {
-        return Lightweight::SqlBackup::Restore(
-            archive, Lightweight::SqlConnectionString { connectionString }, BackupConcurrency(), progress);
+        return Lightweight::SqlBackup::Restore(archive,
+                                               Lightweight::SqlConnectionString { connectionString },
+                                               BackupConcurrency(),
+                                               progress,
+                                               ManagedBackup::RestoreSchemaFor(archive, connectionString, schema));
     }
 
     /// Records a clean run; a backup archive that fails verification fails the run. A restore that fails
@@ -518,6 +524,11 @@ void BackupRunner::setRecordSchema(QString const& schema)
     _recordSchema = schema.toStdString();
 }
 
+void BackupRunner::setSchema(std::string schema)
+{
+    _schema = std::move(schema);
+}
+
 bool BackupRunner::CanStartRun(char const* what)
 {
     if (phase() != Phase::Idle)
@@ -540,8 +551,9 @@ void BackupRunner::runBackup(QString const& outputFile, bool record)
             record,
             [backup = _backupOperation](std::filesystem::path const& archive,
                                         std::string const& connectionString,
+                                        std::string const& schema,
                                         Lightweight::SqlBackup::ProgressManager& progress) {
-                backup(archive, connectionString, progress);
+                backup(archive, connectionString, schema, progress);
                 return Lightweight::SqlBackup::RestoreReport {}; // A backup reports no restore failures.
             });
 }
@@ -576,7 +588,16 @@ void BackupRunner::Run(Operation operation, QString const& archiveFile, bool rec
     auto const recordSchema = _recordSchema;
 
     _pool.start(new FunctionTask(
-        [runner, operation, archiveFile, operationFn, cs, target, record, recorder = _recorder, recordSchema] {
+        [runner,
+         operation,
+         archiveFile,
+         operationFn,
+         cs,
+         target,
+         record,
+         recorder = _recorder,
+         recordSchema,
+         schema = _schema] {
             auto const archive = std::filesystem::path { archiveFile.toStdU16String() };
             auto const started = std::chrono::steady_clock::now();
             // A backup's record keeps the migration history as it was before the backup read any data. A backup
@@ -603,7 +624,7 @@ void BackupRunner::Run(Operation operation, QString const& archiveFile, bool rec
             EmittingProgressManager pm(runner);
             try
             {
-                report = operationFn(archive, cs, pm);
+                report = operationFn(archive, cs, schema, pm);
             }
             catch (std::exception const& e)
             {

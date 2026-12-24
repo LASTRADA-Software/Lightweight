@@ -131,6 +131,7 @@ namespace
     constexpr auto kKeyViewMode = "ui/viewMode";
 
     /// The warning shown while a plugin reload waits for the migration run to finish.
+    constexpr auto ProfileStoreDeferredWarning = "Profile-store path will reload after the current run finishes.";
     constexpr auto PluginReloadDeferredWarning = "Plugins will reload after the current run finishes.";
 
     /// Appends `;{key}={value}` to `cs` when `value` is non-empty. The value is
@@ -310,6 +311,15 @@ AppController::AppController(QObject* parent):
         }
         // "Migrate without a backup" covers one run only.
         setMigrateWithoutBackup(false);
+        if (_profileStorePathPending)
+        {
+            if (_lastWarning == QLatin1String { ProfileStoreDeferredWarning })
+            {
+                _lastWarning.clear();
+                emit lastWarningChanged();
+            }
+            LoadChosenProfileStore();
+        }
         RefreshMigrationModelsAfterRun();
         if (_pluginReloadPending)
         {
@@ -348,7 +358,11 @@ AppController::AppController(QObject* parent):
         // A backup that was not asked to record says nothing about the record, so an earlier error stays shown.
         if (_backupRunner.lastResult().value(QStringLiteral("recordRequested")).toBool())
             _lastRecordError = _backupRunner.lastResult().value(QStringLiteral("recordError")).toString();
-        RequestBackupRequirementCheck();
+        // A restore rewrote the database, `schema_migrations` included, also when it failed midway.
+        if (_connected && _backupRunner.operation() == BackupRunner::Operation::Restore)
+            RefreshMigrationModelsAfterRun();
+        else
+            RequestBackupRequirementCheck();
         UpdateActivity();
     });
     // "Back up first": the apply follows its backup from here, not from QML, so it never depends on the
@@ -546,8 +560,17 @@ void AppController::BumpTargetGeneration()
 void AppController::TargetInputChanged(QString const& mode)
 {
     // Only a connect in flight targets the input; a plugin load and an open connection do not depend on it.
-    if (_connectionMode == mode && _connecting)
+    if (_connectionMode != mode || !_connecting)
+        return;
+    if (!_connected)
+    {
         BumpTargetGeneration();
+        return;
+    }
+    // The connect may already have pointed the process-wide connection at the new database while the window
+    // still names the old one, and its outcome is dropped now. No connection is open until the next connect.
+    InvalidateConnectionTarget();
+    RequestPluginReload();
 }
 
 void AppController::PersistSetting(char const* key, QVariant const& value)
@@ -768,10 +791,18 @@ void AppController::setProfileStorePath(QString const& path)
     // the current plugin set, and pulling the rug out would invalidate it.
     if (_runner.phase() != MigrationRunner::Phase::Idle)
     {
-        _lastWarning = QStringLiteral("Profile-store path will reload after the current run finishes.");
+        _profileStorePathPending = true;
+        _lastWarning = QLatin1String { ProfileStoreDeferredWarning };
         emit lastWarningChanged();
         return;
     }
+    LoadChosenProfileStore();
+}
+
+void AppController::LoadChosenProfileStore()
+{
+    _profileStorePathPending = false;
+    auto const path = _profileStorePath;
 
     // `loadProfiles({})` discovers the layered dbtool.yml files; non-empty `path` is
     // honoured verbatim. A path that does not exist (yet) is not loaded, so typing
@@ -966,6 +997,12 @@ bool AppController::connectToProfile()
     auto request = ConnectRequest {
         .connectionString = std::move(connectionString),
         .schema = std::move(schema),
+        .input = { .dsn = _selectedDsn,
+                   .dsnUser = _dsnUser,
+                   .dsnPassword = _dsnPassword,
+                   .dsnSchema = _dsnSchema,
+                   .connectionString = _connectionStringOverride,
+                   .customSchema = _customSchema },
         .pluginDirectories = EffectivePluginsDir(),
         .mode = _connectionMode,
         .target = _connectionMode == QStringLiteral("profile") ? _currentProfile
@@ -1023,8 +1060,10 @@ bool AppController::connectToProfile()
             QMetaObject::invokeMethod(
                 this,
                 [this, generation, message = ExceptionMessage(e)] {
-                    if (generation == _targetGeneration)
-                        ReportError(QStringLiteral("Could not connect: %1").arg(message));
+                    if (generation != _targetGeneration)
+                        return;
+                    InvalidateConnectionTarget();
+                    ReportError(QStringLiteral("Could not connect: %1").arg(message));
                 },
                 Qt::QueuedConnection);
             finish(std::nullopt, generation);
@@ -1068,6 +1107,8 @@ void AppController::ApplyConnect(ConnectRequest const& request,
     // Backup and restore reuse exactly this connection, including a decrypted or resolved password.
     _backupRunner.setConnectionString(QString::fromStdString(request.connectionString));
     _backupRunner.setRecordSchema(QString::fromStdString(outcome.defaultSchema));
+    _backupRunner.setSchema(request.schema);
+    _openInput = request.input;
 
     _connected = true;
     _readyLogged = true;
@@ -1680,9 +1721,9 @@ QString AppController::newProfilePath() const
 std::string AppController::OpenConnectionPassword() const
 {
     if (_connectedMode == QStringLiteral("dsn"))
-        return _dsnPassword.toStdString();
+        return _openInput.dsnPassword.toStdString();
     if (_connectedMode == QStringLiteral("custom"))
-        return Lightweight::Config::SplitInlinePassword(_connectionStringOverride.toStdString()).password;
+        return Lightweight::Config::SplitInlinePassword(_openInput.connectionString.toStdString()).password;
     return {};
 }
 
@@ -1707,18 +1748,18 @@ QVariantMap AppController::connectionDraft() const
     auto base = _connectedTarget;
     if (_connectedMode == QStringLiteral("dsn"))
     {
-        draft[QStringLiteral("dsn")] = _selectedDsn;
-        draft[QStringLiteral("user")] = _dsnUser;
-        draft[QStringLiteral("schema")] = _dsnSchema;
-        draft[QStringLiteral("hasPassword")] = !_dsnPassword.isEmpty();
-        base = _selectedDsn;
+        draft[QStringLiteral("dsn")] = _openInput.dsn;
+        draft[QStringLiteral("user")] = _openInput.dsnUser;
+        draft[QStringLiteral("schema")] = _openInput.dsnSchema;
+        draft[QStringLiteral("hasPassword")] = !_openInput.dsnPassword.isEmpty();
+        base = _openInput.dsn;
     }
     else
     {
-        auto const split = Lightweight::Config::SplitInlinePassword(_connectionStringOverride.toStdString());
+        auto const split = Lightweight::Config::SplitInlinePassword(_openInput.connectionString.toStdString());
         draft[QStringLiteral("kind")] = QStringLiteral("connectionString");
         draft[QStringLiteral("connectionString")] = QString::fromStdString(split.connectionString);
-        draft[QStringLiteral("schema")] = _customSchema;
+        draft[QStringLiteral("schema")] = _openInput.customSchema;
         draft[QStringLiteral("hasPassword")] = !split.password.empty();
     }
 
@@ -1975,7 +2016,7 @@ std::vector<std::filesystem::path> AppController::EffectivePluginsDir() const
     if (!Store().DefaultPluginsDir().empty())
         return Store().DefaultPluginsDir();
     if (!_pluginsDir.isEmpty())
-        return { std::filesystem::path { _pluginsDir.toStdString() } };
+        return { FilePath(_pluginsDir) };
     return {};
 }
 

@@ -3105,7 +3105,9 @@ void MigrationManager::MarkMigrationAsApplied(MigrationBase const& migration)
     });
 }
 
-RevertResult MigrationManager::RevertToMigration(MigrationTimestamp target, ExecuteCallback const& feedbackCallback)
+RevertResult MigrationManager::RevertToMigration(MigrationTimestamp target,
+                                                 ExecuteCallback const& feedbackCallback,
+                                                 std::function<bool()> const& stopRequested)
 {
     RevertResult result;
 
@@ -3132,6 +3134,12 @@ RevertResult MigrationManager::RevertToMigration(MigrationTimestamp target, Exec
     size_t current = 0;
     for (auto const& timestamp: toRevert)
     {
+        if (stopRequested && stopRequested())
+        {
+            result.stopped = true;
+            return result;
+        }
+
         auto const* migration = GetMigration(timestamp);
 
         if (!migration)
@@ -3562,9 +3570,6 @@ MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode
     std::ranges::copy_if(_migrations, std::back_inserter(applied), [&](MigrationBase const* migration) {
         return std::ranges::contains(appliedIds, migration->GetTimestamp());
     });
-    if (_migrations.empty())
-        throw std::runtime_error("Refusing the hard reset: no migration is registered, so the tables to drop are not known. "
-                                 "Check the plugins directory.");
     if (applied.empty() && history && !history->empty())
         throw std::runtime_error("Refusing the hard reset: none of the applied migrations is registered, so the tables to "
                                  "drop are not known. Check the plugins directory.");

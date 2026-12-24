@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Regression tests for the DataMapper, relation, pool, lock and error detection findings of the bug review (#732).
+// The number in a test's comment is the finding's.
+
+#include "../Utils.hpp"
+#include "Entities.hpp"
+
+#include <Lightweight/DataMapper/Pool.hpp>
+#include <Lightweight/Lightweight.hpp>
+#include <Lightweight/SqlErrorDetection.hpp>
+#include <Lightweight/SqlScopedLock.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
+#include <concepts>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <string>
+#include <vector>
+
+// NOLINTBEGIN(bugprone-unchecked-optional-access)
+
+using namespace Lightweight;
+using namespace std::chrono_literals;
+using namespace std::string_literals;
+
+struct RegressionStamped
+{
+    static constexpr std::string_view TableName = "RegressionStamped";
+
+    Field<uint64_t, PrimaryKey::ServerSideAutoIncrement> id {};
+    Field<SqlAnsiString<20>> name;
+    Field<int> amount;
+};
+
+struct RegressionKeyless
+{
+    static constexpr std::string_view TableName = "RegressionKeyless";
+
+    Field<int> a;
+};
+
+struct RegressionManual
+{
+    static constexpr std::string_view TableName = "RegressionManual";
+
+    Field<int, PrimaryKey::Manual> id {};
+    Field<int> amount;
+};
+
+struct RegressionAssigned
+{
+    static constexpr std::string_view TableName = "RegressionAssigned";
+
+    Field<int, PrimaryKey::AutoAssign> id {};
+    Field<int, SqlRealName { "amount" }> amount;
+};
+
+struct RegressionPair
+{
+    static constexpr std::string_view TableName = "RegressionPair";
+
+    Field<int, PrimaryKey::Manual> tenant {};
+    Field<int, PrimaryKey::Manual> id {};
+};
+
+struct RegressionOrder;
+
+struct RegressionAccount
+{
+    static constexpr std::string_view TableName = "RegressionAccounts";
+
+    Field<int, PrimaryKey::Manual> id {};
+    Field<SqlAnsiString<20>> name;
+    HasMany<RegressionOrder> orders {};
+};
+
+/// A record with a plain member, which is a column like the others.
+struct RegressionOrder
+{
+    static constexpr std::string_view TableName = "RegressionOrders";
+
+    Field<int, PrimaryKey::Manual> id {};
+    int rank {};
+    BelongsTo<Member(RegressionAccount::id), SqlRealName { "account_id" }> account;
+};
+
+namespace
+{
+
+template <typename Record>
+concept CanDelete = requires(DataMapper& dm, Record const& record) { dm.Delete(record); };
+
+// Finding 80: a record without a primary key has no condition to delete by.
+static_assert(CanDelete<RegressionManual>);
+static_assert(!CanDelete<RegressionKeyless>);
+
+// Finding 155: records with relations compare.
+static_assert(std::equality_comparable<HasMany<Email>>);
+static_assert(std::equality_comparable<HasManyThrough<Patient, Through<Appointment>>>);
+
+} // namespace
+
+// Finding 1
+TEST_CASE_METHOD(SqlTestFixture, "Records read by a query are unmodified", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<RegressionStamped>();
+    auto created = RegressionStamped { .name = "A", .amount = 1 };
+    dm.Create(created);
+
+    auto stale = dm.Query<RegressionStamped>().First().value();
+    CHECK_FALSE(dm.IsModified(stale));
+    CHECK_FALSE(dm.IsModified(dm.Query<RegressionStamped>().All().front()));
+    CHECK_FALSE(dm.IsModified(dm.Query<RegressionStamped>().Range(0, 1).front()));
+
+    auto other = dm.QuerySingle<RegressionStamped>(created.id).value();
+    other.amount = 99;
+    dm.Update(other);
+    stale.name = "B";
+    dm.Update(stale);
+
+    auto const stored = dm.QuerySingle<RegressionStamped>(created.id).value();
+    CHECK(stored.name.Value() == "B");
+    CHECK(stored.amount.Value() == 99);
+}
+
+// Finding 10
+TEST_CASE_METHOD(SqlTestFixture, "A BelongsTo pointed at another key loads that record", "[DataMapper][relations][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTables<User, Email>();
+    auto a = User { .name = "A" };
+    auto b = User { .name = "B" };
+    dm.Create(a);
+    dm.Create(b);
+    auto created = Email { .address = "x@example.com", .user = a };
+    dm.Create(created);
+
+    auto mail = dm.QuerySingle<Email>(created.id).value();
+    mail.user = b.id.Value();
+    CHECK(mail.user->name.Value() == "B");
+}
+
+// Finding 126
+TEST_CASE("Assigning a record of the same key to a BelongsTo loads it", "[DataMapper][relations][regression]")
+{
+    auto user = User { .id = SqlGuid::Create(), .name = "A" };
+    auto mail = Email { .address = "x@example.com", .user = user.id.Value() };
+    mail.user = user;
+    CHECK(mail.user->name.Value() == "A");
+}
+
+// Finding 16
+TEST_CASE_METHOD(SqlTestFixture, "Each copy of a record gets a key of its own", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<Person>();
+    auto person = Person { .name = "A" };
+    dm.Create(person);
+    auto const first = dm.CreateCopyOf(person);
+    auto const second = dm.CreateCopyOf(person);
+    CHECK(first != person.id.Value());
+    CHECK(first != SqlGuid {});
+    CHECK(first != second);
+    CHECK(dm.Query<Person>().Count() == 3);
+}
+
+// Findings 17, 103
+TEST_CASE_METHOD(SqlTestFixture, "A HasMany reads the plain members of its records too", "[DataMapper][relations][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTables<RegressionAccount, RegressionOrder>();
+    auto account = RegressionAccount { .id = 5, .name = "A" };
+    dm.Create(account);
+    auto order = RegressionOrder { .id = 9, .rank = 77, .account = account };
+    dm.Create(order);
+
+    auto loaded = dm.QuerySingle<RegressionAccount>(5).value();
+    REQUIRE(loaded.orders.Count() == 1);
+    CHECK(loaded.orders.At(0).rank == 77);
+    CHECK(loaded.orders.At(0).account.Value() == 5);
+
+    dm.LoadRelations(loaded);
+    REQUIRE(loaded.orders.Count() == 1);
+    dm.Delete(order);
+    dm.LoadRelations(loaded);
+    CHECK(loaded.orders.Count() == 0);
+}
+
+// Finding 27
+TEST_CASE_METHOD(SqlTestFixture, "Range after a join orders by the record's own key", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTables<User, Email>();
+    auto user = User { .name = "A" };
+    dm.Create(user);
+    auto mail = Email { .address = "x@example.com", .user = user };
+    dm.Create(mail);
+    CHECK(dm.Query<Email>().InnerJoin<Member(User::id), Member(Email::user)>().Range(0, 10).size() == 1);
+}
+
+// Findings 112, 116, 154
+TEST_CASE_METHOD(SqlTestFixture, "Range covers every row once", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<RegressionPair>();
+    for (auto const id: { 4, 2, 1, 3 })
+        dm.CreateExplicit(RegressionPair { .tenant = 1, .id = id });
+
+    auto ids = std::vector<int> {};
+    for (auto const offset: { 0, 2 })
+        for (auto const& row: dm.Query<RegressionPair>().Range(static_cast<std::size_t>(offset), 2))
+            ids.push_back(row.id.Value());
+    CHECK(ids == std::vector { 1, 2, 3, 4 });
+
+    CHECK(dm.Query<RegressionPair>().Range(1, std::numeric_limits<std::int32_t>::max()).size() == 3);
+    CHECK(dm.Query<RegressionPair>().Distinct().Range<Member(RegressionPair::tenant)>(0, 10).size() == 1);
+}
+
+// Finding 114
+TEST_CASE_METHOD(SqlTestFixture, "All of selected fields prepares the loading of relations", "[DataMapper][relations][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTables<User, Email>();
+    auto user = User { .name = "A" };
+    dm.Create(user);
+    auto mail = Email { .address = "x@example.com", .user = user };
+    dm.Create(mail);
+    auto mails = dm.Query<Email>().All<Member(Email::id), Member(Email::user)>();
+    REQUIRE(mails.size() == 1);
+    CHECK(mails.front().user->name.Value() == "A");
+}
+
+// Finding 102
+TEST_CASE_METHOD(SqlTestFixture, "A failed Create leaves the record without a generated key", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    // The table takes positive amounts only, so that the insert fails after the key was generated.
+    (void) dm.Connection();
+    auto stmt = SqlStatement { dm.Connection() };
+    (void) stmt.ExecuteDirect(
+        R"(CREATE TABLE "RegressionAssigned" ("id" INT NOT NULL PRIMARY KEY, "amount" INT NOT NULL CHECK ("amount" > 0)))");
+    auto record = RegressionAssigned { .amount = -1 };
+    {
+        auto const quiet = ScopedSqlNullLogger {};
+        CHECK_THROWS(dm.Create(record));
+    }
+    CHECK(record.id.Value() == 0);
+}
+
+// Finding 93
+TEST_CASE_METHOD(SqlTestFixture, "Create returns the key of its own table when a trigger inserts elsewhere", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<RegressionStamped>();
+    auto stmt = SqlStatement { dm.Connection() };
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("RegressionAudit")
+            .PrimaryKeyWithAutoIncrement("id")
+            .Column("what", SqlColumnTypeDefinitions::Integer {});
+    });
+    for (auto const what: { 1, 2, 3 })
+        (void) stmt.ExecuteDirect(std::format(R"(INSERT INTO "RegressionAudit" ("what") VALUES ({}))", what));
+
+    switch (dm.Connection().ServerType())
+    {
+        case SqlServerType::SQLITE:
+            (void) stmt.ExecuteDirect(R"(CREATE TRIGGER "Audit" AFTER INSERT ON "RegressionStamped" BEGIN)"
+                                      R"( INSERT INTO "RegressionAudit" ("what") VALUES (9); END)");
+            break;
+        case SqlServerType::MICROSOFT_SQL:
+            (void) stmt.ExecuteDirect(R"(CREATE TRIGGER "Audit" ON "RegressionStamped" AFTER INSERT AS)"
+                                      R"( INSERT INTO "RegressionAudit" ("what") VALUES (9))");
+            break;
+        case SqlServerType::POSTGRESQL:
+            (void) stmt.ExecuteDirect(R"(CREATE OR REPLACE FUNCTION regression_audit() RETURNS trigger LANGUAGE plpgsql AS)"
+                                      R"( $$ BEGIN INSERT INTO "RegressionAudit" ("what") VALUES (9); RETURN NEW; END $$)");
+            (void) stmt.ExecuteDirect(R"(CREATE TRIGGER "Audit" AFTER INSERT ON "RegressionStamped")"
+                                      R"( FOR EACH ROW EXECUTE FUNCTION regression_audit())");
+            break;
+        default:
+            SKIP("no trigger written for this database");
+    }
+
+    auto record = RegressionStamped { .name = "A", .amount = 1 };
+    dm.Create(record);
+    CHECK(record.id.Value() == 1);
+    CHECK(dm.QuerySingle<RegressionStamped>(record.id).has_value());
+}
+
+// Finding 35
+TEST_CASE_METHOD(SqlTestFixture, "CreateAll reports a row that the database rejected", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<RegressionManual>();
+    dm.CreateExplicit(RegressionManual { .id = 2, .amount = 0 });
+    auto const quiet = ScopedSqlNullLogger {};
+    auto records = std::vector<RegressionManual> {
+        { .id = 1, .amount = 1 },
+        { .id = 2, .amount = 1 },
+        { .id = 3, .amount = 1 },
+    };
+    CHECK_THROWS(dm.CreateAll(records));
+}
+
+// Findings 20, 94
+TEST_CASE_METHOD(SqlTestFixture, "SqlScopedLock waits as long as asked and no longer", "[SqlScopedLock][regression]")
+{
+    auto first = SqlConnection {};
+    auto second = SqlConnection {};
+    auto held = std::optional<SqlScopedLock> { std::in_place, first, "regression_lock", 5000ms };
+
+    auto const timed = [&](std::chrono::milliseconds timeout) {
+        auto const quiet = ScopedSqlNullLogger {};
+        auto const start = std::chrono::steady_clock::now();
+        CHECK_FALSE(SqlScopedLock::TryConstruct(second, "regression_lock", timeout).has_value());
+        return std::chrono::steady_clock::now() - start;
+    };
+    CHECK(timed(0ms) < 2s);
+    auto const waited = timed(500ms);
+    CHECK(waited >= 400ms);
+    CHECK(waited < 5s);
+
+    held.reset();
+    CHECK(SqlScopedLock::TryConstruct(second, "regression_lock", 5000ms).has_value());
+}
+
+// Finding 20
+TEST_CASE_METHOD(SqlTestFixture, "SqlScopedLock leaves the timeouts of its session alone", "[SqlScopedLock][regression]")
+{
+    auto connection = SqlConnection {};
+    auto stmt = SqlStatement { connection };
+    auto const query = [&]() -> std::string_view {
+        switch (connection.ServerType())
+        {
+            case SqlServerType::SQLITE:
+                return "PRAGMA busy_timeout";
+            case SqlServerType::POSTGRESQL:
+                return "SELECT current_setting('lock_timeout')";
+            default:
+                return "SELECT @@LOCK_TIMEOUT";
+        }
+    }();
+    auto const before = stmt.ExecuteDirectScalar<std::string>(query);
+    {
+        auto const lock = SqlScopedLock { connection, "regression_timeout", 5ms };
+    }
+    CHECK(stmt.ExecuteDirectScalar<std::string>(query) == before);
+}
+
+// Finding 72
+TEST_CASE("Rejected credentials are no transient error", "[SqlErrorDetection][regression]")
+{
+    auto const rejected = SqlErrorInfo { .nativeErrorCode = 101,
+                                         .sqlState = "08001",
+                                         .message = R"(FATAL:  password authentication failed for user "app")" };
+    CHECK_FALSE(IsTransientError(rejected));
+    auto const refused =
+        SqlErrorInfo { .nativeErrorCode = 101, .sqlState = "08001", .message = "could not connect to server: Connection refused" };
+    CHECK(IsTransientError(refused));
+}
+
+// Finding 91
+TEST_CASE_METHOD(SqlTestFixture, "A pool whose connection fails gives the slot back", "[DataMapper][Pool][regression]")
+{
+    constexpr auto Config = PoolConfig {
+        .initialSize = 0,
+        .maxSize = 1,
+        .growthStrategy = GrowthStrategy::BoundedWait,
+    };
+    auto pool = Pool<Config> {};
+    {
+        auto const quiet = ScopedSqlNullLogger {};
+        auto const restore = ScopedDefaultConnectInfo {};
+        SqlConnection::SetDefaultConnectInfo(UnconnectableConnectInfo());
+        CHECK_THROWS((void) pool.Acquire(100ms));
+    }
+    CHECK(pool.Acquire(1000ms).has_value());
+}
+
+// NOLINTEND(bugprone-unchecked-optional-access)

@@ -80,6 +80,23 @@ void RunPostInitHooks(std::vector<Lightweight::Tools::LoadedPlugin> const& plugi
                                                   std::vector<Lightweight::Tools::LoadedPlugin>& plugins,
                                                   Lightweight::SqlMigration::MigrationManager& manager);
 
+/// The user's input a connection was made from, of every connection mode.
+struct ConnectionInput
+{
+    /// The chosen ODBC data source.
+    QString dsn;
+    /// The user name typed for the data source.
+    QString dsnUser;
+    /// The plaintext password typed for the data source.
+    QString dsnPassword;
+    /// The schema typed for the data source.
+    QString dsnSchema;
+    /// The custom connection string, with any inline password.
+    QString connectionString;
+    /// The schema typed for the custom connection string.
+    QString customSchema;
+};
+
 /// What a connect opens, with which plugins.
 struct ConnectRequest
 {
@@ -87,6 +104,8 @@ struct ConnectRequest
     std::string connectionString;
     /// The default schema to set; empty uses the server's default.
     std::string schema;
+    /// What the user entered for the connection.
+    ConnectionInput input;
     /// The directories to load the plugins from.
     std::vector<std::filesystem::path> pluginDirectories;
     /// The connection mode the connect was made in: "profile" | "dsn" | "custom".

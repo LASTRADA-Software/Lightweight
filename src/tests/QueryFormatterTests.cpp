@@ -136,7 +136,7 @@ TEST_CASE("SqlQueryFormatter::BinaryLiteral renders the per-DBMS hex literal", "
     std::span<uint8_t const> const data { bytes };
 
     CHECK(SqlQueryFormatter::Sqlite().BinaryLiteral(data) == "X'DEADBEEF'");
-    CHECK(SqlQueryFormatter::PostgrSQL().BinaryLiteral(data) == R"('\xDEADBEEF')");
+    CHECK(SqlQueryFormatter::PostgrSQL().BinaryLiteral(data) == R"(E'\\xDEADBEEF')");
     CHECK(SqlQueryFormatter::SqlServer().BinaryLiteral(data) == "0xDEADBEEF");
 }
 
@@ -144,7 +144,7 @@ TEST_CASE("SqlQueryFormatter::BinaryLiteral handles the empty payload", "[SqlQue
 {
     std::span<uint8_t const> const empty;
     CHECK(SqlQueryFormatter::Sqlite().BinaryLiteral(empty) == "X''");
-    CHECK(SqlQueryFormatter::PostgrSQL().BinaryLiteral(empty) == R"('\x')");
+    CHECK(SqlQueryFormatter::PostgrSQL().BinaryLiteral(empty) == R"(E'\\x')");
     CHECK(SqlQueryFormatter::SqlServer().BinaryLiteral(empty) == "0x");
 }
 
@@ -205,7 +205,10 @@ TEST_CASE("SqlQueryFormatter::QualifiedTableName doubles a closing bracket on SQ
 TEST_CASE("SqlQueryFormatter::QueryLastInsertId emits the per-DBMS form", "[SqlQueryFormatter]")
 {
     CHECK(SqlQueryFormatter::Sqlite().QueryLastInsertId("Users") == "SELECT LAST_INSERT_ROWID()");
-    CHECK(SqlQueryFormatter::PostgrSQL().QueryLastInsertId("Users") == "SELECT lastval();");
+    // The sequence of the table, since lastval() is any sequence's, such as one a trigger used; lastval() as a fallback.
+    auto const postgres = SqlQueryFormatter::PostgrSQL().QueryLastInsertId("Users");
+    CHECK(postgres.contains(R"(currval(pg_get_serial_sequence('"Users"')"));
+    CHECK(postgres.contains("lastval()"));
     CHECK(SqlQueryFormatter::SqlServer().QueryLastInsertId("Users") == "SELECT @@IDENTITY");
 }
 

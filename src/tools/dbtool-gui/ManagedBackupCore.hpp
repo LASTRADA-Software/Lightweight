@@ -108,4 +108,15 @@ struct ArchiveStatus
 [[nodiscard]] std::expected<std::string, std::string> ResolveConnectionString(
     Lightweight::Config::Profile const& profile, Lightweight::Secrets::SecretResolver const& resolver);
 
+/// Returns the schema a restore of @p archiveFile passes on when its schema is the default of the profile or
+/// connection in use: one that names a schema of a multi-schema archive is dropped. A schema the user typed for
+/// this restore must go through as given instead, so that the restore refuses it there.
+/// @param archiveFile The archive to restore.
+/// @param connectionString The database to restore into, asked whether it folds the case of names.
+/// @param schema The default schema; may be empty.
+/// @return The schema for `SqlBackup::Restore`.
+[[nodiscard]] std::string RestoreSchemaFor(std::filesystem::path const& archiveFile,
+                                           std::string const& connectionString,
+                                           std::string const& schema);
+
 } // namespace DbtoolGui::ManagedBackup

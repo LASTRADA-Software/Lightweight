@@ -59,6 +59,16 @@ ColumnLayout {
         }
     }
 
+    /// Forgets a release the current plugins do not declare, such as one of the previous profile.
+    Connections {
+        target: AppController.releases
+        function onModelReset() {
+            if (root.selectedRelease.length > 0
+                    && AppController.releaseHighestTimestamp(root.selectedRelease).length === 0)
+                root.selectedRelease = ""
+        }
+    }
+
     /// Resolves the effective `targetTimestamp` for `applyUpTo` / `dryRunUpTo`.
     /// Empty string means "apply everything pending".
     function resolvedTargetTimestamp() {
@@ -205,6 +215,8 @@ ColumnLayout {
                     visible: optionRect.expanded && optionRect.modelData.key === "release"
                     model: AppController.releases
                     textRole: "version"
+                    // The choice itself, not the row the picker falls back to when the releases change.
+                    displayText: root.selectedRelease.length > 0 ? root.selectedRelease : qsTr("Choose a release")
                     onActivated: index => {
                         const idx = AppController.releases.index(index, 0);
                         root.selectedRelease = AppController.releases.data(idx, 257);
@@ -480,6 +492,9 @@ ColumnLayout {
             root.chainedBackupError = "";
             const ids = root.hasSelection ? AppController.selectedMigrationTimestamps() : [];
             const targetTs = root.hasSelection ? "" : root.resolvedTargetTimestamp();
+            // An empty target means "no limit", which only the "latest" target may ask for.
+            if (!root.hasSelection && root.target !== "latest" && targetTs.length === 0)
+                return;
             if (!root.dryRun && root.backupBeforeApply)
                 AppController.applyAfterBackup("", targetTs, ids);
             else if (root.hasSelection && root.dryRun)

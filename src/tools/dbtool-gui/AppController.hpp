@@ -11,6 +11,7 @@
 #pragma once
 
 #include "BackupRunner.hpp"
+#include "ControllerJobs.hpp"
 #include "LogLevel.hpp"
 #include "ManagedBackupController.hpp"
 #include "MigrationRunner.hpp"
@@ -893,6 +894,9 @@ class AppController: public QObject
     /// while a connect or run is in flight. Paths that are no loaded layer (any more) are ignored.
     void ReactToProfileFileChanges(QStringList const& paths);
 
+    /// Loads the profile file(s) of `_profileStorePath`; a file that does not exist (yet) is not loaded.
+    void LoadChosenProfileStore();
+
     /// Plaintext password of the open DSN or custom connection; empty when it has none.
     [[nodiscard]] std::string OpenConnectionPassword() const;
     void ClearError();
@@ -1009,6 +1013,8 @@ class AppController: public QObject
     QString _selectedDsn;
     QString _dsnUser;
     QString _dsnPassword;
+    /// What the open connection was made from; the fields above may have been edited since.
+    ConnectionInput _openInput;
     /// Optional default-schema override active when `connectionMode == "dsn"`.
     /// Plumbed into `MigrationManager::SetDefaultSchema` in `connectToProfile`.
     QString _dsnSchema;
@@ -1016,6 +1022,8 @@ class AppController: public QObject
     /// User-customised `dbtool.yml` location; empty means "use the discovered
     /// dbtool.yml files" (see `Config::FindConfigCandidates`).
     QString _profileStorePath;
+    /// Whether `_profileStorePath` was chosen during a run and is loaded once that run ends.
+    bool _profileStorePathPending = false;
     /// True once a connect routed the migration manager's log sink into this controller; the
     /// destructor removes it again so it cannot outlive us.
     bool _installedMigrationLogSink = false;

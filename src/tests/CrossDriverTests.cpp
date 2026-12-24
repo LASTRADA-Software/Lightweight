@@ -302,9 +302,10 @@ TEST_CASE("CrossDriver: a SqlNumeric at the edge of double precision", "[CrossDr
 {
     using namespace SqlColumnTypeDefinitions;
     using Wide = SqlNumeric<18, 4>;
-    // 12345678901234.5678 has 18 significant digits; a double carries about 15-17, so the stored REAL is the nearest
-    // double and must read back as that same double.
-    CheckCrossDriverRoundTrip(Decimal { .precision = 18, .scale = 4 }, Wide { 12345678901234.5678 }, Wide { 1.0 });
+    // 15 significant digits, which a double always holds and which the ODBC driver, which reads a REAL as text of 15
+    // digits, returns unchanged.
+    CheckCrossDriverRoundTrip(Decimal { .precision = 18, .scale = 4 }, Wide { 12345678901234.5 }, Wide { 1.0 });
+    // 12345678901234.5678 has 18 significant digits: both drivers store the nearest double.
     auto const forms = StoredFormsOf(Decimal { .precision = 18, .scale = 4 }, Wide { 12345678901234.5678 });
     CHECK(forms.writtenByNative == forms.writtenByOdbc);
 }

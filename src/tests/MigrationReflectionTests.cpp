@@ -144,9 +144,8 @@ TEST_CASE_METHOD(SqlTestFixture,
     CHECK(parentIdIt->foreignKey->columnName == "id");
     // NOLINTEND(bugprone-unchecked-optional-access)
 
-    // Verify foreign keys are also present at table level
-    REQUIRE(plan.foreignKeys.size() == 1);
-    CHECK(plan.foreignKeys[0].referencedTableName == "FkTestParent");
+    // Declared at the column, the key is not listed at table level too: CREATE TABLE would create it twice.
+    CHECK(plan.foreignKeys.empty());
 
     // Cleanup
     (void) stmt.ExecuteDirect("DROP TABLE \"FkTestChild\"");

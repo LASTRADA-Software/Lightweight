@@ -175,6 +175,9 @@ namespace SqlMigration
 
         /// Native driver error code, if available.
         std::int32_t nativeErrorCode {};
+
+        /// Whether the caller stopped the revert before every migration was reverted.
+        bool stopped = false;
     };
 
     /// Status summary of migrations.
@@ -1047,10 +1050,13 @@ namespace SqlMigration
         ///
         /// @param target Target timestamp to revert to. Migrations > target are reverted.
         /// @param feedbackCallback Optional callback for progress updates.
+        /// @param stopRequested Optional; asked before each migration. Once it returns true no further migration
+        ///                      is reverted and the result's `stopped` is set.
         /// @return Result containing list of reverted timestamps or error information.
         /// @note Stops on first error. Previously reverted migrations in this call are NOT rolled back.
         [[nodiscard]] LIGHTWEIGHT_API RevertResult RevertToMigration(MigrationTimestamp target,
-                                                                     ExecuteCallback const& feedbackCallback = {});
+                                                                     ExecuteCallback const& feedbackCallback = {},
+                                                                     std::function<bool()> const& stopRequested = {});
 
         /// Get a summary status of all migrations.
         ///

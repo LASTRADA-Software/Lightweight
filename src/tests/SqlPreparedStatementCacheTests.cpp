@@ -323,10 +323,11 @@ TEST_CASE_METHOD(SqlTestFixture,
         dm.Create(thing);
     }
 
-    // Five DataMapper::Create() calls prepare the identical INSERT: only the first reached the driver.
+    // Five DataMapper::Create() calls prepare the identical INSERT: only the first reached the driver. The
+    // others found the statement in the cache, or still on the mapper's own handle where the INSERT returns the key itself.
     auto const& stats = dm.Connection().PreparedStatementCache().Stats();
     CHECK(stats.misses == 1);
-    CHECK(stats.hits == 4);
+    CHECK(stats.hits + stats.directReuses == 4);
 
     CHECK(dm.Query<CachedThing>().All().size() == 5);
 }
@@ -407,7 +408,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 
         auto const& stats = pooled->Connection().PreparedStatementCache().Stats();
         CHECK(stats.misses == 1);
-        CHECK(stats.hits == 2);
+        CHECK(stats.hits + stats.directReuses == 2);
     } // returned to the pool, keeping its prepared handles alive
 
     {
@@ -419,7 +420,7 @@ TEST_CASE_METHOD(SqlTestFixture,
 
         auto const& stats = pooled->Connection().PreparedStatementCache().Stats();
         CHECK(stats.misses == 1);
-        CHECK(stats.hits == 4);
+        CHECK(stats.hits + stats.directReuses == 4);
     }
 
     CHECK(DataMapper {}.Query<CachedThing>().All().size() == 5);

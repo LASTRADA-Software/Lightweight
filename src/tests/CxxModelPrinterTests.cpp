@@ -102,7 +102,7 @@ TEST_CASE("CxxModelPrinter: MakeType - CHAR(n)", "[CxxModelPrinter],[MakeType]")
               .type = Lightweight::SqlColumnTypeDefinitions::NChar { .size = 32 },
               .isNullable = false,
           })
-          == "Light::SqlTrimmedFixedString<32, wchar_t>");
+          == "Light::SqlTrimmedWideFixedString<32>");
 }
 
 TEST_CASE("CxxModelPrinter: simple table with default settings", "[CxxModelPrinter]")
@@ -519,7 +519,7 @@ TEST_CASE("CxxModelPrinter::MakeType: NChar(1) and NChar(N)", "[CxxModelPrinter]
     using namespace Lightweight::SqlColumnTypeDefinitions;
     CHECK(CxxTypeName({ .name = "x", .type = NChar { .size = 1 }, .isNullable = false }) == "char16_t");
     CHECK(CxxTypeName({ .name = "x", .type = NChar { .size = 16 }, .isNullable = false })
-          == "Light::SqlTrimmedFixedString<16, wchar_t>");
+          == "Light::SqlTrimmedWideFixedString<16>");
 }
 
 TEST_CASE("CxxModelPrinter::MakeType: Varchar small vs large", "[CxxModelPrinter],[MakeType]")
@@ -559,7 +559,7 @@ TEST_CASE("CxxModelPrinter::MakeType: forceUnicodeTextColumn flips Char/Varchar/
 
     CHECK(force({ .name = "x", .type = Char { .size = 1 }, .isNullable = false }) == "wchar_t");
     CHECK(force({ .name = "x", .type = Char { .size = 16 }, .isNullable = false })
-          == "Light::SqlTrimmedFixedString<16, wchar_t>");
+          == "Light::SqlTrimmedWideFixedString<16>");
     CHECK(force({ .name = "x", .type = Varchar { .size = 64 }, .isNullable = false }) == "Light::SqlWideString<64>");
     CHECK(force({ .name = "x", .type = Varchar { .size = 100000 }, .isNullable = false })
           == "Light::SqlDynamicWideString<100000>");

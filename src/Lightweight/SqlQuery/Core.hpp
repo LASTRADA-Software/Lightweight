@@ -1369,14 +1369,21 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::WhereFa
 
 /// @brief Most parameters a statement may have for WhereIn to pass its set as bound parameters.
 ///
-/// The set's values and those bound before it are counted. Beyond this the set is written into the SQL text as literals, which is what WhereIn did before
-/// it learned to bind. Drivers cap how many parameters one statement may carry -- MS SQL Server
-/// refuses more than 2100 with "07002 COUNT field incorrect" -- and a caller filtering on a few
-/// thousand keys would otherwise build a statement no driver accepts. The margin below that cap
-/// leaves room for the parameters the rest of the statement contributes.
+/// Beyond this the set is written into the SQL text as literals, which is what WhereIn did before it
+/// learned to bind. Drivers cap how many parameters one statement may carry (see @ref SqlMaxBoundParameters),
+/// and a caller filtering on a few thousand keys would otherwise build a statement no driver accepts. The
+/// margin below that cap leaves room for the parameters the rest of the statement contributes.
 ///
 /// @ingroup QueryBuilder
 constexpr inline std::size_t SqlMaxBoundSetSize = 2000;
+
+/// @brief Most parameters a statement may have, those bound ahead of a WhereIn() set included, for the set to be
+/// passed as bound parameters.
+///
+/// MS SQL Server refuses more than 2100 with "07002 COUNT field incorrect", and its driver needs some for itself.
+///
+/// @ingroup QueryBuilder
+constexpr inline std::size_t SqlMaxBoundParameters = 2090;
 
 template <typename T>
 struct WhereConditionLiteralType
@@ -1878,9 +1885,13 @@ detail::RawSqlCondition SqlWhereClauseBuilder<Derived>::PopulateSqlSetExpression
     // can be measured without consuming it; an unsized one keeps binding, as it did before.
     bool bindValues = searchCondition.inputBindings != nullptr;
     if constexpr (std::ranges::sized_range<LiteralType>)
-        // The cap is on the parameters of the whole statement, so the values already bound count too.
-        if (bindValues && std::ranges::size(values) + searchCondition.inputBindings->size() > SqlMaxBoundSetSize)
+    {
+        auto const setSize = static_cast<std::size_t>(std::ranges::size(values));
+        // The drivers cap the parameters of the whole statement, so the values already bound count too.
+        if (bindValues
+            && (setSize > SqlMaxBoundSetSize || setSize + searchCondition.inputBindings->size() > SqlMaxBoundParameters))
             bindValues = false;
+    }
 
     auto const appendValue = [&](auto const& value) {
         if constexpr (isBindable)

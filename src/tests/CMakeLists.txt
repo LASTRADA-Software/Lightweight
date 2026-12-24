@@ -83,6 +83,7 @@ set(SOURCE_FILES
     DataMapper/BatchTests.cpp
     DataMapper/CreateTests.cpp
     DataMapper/EagerLoadingTests.cpp
+    DataMapper/MapperRegressionTests.cpp
     DataMapper/MiscTests.cpp
     DataMapper/PoolHealthTests.cpp
     DataMapper/NamingTests.cpp
@@ -105,8 +106,10 @@ set(SOURCE_FILES
     LargeTestDatabase/DataGenerator.cpp
     LargeTestDatabase/LargeTestDatabaseTests.cpp
     LegacySqlServerDriverTests.cpp
+    MigrationRegressionTests.cpp
     MigrationTests.cpp
     MigrationReflectionTests.cpp
+    QueryBuilderRegressionTests.cpp
     QueryBuilderTests.cpp
     QueryFormatterTests.cpp
     SqlErrorDetectionTests.cpp
@@ -136,6 +139,7 @@ set(SOURCE_FILES
     SqlStatementBatchFetchTests.cpp
     SqlStatementPrefetchTests.cpp
     SqlStatementDbTests.cpp
+    StatementRegressionTests.cpp
     SqlStatementParameterLifetimeTests.cpp
     SqlTransactionTests.cpp
     ThreadSafeQueueTests.cpp
