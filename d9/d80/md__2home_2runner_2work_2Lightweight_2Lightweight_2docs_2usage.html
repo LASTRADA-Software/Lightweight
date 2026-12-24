@@ -532,6 +532,13 @@ Batched insert and update</h2>
 </div><!-- fragment --><blockquote class="doxtable">
 <p>&zwj;Note: <code>CreateAll</code>/<code>UpdateAll</code> do not write primary keys, relations, or modified-state back onto the records (treat them as write-only inputs), and <code>UpdateAll</code> writes a uniform set of columns for every row rather than only the per-record modified ones. The range must be contiguous. </p>
 </blockquote>
+<h2><a class="anchor" id="changing-a-primary-key"></a>
+Changing a primary key</h2>
+<p><code>Update</code> writes a primary key that was changed, too. A key field remembers the value it was loaded with, and <code>Update</code> finds the row by that value:</p>
+<div class="fragment"><div class="line"><span class="keyword">auto</span> country = dm.QuerySingle&lt;Country&gt;(<span class="stringliteral">&quot;DE&quot;</span>).value();</div>
+<div class="line">country.code = <span class="stringliteral">&quot;AT&quot;</span>;</div>
+<div class="line">dm.Update(country); <span class="comment">// UPDATE ... SET &quot;code&quot; = &#39;AT&#39; WHERE &quot;code&quot; = &#39;DE&#39;</span></div>
+</div><!-- fragment --><p>When no row has the key, <code>Update</code> changes nothing and logs a warning.</p>
 <h2><a class="anchor" id="automatic-created_at--updated_at-timestamps"></a>
 Automatic &lt;tt&gt;created_at&lt;/tt&gt; / &lt;tt&gt;updated_at&lt;/tt&gt; timestamps</h2>
 <p>Mark a <code>SqlDateTime</code> (or <code>std::optional&lt;SqlDateTime&gt;</code>) field with <code>FieldTimestamp::CreatedAt</code> or <code>FieldTimestamp::UpdatedAt</code> and the <code>DataMapper</code> maintains it for you. The marker goes in either of <code>Field</code>'s two option slots, so it combines with a column-name override:</p>

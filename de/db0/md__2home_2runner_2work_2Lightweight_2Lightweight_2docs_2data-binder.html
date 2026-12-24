@@ -376,11 +376,13 @@ What each accessor delivers</h2>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>ToLongDouble()</code>   </td><td class="markdownTableBodyNone">15 guaranteed; up to 19 in practice   </td><td class="markdownTableBodyNone">Bounded by <code>long double</code>: at most 19 (x87 80-bit); <b>15 where <code>long double</code> is a <code>double</code></b> (MSVC, Clang on Apple Silicon).    </td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><code>ToDouble()</code>, <code>operator&lt;=&gt;</code>   </td><td class="markdownTableBodyNone">15   </td><td class="markdownTableBodyNone"><code>std::numeric_limits&lt;double&gt;::digits10</code>.    </td></tr>
+<td class="markdownTableBodyNone"><code>ToDouble()</code>   </td><td class="markdownTableBodyNone">15   </td><td class="markdownTableBodyNone"><code>std::numeric_limits&lt;double&gt;::digits10</code>.    </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><code>ToFloat()</code>, <code>operator==</code>   </td><td class="markdownTableBodyNone"><b>7</b>   </td><td class="markdownTableBodyNone"><code>std::numeric_limits&lt;float&gt;::digits10</code>. <code>operator==</code> compares via <code>ToFloat()</code>, so <code>SqlNumeric&lt;19, 4&gt;</code> values <code>1234567890.1234</code> and <code>1234567890.9999</code> compare <b>equal</b>. Compare <code>ToUnscaledValue()</code> if you need exactness.   </td></tr>
+<td class="markdownTableBodyNone"><code>ToFloat()</code>   </td><td class="markdownTableBodyNone"><b>7</b>   </td><td class="markdownTableBodyNone"><code>std::numeric_limits&lt;float&gt;::digits10</code>.    </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><code>operator==</code>, <code>operator&lt;=&gt;</code>   </td><td class="markdownTableBodyNone">up to <code>Precision</code>   </td><td class="markdownTableBodyNone">Compare the unscaled integers, so different numbers never compare equal. <code>operator==</code> also takes a <code>SqlNumeric</code> of another scale: <code>1.5</code> equals <code>1.50</code>.   </td></tr>
 </table>
-<p>So <code>ToUnscaledValue()</code> and <code>ToString()</code> are exact to the declared precision everywhere, including MSVC; the floating-point accessors are not. If you need more than 15 digits out of a <code>SqlNumeric</code>, use one of those two rather than <code>ToDouble()</code>.</p>
+<p>So the comparisons, <code>ToUnscaledValue()</code> and <code>ToString()</code> are exact to the declared precision everywhere, including MSVC; the floating-point accessors are not. If you need more than 15 digits out of a <code>SqlNumeric</code>, use one of those two rather than <code>ToDouble()</code>.</p>
 <p>Neither <code>Int128</code> implementation is formattable by <code>std::format</code> (the native <code>__int128_t</code> is not either), so render an unscaled value with <code>Lightweight::detail::Int128ToString(value.ToUnscaledValue())</code>, or just use <code>ToString()</code>.</p>
 <h2><a class="anchor" id="how-many-of-those-digits-survive-a-round-trip"></a>
 How many of those digits survive a round-trip</h2>

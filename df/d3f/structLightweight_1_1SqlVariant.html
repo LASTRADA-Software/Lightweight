@@ -151,6 +151,10 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a0810e8424573975660165d16b06c9236"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#a0810e8424573975660165d16b06c9236">SqlVariant</a> (<a class="el" href="../../d6/db6/classLightweight_1_1SqlDynamicBinary.html">SqlDynamicBinary</a>&lt; N &gt; const &amp;other)</td></tr>
 <tr class="memdesc:a0810e8424573975660165d16b06c9236"><td class="mdescLeft">&#160;</td><td class="mdescRight">Construct a new <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from a <a class="el" href="../../d6/db6/classLightweight_1_1SqlDynamicBinary.html">SqlDynamicBinary</a>, holding a copy of its bytes as <a class="el" href="../../db/db6/classLightweight_1_1SqlBinary.html">SqlBinary</a>. This is what lets a binary column be compared in a query builder's WHERE clause, which binds its values as <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a>.  <br /></td></tr>
 <tr class="separator:a0810e8424573975660165d16b06c9236"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a91aa970ed723911bb37ac12d6f9d7531" id="r_a91aa970ed723911bb37ac12d6f9d7531"><td class="memTemplParams" colspan="2">template&lt;std::size_t Precision, std::size_t Scale&gt; </td></tr>
+<tr class="memitem:a91aa970ed723911bb37ac12d6f9d7531"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#a91aa970ed723911bb37ac12d6f9d7531">SqlVariant</a> (<a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>&lt; Precision, Scale &gt; const &amp;other)</td></tr>
+<tr class="memdesc:a91aa970ed723911bb37ac12d6f9d7531"><td class="mdescLeft">&#160;</td><td class="mdescRight">Construct a new <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from a <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>, holding its exact decimal value as <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a>.  <br /></td></tr>
+<tr class="separator:a91aa970ed723911bb37ac12d6f9d7531"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:aa8eb8b271e456514198f64d2b5cc2da6" id="r_aa8eb8b271e456514198f64d2b5cc2da6"><td class="memTemplParams" colspan="2">template&lt;std::size_t TextSize&gt; </td></tr>
 <tr class="memitem:aa8eb8b271e456514198f64d2b5cc2da6"><td class="memTemplItemLeft" align="right" valign="top">constexpr LIGHTWEIGHT_FORCE_INLINE&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#aa8eb8b271e456514198f64d2b5cc2da6">SqlVariant</a> (char const (&amp;text)[TextSize])</td></tr>
 <tr class="memdesc:aa8eb8b271e456514198f64d2b5cc2da6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Constructor of a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from a char array, whose text ends at the first NUL.  <br /></td></tr>
@@ -266,6 +270,10 @@ Static Public Member Functions</h2></td></tr>
 <tr class="memitem:ab6e4c75673e3a62dbc290426780992bd"><td class="memTemplItemLeft" align="right" valign="top">static constexpr std::size_t&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#ab6e4c75673e3a62dbc290426780992bd">LengthOfArray</a> (Char const (&amp;text)[TextSize]) noexcept</td></tr>
 <tr class="memdesc:ab6e4c75673e3a62dbc290426780992bd"><td class="mdescLeft">&#160;</td><td class="mdescRight">The length of the text in a character array: up to the first NUL, or all of it without one.  <br /></td></tr>
 <tr class="separator:ab6e4c75673e3a62dbc290426780992bd"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1fd474e7870e9995c4156cf06bebb8be" id="r_a1fd474e7870e9995c4156cf06bebb8be"><td class="memTemplParams" colspan="2">template&lt;std::size_t Precision, std::size_t Scale&gt; </td></tr>
+<tr class="memitem:a1fd474e7870e9995c4156cf06bebb8be"><td class="memTemplItemLeft" align="right" valign="top">static <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#a38a15e4299571b77d9a4a9fa90bcc3ab">InnerType</a>&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#a1fd474e7870e9995c4156cf06bebb8be">ExactNumeric</a> (<a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>&lt; Precision, Scale &gt; const &amp;number)</td></tr>
+<tr class="memdesc:a1fd474e7870e9995c4156cf06bebb8be"><td class="mdescLeft">&#160;</td><td class="mdescRight">The alternative that holds a <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a> exactly.  <br /></td></tr>
+<tr class="separator:a1fd474e7870e9995c4156cf06bebb8be"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
@@ -277,7 +285,7 @@ Public Attributes</h2></td></tr>
 <div class="textblock"><p>Represents a value that can be any of the supported SQL data types. </p>
 <p>Use this class with care. Always prefer native types when possible, in order to avoid any unnecessary overhead. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00055">55</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00056">56</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 </div><h2 class="groupheader">Member Typedef Documentation</h2>
 <a id="a38a15e4299571b77d9a4a9fa90bcc3ab" name="a38a15e4299571b77d9a4a9fa90bcc3ab"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a38a15e4299571b77d9a4a9fa90bcc3ab">&#9670;&#160;</a></span>InnerType</h2>
@@ -294,13 +302,13 @@ Public Attributes</h2></td></tr>
 <p>The inner type of the variant. </p>
 <p>This type is a variant of all the supported SQL data types. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00060">60</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00061">61</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
 <h2 class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="a001b083ef4020390b319901974533265" name="a001b083ef4020390b319901974533265"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a001b083ef4020390b319901974533265">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[1/9]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a001b083ef4020390b319901974533265">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[1/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -325,12 +333,12 @@ Public Attributes</h2></td></tr>
 
 <p>Copy constructor of a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from one of the supported types. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00100">100</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00101">101</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
 <a id="a03f3abedb73fca7403adafd87d2e3ad0" name="a03f3abedb73fca7403adafd87d2e3ad0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a03f3abedb73fca7403adafd87d2e3ad0">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[2/9]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a03f3abedb73fca7403adafd87d2e3ad0">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[2/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -355,12 +363,12 @@ Public Attributes</h2></td></tr>
 
 <p>Move constructor of a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from one of the supported types. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00106">106</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00107">107</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
 <a id="a1390916c2cef8d54612cd91d17d38d95" name="a1390916c2cef8d54612cd91d17d38d95"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1390916c2cef8d54612cd91d17d38d95">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[3/9]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a1390916c2cef8d54612cd91d17d38d95">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[3/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -387,12 +395,12 @@ template&lt;std::size_t N, typename T  = char, SqlFixedStringMode Mode&gt; </div
 
 <p>Construct a new <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from a <a class="el" href="../../de/dae/classLightweight_1_1SqlFixedString.html">SqlFixedString</a>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00122">122</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00123">123</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
 <a id="a0810e8424573975660165d16b06c9236" name="a0810e8424573975660165d16b06c9236"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0810e8424573975660165d16b06c9236">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[4/9]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a0810e8424573975660165d16b06c9236">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[4/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -419,12 +427,50 @@ template&lt;std::size_t N&gt; </div>
 
 <p>Construct a new <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from a <a class="el" href="../../d6/db6/classLightweight_1_1SqlDynamicBinary.html">SqlDynamicBinary</a>, holding a copy of its bytes as <a class="el" href="../../db/db6/classLightweight_1_1SqlBinary.html">SqlBinary</a>. This is what lets a binary column be compared in a query builder's WHERE clause, which binds its values as <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00131">131</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00132">132</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a91aa970ed723911bb37ac12d6f9d7531" name="a91aa970ed723911bb37ac12d6f9d7531"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a91aa970ed723911bb37ac12d6f9d7531">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[5/10]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;std::size_t Precision, std::size_t Scale&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_FORCE_INLINE Lightweight::SqlVariant::SqlVariant </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>&lt; Precision, Scale &gt; const &amp;&#160;</td>
+          <td class="paramname"><em>other</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Construct a new <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from a <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>, holding its exact decimal value as <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a>. </p>
+<p>The few 19-digit values whose digits exceed a 64-bit integer are held as their decimal text. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">other</td><td>The number. </td></tr>
+  </table>
+  </dd>
+</dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00142">142</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
 <a id="aa8eb8b271e456514198f64d2b5cc2da6" name="aa8eb8b271e456514198f64d2b5cc2da6"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa8eb8b271e456514198f64d2b5cc2da6">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[5/9]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#aa8eb8b271e456514198f64d2b5cc2da6">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[6/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -451,12 +497,12 @@ template&lt;std::size_t TextSize&gt; </div>
 
 <p>Constructor of a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from a char array, whose text ends at the first NUL. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00138">138</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00149">149</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
 <a id="a29a11475e7425ca9e7e68dc0f48a2a24" name="a29a11475e7425ca9e7e68dc0f48a2a24"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a29a11475e7425ca9e7e68dc0f48a2a24">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[6/9]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a29a11475e7425ca9e7e68dc0f48a2a24">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[7/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -483,12 +529,12 @@ template&lt;std::size_t TextSize&gt; </div>
 
 <p>Constructor of a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from a char16_t array, whose text ends at the first NUL. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00145">145</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00156">156</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
 <a id="ac81288a523f08a38eccf0ba24d1d3fa3" name="ac81288a523f08a38eccf0ba24d1d3fa3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac81288a523f08a38eccf0ba24d1d3fa3">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[7/9]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#ac81288a523f08a38eccf0ba24d1d3fa3">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[8/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -522,12 +568,12 @@ requires (std::same_as&lt;T, char&gt; || std::same_as&lt;T, char8_t&gt;)</div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00157">157</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00168">168</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
 <a id="a0c88051cb048b8cc50fa3ae9bc77a3ef" name="a0c88051cb048b8cc50fa3ae9bc77a3ef"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0c88051cb048b8cc50fa3ae9bc77a3ef">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[8/9]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a0c88051cb048b8cc50fa3ae9bc77a3ef">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[9/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -554,12 +600,12 @@ template&lt;typename T &gt; </div>
 
 <p>Copy constructor of a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from an optional of one of the supported types. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00164">164</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00175">175</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
 <a id="a85d63925ea745ef33eb62b182563b1d7" name="a85d63925ea745ef33eb62b182563b1d7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a85d63925ea745ef33eb62b182563b1d7">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[9/9]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a85d63925ea745ef33eb62b182563b1d7">&#9670;&#160;</a></span>SqlVariant() <span class="overload">[10/10]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -586,7 +632,7 @@ template&lt;detail::HasSqlViewHelper StringViewLike&gt; </div>
 
 <p>Construct from an string-like object that implements an SqlViewHelper&lt;&gt;. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00196">196</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00207">207</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -626,7 +672,7 @@ template&lt;typename Char , std::size_t TextSize&gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The number of characters. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00115">115</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00116">116</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -666,9 +712,9 @@ requires (std::same_as&lt;T, char&gt; || std::same_as&lt;T, char8_t&gt;)</div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>This variant. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00174">174</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00185">185</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -698,9 +744,9 @@ requires (std::same_as&lt;T, char&gt; || std::same_as&lt;T, char8_t&gt;)</div>
 
 <p>Assignment operator of a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from one of the supported types. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00181">181</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00192">192</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -730,9 +776,9 @@ requires (std::same_as&lt;T, char&gt; || std::same_as&lt;T, char8_t&gt;)</div>
 
 <p>Assignment operator of a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> from one of the supported types. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00188">188</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00199">199</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -764,9 +810,50 @@ template&lt;detail::HasSqlViewHelper StringViewLike&gt; </div>
 
 <p>Assign from an string-like object that implements an SqlViewHelper&lt;&gt;. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00203">203</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00214">214</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
+
+</div>
+</div>
+<a id="a1fd474e7870e9995c4156cf06bebb8be" name="a1fd474e7870e9995c4156cf06bebb8be"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1fd474e7870e9995c4156cf06bebb8be">&#9670;&#160;</a></span>ExactNumeric()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;std::size_t Precision, std::size_t Scale&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">static <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#a38a15e4299571b77d9a4a9fa90bcc3ab">InnerType</a> Lightweight::SqlVariant::ExactNumeric </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>&lt; Precision, Scale &gt; const &amp;&#160;</td>
+          <td class="paramname"><em>number</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>The alternative that holds a <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a> exactly. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">number</td><td>The number. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>A <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a>, or the decimal text when its digits exceed 64 bits. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00224">224</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00281">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToString()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00198">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00279">Lightweight::SqlDynamicNumeric::unscaledValue</a>.</p>
 
 </div>
 </div>
@@ -795,11 +882,11 @@ template&lt;detail::HasSqlViewHelper StringViewLike&gt; </div>
 
 <p>Check if the value is NULL. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">210</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">236</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00231">Get()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00421">operator==()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00498">TryGetBinary()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00399">TryGetDate()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00452">TryGetDateTime()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00464">TryGetGuid()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00481">TryGetNumeric()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00361">TryGetStringView()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00437">TryGetTime()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00383">TryGetUtf16StringView()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00265">ValueOr()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00257">Get()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00447">operator==()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00524">TryGetBinary()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00425">TryGetDate()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00478">TryGetDateTime()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00490">TryGetGuid()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00507">TryGetNumeric()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00387">TryGetStringView()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00463">TryGetTime()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00409">TryGetUtf16StringView()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00291">ValueOr()</a>.</p>
 
 </div>
 </div>
@@ -830,9 +917,9 @@ template&lt;typename T &gt; </div>
 
 <p>Check if the value is of the specified type. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00217">217</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00243">243</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -870,9 +957,9 @@ template&lt;typename T &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00231">231</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00257">257</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -905,9 +992,9 @@ template&lt;typename T &gt; </div>
 <p>Retrieve the value as the specified type, or return the default value if the value is NULL. </p>
 <dl class="section note"><dt>Note</dt><dd>A DECIMAL/NUMERIC column fills the <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> alternative and a binary column fills <a class="el" href="../../db/db6/classLightweight_1_1SqlBinary.html">SqlBinary</a>. Both are converted here when a floating-point or string <code>T</code> is asked for, so callers written against the arithmetic/string alternatives keep working. Reach for <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#a0f850e66d1dfecd9d333a5ef2beffca6">TryGetNumeric</a> when the exact decimal matters. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00265">265</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00291">291</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -936,7 +1023,7 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieve the bool from the variant or std::nullopt. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00297">297</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00323">323</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -965,7 +1052,7 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieve the int8_t from the variant or std::nullopt. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00299">299</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00325">325</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -994,7 +1081,7 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieve the unsigned short from the variant or std::nullopt. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00301">301</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00327">327</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -1023,7 +1110,7 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieve the unsigned short from the variant or std::nullopt. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00303">303</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00329">329</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -1052,7 +1139,7 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieve the int from the variant or std::nullopt. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00305">305</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00331">331</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -1081,7 +1168,7 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieve the unsigned int from the variant or std::nullopt. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00307">307</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00333">333</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -1110,7 +1197,7 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieve the long long from the variant or std::nullopt. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00309">309</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00335">335</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -1139,7 +1226,7 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieve the unsigned long long from the variant or std::nullopt. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00311">311</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00337">337</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -1168,9 +1255,9 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieves a string view from the variant, or <code>std::nullopt</code> if the variant is NULL or holds a non-string alternative. The function is <code>noexcept</code>, so it must not propagate <code>bad_variant_access</code>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00361">361</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00387">387</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -1199,9 +1286,9 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieves a UTF-16 string view from the variant, or <code>std::nullopt</code> if the variant is NULL or holds a non-string alternative. The function is <code>noexcept</code>, so it must not propagate <code>bad_variant_access</code>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00383">383</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00409">409</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -1230,9 +1317,9 @@ template&lt;typename T &gt; </div>
 
 <p>function to get <a class="el" href="../../d9/de1/structLightweight_1_1SqlDate.html">SqlDate</a> from <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> or std::nullopt </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00399">399</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00425">425</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -1263,9 +1350,9 @@ template&lt;typename T &gt; </div>
 <p>Equality comparison operator. </p>
 <p>NULL equals only NULL. Values of the same alternative are compared directly, others by their text (see <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#a04b24b9c04888b9b4d3f550c96f8bc29">ToString</a>), so that <code>1</code> read from one column equals <code>1</code> read from a wider one. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00421">421</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00447">447</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#a04b24b9c04888b9b4d3f550c96f8bc29">ToString()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html#a04b24b9c04888b9b4d3f550c96f8bc29">ToString()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -1295,7 +1382,7 @@ template&lt;typename T &gt; </div>
 
 <p>Inequality comparison operator. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00431">431</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00457">457</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
 </div>
 </div>
@@ -1324,9 +1411,9 @@ template&lt;typename T &gt; </div>
 
 <p>function to get <a class="el" href="../../d7/d53/structLightweight_1_1SqlTime.html">SqlTime</a> from <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> or std::nullopt </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00437">437</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00463">463</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -1355,9 +1442,9 @@ template&lt;typename T &gt; </div>
 
 <p>function to get <a class="el" href="../../d6/dfa/structLightweight_1_1SqlDateTime.html">SqlDateTime</a> from <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> or std::nullopt </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00452">452</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00478">478</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -1386,9 +1473,9 @@ template&lt;typename T &gt; </div>
 
 <p>Retrieve the GUID from the variant or std::nullopt if the value is NULL. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00464">464</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00490">490</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -1424,9 +1511,9 @@ template&lt;typename T &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00481">481</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00507">507</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -1462,9 +1549,9 @@ template&lt;typename T &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00498">498</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00524">524</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">value</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">value</a>.</p>
 
 </div>
 </div>
@@ -1486,7 +1573,7 @@ template&lt;typename T &gt; </div>
 <p>Create string representation of the variant. Can be used for debug purposes. </p>
 <p>Dates and times are written as their own formatters write them (<code>2024-01-02</code>, <code>03:04:05.000006</code>, <code>2024-01-02T03:04:05.006</code>), NULL as <code>NULL</code>. </p>
 
-<p class="reference">Referenced by <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00421">operator==()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00447">operator==()</a>.</p>
 
 </div>
 </div>
@@ -1505,9 +1592,9 @@ template&lt;typename T &gt; </div>
 
 <p>The variant value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00084">84</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00085">85</a> of file <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html">SqlVariant.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00231">Get()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00217">Is()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00210">IsNull()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00188">operator=()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00181">operator=()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00203">operator=()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00174">operator=()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00421">operator==()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00498">TryGetBinary()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00399">TryGetDate()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00452">TryGetDateTime()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00464">TryGetGuid()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00481">TryGetNumeric()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00361">TryGetStringView()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00437">TryGetTime()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00383">TryGetUtf16StringView()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00265">ValueOr()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00257">Get()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00243">Is()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00236">IsNull()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00199">operator=()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00192">operator=()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00214">operator=()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00185">operator=()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00447">operator==()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00524">TryGetBinary()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00425">TryGetDate()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00478">TryGetDateTime()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00490">TryGetGuid()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00507">TryGetNumeric()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00387">TryGetStringView()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00463">TryGetTime()</a>, <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00409">TryGetUtf16StringView()</a>, and <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00291">ValueOr()</a>.</p>
 
 </div>
 </div>

@@ -15,5 +15,6 @@ var searchData=
   ['sqlstringtruncationmode_12',['SqlStringTruncationMode',['../d9/d8a/group__CoreApi.html#ga99e5e92107ae68dfd09cca5fc6ef1106',1,'Lightweight']]],
   ['state_13',['State',['../d5/db5/structLightweight_1_1SqlBackup_1_1Progress.html#af3e84864298e18e83f13b0ad84ded7fc',1,'Lightweight::SqlBackup::Progress']]],
   ['storageclass_14',['StorageClass',['../d9/d91/Sqlite3_2Statement_8hpp.html#a07954939925c04aca78ff51d90df94de',1,'Lightweight::Driver::Sqlite3']]],
-  ['supportbindlogging_15',['SupportBindLogging',['../db/dfd/classLightweight_1_1SqlLogger.html#aa6670d16a93f71b21831b76d057b3750',1,'Lightweight::SqlLogger']]]
+  ['supportbindlogging_15',['SupportBindLogging',['../db/dfd/classLightweight_1_1SqlLogger.html#aa6670d16a93f71b21831b76d057b3750',1,'Lightweight::SqlLogger']]],
+  ['systemperiod_16',['SystemPeriod',['../d9/d8a/group__CoreApi.html#ga087ff5a8ed559610a03db440ee8e8c30',1,'Lightweight::SqlSchema']]]
 ];

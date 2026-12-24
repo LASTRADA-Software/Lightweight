@@ -7,5 +7,6 @@ var structLightweight_1_1SqlSchema_1_1Table =
     [ "externalForeignKeys", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#adcc20146f5ad58c2aa8848920a8d6124", null ],
     [ "primaryKeys", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a887fd3f6aeda2b77532b4ad88c9c9ed3", null ],
     [ "indexes", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#afb92036f7695851c2246f5574d7f3bde", null ],
-    [ "undescribed", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a29206ea7cb06c75928db4e1a05602eee", null ]
+    [ "undescribed", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a29206ea7cb06c75928db4e1a05602eee", null ],
+    [ "hasInheritingTables", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a93459914d1583bd68115b910bffb28be", null ]
 ];

@@ -210,8 +210,14 @@ $(document).ready(function(){initNavTree('d3/dac/md__2home_2runner_2work_2Lightw
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><code>legacyLob</code>   </td><td class="markdownTableBodyNone">Boolean   </td><td class="markdownTableBodyNone">(Optional) Present and <code>true</code> on a <code>varchar</code>, <code>nvarchar</code> or <code>varbinary</code> column that is <code>TEXT</code>, <code>NTEXT</code> or <code>IMAGE</code> on the SQL Server it was backed up from, so that restoring onto SQL Server recreates that type. Other databases ignore it. Missing means <code>false</code>.    </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><code>precision</code>   </td><td class="markdownTableBodyNone">Integer   </td><td class="markdownTableBodyNone">(Optional) Precision for <code>decimal</code>. <code>0</code> is a PostgreSQL <code>NUMERIC</code> declared without a precision, which keeps every digit.    </td></tr>
+<td class="markdownTableBodyNone"><code>collation</code>   </td><td class="markdownTableBodyNone">String   </td><td class="markdownTableBodyNone">(Optional) The collation of a text column on SQL Server, when it is another one than that of the database it was backed up from. Restore applies it on SQL Server; other databases ignore it.    </td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><code>row_version</code>   </td><td class="markdownTableBodyNone">Boolean   </td><td class="markdownTableBodyNone">(Optional) Present and <code>true</code> on a <code>varbinary</code> column that is a <code>ROWVERSION</code> on the SQL Server it was backed up from. Restore creates the same type on SQL Server and leaves its archived values out, because the server fills it.    </td></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><code>verbatim_values</code>   </td><td class="markdownTableBodyNone">Boolean   </td><td class="markdownTableBodyNone">(Optional) Present and <code>true</code> on a column whose values are archived as text, whatever its type is, because the type cannot hold all of them: a text in an <code>INTEGER</code> column of SQLite, <code>infinity</code> in a <code>DATE</code> column of PostgreSQL. A restore into the same kind of database gives the database that text to read; any other restore converts it like every value, and reports what does not convert.    </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><code>precision</code>   </td><td class="markdownTableBodyNone">Integer   </td><td class="markdownTableBodyNone">(Optional) Precision for <code>decimal</code>. <code>0</code> is a PostgreSQL <code>NUMERIC</code> declared without a precision, which keeps every digit.    </td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>scale</code>   </td><td class="markdownTableBodyNone">Integer   </td><td class="markdownTableBodyNone">(Optional) Scale for <code>decimal</code>.   </td></tr>
 </table>
 <h3><a class="anchor" id="autotoc_md231-column-defaults-on-restore"></a>
@@ -236,6 +242,8 @@ $(document).ready(function(){initNavTree('d3/dac/md__2home_2runner_2work_2Lightw
 <li>on PostgreSQL, an <code>E'...'</code> literal.</li>
 </ul>
 <p>An archive holding one restores that table only with <code>--drop-refused-defaults</code>.</p>
+<p><b>From another kind of database.</b> Before that check, a restore into another kind of database than the archive comes from writes a default the way the target does: it takes the casts of PostgreSQL (<code>'x'::character varying</code>) and the parentheses of SQL Server off, and translates booleans, string prefixes, and the functions for the current time, date and a new UUID. What it does not know stays as it is, and is checked like any other.</p>
+<p><b>Defaults that draw from a sequence.</b> Sequences are not archived. A PostgreSQL column with a sequence of its own (<code>SERIAL</code>) is archived as one that counts up, and is one in every target. A default that draws from any other sequence (<code>nextval</code>, <code>NEXT VALUE FOR</code>) is left out, and the backup warns about it. The <code>nextval</code> default in an archive of an earlier version is read as a column that counts up.</p>
 <p>Names (tables, schemas, columns, keys, indexes) may hold any character but a control character (0x00-0x1F, 0x7F, the C1 controls U+0080-U+009F, and the line and paragraph separators U+2028 and U+2029); an archive naming one is refused before anything is created. A message or a restore failure report that quotes archive text - a name, an entry name, a checksum, a value of a failed row, a database message echoing one, a JSON parse error - writes such a character as <code>\xHH</code>.</p>
 <h2><a class="anchor" id="autotoc_md24-foreign-key-definition"></a>
 2.4 Foreign Key Definition</h2>
@@ -250,7 +258,7 @@ $(document).ready(function(){initNavTree('d3/dac/md__2home_2runner_2work_2Lightw
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>referenced_table</code>   </td><td class="markdownTableBodyNone">String   </td><td class="markdownTableBodyNone">The name of the referenced (parent) table.    </td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><code>referenced_schema</code>   </td><td class="markdownTableBodyNone">String   </td><td class="markdownTableBodyNone">(Multi-schema archives only) The schema of the referenced table, which may differ from the table's own.    </td></tr>
+<td class="markdownTableBodyNone"><code>referenced_schema</code>   </td><td class="markdownTableBodyNone">String   </td><td class="markdownTableBodyNone">(Optional) The schema of the referenced table. Always present in a multi-schema archive. In any other one, present only when the referenced table is in another schema and not in the archive; the key then refers to that schema after the restore, too.    </td></tr>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>referenced_columns</code>   </td><td class="markdownTableBodyNone">Array   </td><td class="markdownTableBodyNone">List of column names in the referenced table.    </td></tr>
 <tr class="markdownTableRowEven">

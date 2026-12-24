@@ -207,6 +207,11 @@ Enumerations</h2></td></tr>
  }</td></tr>
 <tr class="memdesc:ga826d0a33e14c546691afe196b566b77d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether a single <code>SqlStatement</code> takes part in its connection's prepared-statement cache.  <a href="../../d9/d8a/group__CoreApi.html#ga826d0a33e14c546691afe196b566b77d">More...</a><br /></td></tr>
 <tr class="separator:ga826d0a33e14c546691afe196b566b77d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ga087ff5a8ed559610a03db440ee8e8c30" id="r_ga087ff5a8ed559610a03db440ee8e8c30"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/d8a/group__CoreApi.html#ga087ff5a8ed559610a03db440ee8e8c30">Lightweight::SqlSchema::SystemPeriod</a> : std::uint8_t { <a class="el" href="../../d9/d8a/group__CoreApi.html#gga087ff5a8ed559610a03db440ee8e8c30a6adf97f83acf6453d4a6a4b1070f3754">SystemPeriod::None</a>
+, <a class="el" href="../../d9/d8a/group__CoreApi.html#gga087ff5a8ed559610a03db440ee8e8c30ab61b2c0e2bf901f72072fea971485d0a">SystemPeriod::RowStart</a>
+, <a class="el" href="../../d9/d8a/group__CoreApi.html#gga087ff5a8ed559610a03db440ee8e8c30ab1db959ab926988bdaf5af35777dca9c">SystemPeriod::RowEnd</a>
+ }</td></tr>
+<tr class="separator:ga087ff5a8ed559610a03db440ee8e8c30"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ga8637d070f06ecc36b5699c5b7ea1b102" id="r_ga8637d070f06ecc36b5699c5b7ea1b102"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/d8a/group__CoreApi.html#ga8637d070f06ecc36b5699c5b7ea1b102">Lightweight::SqlStatisticsOperation</a> : std::uint8_t { <br />
 &#160;&#160;<a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1">SqlStatisticsOperation::Execute</a>
 , <a class="el" href="../../d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a85990d18cace92b043008dc0ef0c1b93">SqlStatisticsOperation::ExecuteDirect</a>
@@ -494,6 +499,39 @@ Functions</h2></td></tr>
 </table>
 
 <p class="definition">Definition at line <a class="el" href="../../d5/d8e/SqlPreparedStatementCache_8hpp_source.html#l00030">30</a> of file <a class="el" href="../../d5/d8e/SqlPreparedStatementCache_8hpp_source.html">SqlPreparedStatementCache.hpp</a>.</p>
+
+</div>
+</div>
+<a id="ga087ff5a8ed559610a03db440ee8e8c30" name="ga087ff5a8ed559610a03db440ee8e8c30"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga087ff5a8ed559610a03db440ee8e8c30">&#9670;&#160;</a></span>SystemPeriod</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="../../d9/d8a/group__CoreApi.html#ga087ff5a8ed559610a03db440ee8e8c30">Lightweight::SqlSchema::SystemPeriod</a> : std::uint8_t</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Which bound of a row's validity a column of a system-versioned table holds (SQL Server's <code>GENERATED ALWAYS AS ROW START</code> / <code>END</code>). </p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="gga087ff5a8ed559610a03db440ee8e8c30a6adf97f83acf6453d4a6a4b1070f3754" name="gga087ff5a8ed559610a03db440ee8e8c30a6adf97f83acf6453d4a6a4b1070f3754"></a>None&#160;</td><td class="fielddoc"><p>The column is no such bound. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="gga087ff5a8ed559610a03db440ee8e8c30ab61b2c0e2bf901f72072fea971485d0a" name="gga087ff5a8ed559610a03db440ee8e8c30ab61b2c0e2bf901f72072fea971485d0a"></a>RowStart&#160;</td><td class="fielddoc"><p>The time from which on the row is valid. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="gga087ff5a8ed559610a03db440ee8e8c30ab1db959ab926988bdaf5af35777dca9c" name="gga087ff5a8ed559610a03db440ee8e8c30ab1db959ab926988bdaf5af35777dca9c"></a>RowEnd&#160;</td><td class="fielddoc"><p>The time until which the row is valid. </p>
+</td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00272">272</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>

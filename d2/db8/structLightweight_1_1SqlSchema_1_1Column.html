@@ -140,11 +140,19 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a1419aa60fb4157b14d9db418c2a66ccd" id="r_a1419aa60fb4157b14d9db418c2a66ccd"><td class="memItemLeft" align="right" valign="top">std::optional&lt; <a class="el" href="../../d9/d1a/structLightweight_1_1SqlIdentityDefinition.html">SqlIdentityDefinition</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1419aa60fb4157b14d9db418c2a66ccd">identity</a> {}</td></tr>
 <tr class="memdesc:a1419aa60fb4157b14d9db418c2a66ccd"><td class="mdescLeft">&#160;</td><td class="mdescRight">How the column counts itself up, where the catalog tells it (SQL Server and PostgreSQL identity columns).  <br /></td></tr>
 <tr class="separator:a1419aa60fb4157b14d9db418c2a66ccd"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0f85611f48be90be1639143b87f5d997" id="r_a0f85611f48be90be1639143b87f5d997"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a0f85611f48be90be1639143b87f5d997">collation</a> {}</td></tr>
+<tr class="memdesc:a0f85611f48be90be1639143b87f5d997"><td class="mdescLeft">&#160;</td><td class="mdescRight">The collation of the column where it is another one than that of the database (SQL Server); otherwise empty.  <br /></td></tr>
+<tr class="separator:a0f85611f48be90be1639143b87f5d997"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aa1d37a640cdbb35afb980fbeb218bc49" id="r_aa1d37a640cdbb35afb980fbeb218bc49"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../d9/d8a/group__CoreApi.html#ga087ff5a8ed559610a03db440ee8e8c30">SystemPeriod</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#aa1d37a640cdbb35afb980fbeb218bc49">systemPeriod</a> = <a class="el" href="../../d9/d8a/group__CoreApi.html#gga087ff5a8ed559610a03db440ee8e8c30a6adf97f83acf6453d4a6a4b1070f3754">SystemPeriod::None</a></td></tr>
+<tr class="memdesc:aa1d37a640cdbb35afb980fbeb218bc49"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether the database fills the column with a bound of the row's validity (SQL Server).  <br /></td></tr>
+<tr class="separator:aa1d37a640cdbb35afb980fbeb218bc49"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:aa9008d56b299361a54f4cced933cb73a" id="r_aa9008d56b299361a54f4cced933cb73a"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#aa9008d56b299361a54f4cced933cb73a">holdsForeignValues</a> = false</td></tr>
+<tr class="separator:aa9008d56b299361a54f4cced933cb73a"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Holds the definition of a column in a SQL table as read from the database schema. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00271">271</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00284">284</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 </div><h2 class="groupheader">Member Data Documentation</h2>
 <a id="a095d9eb7ed4abef29c07a9a563c0da72" name="a095d9eb7ed4abef29c07a9a563c0da72"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a095d9eb7ed4abef29c07a9a563c0da72">&#9670;&#160;</a></span>name</h2>
@@ -160,7 +168,7 @@ Public Attributes</h2></td></tr>
 
 <p>The name of the column. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00274">274</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00287">287</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -178,7 +186,7 @@ Public Attributes</h2></td></tr>
 
 <p>The SQL column type definition. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00276">276</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00289">289</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -196,7 +204,7 @@ Public Attributes</h2></td></tr>
 
 <p>The dialect-dependent type string. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00278">278</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00291">291</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -214,7 +222,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether the column allows NULL values. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00280">280</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00293">293</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -232,7 +240,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether the column has a UNIQUE constraint. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00282">282</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00295">295</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -250,7 +258,7 @@ Public Attributes</h2></td></tr>
 
 <p>The size of the column (for character/binary types). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00284">284</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00297">297</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -268,7 +276,7 @@ Public Attributes</h2></td></tr>
 
 <p>The number of decimal digits (for numeric types). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00286">286</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00299">299</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -286,7 +294,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether the column auto-increments. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00288">288</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00301">301</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -304,7 +312,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether the column is a primary key. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00290">290</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00303">303</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -322,7 +330,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether the column is a foreign key. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00292">292</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00305">305</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -340,7 +348,7 @@ Public Attributes</h2></td></tr>
 
 <p>The foreign key constraint, if any. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00294">294</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00307">307</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -358,7 +366,7 @@ Public Attributes</h2></td></tr>
 
 <p>The default value of the column. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00296">296</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00309">309</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -376,7 +384,60 @@ Public Attributes</h2></td></tr>
 
 <p>How the column counts itself up, where the catalog tells it (SQL Server and PostgreSQL identity columns). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00298">298</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00311">311</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a0f85611f48be90be1639143b87f5d997" name="a0f85611f48be90be1639143b87f5d997"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0f85611f48be90be1639143b87f5d997">&#9670;&#160;</a></span>collation</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::string Lightweight::SqlSchema::Column::collation {}</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>The collation of the column where it is another one than that of the database (SQL Server); otherwise empty. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00313">313</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+
+</div>
+</div>
+<a id="aa1d37a640cdbb35afb980fbeb218bc49" name="aa1d37a640cdbb35afb980fbeb218bc49"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa1d37a640cdbb35afb980fbeb218bc49">&#9670;&#160;</a></span>systemPeriod</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../d9/d8a/group__CoreApi.html#ga087ff5a8ed559610a03db440ee8e8c30">SystemPeriod</a> Lightweight::SqlSchema::Column::systemPeriod = <a class="el" href="../../d9/d8a/group__CoreApi.html#gga087ff5a8ed559610a03db440ee8e8c30a6adf97f83acf6453d4a6a4b1070f3754">SystemPeriod::None</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Whether the database fills the column with a bound of the row's validity (SQL Server). </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00315">315</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+
+</div>
+</div>
+<a id="aa9008d56b299361a54f4cced933cb73a" name="aa9008d56b299361a54f4cced933cb73a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa9008d56b299361a54f4cced933cb73a">&#9670;&#160;</a></span>holdsForeignValues</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool Lightweight::SqlSchema::Column::holdsForeignValues = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Whether the column holds values its type cannot represent, such as a text in an INTEGER column of SQLite or the date <code>infinity</code> of PostgreSQL, so that its values are to be read as text. Only a backup looks for them. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00318">318</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>

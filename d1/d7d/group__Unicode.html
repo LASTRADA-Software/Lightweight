@@ -152,7 +152,7 @@ requires std::same_as&lt;T, char32_t&gt; || (std::same_as&lt;T, wchar_t&gt; &amp
 </div><div class="memdoc">
 <p>Converts from UTF-32 to UTF-8. A code point that is no Unicode scalar value (a surrogate, or one above U+10FFFF) becomes U+FFFD. </p>
 
-<p class="reference">Referenced by <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html#l00281">Lightweight::ToUtf8()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html#l00294">Lightweight::ToUtf8()</a>.</p>
 
 </div>
 </div>
@@ -203,7 +203,7 @@ requires (std::same_as&lt;T, wchar_t&gt; &amp;&amp; sizeof(wchar_t) == 2)</div>
 </div><div class="memdoc">
 <p>Converts from UTF-16 (as wchar_t) to UTF-8. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html#l00281">281</a> of file <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html">UnicodeConverter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html#l00294">294</a> of file <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html">UnicodeConverter.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d1/d7d/group__Unicode.html#ga89bd79809fec27653916a0f51baf77be">Lightweight::ToUtf8()</a>.</p>
 
@@ -229,7 +229,7 @@ requires std::same_as&lt;T, char32_t&gt; || (std::same_as&lt;T, wchar_t&gt; &amp
 </div><div class="memdoc">
 <p>Converts from UTF-32 to UTF-16. A code point that is no Unicode scalar value (a surrogate, or one above U+10FFFF) becomes U+FFFD. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html#l00302">302</a> of file <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html">UnicodeConverter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html#l00315">315</a> of file <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html">UnicodeConverter.hpp</a>.</p>
 
 </div>
 </div>
@@ -310,7 +310,7 @@ template&lt;typename T  = std::u32string&gt; </div>
 </div><div class="memdoc">
 <p>Converts from UTF-8 to UTF-32. Each ill-formed subsequence becomes one U+FFFD for its maximal subpart, as Unicode recommends and WHATWG does (E2 82 41 gives U+FFFD A). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html#l00349">349</a> of file <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html">UnicodeConverter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html#l00362">362</a> of file <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html">UnicodeConverter.hpp</a>.</p>
 
 </div>
 </div>
@@ -333,7 +333,7 @@ template&lt;typename T  = std::u32string&gt; </div>
 </div><div class="memdoc">
 <p>Converts from UTF-16 to UTF-32. Each unpaired surrogate becomes one U+FFFD, and the code unit after it is decoded on its own. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html#l00373">373</a> of file <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html">UnicodeConverter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html#l00386">386</a> of file <a class="el" href="../../df/dcd/UnicodeConverter_8hpp_source.html">UnicodeConverter.hpp</a>.</p>
 
 </div>
 </div>

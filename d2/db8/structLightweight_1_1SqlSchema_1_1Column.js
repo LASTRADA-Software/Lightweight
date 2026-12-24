@@ -12,5 +12,8 @@ var structLightweight_1_1SqlSchema_1_1Column =
     [ "isForeignKey", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1e358b0f28cd16323fa55967128bbcce", null ],
     [ "foreignKeyConstraint", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#ab62b2c02aa099813864f9311b4517b50", null ],
     [ "defaultValue", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1c968d8d9cf8634b19730e4532dc9695", null ],
-    [ "identity", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1419aa60fb4157b14d9db418c2a66ccd", null ]
+    [ "identity", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1419aa60fb4157b14d9db418c2a66ccd", null ],
+    [ "collation", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a0f85611f48be90be1639143b87f5d997", null ],
+    [ "systemPeriod", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#aa1d37a640cdbb35afb980fbeb218bc49", null ],
+    [ "holdsForeignValues", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#aa9008d56b299361a54f4cced933cb73a", null ]
 ];

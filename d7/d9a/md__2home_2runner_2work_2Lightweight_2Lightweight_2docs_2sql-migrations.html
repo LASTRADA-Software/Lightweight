@@ -245,6 +245,7 @@ AlterTable</h2>
 <blockquote class="doxtable">
 <p>&zwj;<b>SQLite note:</b> SQLite has no native <code>ALTER TABLE … ALTER COLUMN</code> or <code>… ADD/DROP CONSTRAINT</code>, so <code>.AlterColumn(...)</code>, <code>.AddForeignKey(...)</code>, and <code>.DropForeignKey(...)</code> are applied by rebuilding the table. That rebuild runs only when the migration is applied through <code>MigrationManager</code> (<code>ApplyPendingMigrations()</code>); the generated <code>ToSql()</code> text for these operations is a <code>-- LIGHTWEIGHT_SQLITE_GUARD:</code> sentinel comment that does nothing if executed directly. Applying such a migration via <code>SqlStatement::MigrateDirect</code> throws rather than silently skipping the change. </p>
 </blockquote>
+<p><b>Defaults and indexes.</b> A column with a default or an index can be dropped, and its type can be changed, on every database: SQL Server and SQLite refuse that on their own, so the generated step takes the default and the indexes off the column first and, when the column stays, puts them back. On SQL Server a changed text column keeps its collation. A primary key or a foreign key on the column still has to be dropped by the migration.</p>
 <p><b>Conditional operations:</b></p>
 <div class="fragment"><div class="line">plan.AlterTable(<span class="stringliteral">&quot;users&quot;</span>)</div>
 <div class="line">    .AddColumnIfNotExists(<span class="stringliteral">&quot;phone&quot;</span>, Varchar(20))</div>
@@ -363,7 +364,7 @@ SQL Column Types</h1>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>Text()</code>   </td><td class="markdownTableBodyNone">TEXT   </td><td class="markdownTableBodyNone">Large text    </td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><code>DateTime()</code>   </td><td class="markdownTableBodyNone">DATETIME/TIMESTAMP   </td><td class="markdownTableBodyNone">Date and time    </td></tr>
+<td class="markdownTableBodyNone"><code>DateTime()</code>   </td><td class="markdownTableBodyNone">DATETIME (SQLite, SQL Server), TIMESTAMP (PostgreSQL)   </td><td class="markdownTableBodyNone">Date and time    </td></tr>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>Timestamp { .fractionDigits, .withTimeZone }</code>   </td><td class="markdownTableBodyNone">DATETIME2/DATETIMEOFFSET, TIMESTAMP/TIMESTAMPTZ   </td><td class="markdownTableBodyNone">Date and time with the given digits of a second, optionally with a UTC offset    </td></tr>
 <tr class="markdownTableRowEven">
@@ -388,7 +389,10 @@ SQL Column Types</h1>
 <div class="line">    .RequiredColumn(<span class="stringliteral">&quot;name&quot;</span>, Varchar(100))</div>
 <div class="line">    .Column(<span class="stringliteral">&quot;price&quot;</span>, Decimal { .precision = 10, .scale = 2 })</div>
 <div class="line">    .Column(<span class="stringliteral">&quot;created_at&quot;</span>, DateTime());</div>
-</div><!-- fragment --><h1><a class="anchor" id="migration-manager-api"></a>
+</div><!-- fragment --><blockquote class="doxtable">
+<p>&zwj;**<code>DATETIME</code> columns on SQL Server.** <code>DateTime()</code> makes a <code>DATETIME</code> column, which rounds to 1/300 of a second, so a <code>SqlDateTime</code> compared with it (<code>Where(..., "=", at)</code>, or a key of <code>Update()</code> and <code>Delete()</code>) usually matches no row. Use <code>Timestamp {}</code> for such columns. A <code>SqlDateTime</code> field makes one since the fixes for issue #734 and made a <code>DATETIME</code> column before. Existing columns are left as they are; change them with <code>.AlterColumn("created_at", Timestamp {}, SqlNullable::Null)</code> in a new migration. </p>
+</blockquote>
+<h1><a class="anchor" id="migration-manager-api"></a>
 Migration Manager API</h1>
 <h2><a class="anchor" id="custom-default-schema"></a>
 Custom Default Schema</h2>
@@ -620,7 +624,7 @@ Concurrency Control</h2>
 <div class="line"><a class="code hl_class" href="../../d3/de6/classLightweight_1_1SqlScopedLock.html">SqlScopedLock</a> lock { connection, <span class="stringliteral">&quot;lightweight_migration&quot;</span>, std::chrono::seconds(30) };</div>
 <div class="line">manager.ApplyPendingMigrations();</div>
 <div class="line"><span class="comment">// Lock released automatically at scope exit.</span></div>
-<div class="ttc" id="aclassLightweight_1_1SqlScopedLock_html"><div class="ttname"><a href="../../d3/de6/classLightweight_1_1SqlScopedLock.html">Lightweight::SqlScopedLock</a></div><div class="ttdef"><b>Definition</b> <a href="../../d2/d7c/SqlScopedLock_8hpp_source.html#l00044">SqlScopedLock.hpp:45</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlScopedLock_html"><div class="ttname"><a href="../../d3/de6/classLightweight_1_1SqlScopedLock.html">Lightweight::SqlScopedLock</a></div><div class="ttdef"><b>Definition</b> <a href="../../d2/d7c/SqlScopedLock_8hpp_source.html#l00045">SqlScopedLock.hpp:46</a></div></div>
 </div><!-- fragment --><p><code>SqlScopedLock</code> is <b>not migration-specific</b> — any caller that needs a named cross-process token can use it (cron leadership, "only one worker
 processes batch X", queue ownership, …). Pick any string for the lock name; two processes that pass the same string will serialise on it.</p>
 <p>For structured error handling — distinguishing timeout from deadlock from driver error programmatically — use the non-throwing <code>SqlScopedLock::TryConstruct(connection, name, timeout)</code> factory, which returns <code>std::expected&lt;SqlScopedLock, SqlLockError&gt;</code>.</p>
@@ -629,6 +633,7 @@ processes batch X", queue ownership, …). Pick any string for the lock name; tw
 <li><b>PostgreSQL</b>: <code>pg_advisory_lock</code> / <code>pg_advisory_unlock</code></li>
 <li><b>SQLite</b>: <code>_lightweight_locks</code> table guarded by a unique constraint</li>
 </ul>
+<p>On SQLite the lock is a row, which a rollback would take away again. So a lock cannot be taken there inside of a transaction: <code>SqlScopedLock</code> throws, and <code>TryConstruct</code> returns <code>SqlLockFailureReason::ParameterError</code>. Take the lock first and begin the transaction afterwards, on every database.</p>
 <p>On SQLite the bookkeeping table <code>_lightweight_locks</code> is treated as infrastructure — <code>dbtool hard-reset</code> drops it alongside <code>schema_migrations</code> rather than mistaking it for user data.</p>
 <h1><a class="anchor" id="best-practices-1"></a>
 Best Practices</h1>

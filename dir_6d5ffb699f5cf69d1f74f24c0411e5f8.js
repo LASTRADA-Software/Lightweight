@@ -1,5 +1,6 @@
 var dir_6d5ffb699f5cf69d1f74f24c0411e5f8 =
 [
+    [ "ArchiveAdaption.hpp", "dd/de8/ArchiveAdaption_8hpp_source.html", null ],
     [ "Backup.hpp", "d3/dfd/Backup_8hpp_source.html", null ],
     [ "BatchManager.hpp", "d6/d45/BatchManager_8hpp_source.html", null ],
     [ "ChunkPlanner.hpp", "d7/d6d/ChunkPlanner_8hpp_source.html", null ],

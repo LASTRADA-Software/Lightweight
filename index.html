@@ -239,7 +239,7 @@ Foreign keys relation</h2>
 <div class="line">    <a class="code hl_class" href="d0/df7/classLightweight_1_1BelongsTo.html">Light::BelongsTo</a>&lt;&amp;User::id, <a class="code hl_struct" href="d7/d13/structLightweight_1_1SqlRealName.html">Light::SqlRealName</a> { <span class="stringliteral">&quot;user_id&quot;</span> }&gt; user;</div>
 <div class="line">};</div>
 <div class="ttc" id="aclassLightweight_1_1BelongsTo_html"><div class="ttname"><a href="d0/df7/classLightweight_1_1BelongsTo.html">Lightweight::BelongsTo</a></div><div class="ttdoc">Represents the many-to-one side of a foreign-key relationship.</div><div class="ttdef"><b>Definition</b> <a href="da/d23/BelongsTo_8hpp_source.html#l00063">BelongsTo.hpp:64</a></div></div>
-<div class="ttc" id="astructLightweight_1_1Field_html"><div class="ttname"><a href="d2/dd0/structLightweight_1_1Field.html">Lightweight::Field</a></div><div class="ttdoc">Represents a single column in a table.</div><div class="ttdef"><b>Definition</b> <a href="d6/dac/Field_8hpp_source.html#l00153">Field.hpp:154</a></div></div>
+<div class="ttc" id="astructLightweight_1_1Field_html"><div class="ttname"><a href="d2/dd0/structLightweight_1_1Field.html">Lightweight::Field</a></div><div class="ttdoc">Represents a single column in a table.</div><div class="ttdef"><b>Definition</b> <a href="d6/dac/Field_8hpp_source.html#l00168">Field.hpp:169</a></div></div>
 <div class="ttc" id="astructLightweight_1_1SqlGuid_html"><div class="ttname"><a href="df/d7c/structLightweight_1_1SqlGuid.html">Lightweight::SqlGuid</a></div><div class="ttdef"><b>Definition</b> <a href="d9/dc2/SqlGuid_8hpp_source.html#l00028">SqlGuid.hpp:29</a></div></div>
 <div class="ttc" id="astructLightweight_1_1SqlRealName_html"><div class="ttname"><a href="d7/d13/structLightweight_1_1SqlRealName.html">Lightweight::SqlRealName</a></div><div class="ttdoc">Helper class, used to represent a real SQL column names as template arguments.</div><div class="ttdef"><b>Definition</b> <a href="d0/dd1/SqlRealName_8hpp_source.html#l00014">SqlRealName.hpp:15</a></div></div>
 </div><!-- fragment --><p><code>BelongsTo</code> models the <b>many-to-one</b> side of a foreign key — the record that <em>owns</em> the foreign-key column. Many <code>Email</code>s can point at one <code>User</code>. For the other relationship kinds see <code>HasMany</code>, <code>HasOneThrough</code>, <code>HasManyThrough</code> and <code>CompositeForeignKey</code>.</p>
@@ -420,7 +420,13 @@ Generate example for the existing database</h1>
 </div><!-- fragment --><p>Finally, compile and run the example</p>
 <div class="fragment"><div class="line"> sh</div>
 <div class="line">cmake --build build &amp;&amp; ./build/src/examples/example</div>
-</div><!-- fragment --><p><code>ddl2cpp</code> also infers relationships from the schema's foreign keys — see <a class="el" href="d5/dd9/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2ddl2cpp-relation-generation.html">ddl2cpp-relation-generation.md</a>.</p>
+</div><!-- fragment --><p>A few properties of the generated records follow from the schema:</p>
+<ul>
+<li>A single-column primary key that the database counts up is <code>PrimaryKey::ServerSideAutoIncrement</code>. Another integer or GUID key is <code>PrimaryKey::AutoAssign</code>, and any other key <code>PrimaryKey::Manual</code>. Setting <code>PrimaryKeyAssignment</code> to <code>ClientSide</code> or <code>Manual</code> overrides that.</li>
+<li>Of tables with the same name in several schemas, the one in the connection's default schema keeps the name. The records of the others are called <code>&lt;schema&gt;_&lt;table&gt;</code>, and the report lists them. A record for a table outside the default schema names the schema in its <code>TableName</code>.</li>
+<li>A <code>DECIMAL</code> of more than 19 digits, or a PostgreSQL <code>NUMERIC</code> without a precision, becomes a <code>SqlDynamicNumeric</code>.</li>
+</ul>
+<p><code>ddl2cpp</code> also infers relationships from the schema's foreign keys — see <a class="el" href="d5/dd9/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2ddl2cpp-relation-generation.html">ddl2cpp-relation-generation.md</a>.</p>
 <h1><a class="anchor" id="compile-using-c26-reflection-support"></a>
 Compile using C++26 reflection support</h1>
 <div class="fragment"><div class="line"> sh</div>

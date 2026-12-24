@@ -103,6 +103,12 @@ $(document).ready(function(){initNavTree('d2/dd0/structLightweight_1_1Field.html
  <a href="../../d2/dd0/structLightweight_1_1Field.html#details">More...</a></p>
 
 <p><code>#include &lt;<a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>&gt;</code></p>
+<div class="dynheader">
+Inheritance diagram for Lightweight::Field&lt; T, P1, P2 &gt;:</div>
+<div class="dyncontent">
+ <div class="center">
+  <img src="../../d2/dd0/structLightweight_1_1Field.png" alt=""/>
+ </div></div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-types" name="pub-types"></a>
 Public Types</h2></td></tr>
@@ -179,6 +185,8 @@ requires std::convertible_to&lt;S, T&gt;</td></tr>
 <tr class="memitem:a757ce7d3d9533493051cd9b402482b41" id="r_a757ce7d3d9533493051cd9b402482b41"><td class="memItemLeft" align="right" valign="top">constexpr T const &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/dd0/structLightweight_1_1Field.html#a757ce7d3d9533493051cd9b402482b41">Value</a> () const noexcept</td></tr>
 <tr class="memdesc:a757ce7d3d9533493051cd9b402482b41"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the value of the field.  <br /></td></tr>
 <tr class="separator:a757ce7d3d9533493051cd9b402482b41"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3374a8983c69866bb89434df91bcef09" id="r_a3374a8983c69866bb89434df91bcef09"><td class="memItemLeft" align="right" valign="top">constexpr T const &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/dd0/structLightweight_1_1Field.html#a3374a8983c69866bb89434df91bcef09">StoredKey</a> () const noexcept</td></tr>
+<tr class="separator:a3374a8983c69866bb89434df91bcef09"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:aaf257a679d7d4340a4514a567f03a27a" id="r_aaf257a679d7d4340a4514a567f03a27a"><td class="memItemLeft" align="right" valign="top">constexpr auto&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/dd0/structLightweight_1_1Field.html#aaf257a679d7d4340a4514a567f03a27a">ValueOr</a> (auto &amp;&amp;defaultValue) const noexcept</td></tr>
 <tr class="memdesc:aaf257a679d7d4340a4514a567f03a27a"><td class="mdescLeft">&#160;</td><td class="mdescRight">When the field type is optional, returns the value or the given default value.  <br /></td></tr>
 <tr class="separator:aaf257a679d7d4340a4514a567f03a27a"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -250,7 +258,7 @@ struct Lightweight::Field&lt; T, P1, P2 &gt;</div><p>Represents a single column 
 <p>The column name, index, nullability, and type are known at compile time.</p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html" title="Main API for mapping records to and from the database using high level C++ syntax.">DataMapper</a> , </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00153">153</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00168">168</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 </div><h2 class="groupheader">Member Typedef Documentation</h2>
 <a id="a0fd8a939fbdd169391d529caf940ad40" name="a0fd8a939fbdd169391d529caf940ad40"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a0fd8a939fbdd169391d529caf940ad40">&#9670;&#160;</a></span>ValueType</h2>
@@ -268,7 +276,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>The underlying value type of this field. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00156">156</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00171">171</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -301,7 +309,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>Constructs a field whose value is about to be overwritten, e.g. by reading a result row. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00209">209</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00224">224</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -336,7 +344,7 @@ requires (sizeof...(S) != 0) &amp;&amp; std::constructible_from&lt;T, S...&gt;</
 
 <p>Constructs a new field with the given value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00345">345</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00370">370</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -368,7 +376,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 </div><div class="memdoc">
 <p>Three-way comparison operator. The strength of the ordering comes from the underlying type <code>T</code> — e.g. <code><a class="el" href="../../d2/dd0/structLightweight_1_1Field.html" title="Represents a single column in a table.">Field</a>&lt;int&gt;</code> is <code>std::strong_ordering</code>, <code><a class="el" href="../../d2/dd0/structLightweight_1_1Field.html" title="Represents a single column in a table.">Field</a>&lt;double&gt;</code> is <code>std::partial_ordering</code> (because of NaN), <code><a class="el" href="../../d2/dd0/structLightweight_1_1Field.html" title="Represents a single column in a table.">Field</a>&lt;std::string&gt;</code> is <code>std::strong_ordering</code>. Defined inline so the deduced return type is available at every call site, and so <code><a class="el" href="../../d2/dd0/structLightweight_1_1Field.html" title="Represents a single column in a table.">Field</a>&lt;T&gt;</code> instantiation does not require <code>T</code> to have <code>operator&lt;=&gt;</code>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00233">233</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00248">248</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -400,7 +408,7 @@ template&lt;detail::FieldElementType T, auto P1, auto P2&gt; </div>
 
 <p>Compares the field value with the given value for equality. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00362">362</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00390">390</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -432,7 +440,7 @@ template&lt;detail::FieldElementType T, auto P1, auto P2&gt; </div>
 
 <p>Compares the field value with the given value for inequality. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00368">368</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00396">396</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -463,7 +471,7 @@ template&lt;detail::FieldElementType T, auto P1, auto P2&gt; </div>
 
 <p>Returns a string representation of the value, suitable for use in debugging and logging. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00392">392</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00420">420</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -495,7 +503,7 @@ template&lt;detail::FieldElementType T, auto P1, auto P2&gt; </div>
 
 <p>Sets the modified state of the field. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00428">428</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00456">456</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -526,7 +534,7 @@ template&lt;detail::FieldElementType T, auto P1, auto P2&gt; </div>
 
 <p>Checks if the field has been modified. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00434">434</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00465">465</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -557,7 +565,38 @@ template&lt;detail::FieldElementType T, auto P1, auto P2&gt; </div>
 
 <p>Returns the value of the field. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00440">440</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00471">471</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a3374a8983c69866bb89434df91bcef09" name="a3374a8983c69866bb89434df91bcef09"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3374a8983c69866bb89434df91bcef09">&#9670;&#160;</a></span>StoredKey()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::nullopt&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">constexpr T const  &amp; <a class="el" href="../../d2/dd0/structLightweight_1_1Field.html">Lightweight::Field</a>&lt; T, P1, P2 &gt;::StoredKey </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">constexpr</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Returns the primary key the row of a loaded record has in the database: the value that was loaded, also after another one was assigned to the field, until the record is written.</p>
+<dl class="section note"><dt>Note</dt><dd>As for the modified state, a value changed through <a class="el" href="../../d2/dd0/structLightweight_1_1Field.html#a46aa0ba0864c6602fd06e8dcc6fed2d3">MutableValue</a> is not noticed. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00286">286</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -589,7 +628,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>When the field type is optional, returns the value or the given default value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00268">268</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00293">293</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -620,7 +659,7 @@ template&lt;detail::FieldElementType T, auto P1, auto P2&gt; </div>
 <p>Returns a mutable reference to the value of the field.</p>
 <dl class="section note"><dt>Note</dt><dd>If the field value is changed through this method, it will not be automatically marked as modified. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00446">446</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00477">477</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -655,7 +694,7 @@ requires std::constructible_from&lt;T, S&gt; &amp;&amp; (!std::same_as&lt;std::r
 
 <p>Assigns a new value to the field.   </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00354">354</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00379">379</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -690,7 +729,7 @@ requires std::convertible_to&lt;S, T&gt;</div>
 
 <p>Equality comparison operator with a convertible value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00377">377</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00405">405</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -725,7 +764,7 @@ requires std::convertible_to&lt;S, T&gt;</div>
 
 <p>Inequality comparison operator with a convertible value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00386">386</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00414">414</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -754,7 +793,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>The primary key mode for this field. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00159">159</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00174">174</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -782,7 +821,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>If not empty, overrides the default column name in the database. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00161">161</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00176">176</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -810,7 +849,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>Which timestamp, if any, the data mapper maintains in this field. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00163">163</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00178">178</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -838,7 +877,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>Indicates if the data mapper sets this field to the creation time of the record. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00166">166</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00181">181</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -866,7 +905,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>Indicates if the data mapper sets this field to the time the record was last written. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00169">169</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00184">184</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -894,7 +933,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>Indicates if the data mapper maintains this field as a timestamp of either kind. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00172">172</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00187">187</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -922,7 +961,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>Indicates if the field is optional, i.e., it can be NULL. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00179">179</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00194">194</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -950,7 +989,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>Indicates if the field is mandatory, i.e., it cannot be NULL. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00182">182</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00197">197</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -978,7 +1017,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>Indicates if the field is a primary key. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00185">185</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00200">200</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -1006,7 +1045,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 <p>Indicates if the field must be given a value when its record is created by the caller: it is NOT NULL and its value is not assigned by the data mapper or the database.</p>
 <p>A required field has no default constructor, so a record cannot be created without it, unless the record declares a default member initializer for it. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00192">192</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00207">207</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -1034,7 +1073,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>Indicates if this is a primary key, it also is auto-assigned by the client. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00223">223</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00238">238</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>
@@ -1062,7 +1101,7 @@ template&lt;detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::n
 
 <p>Indicates if this is a primary key, it also is auto-incremented by the database. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00226">226</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/dac/Field_8hpp_source.html#l00241">241</a> of file <a class="el" href="../../d6/dac/Field_8hpp_source.html">Field.hpp</a>.</p>
 
 </div>
 </div>

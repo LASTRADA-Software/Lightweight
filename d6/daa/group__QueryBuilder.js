@@ -198,7 +198,8 @@ var group__QueryBuilder =
       [ "tableName", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#a7337bbb0615e5f6eab7908828880f346", null ],
       [ "columnName", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#ae356043d421b3718e00c5c44a95b8b0c", null ],
       [ "onDelete", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#a0c28b1312bb06c555c7af5368617173e", null ],
-      [ "onUpdate", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#a122da966965fed06d537338ec7dc8dbc", null ]
+      [ "onUpdate", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#a122da966965fed06d537338ec7dc8dbc", null ],
+      [ "schemaName", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#a8076a1bad6ac135bfba3a4e2bf7e5f52", null ]
     ] ],
     [ "Lightweight::SqlIdentityDefinition", "d9/d1a/structLightweight_1_1SqlIdentityDefinition.html", [
       [ "operator==", "d9/d1a/structLightweight_1_1SqlIdentityDefinition.html#a7ff8feefb2217212cbc1905e6c88d7b3", null ],
@@ -216,7 +217,8 @@ var group__QueryBuilder =
       [ "defaultValue", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a9da76151b89502f7c2d8704e32bdcae6", null ],
       [ "index", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a22f0cff41af2b13c21aaeb2091c72046", null ],
       [ "primaryKeyIndex", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#adc6c2316125cc865139f3dae21badfb6", null ],
-      [ "identity", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a9bcdbbf8a455661f9260c6f21c37c6de", null ]
+      [ "identity", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a9bcdbbf8a455661f9260c6f21c37c6de", null ],
+      [ "collation", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#ab2ffd9d9d6b20c96409e095efcf41f1d", null ]
     ] ],
     [ "Lightweight::SqlCompositeForeignKeyConstraint", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html", [
       [ "columns", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#a7ff517310d73f692b8d9bc9edf0dfae4", null ],
@@ -224,7 +226,8 @@ var group__QueryBuilder =
       [ "referencedColumns", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#aee0a5c26777b65cb014a850b69324214", null ],
       [ "onDelete", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#a284c2462c8ed91da3122138e83f1511d", null ],
       [ "onUpdate", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#a26dadf0ea50a9d30dc8a518b8a34cd66", null ],
-      [ "constraintName", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#ac8ecd9d1fd22eba9de06e17ee8cf538f", null ]
+      [ "constraintName", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#ac8ecd9d1fd22eba9de06e17ee8cf538f", null ],
+      [ "referencedSchemaName", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#ac8c41d977a44652e4370cfe06637fa12", null ]
     ] ],
     [ "Lightweight::SqlAlterTablePlan", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html", [
       [ "schemaName", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#a916292e444c07ac7f7401f6f939ef9c8", null ],
@@ -310,7 +313,7 @@ var group__QueryBuilder =
       [ "Lightweight::SqlForeignKeyAction::SetDefault", "d6/daa/group__QueryBuilder.html#gga8e4c19df36bb008eb2b598c757026903a34bafac0a152ef37a7f370cf90f1ecc1", null ]
     ] ],
     [ "Lightweight::ToSql", "d6/daa/group__QueryBuilder.html#ga4c68045b2a9228548ad924f9699f036f", null ],
-    [ "Lightweight::ToBoundSql", "d6/daa/group__QueryBuilder.html#ga64b43173582d2792574a35a701acc139", null ],
+    [ "Lightweight::ToBoundSql", "d6/daa/group__QueryBuilder.html#ga736c3d0b9bcbd437660214518057eecd", null ],
     [ "Lightweight::ToSql", "d6/daa/group__QueryBuilder.html#gaf9ef87a2dfb32d1e09850a53a5ca73eb", null ],
     [ "Lightweight::SqlMaxBoundSetSize", "d6/daa/group__QueryBuilder.html#gaf5129886f9f25ac627e908d6ce38406b", null ],
     [ "Lightweight::SqlMaxBoundParameters", "d6/daa/group__QueryBuilder.html#gaf6b6b014d13c3258a4162ed01d671f3b", null ],

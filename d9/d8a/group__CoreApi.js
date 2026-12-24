@@ -170,7 +170,10 @@ var group__CoreApi =
       [ "isForeignKey", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1e358b0f28cd16323fa55967128bbcce", null ],
       [ "foreignKeyConstraint", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#ab62b2c02aa099813864f9311b4517b50", null ],
       [ "defaultValue", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1c968d8d9cf8634b19730e4532dc9695", null ],
-      [ "identity", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1419aa60fb4157b14d9db418c2a66ccd", null ]
+      [ "identity", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1419aa60fb4157b14d9db418c2a66ccd", null ],
+      [ "collation", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a0f85611f48be90be1639143b87f5d997", null ],
+      [ "systemPeriod", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#aa1d37a640cdbb35afb980fbeb218bc49", null ],
+      [ "holdsForeignValues", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#aa9008d56b299361a54f4cced933cb73a", null ]
     ] ],
     [ "Lightweight::SqlSchema::Table", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html", [
       [ "schema", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#aa8375cb544d561dd4f92edb9ea8c9b36", null ],
@@ -180,7 +183,8 @@ var group__CoreApi =
       [ "externalForeignKeys", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#adcc20146f5ad58c2aa8848920a8d6124", null ],
       [ "primaryKeys", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a887fd3f6aeda2b77532b4ad88c9c9ed3", null ],
       [ "indexes", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#afb92036f7695851c2246f5574d7f3bde", null ],
-      [ "undescribed", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a29206ea7cb06c75928db4e1a05602eee", null ]
+      [ "undescribed", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a29206ea7cb06c75928db4e1a05602eee", null ],
+      [ "hasInheritingTables", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a93459914d1583bd68115b910bffb28be", null ]
     ] ],
     [ "Lightweight::SqlScopedLock", "d3/de6/classLightweight_1_1SqlScopedLock.html", [
       [ "SqlScopedLock", "d3/de6/classLightweight_1_1SqlScopedLock.html#a6d7295c0894b8901cf1835927d76c693", null ],
@@ -380,6 +384,11 @@ var group__CoreApi =
     [ "Lightweight::SqlPreparedStatementCaching", "d9/d8a/group__CoreApi.html#ga826d0a33e14c546691afe196b566b77d", [
       [ "Lightweight::SqlPreparedStatementCaching::Enabled", "d9/d8a/group__CoreApi.html#gga826d0a33e14c546691afe196b566b77da00d23a76e43b46dae9ec7aa9dcbebb32", null ],
       [ "Lightweight::SqlPreparedStatementCaching::Disabled", "d9/d8a/group__CoreApi.html#gga826d0a33e14c546691afe196b566b77dab9f5c797ebbf55adccdd8539a65a0241", null ]
+    ] ],
+    [ "Lightweight::SqlSchema::SystemPeriod", "d9/d8a/group__CoreApi.html#ga087ff5a8ed559610a03db440ee8e8c30", [
+      [ "Lightweight::SqlSchema::SystemPeriod::None", "d9/d8a/group__CoreApi.html#gga087ff5a8ed559610a03db440ee8e8c30a6adf97f83acf6453d4a6a4b1070f3754", null ],
+      [ "Lightweight::SqlSchema::SystemPeriod::RowStart", "d9/d8a/group__CoreApi.html#gga087ff5a8ed559610a03db440ee8e8c30ab61b2c0e2bf901f72072fea971485d0a", null ],
+      [ "Lightweight::SqlSchema::SystemPeriod::RowEnd", "d9/d8a/group__CoreApi.html#gga087ff5a8ed559610a03db440ee8e8c30ab1db959ab926988bdaf5af35777dca9c", null ]
     ] ],
     [ "Lightweight::SqlStatisticsOperation", "d9/d8a/group__CoreApi.html#ga8637d070f06ecc36b5699c5b7ea1b102", [
       [ "Lightweight::SqlStatisticsOperation::Execute", "d9/d8a/group__CoreApi.html#gga8637d070f06ecc36b5699c5b7ea1b102a40cd014b7b6251e3a22e6a45a73a64e1", null ],
