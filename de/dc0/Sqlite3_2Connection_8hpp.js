@@ -17,6 +17,7 @@ var Sqlite3_2Connection_8hpp =
     [ "Commit", "de/dc0/Sqlite3_2Connection_8hpp.html#abc1a2db9a9cdeee3e11c19660f12fa93", null ],
     [ "Rollback", "de/dc0/Sqlite3_2Connection_8hpp.html#a334d85116eee7f5111a9f3a577fdfdda", null ],
     [ "SetIsolation", "de/dc0/Sqlite3_2Connection_8hpp.html#a87bd95b40f21ff6e1466cf832206dfa9", null ],
+    [ "Isolation", "de/dc0/Sqlite3_2Connection_8hpp.html#a5da977ba4b31188923fdc1153b5cf68e", null ],
     [ "RollbackOpenTransaction", "de/dc0/Sqlite3_2Connection_8hpp.html#a48f51374c69d637c61ec4e370e54509a", null ],
     [ "CheckResult", "de/dc0/Sqlite3_2Connection_8hpp.html#a2e0a265b227c4ce8ea2d6661f071b97b", null ],
     [ "SearchPatternEscape", "de/dc0/Sqlite3_2Connection_8hpp.html#ac4e9826cba6ffe5a636f73b004862cc4", null ],

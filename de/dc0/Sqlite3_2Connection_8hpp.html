@@ -160,6 +160,9 @@ Functions</h2></td></tr>
 <tr class="memitem:a87bd95b40f21ff6e1466cf832206dfa9" id="r_a87bd95b40f21ff6e1466cf832206dfa9"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API SqlResult&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/dc0/Sqlite3_2Connection_8hpp.html#a87bd95b40f21ff6e1466cf832206dfa9">Lightweight::Driver::Sqlite3::SetIsolation</a> (<a class="el" href="../../dd/db5/structLightweight_1_1Driver_1_1Sqlite3_1_1Connection.html">Connection</a> &amp;connection, SqlIsolationMode mode) noexcept</td></tr>
 <tr class="memdesc:a87bd95b40f21ff6e1466cf832206dfa9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the transaction isolation level: SQLite transactions are serializable, which satisfies every standard level, so a valid one is accepted and nothing is issued.  <br /></td></tr>
 <tr class="separator:a87bd95b40f21ff6e1466cf832206dfa9"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a5da977ba4b31188923fdc1153b5cf68e" id="r_a5da977ba4b31188923fdc1153b5cf68e"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; SqlIsolationMode &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/dc0/Sqlite3_2Connection_8hpp.html#a5da977ba4b31188923fdc1153b5cf68e">Lightweight::Driver::Sqlite3::Isolation</a> (<a class="el" href="../../dd/db5/structLightweight_1_1Driver_1_1Sqlite3_1_1Connection.html">Connection</a> const &amp;connection) noexcept</td></tr>
+<tr class="memdesc:a5da977ba4b31188923fdc1153b5cf68e"><td class="mdescLeft">&#160;</td><td class="mdescRight">The transaction isolation level: none, as there is no setting to restore (see <code>SetIsolation</code>).  <br /></td></tr>
+<tr class="separator:a5da977ba4b31188923fdc1153b5cf68e"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a48f51374c69d637c61ec4e370e54509a" id="r_a48f51374c69d637c61ec4e370e54509a"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/dc0/Sqlite3_2Connection_8hpp.html#a48f51374c69d637c61ec4e370e54509a">Lightweight::Driver::Sqlite3::RollbackOpenTransaction</a> (<a class="el" href="../../dd/db5/structLightweight_1_1Driver_1_1Sqlite3_1_1Connection.html">Connection</a> &amp;connection) noexcept</td></tr>
 <tr class="memdesc:a48f51374c69d637c61ec4e370e54509a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rolls back the open transaction (<code>ROLLBACK</code>), if one is open.  <br /></td></tr>
 <tr class="separator:a48f51374c69d637c61ec4e370e54509a"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -799,6 +802,43 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a5da977ba4b31188923fdc1153b5cf68e" name="a5da977ba4b31188923fdc1153b5cf68e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5da977ba4b31188923fdc1153b5cf68e">&#9670;&#160;</a></span>Isolation()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_API std::optional&lt; SqlIsolationMode &gt; Lightweight::Driver::Sqlite3::Isolation </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../dd/db5/structLightweight_1_1Driver_1_1Sqlite3_1_1Connection.html">Connection</a> const &amp;&#160;</td>
+          <td class="paramname"><em>connection</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>The transaction isolation level: none, as there is no setting to restore (see <code>SetIsolation</code>). </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">connection</td><td>The connection. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>Always none. </dd></dl>
+
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00723">Lightweight::Driver::Isolation()</a>.</p>
+
+</div>
+</div>
 <a id="a48f51374c69d637c61ec4e370e54509a" name="a48f51374c69d637c61ec4e370e54509a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a48f51374c69d637c61ec4e370e54509a">&#9670;&#160;</a></span>RollbackOpenTransaction()</h2>
 
@@ -832,7 +872,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Whether the connection is in autocommit mode afterwards; <code>false</code> when no database is open. </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00723">Lightweight::Driver::RollbackOpenTransaction()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00731">Lightweight::Driver::RollbackOpenTransaction()</a>.</p>
 
 </div>
 </div>
@@ -887,7 +927,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><code>{</code> Succeeded(result), std::nullopt }. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../de/dc0/Sqlite3_2Connection_8hpp_source.html#l00165">165</a> of file <a class="el" href="../../de/dc0/Sqlite3_2Connection_8hpp_source.html">Connection.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../de/dc0/Sqlite3_2Connection_8hpp_source.html#l00170">170</a> of file <a class="el" href="../../de/dc0/Sqlite3_2Connection_8hpp_source.html">Connection.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00489">Lightweight::Driver::CheckResult()</a>, and <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00078">Lightweight::Driver::CallOutcome::succeeded</a>.</p>
 
@@ -964,7 +1004,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Nothing on success; else the diagnostics of the failed open, which are also kept in the state so <code>LastError</code> reports them after the failed native connection is closed. </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00782">Lightweight::Driver::Connect()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00790">Lightweight::Driver::Connect()</a>.</p>
 
 </div>
 </div>

@@ -187,6 +187,10 @@ Insert elements</h1>
 </ul>
 </li>
 </ul>
+<h1><a class="anchor" id="update-and-delete-elements"></a>
+Update and delete elements</h1>
+<p><code>Update()</code> and <code>Delete()</code> honour the joins and the alias of the query (<code>FromTableAs()</code>): only the rows that the whole condition selects are changed.</p>
+<p>Values that are not bound are written as literals of the database in use, for example <code>DATE</code>/<code>TIMESTAMP</code> text that a stored value compares equal to, and &lsquo;N&rsquo;...'` on SQL Server for text that is not plain ASCII.</p>
 <h1><a class="anchor" id="select-elements"></a>
 Select elements</h1>
 <p>Table, column and alias names given to the builders are quoted as identifiers, with a double quote they hold doubled, so a name cannot end its quotes early. A table name that already is a complete quoted identifier, or a dot-separated chain of them (<code>"sales"."Orders"</code>, <code>[dbo].[Orders]</code>, as <code>FromSchemaTable()</code> and <code>QualifiedTableName()</code> produce), is used as written; anything else, including a name that merely starts with a quote character, is quoted as one name. A bracketed part counts as quoted only on a database that reads it so: SQL Server (<code>]]</code> for a bracket inside), SQLite (up to the first <code>]</code>); on PostgreSQL, which has no bracket quoting, <code>[Orders]</code> is quoted as one name. Raw SQL fragments - <code>Having("...")</code>, <code>WhereRaw()</code>, expressions - are written into the statement as given and must not contain untrusted input.</p>

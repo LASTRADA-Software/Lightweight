@@ -20,5 +20,6 @@ var searchData=
   ['querysingleasync_17',['QuerySingleAsync',['../de/d61/classLightweight_1_1DataMapper.html#a491f414bc1e2179dd7bad850142a2c89',1,'Lightweight::DataMapper']]],
   ['querytimeout_18',['querytimeout',['../d9/d91/Sqlite3_2Statement_8hpp.html#ac2822ffbe63882bfc38ab21e95a49f35',1,'Lightweight::Driver::Sqlite3::QueryTimeout()'],['../d2/d87/Odbc_2Statement_8hpp.html#a54b7079d07b84195b896e6b326773db2',1,'Lightweight::Driver::Odbc::QueryTimeout()'],['../d7/d9b/Dispatch_8hpp.html#a5544b461edac2609d43bec5b348ff8a8',1,'Lightweight::Driver::QueryTimeout()'],['../db/dad/classLightweight_1_1SqlStatement.html#a92acae8f6ca99259600b45172a3f975b',1,'Lightweight::SqlStatement::QueryTimeout()']]],
   ['quotebracketidentifier_19',['QuoteBracketIdentifier',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ae9336619fc842cbf9c73b15b8b9ccb40',1,'Lightweight::SqlQueryFormatter']]],
-  ['quoteidentifier_20',['QuoteIdentifier',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a6dd5d1a4e6a675a2ebe3372e84588b16',1,'Lightweight::SqlQueryFormatter']]]
+  ['quoteidentifier_20',['QuoteIdentifier',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a6dd5d1a4e6a675a2ebe3372e84588b16',1,'Lightweight::SqlQueryFormatter']]],
+  ['quotetablereference_21',['QuoteTableReference',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ae680fffcf821bca42e922d29ba12a4ab',1,'Lightweight::SqlQueryFormatter']]]
 ];

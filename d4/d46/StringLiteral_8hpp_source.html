@@ -136,12 +136,12 @@ $(document).ready(function(){initNavTree('d4/d46/StringLiteral_8hpp_source.html'
 <div class="line"><a id="l00036" name="l00036"></a><span class="lineno">   36</span>                                                       column,</div>
 <div class="line"><a id="l00037" name="l00037"></a><span class="lineno">   37</span>                                                       SQL_PARAM_INPUT,</div>
 <div class="line"><a id="l00038" name="l00038"></a><span class="lineno">   38</span>                                                       SQL_C_CHAR,</div>
-<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>                                                       SQL_VARCHAR,</div>
+<div class="line"><a id="l00039" name="l00039"></a><span class="lineno">   39</span>                                                       N - 1 &gt; SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR,</div>
 <div class="line"><a id="l00040" name="l00040"></a><span class="lineno">   40</span>                                                       detail::NonZeroColumnSize(N - 1),</div>
 <div class="line"><a id="l00041" name="l00041"></a><span class="lineno">   41</span>                                                       0,</div>
 <div class="line"><a id="l00042" name="l00042"></a><span class="lineno">   42</span>                                                       (SQLPOINTER) value,</div>
 <div class="line"><a id="l00043" name="l00043"></a><span class="lineno">   43</span>                                                       0,</div>
-<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>                                                       <span class="keyword">nullptr</span>));</div>
+<div class="line"><a id="l00044" name="l00044"></a><span class="lineno">   44</span>                                                       nullptr));</div>
 <div class="line"><a id="l00045" name="l00045"></a><span class="lineno">   45</span>    }</div>
 <div class="line"><a id="l00046" name="l00046"></a><span class="lineno">   46</span><span class="preprocessor">#endif</span></div>
 <div class="line"><a id="l00047" name="l00047"></a><span class="lineno">   47</span> </div>
@@ -186,12 +186,12 @@ $(document).ready(function(){initNavTree('d4/d46/StringLiteral_8hpp_source.html'
 <div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span>                                                       column,</div>
 <div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span>                                                       SQL_PARAM_INPUT,</div>
 <div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span>                                                       SQL_C_WCHAR,</div>
-<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>                                                       SQL_WVARCHAR,</div>
-<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>                                                       detail::NonZeroColumnSize((N - 1) * <span class="keyword">sizeof</span>(T)),</div>
+<div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span>                                                       N - 1 &gt; SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR,</div>
+<div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span>                                                       detail::NonZeroColumnSize(N - 1),</div>
 <div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span>                                                       0,</div>
 <div class="line"><a id="l00092" name="l00092"></a><span class="lineno">   92</span>                                                       (SQLPOINTER) value,</div>
 <div class="line"><a id="l00093" name="l00093"></a><span class="lineno">   93</span>                                                       0,</div>
-<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>                                                       <span class="keyword">nullptr</span>));</div>
+<div class="line"><a id="l00094" name="l00094"></a><span class="lineno">   94</span>                                                       nullptr));</div>
 <div class="line"><a id="l00095" name="l00095"></a><span class="lineno">   95</span>    }</div>
 <div class="line"><a id="l00096" name="l00096"></a><span class="lineno">   96</span><span class="preprocessor">#endif</span></div>
 <div class="line"><a id="l00097" name="l00097"></a><span class="lineno">   97</span> </div>

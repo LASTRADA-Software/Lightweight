@@ -213,9 +213,10 @@ requires <a class="el" href="../../d7/d2f/group__DataMapper.html#gae0874e29a7374
 <tr class="memitem:a489a4e560de6cc475eec66252d6412bd"><td class="memTemplItemLeft" align="right" valign="top">void&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#a489a4e560de6cc475eec66252d6412bd">UpdateAll</a> (Records const &amp;records)</td></tr>
 <tr class="memdesc:a489a4e560de6cc475eec66252d6412bd"><td class="mdescLeft">&#160;</td><td class="mdescRight">Batch-updates a span of records with a single prepared statement.  <br /></td></tr>
 <tr class="separator:a489a4e560de6cc475eec66252d6412bd"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a708db890dfc02b9ad4183ee9c7ea2512" id="r_a708db890dfc02b9ad4183ee9c7ea2512"><td class="memTemplParams" colspan="2">template&lt;typename Record &gt; </td></tr>
-<tr class="memitem:a708db890dfc02b9ad4183ee9c7ea2512"><td class="memTemplItemLeft" align="right" valign="top">std::size_t&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#a708db890dfc02b9ad4183ee9c7ea2512">Delete</a> (Record const &amp;record)</td></tr>
-<tr class="separator:a708db890dfc02b9ad4183ee9c7ea2512"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a31d08284092be96194bea7b62feb93ae" id="r_a31d08284092be96194bea7b62feb93ae"><td class="memTemplParams" colspan="2">template&lt;typename Record &gt; <br />
+requires <a class="el" href="../../d7/d2f/group__DataMapper.html#gae0874e29a73741a5badb14bacafae06e">HasPrimaryKey</a>&lt;Record&gt;</td></tr>
+<tr class="memitem:a31d08284092be96194bea7b62feb93ae"><td class="memTemplItemLeft" align="right" valign="top">std::size_t&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#a31d08284092be96194bea7b62feb93ae">Delete</a> (Record const &amp;record)</td></tr>
+<tr class="separator:a31d08284092be96194bea7b62feb93ae"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ac0e2e432c3ad94048fb407883f4dd64d" id="r_ac0e2e432c3ad94048fb407883f4dd64d"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../de/da0/classLightweight_1_1SqlQueryBuilder.html">SqlQueryBuilder</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#ac0e2e432c3ad94048fb407883f4dd64d">FromTable</a> (std::string_view tableName)</td></tr>
 <tr class="memdesc:ac0e2e432c3ad94048fb407883f4dd64d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Constructs an SQL query builder for the given table name.  <br /></td></tr>
 <tr class="separator:ac0e2e432c3ad94048fb407883f4dd64d"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -245,10 +246,11 @@ requires <a class="el" href="../../d7/d2f/group__DataMapper.html#gae0874e29a7374
 <tr class="memitem:a49a09de3ddac27a67a854688b0b506bc"><td class="memTemplItemLeft" align="right" valign="top"><a class="el" href="../../d8/d0c/classLightweight_1_1Async_1_1Task.html">Async::Task</a>&lt; void &gt;&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#a49a09de3ddac27a67a854688b0b506bc">UpdateAsync</a> (Record &amp;record)</td></tr>
 <tr class="memdesc:a49a09de3ddac27a67a854688b0b506bc"><td class="mdescLeft">&#160;</td><td class="mdescRight">Asynchronously updates <code>record's</code> modified fields.  <br /></td></tr>
 <tr class="separator:a49a09de3ddac27a67a854688b0b506bc"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ae9f72ee83df78eb1423f84d4ab4088fc" id="r_ae9f72ee83df78eb1423f84d4ab4088fc"><td class="memTemplParams" colspan="2">template&lt;typename Record &gt; </td></tr>
-<tr class="memitem:ae9f72ee83df78eb1423f84d4ab4088fc"><td class="memTemplItemLeft" align="right" valign="top"><a class="el" href="../../d8/d0c/classLightweight_1_1Async_1_1Task.html">Async::Task</a>&lt; std::size_t &gt;&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#ae9f72ee83df78eb1423f84d4ab4088fc">DeleteAsync</a> (Record const &amp;record)</td></tr>
-<tr class="memdesc:ae9f72ee83df78eb1423f84d4ab4088fc"><td class="mdescLeft">&#160;</td><td class="mdescRight">Asynchronously deletes <code>record</code>.  <br /></td></tr>
-<tr class="separator:ae9f72ee83df78eb1423f84d4ab4088fc"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a878c222871ad6ece4a0fffe2d54769c5" id="r_a878c222871ad6ece4a0fffe2d54769c5"><td class="memTemplParams" colspan="2">template&lt;typename Record &gt; <br />
+requires <a class="el" href="../../d7/d2f/group__DataMapper.html#gae0874e29a73741a5badb14bacafae06e">HasPrimaryKey</a>&lt;Record&gt;</td></tr>
+<tr class="memitem:a878c222871ad6ece4a0fffe2d54769c5"><td class="memTemplItemLeft" align="right" valign="top"><a class="el" href="../../d8/d0c/classLightweight_1_1Async_1_1Task.html">Async::Task</a>&lt; std::size_t &gt;&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#a878c222871ad6ece4a0fffe2d54769c5">DeleteAsync</a> (Record const &amp;record)</td></tr>
+<tr class="memdesc:a878c222871ad6ece4a0fffe2d54769c5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Asynchronously deletes <code>record</code>.  <br /></td></tr>
+<tr class="separator:a878c222871ad6ece4a0fffe2d54769c5"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a1c49ec5976087ab4899eb8d2b3c534b3" id="r_a1c49ec5976087ab4899eb8d2b3c534b3"><td class="memTemplParams" colspan="2">template&lt;typename Record &gt; </td></tr>
 <tr class="memitem:a1c49ec5976087ab4899eb8d2b3c534b3"><td class="memTemplItemLeft" align="right" valign="top"><a class="el" href="../../d8/d0c/classLightweight_1_1Async_1_1Task.html">Async::Task</a>&lt; void &gt;&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#a1c49ec5976087ab4899eb8d2b3c534b3">LoadRelationsAsync</a> (Record &amp;record)</td></tr>
 <tr class="memdesc:a1c49ec5976087ab4899eb8d2b3c534b3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Asynchronously loads <code>record's</code> relations.  <br /></td></tr>
@@ -307,7 +309,7 @@ Static Public Member Functions</h2></td></tr>
 <div class="line"><span class="comment">// Delete the person record from the database</span></div>
 <div class="line">dm.Delete(person);</div>
 <div class="ttc" id="aclassLightweight_1_1DataMapper_html"><div class="ttname"><a href="../../de/d61/classLightweight_1_1DataMapper.html">Lightweight::DataMapper</a></div><div class="ttdoc">Main API for mapping records to and from the database using high level C++ syntax.</div><div class="ttdef"><b>Definition</b> <a href="../../df/d4f/DataMapper_8hpp_source.html#l00110">DataMapper.hpp:111</a></div></div>
-<div class="ttc" id="aclassLightweight_1_1DataMapper_html_aa02b5ba40120afc04bbb238bc06d8b8d"><div class="ttname"><a href="../../de/d61/classLightweight_1_1DataMapper.html#aa02b5ba40120afc04bbb238bc06d8b8d">Lightweight::DataMapper::Inspect</a></div><div class="ttdeci">static std::string Inspect(Record const &amp;record)</div><div class="ttdoc">Constructs a human readable string representation of the given record.</div><div class="ttdef"><b>Definition</b> <a href="../../df/d4f/DataMapper_8hpp_source.html#l02056">DataMapper.hpp:2056</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1DataMapper_html_aa02b5ba40120afc04bbb238bc06d8b8d"><div class="ttname"><a href="../../de/d61/classLightweight_1_1DataMapper.html#aa02b5ba40120afc04bbb238bc06d8b8d">Lightweight::DataMapper::Inspect</a></div><div class="ttdeci">static std::string Inspect(Record const &amp;record)</div><div class="ttdoc">Constructs a human readable string representation of the given record.</div><div class="ttdef"><b>Definition</b> <a href="../../df/d4f/DataMapper_8hpp_source.html#l02111">DataMapper.hpp:2111</a></div></div>
 <div class="ttc" id="astructLightweight_1_1Field_html"><div class="ttname"><a href="../../d2/dd0/structLightweight_1_1Field.html">Lightweight::Field</a></div><div class="ttdoc">Represents a single column in a table.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/dac/Field_8hpp_source.html#l00153">Field.hpp:154</a></div></div>
 <div class="ttc" id="astructLightweight_1_1SqlGuid_html_aa6932e1f8842dd7878eaaa4e8c4496b3"><div class="ttname"><a href="../../df/d7c/structLightweight_1_1SqlGuid.html#aa6932e1f8842dd7878eaaa4e8c4496b3">Lightweight::SqlGuid::Create</a></div><div class="ttdeci">static SqlGuid Create() noexcept</div><div class="ttdoc">Creates a new non-empty GUID.</div></div>
 </div><!-- fragment --> 
@@ -354,7 +356,7 @@ Static Public Member Functions</h2></td></tr>
 
 <p>Enum to set the modified state of a record. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l00575">575</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l00577">577</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 </div>
 </div>
@@ -640,7 +642,7 @@ Static Public Member Functions</h2></td></tr>
 
 <p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l00198">198</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02489">Create()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02617">Create()</a>.</p>
 
 </div>
 </div>
@@ -672,7 +674,7 @@ template&lt;typename Record &gt; </div>
 
 <p>Constructs a human readable string representation of the given record. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02056">2056</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02111">2111</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d1/dbc/Description_8hpp_source.html#l00281">Lightweight::CallOnRecordMembers()</a>.</p>
 
@@ -698,7 +700,7 @@ template&lt;typename Record &gt; </div>
 
 <p>Constructs a string list of SQL queries to create the table for the given record type. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02098">2098</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02154">2154</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a09624a9cd55e3d64955ca8d5b4344c37">Lightweight::SqlMigrationQueryBuilder::CreateTable()</a>, <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ae278f613f446cd02e0fc8f038b3a7065">Lightweight::SqlQueryFormatter::Get()</a>, and <a class="el" href="../../de/da0/classLightweight_1_1SqlQueryBuilder.html#aa69bce960ab6b67f3a39750799754c4e">Lightweight::SqlQueryBuilder::Migration()</a>.</p>
 
@@ -724,7 +726,7 @@ template&lt;typename FirstRecord , typename... MoreRecords&gt; </div>
 
 <p>Constructs a string list of SQL queries to create the tables for the given record types. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02109">2109</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02165">2165</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 </div>
 </div>
@@ -747,9 +749,9 @@ template&lt;typename Record &gt; </div>
 
 <p>Creates the table for the given record type. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02121">2121</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02177">2177</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a9cc4145826d8674fe8500b8cd8d46927">Lightweight::SqlStatement::ExecuteDirect()</a>, and <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00949">Lightweight::SqlConnection::ServerType()</a>.</p>
+<p class="reference">References <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a9cc4145826d8674fe8500b8cd8d46927">Lightweight::SqlStatement::ExecuteDirect()</a>, and <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00957">Lightweight::SqlConnection::ServerType()</a>.</p>
 
 </div>
 </div>
@@ -772,7 +774,7 @@ template&lt;typename FirstRecord , typename... MoreRecords&gt; </div>
 
 <p>Creates the tables for the given record types. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02134">2134</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02190">2190</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 </div>
 </div>
@@ -812,9 +814,9 @@ template&lt;<a class="el" href="../../d3/db2/structLightweight_1_1DataMapperOpti
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The primary key of the newly created record. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02489">2489</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02617">2617</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03920">ConfigureRelationAutoLoading()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l00198">CurrentTimestamp()</a>, and <a class="el" href="../../d3/d6b/Record_8hpp_source.html#l00615">Lightweight::GetPrimaryKeyField()</a>.</p>
+<p class="reference">References <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04130">ConfigureRelationAutoLoading()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l00198">CurrentTimestamp()</a>, and <a class="el" href="../../d3/d6b/Record_8hpp_source.html#l00615">Lightweight::GetPrimaryKeyField()</a>.</p>
 
 </div>
 </div>
@@ -853,7 +855,7 @@ template&lt;typename Record &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The primary key of the newly created record. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02355">2355</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02433">2433</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 </div>
 </div>
@@ -893,7 +895,7 @@ template&lt;std::ranges::range Records&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02426">2426</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02504">2504</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 </div>
 </div>
@@ -925,7 +927,7 @@ template&lt;<a class="el" href="../../d3/db2/structLightweight_1_1DataMapperOpti
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The primary key of the newly created record. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02466">2466</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02544">2544</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 </div>
 </div>
@@ -974,9 +976,9 @@ template&lt;typename Record , <a class="el" href="../../d3/db2/structLightweight
 <div class="ttc" id="astructLightweight_1_1DataMapperOptions_html"><div class="ttname"><a href="../../d3/db2/structLightweight_1_1DataMapperOptions.html">Lightweight::DataMapperOptions</a></div><div class="ttdef"><b>Definition</b> <a href="../../df/db7/QueryBuilders_8hpp_source.html#l00025">QueryBuilders.hpp:26</a></div></div>
 <div class="ttc" id="astructLightweight_1_1DataMapperOptions_html_ae7030386be6995fdafef8903818bfe2a"><div class="ttname"><a href="../../d3/db2/structLightweight_1_1DataMapperOptions.html#ae7030386be6995fdafef8903818bfe2a">Lightweight::DataMapperOptions::loadRelations</a></div><div class="ttdeci">bool loadRelations</div><div class="ttdoc">Whether to automatically load relations when querying records.</div><div class="ttdef"><b>Definition</b> <a href="../../df/db7/QueryBuilders_8hpp_source.html#l00028">QueryBuilders.hpp:28</a></div></div>
 </div><!-- fragment --> 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02760">2760</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02916">2916</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03920">ConfigureRelationAutoLoading()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01573">Lightweight::SqlStatement::Connection()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01833">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#ae8b6c3c76aea2e0c65967424039ff48c">Lightweight::SqlSelectQueryBuilder::Field()</a>, <a class="el" href="../../de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#a51a14d7bdefcf68ab7dd44885607ca32">Lightweight::SqlSelectQueryBuilder::First()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a40304c8c5a364f85cdd0a5e1afcd461f">Lightweight::SqlConnection::Query()</a>, <a class="el" href="../../de/da0/classLightweight_1_1SqlQueryBuilder.html#a8091e75095d65f0d5b3bab9b92b5b670">Lightweight::SqlQueryBuilder::Select()</a>, and <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#a30f6074add24d19f3d657f17b1879963">Lightweight::SqlWhereClauseBuilder&lt; Derived &gt;::Where()</a>.</p>
+<p class="reference">References <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04130">ConfigureRelationAutoLoading()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01630">Lightweight::SqlStatement::Connection()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01890">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#ae8b6c3c76aea2e0c65967424039ff48c">Lightweight::SqlSelectQueryBuilder::Field()</a>, <a class="el" href="../../de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#a51a14d7bdefcf68ab7dd44885607ca32">Lightweight::SqlSelectQueryBuilder::First()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a40304c8c5a364f85cdd0a5e1afcd461f">Lightweight::SqlConnection::Query()</a>, <a class="el" href="../../de/da0/classLightweight_1_1SqlQueryBuilder.html#a8091e75095d65f0d5b3bab9b92b5b670">Lightweight::SqlQueryBuilder::Select()</a>, and <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#a30f6074add24d19f3d657f17b1879963">Lightweight::SqlWhereClauseBuilder&lt; Derived &gt;::Where()</a>.</p>
 
 </div>
 </div>
@@ -1025,7 +1027,7 @@ template&lt;typename Record , <a class="el" href="../../d3/db2/structLightweight
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>A vector of records populated from the query results. </dd></dl>
 
-<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03920">ConfigureRelationAutoLoading()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04130">ConfigureRelationAutoLoading()</a>.</p>
 
 </div>
 </div>
@@ -1087,9 +1089,9 @@ template&lt;typename Record , <a class="el" href="../../d3/db2/structLightweight
 <div class="line">}</div>
 <div class="ttc" id="aclassLightweight_1_1DataMapper_html_af1c52aba8ccacf105070b0ecfea7c747"><div class="ttname"><a href="../../de/d61/classLightweight_1_1DataMapper.html#af1c52aba8ccacf105070b0ecfea7c747">Lightweight::DataMapper::Query</a></div><div class="ttdeci">std::vector&lt; Record &gt; Query(SqlSelectQueryBuilder::ComposedQuery const &amp;selectQuery, InputParameters &amp;&amp;... inputParameters)</div></div>
 </div><!-- fragment --> 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02856">2856</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03012">3012</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03920">ConfigureRelationAutoLoading()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01573">Lightweight::SqlStatement::Connection()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01833">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, and <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00969">Lightweight::SqlConnection::ReadsBoundColumnsAgain()</a>.</p>
+<p class="reference">References <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04130">ConfigureRelationAutoLoading()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01630">Lightweight::SqlStatement::Connection()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01890">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, and <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00977">Lightweight::SqlConnection::ReadsBoundColumnsAgain()</a>.</p>
 
 </div>
 </div>
@@ -1161,13 +1163,13 @@ template&lt;typename ElementMask , typename Record , <a class="el" href="../../d
 <div class="line">        <span class="comment">// only info.name and info.city are populated</span></div>
 <div class="line">    }</div>
 <div class="line">}</div>
-<div class="ttc" id="aclassLightweight_1_1DataMapper_html_ac0e2e432c3ad94048fb407883f4dd64d"><div class="ttname"><a href="../../de/d61/classLightweight_1_1DataMapper.html#ac0e2e432c3ad94048fb407883f4dd64d">Lightweight::DataMapper::FromTable</a></div><div class="ttdeci">SqlQueryBuilder FromTable(std::string_view tableName)</div><div class="ttdoc">Constructs an SQL query builder for the given table name.</div><div class="ttdef"><b>Definition</b> <a href="../../df/d4f/DataMapper_8hpp_source.html#l00561">DataMapper.hpp:561</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1DataMapper_html_ac0e2e432c3ad94048fb407883f4dd64d"><div class="ttname"><a href="../../de/d61/classLightweight_1_1DataMapper.html#ac0e2e432c3ad94048fb407883f4dd64d">Lightweight::DataMapper::FromTable</a></div><div class="ttdeci">SqlQueryBuilder FromTable(std::string_view tableName)</div><div class="ttdoc">Constructs an SQL query builder for the given table name.</div><div class="ttdef"><b>Definition</b> <a href="../../df/d4f/DataMapper_8hpp_source.html#l00563">DataMapper.hpp:563</a></div></div>
 <div class="ttc" id="aclassLightweight_1_1SqlQueryBuilder_html_a8091e75095d65f0d5b3bab9b92b5b670"><div class="ttname"><a href="../../de/da0/classLightweight_1_1SqlQueryBuilder.html#a8091e75095d65f0d5b3bab9b92b5b670">Lightweight::SqlQueryBuilder::Select</a></div><div class="ttdeci">LIGHTWEIGHT_API SqlSelectQueryStarter Select(std::vector&lt; SqlVariant &gt; *boundInputs=nullptr) noexcept</div></div>
-<div class="ttc" id="aclassLightweight_1_1SqlSelectQueryBuilder_html_a34bd9662730d3066fd7644c2da273bb4"><div class="ttname"><a href="../../de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#a34bd9662730d3066fd7644c2da273bb4">Lightweight::SqlSelectQueryBuilder::Fields</a></div><div class="ttdeci">SqlSelectQueryBuilder &amp; Fields(std::string_view const &amp;firstField, MoreFields const &amp;... moreFields)</div><div class="ttdoc">Adds a sequence of columns to the SELECT clause.</div><div class="ttdef"><b>Definition</b> <a href="../../d2/d51/Select_8hpp_source.html#l00307">Select.hpp:307</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlSelectQueryBuilder_html_a34bd9662730d3066fd7644c2da273bb4"><div class="ttname"><a href="../../de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#a34bd9662730d3066fd7644c2da273bb4">Lightweight::SqlSelectQueryBuilder::Fields</a></div><div class="ttdeci">SqlSelectQueryBuilder &amp; Fields(std::string_view const &amp;firstField, MoreFields const &amp;... moreFields)</div><div class="ttdoc">Adds a sequence of columns to the SELECT clause.</div><div class="ttdef"><b>Definition</b> <a href="../../d2/d51/Select_8hpp_source.html#l00313">Select.hpp:313</a></div></div>
 </div><!-- fragment --> 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02995">2995</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03151">3151</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03920">ConfigureRelationAutoLoading()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01573">Lightweight::SqlStatement::Connection()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01833">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, and <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00969">Lightweight::SqlConnection::ReadsBoundColumnsAgain()</a>.</p>
+<p class="reference">References <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04130">ConfigureRelationAutoLoading()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01630">Lightweight::SqlStatement::Connection()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01890">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, and <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00977">Lightweight::SqlConnection::ReadsBoundColumnsAgain()</a>.</p>
 
 </div>
 </div>
@@ -1225,9 +1227,9 @@ requires DataMapperRecord&lt;First&gt; &amp;&amp; DataMapperRecord&lt;Second&gt;
 <div class="line">}</div>
 <div class="ttc" id="aclassLightweight_1_1DataMapper_html_a2169593bd11e17f7d602a5246b0ce5ea"><div class="ttname"><a href="../../de/d61/classLightweight_1_1DataMapper.html#a2169593bd11e17f7d602a5246b0ce5ea">Lightweight::DataMapper::DataMapper</a></div><div class="ttdeci">DataMapper()</div><div class="ttdef"><b>Definition</b> <a href="../../df/d4f/DataMapper_8hpp_source.html#l00116">DataMapper.hpp:116</a></div></div>
 </div><!-- fragment --> 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02910">2910</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03066">3066</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03920">ConfigureRelationAutoLoading()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01573">Lightweight::SqlStatement::Connection()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01833">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, and <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00969">Lightweight::SqlConnection::ReadsBoundColumnsAgain()</a>.</p>
+<p class="reference">References <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04130">ConfigureRelationAutoLoading()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01630">Lightweight::SqlStatement::Connection()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01890">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, and <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00977">Lightweight::SqlConnection::ReadsBoundColumnsAgain()</a>.</p>
 
 </div>
 </div>
@@ -1344,7 +1346,7 @@ template&lt;typename Record , <a class="el" href="../../d3/db2/structLightweight
 
 <p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l00499">499</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00989">Lightweight::SqlConnection::QueryFormatter()</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/df9/SqlConnection_8hpp_source.html#l00997">Lightweight::SqlConnection::QueryFormatter()</a>.</p>
 
 </div>
 </div>
@@ -1383,9 +1385,7 @@ requires <a class="el" href="../../d7/d2f/group__DataMapper.html#gae0874e29a7374
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02549">2549</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
-
-<p class="reference">References <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ad862c70b8fd2d627b4e59c1320151650">Lightweight::SqlStatement::BindInputParameter()</a>, <a class="el" href="../../d1/dbc/Description_8hpp_source.html#l00262">Lightweight::EnumerateRecordMembers()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01833">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a40304c8c5a364f85cdd0a5e1afcd461f">Lightweight::SqlConnection::Query()</a>, and <a class="el" href="../../de/da0/classLightweight_1_1SqlQueryBuilder.html#adeb820498dd1bc9a5c575244e1bdf853">Lightweight::SqlQueryBuilder::Update()</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02689">2689</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 </div>
 </div>
@@ -1425,17 +1425,18 @@ template&lt;std::ranges::range Records&gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02658">2658</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02813">2813</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 </div>
 </div>
-<a id="a708db890dfc02b9ad4183ee9c7ea2512" name="a708db890dfc02b9ad4183ee9c7ea2512"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a708db890dfc02b9ad4183ee9c7ea2512">&#9670;&#160;</a></span>Delete()</h2>
+<a id="a31d08284092be96194bea7b62feb93ae" name="a31d08284092be96194bea7b62feb93ae"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a31d08284092be96194bea7b62feb93ae">&#9670;&#160;</a></span>Delete()</h2>
 
 <div class="memitem">
 <div class="memproto">
 <div class="memtemplate">
-template&lt;typename Record &gt; </div>
+template&lt;typename Record &gt; <br />
+requires <a class="el" href="../../d7/d2f/group__DataMapper.html#gae0874e29a73741a5badb14bacafae06e">HasPrimaryKey</a>&lt;Record&gt;</div>
       <table class="memname">
         <tr>
           <td class="memname">std::size_t Lightweight::DataMapper::Delete </td>
@@ -1450,7 +1451,7 @@ template&lt;typename Record &gt; </div>
 <p>The record is identified by its primary key(s). The row is removed from the backing table.</p>
 <dl class="tparams"><dt>Template Parameters</dt><dd>
   <table class="tparams">
-    <tr><td class="paramname">Record</td><td>The record type to delete. </td></tr>
+    <tr><td class="paramname">Record</td><td>The record type to delete. It must have a primary key: without one there is no condition to delete by, and the statement would remove every row. </td></tr>
   </table>
   </dd>
 </dl>
@@ -1462,9 +1463,9 @@ template&lt;typename Record &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The number of rows deleted (typically 1 if the record was found, 0 otherwise). </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02704">2704</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02860">2860</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ad862c70b8fd2d627b4e59c1320151650">Lightweight::SqlStatement::BindInputParameter()</a>, <a class="el" href="../../de/da0/classLightweight_1_1SqlQueryBuilder.html#a4304109a0852dc27b6fe864389a71777">Lightweight::SqlQueryBuilder::Delete()</a>, <a class="el" href="../../d1/dbc/Description_8hpp_source.html#l00262">Lightweight::EnumerateRecordMembers()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01833">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01119">Lightweight::SqlResultCursor::NumRowsAffected()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, and <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a40304c8c5a364f85cdd0a5e1afcd461f">Lightweight::SqlConnection::Query()</a>.</p>
+<p class="reference">References <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#ad862c70b8fd2d627b4e59c1320151650">Lightweight::SqlStatement::BindInputParameter()</a>, <a class="el" href="../../de/da0/classLightweight_1_1SqlQueryBuilder.html#a4304109a0852dc27b6fe864389a71777">Lightweight::SqlQueryBuilder::Delete()</a>, <a class="el" href="../../d1/dbc/Description_8hpp_source.html#l00262">Lightweight::EnumerateRecordMembers()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01890">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01163">Lightweight::SqlResultCursor::NumRowsAffected()</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, and <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a40304c8c5a364f85cdd0a5e1afcd461f">Lightweight::SqlConnection::Query()</a>.</p>
 
 </div>
 </div>
@@ -1494,7 +1495,7 @@ template&lt;typename Record &gt; </div>
 
 <p>Constructs an SQL query builder for the given table name. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l00561">561</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l00563">563</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a40304c8c5a364f85cdd0a5e1afcd461f">Lightweight::SqlConnection::Query()</a>.</p>
 
@@ -1540,7 +1541,7 @@ template&lt;typename Record &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>True if at least one field has been modified since the record was last loaded or saved. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02520">2520</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02660">2660</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d1/dbc/Description_8hpp_source.html#l00262">Lightweight::EnumerateRecordMembers()</a>.</p>
 
@@ -1586,7 +1587,7 @@ template&lt;<a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03041">3041</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03197">3197</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d1/dbc/Description_8hpp_source.html#l00262">Lightweight::EnumerateRecordMembers()</a>.</p>
 
@@ -1623,7 +1624,7 @@ template&lt;typename Record &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03703">3703</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03905">3905</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d1/dbc/Description_8hpp_source.html#l00262">Lightweight::EnumerateRecordMembers()</a>.</p>
 
@@ -1661,11 +1662,11 @@ template&lt;typename Record &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03920">3920</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04130">4130</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/dbc/Description_8hpp_source.html#l00262">Lightweight::EnumerateRecordMembers()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01833">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01173">Lightweight::SqlResultCursor::FetchRow()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01215">Lightweight::SqlResultCursor::GetColumn()</a>, <a class="el" href="../../d3/d6b/Record_8hpp_source.html#l00615">Lightweight::GetPrimaryKeyField()</a>, <a class="el" href="../../d7/d2f/group__DataMapper.html#ggaccfed183e72fab87179bacefc80b23e1a38c300f4fc9ce8a77aad4a30de05cad8">NotFound</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, <a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#af1c52aba8ccacf105070b0ecfea7c747">Query()</a>, and <a class="el" href="../../d8/deb/HasMany_8hpp_source.html#l00228">Lightweight::HasMany&lt; OtherRecord, TheInverseSelector &gt;::SetAutoLoader()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/dbc/Description_8hpp_source.html#l00262">Lightweight::EnumerateRecordMembers()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01890">Lightweight::SqlStatement::Execute()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01230">Lightweight::SqlResultCursor::FetchRow()</a>, <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l01272">Lightweight::SqlResultCursor::GetColumn()</a>, <a class="el" href="../../d7/d2f/group__DataMapper.html#ggaccfed183e72fab87179bacefc80b23e1a38c300f4fc9ce8a77aad4a30de05cad8">NotFound</a>, <a class="el" href="../../db/dad/classLightweight_1_1SqlStatement.html#a0123c0f721c9374f8992e7c454294721">Lightweight::SqlStatement::Prepare()</a>, <a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#af1c52aba8ccacf105070b0ecfea7c747">Query()</a>, and <a class="el" href="../../d8/deb/HasMany_8hpp_source.html#l00235">Lightweight::HasMany&lt; OtherRecord, TheInverseSelector &gt;::SetAutoLoader()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02489">Create()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02910">Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02995">Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02856">Query()</a>, and <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02760">QuerySingle()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02617">Create()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03066">Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03151">Query()</a>, <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03012">Query()</a>, and <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02916">QuerySingle()</a>.</p>
 
 </div>
 </div>
@@ -1701,9 +1702,9 @@ template&lt;typename T &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The first column of the first result row cast to T, or std::nullopt if the query returns no rows. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04098">4098</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04316">4316</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03323">Lightweight::SqlStatement::ExecuteDirectScalar()</a>.</p>
+<p class="reference">References <a class="el" href="../../d9/d6e/SqlStatement_8hpp_source.html#l03404">Lightweight::SqlStatement::ExecuteDirectScalar()</a>.</p>
 
 </div>
 </div>
@@ -1787,13 +1788,14 @@ template&lt;typename Record &gt; </div>
 
 </div>
 </div>
-<a id="ae9f72ee83df78eb1423f84d4ab4088fc" name="ae9f72ee83df78eb1423f84d4ab4088fc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae9f72ee83df78eb1423f84d4ab4088fc">&#9670;&#160;</a></span>DeleteAsync()</h2>
+<a id="a878c222871ad6ece4a0fffe2d54769c5" name="a878c222871ad6ece4a0fffe2d54769c5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a878c222871ad6ece4a0fffe2d54769c5">&#9670;&#160;</a></span>DeleteAsync()</h2>
 
 <div class="memitem">
 <div class="memproto">
 <div class="memtemplate">
-template&lt;typename Record &gt; </div>
+template&lt;typename Record &gt; <br />
+requires <a class="el" href="../../d7/d2f/group__DataMapper.html#gae0874e29a73741a5badb14bacafae06e">HasPrimaryKey</a>&lt;Record&gt;</div>
       <table class="memname">
         <tr>
           <td class="memname"><a class="el" href="../../d8/d0c/classLightweight_1_1Async_1_1Task.html">Async::Task</a>&lt; std::size_t &gt; Lightweight::DataMapper::DeleteAsync </td>
@@ -1806,9 +1808,9 @@ template&lt;typename Record &gt; </div>
 </div><div class="memdoc">
 
 <p>Asynchronously deletes <code>record</code>. </p>
-<dl class="section see"><dt>See also</dt><dd><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#a708db890dfc02b9ad4183ee9c7ea2512">Delete</a>. </dd></dl>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#a31d08284092be96194bea7b62feb93ae">Delete</a>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../dd/da9/DataMapperAsync_8hpp_source.html#l00050">50</a> of file <a class="el" href="../../dd/da9/DataMapperAsync_8hpp_source.html">DataMapperAsync.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../dd/da9/DataMapperAsync_8hpp_source.html#l00051">51</a> of file <a class="el" href="../../dd/da9/DataMapperAsync_8hpp_source.html">DataMapperAsync.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a93ccf2f65cb117c8ef34cac8be750d90">Lightweight::SqlConnection::AsyncBackend()</a>.</p>
 
@@ -1835,7 +1837,7 @@ template&lt;typename Record &gt; </div>
 <p>Asynchronously loads <code>record's</code> relations. </p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html#a2cd193a868954406545c989fbefec702">LoadRelations</a>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../dd/da9/DataMapperAsync_8hpp_source.html#l00056">56</a> of file <a class="el" href="../../dd/da9/DataMapperAsync_8hpp_source.html">DataMapperAsync.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../dd/da9/DataMapperAsync_8hpp_source.html#l00057">57</a> of file <a class="el" href="../../dd/da9/DataMapperAsync_8hpp_source.html">DataMapperAsync.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#a93ccf2f65cb117c8ef34cac8be750d90">Lightweight::SqlConnection::AsyncBackend()</a>.</p>
 
@@ -1879,7 +1881,7 @@ template&lt;typename Record , <a class="el" href="../../d3/db2/structLightweight
 
 <p>Queries multiple records from the database using a composed query and optional input parameters. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02846">2846</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03002">3002</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 </div>
 </div>
@@ -1921,7 +1923,7 @@ template&lt;typename Record , typename ValueType &gt; </div>
 
 <p>Sets the primary key field(s) of the given record to the specified id value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03766">3766</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03967">3967</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d1/dbc/Description_8hpp_source.html#l00262">Lightweight::EnumerateRecordMembers()</a>.</p>
 
@@ -1965,7 +1967,7 @@ template&lt;typename Record , size_t InitialOffset&gt; </div>
 
 <p>Binds all output columns of the record via the given cursor. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l03802">3802</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l04003">4003</a> of file <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html">DataMapper.hpp</a>.</p>
 
 </div>
 </div>

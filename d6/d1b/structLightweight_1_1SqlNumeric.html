@@ -92,6 +92,7 @@ $(document).ready(function(){initNavTree('d6/d1b/structLightweight_1_1SqlNumeric
 <div class="header">
   <div class="summary">
 <a href="#pub-methods">Public Member Functions</a> &#124;
+<a href="#pub-static-methods">Static Public Member Functions</a> &#124;
 <a href="#pub-attribs">Public Attributes</a> &#124;
 <a href="#pub-static-attribs">Static Public Attributes</a> &#124;
 <a href="../../d1/d02/structLightweight_1_1SqlNumeric-members.html">List of all members</a>  </div>
@@ -161,8 +162,15 @@ constexpr <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html"
 <tr class="separator:a34efe5a09f7ceebdc0c3ae4de9e88571"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a2633a4eae324a3f53627092bf6f544e9" id="r_a2633a4eae324a3f53627092bf6f544e9"><td class="memTemplParams" colspan="2">template&lt;std::size_t OtherPrecision, std::size_t OtherScale&gt; </td></tr>
 <tr class="memitem:a2633a4eae324a3f53627092bf6f544e9"><td class="memTemplItemLeft" align="right" valign="top">LIGHTWEIGHT_FORCE_INLINE bool&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#a2633a4eae324a3f53627092bf6f544e9">operator==</a> (<a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>&lt; OtherPrecision, OtherScale &gt; const &amp;other) const noexcept</td></tr>
-<tr class="memdesc:a2633a4eae324a3f53627092bf6f544e9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Equality comparison operator.  <br /></td></tr>
+<tr class="memdesc:a2633a4eae324a3f53627092bf6f544e9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Equality comparison operator: whether both hold the same number, compared exactly also when the scales differ.  <br /></td></tr>
 <tr class="separator:a2633a4eae324a3f53627092bf6f544e9"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
+Static Public Member Functions</h2></td></tr>
+<tr class="memitem:a28adcf76e0595d488880a65a12efdc4a" id="r_a28adcf76e0595d488880a65a12efdc4a"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#a28adcf76e0595d488880a65a12efdc4a">FromInteger</a> (std::int64_t integer) noexcept</td></tr>
+<tr class="separator:a28adcf76e0595d488880a65a12efdc4a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad41118c5f37ca02b7f618edd368f472d" id="r_ad41118c5f37ca02b7f618edd368f472d"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#ad41118c5f37ca02b7f618edd368f472d">FromUnscaledValue</a> (Int128 unscaledValue) noexcept</td></tr>
+<tr class="separator:ad41118c5f37ca02b7f618edd368f472d"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
@@ -190,7 +198,7 @@ struct Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;</div><p>Represent
 <p>Precision is <em>exactly</em> the total number of digits in the number, including the digits after the decimal point.</p>
 <p>Scale is the number of digits after the decimal point, and may be anywhere in <code>[0, Precision]</code>. <code>Scale == Precision</code> denotes a purely fractional number, e.g. <code><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>&lt;4, 4&gt;</code> covers <code>[0.0000, 0.9999]</code> — the C++ equivalent of SQL's <code>DECIMAL(4, 4)</code>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00100">100</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00103">103</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 </div><h2 class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="ac25fd62d99efe8fd5998d92a2ef95e8a" name="ac25fd62d99efe8fd5998d92a2ef95e8a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac25fd62d99efe8fd5998d92a2ef95e8a">&#9670;&#160;</a></span>SqlNumeric() <span class="overload">[1/2]</span></h2>
@@ -220,9 +228,9 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Constructs a numeric from a floating point value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00149">149</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00151">151</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00164">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00166">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>.</p>
 
 </div>
 </div>
@@ -254,7 +262,7 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Constructs a numeric from its storage representation. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00155">155</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00157">157</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -287,11 +295,11 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Assigns a value to the numeric. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00164">164</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00166">166</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00134">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::nativeValue</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00103">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Precision</a>, <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00077">Lightweight::SqlNumericStorage::precision</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00106">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Scale</a>, <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00079">Lightweight::SqlNumericStorage::scale</a>, <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00081">Lightweight::SqlNumericStorage::sign</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00129">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::sqlValue</a>, and <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00083">Lightweight::SqlNumericStorage::val</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00136">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::nativeValue</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00106">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Precision</a>, <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00077">Lightweight::SqlNumericStorage::precision</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00109">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Scale</a>, <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00079">Lightweight::SqlNumericStorage::scale</a>, <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00081">Lightweight::SqlNumericStorage::sign</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00131">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::sqlValue</a>, and <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00083">Lightweight::SqlNumericStorage::val</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00183">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator=()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00149">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::SqlNumeric()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00185">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator=()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00151">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::SqlNumeric()</a>.</p>
 
 </div>
 </div>
@@ -323,9 +331,9 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Assigns a floating point value to the numeric. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00183">183</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00185">185</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00164">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00166">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>.</p>
 
 </div>
 </div>
@@ -357,11 +365,91 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 <p>Along with <code><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#a3f58e8cd8937cd26664f72ecd5ff07e2">ToString()</a></code>, which renders from this value, it is one of the two accessors that do not divide through a floating-point type, and therefore carries every digit up to <code>SqlMaxNumericPrecision</code> on every toolchain. The floating-point accessors do not.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>value * 10^Scale</code> as a signed 128-bit integer. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00196">196</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00198">198</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00134">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::nativeValue</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00106">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Scale</a>, <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00081">Lightweight::SqlNumericStorage::sign</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00129">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::sqlValue</a>, and <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00083">Lightweight::SqlNumericStorage::val</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00136">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::nativeValue</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00109">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Scale</a>, <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00079">Lightweight::SqlNumericStorage::scale</a>, <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00081">Lightweight::SqlNumericStorage::sign</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00131">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::sqlValue</a>, and <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00083">Lightweight::SqlNumericStorage::val</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00217">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToDouble()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00211">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToFloat()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00223">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToLongDouble()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00254">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToString()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00307">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator&lt;=&gt;()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00314">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator==()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00244">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToDouble()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00250">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToLongDouble()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00281">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToString()</a>.</p>
+
+</div>
+</div>
+<a id="a28adcf76e0595d488880a65a12efdc4a" name="a28adcf76e0595d488880a65a12efdc4a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a28adcf76e0595d488880a65a12efdc4a">&#9670;&#160;</a></span>FromInteger()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">static <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a> <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">Lightweight::SqlNumeric</a>&lt; ThePrecision, TheScale &gt;::FromInteger </td>
+          <td>(</td>
+          <td class="paramtype">std::int64_t&#160;</td>
+          <td class="paramname"><em>integer</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Constructs a numeric from an integer, exactly (no floating-point step). </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">integer</td><td>The value. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The numeric holding <code>integer</code>. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00219">219</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00227">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::FromUnscaledValue()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00109">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Scale</a>.</p>
+
+</div>
+</div>
+<a id="ad41118c5f37ca02b7f618edd368f472d" name="ad41118c5f37ca02b7f618edd368f472d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad41118c5f37ca02b7f618edd368f472d">&#9670;&#160;</a></span>FromUnscaledValue()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">static <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a> <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">Lightweight::SqlNumeric</a>&lt; ThePrecision, TheScale &gt;::FromUnscaledValue </td>
+          <td>(</td>
+          <td class="paramtype">Int128&#160;</td>
+          <td class="paramname"><em>unscaledValue</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Constructs a numeric from its unscaled value, exactly. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">unscaledValue</td><td>The value times <code>10^Scale</code>. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The numeric; only its <code>sqlValue</code> is filled. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00227">227</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00081">Lightweight::SqlNumericStorage::sign</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00131">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::sqlValue</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00219">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::FromInteger()</a>.</p>
 
 </div>
 </div>
@@ -392,11 +480,11 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Converts the numeric to a floating point value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00211">211</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00238">238</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00079">Lightweight::SqlNumericStorage::scale</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00129">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::sqlValue</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00196">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00244">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToDouble()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00229">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator float()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00288">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator==()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00256">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator float()</a>.</p>
 
 </div>
 </div>
@@ -427,11 +515,11 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Converts the numeric to a double precision floating point value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00217">217</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00244">244</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00079">Lightweight::SqlNumericStorage::scale</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00129">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::sqlValue</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00196">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00109">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Scale</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00198">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00235">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator double()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00281">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator&lt;=&gt;()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00262">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator double()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00238">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToFloat()</a>.</p>
 
 </div>
 </div>
@@ -462,11 +550,11 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Converts the numeric to a long double precision floating point value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00223">223</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00250">250</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dc8/SqlValueStorage_8hpp_source.html#l00079">Lightweight::SqlNumericStorage::scale</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00129">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::sqlValue</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00196">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00109">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Scale</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00198">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00241">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator long double()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00268">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator long double()</a>.</p>
 
 </div>
 </div>
@@ -497,9 +585,9 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Converts the numeric to a floating point value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00229">229</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00256">256</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00211">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToFloat()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00238">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToFloat()</a>.</p>
 
 </div>
 </div>
@@ -530,9 +618,9 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Converts the numeric to a double precision floating point value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00235">235</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00262">262</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00217">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToDouble()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00244">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToDouble()</a>.</p>
 
 </div>
 </div>
@@ -563,9 +651,9 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Converts the numeric to a long double precision floating point value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00241">241</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00268">268</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00223">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToLongDouble()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00250">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToLongDouble()</a>.</p>
 
 </div>
 </div>
@@ -597,9 +685,9 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 <p>Rendered from the unscaled integer rather than by formatting <code><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#a0a227a6c3d19f108cc14788a9503fddd" title="Converts the numeric to a long double precision floating point value.">ToLongDouble()</a></code>, so every digit the carrier holds survives on every toolchain. Formatting through <code>long double</code> would drop the low digits wherever that type is narrow (53 bits on MSVC and on Clang for Apple Silicon) or wherever the standard library's formatter narrows to <code>double</code> regardless.</p>
 <dl class="section return"><dt>Returns</dt><dd>The value in plain decimal notation with exactly <code>Scale</code> fractional digits. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00254">254</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00281">281</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00106">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Scale</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00196">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00109">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Scale</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00198">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
 
 </div>
 </div>
@@ -629,11 +717,11 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 </table>
 </div><div class="memdoc">
 <p>Three-way comparison operator.</p>
-<p>Comparing two <code><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a></code> values yields <code>std::partial_ordering</code> because the underlying conversion to <code>double</code> admits NaN inputs. In practice every value produced by this type is finite, so the result is totally ordered. </p>
+<p>Compares the unscaled integers, exactly, and so agrees with <code>operator==</code>. The result type is <code>std::partial_ordering</code> for source compatibility; the values are totally ordered. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00281">281</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00307">307</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00217">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToDouble()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00198">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
 
 </div>
 </div>
@@ -665,11 +753,11 @@ template&lt;std::size_t OtherPrecision, std::size_t OtherScale&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p>Equality comparison operator. </p>
+<p>Equality comparison operator: whether both hold the same number, compared exactly also when the scales differ. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00288">288</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00314">314</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00211">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToFloat()</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00109">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::Scale</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00198">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
 
 </div>
 </div>
@@ -698,9 +786,9 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Number of total digits. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00103">103</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00106">106</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00164">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00166">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>.</p>
 
 </div>
 </div>
@@ -728,9 +816,9 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Number of digits after the decimal point. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00106">106</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00109">109</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00164">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00254">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToString()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00196">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00166">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00219">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::FromInteger()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00314">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::operator==()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00244">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToDouble()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00250">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToLongDouble()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00281">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToString()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00198">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
 
 </div>
 </div>
@@ -758,7 +846,7 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>The SQL column type definition for this numeric type. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00109">109</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00112">112</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -778,13 +866,13 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 <b>Initial value:</b><div class="fragment"><div class="line">{</div>
 <div class="line">        .precision = <span class="keyword">static_cast&lt;</span>std::uint8_t<span class="keyword">&gt;</span>(<a class="code hl_variable" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#a4d0e788a6bd81554e8afb79cae14c5fa">Precision</a>), .scale = <span class="keyword">static_cast&lt;</span>std::int8_t<span class="keyword">&gt;</span>(<a class="code hl_variable" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#a7a12c223c8ecd62e79c02249c3543a1e">Scale</a>), .sign = 1, .val = {}</div>
 <div class="line">    }</div>
-<div class="ttc" id="astructLightweight_1_1SqlNumeric_html_a4d0e788a6bd81554e8afb79cae14c5fa"><div class="ttname"><a href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#a4d0e788a6bd81554e8afb79cae14c5fa">Lightweight::SqlNumeric::Precision</a></div><div class="ttdeci">static constexpr auto Precision</div><div class="ttdoc">Number of total digits.</div><div class="ttdef"><b>Definition</b> <a href="../../d1/d26/SqlNumeric_8hpp_source.html#l00103">SqlNumeric.hpp:103</a></div></div>
-<div class="ttc" id="astructLightweight_1_1SqlNumeric_html_a7a12c223c8ecd62e79c02249c3543a1e"><div class="ttname"><a href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#a7a12c223c8ecd62e79c02249c3543a1e">Lightweight::SqlNumeric::Scale</a></div><div class="ttdeci">static constexpr auto Scale</div><div class="ttdoc">Number of digits after the decimal point.</div><div class="ttdef"><b>Definition</b> <a href="../../d1/d26/SqlNumeric_8hpp_source.html#l00106">SqlNumeric.hpp:106</a></div></div>
-</div><!-- fragment --><p>The SQL numeric struct for ODBC binding. A default-constructed numeric is zero with this type's precision and scale: the accessors divide by <code>sqlValue.scale</code>, also where a driver fills only <code>nativeValue</code>, such as in the rows a row-wise array fetch reads after the one it binds, or after a bound variable was reset to <code><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>{}</code> on a NULL row. </p>
+<div class="ttc" id="astructLightweight_1_1SqlNumeric_html_a4d0e788a6bd81554e8afb79cae14c5fa"><div class="ttname"><a href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#a4d0e788a6bd81554e8afb79cae14c5fa">Lightweight::SqlNumeric::Precision</a></div><div class="ttdeci">static constexpr auto Precision</div><div class="ttdoc">Number of total digits.</div><div class="ttdef"><b>Definition</b> <a href="../../d1/d26/SqlNumeric_8hpp_source.html#l00106">SqlNumeric.hpp:106</a></div></div>
+<div class="ttc" id="astructLightweight_1_1SqlNumeric_html_a7a12c223c8ecd62e79c02249c3543a1e"><div class="ttname"><a href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#a7a12c223c8ecd62e79c02249c3543a1e">Lightweight::SqlNumeric::Scale</a></div><div class="ttdeci">static constexpr auto Scale</div><div class="ttdoc">Number of digits after the decimal point.</div><div class="ttdef"><b>Definition</b> <a href="../../d1/d26/SqlNumeric_8hpp_source.html#l00109">SqlNumeric.hpp:109</a></div></div>
+</div><!-- fragment --><p>The SQL numeric struct for ODBC binding. A default-constructed numeric is zero with this type's precision and scale. A driver may report another scale (PostgreSQL's gives the one of the server's text): the magnitude always counts in units of <code>10^-sqlValue</code>.scale, which <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html#ad29189301f6b2d2162ccc493f48976f6">ToUnscaledValue</a> converts. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00129">129</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00131">131</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00164">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00217">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToDouble()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00211">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToFloat()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00223">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToLongDouble()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00196">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00166">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>, <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00227">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::FromUnscaledValue()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00198">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
 
 </div>
 </div>
@@ -804,9 +892,9 @@ template&lt;std::size_t ThePrecision, std::size_t TheScale&gt; </div>
 
 <p>Cached native value for drivers without SQL_NUMERIC_STRUCT support. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00134">134</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00136">136</a> of file <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html">SqlNumeric.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00164">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00196">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00166">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::assign()</a>, and <a class="el" href="../../d1/d26/SqlNumeric_8hpp_source.html#l00198">Lightweight::SqlNumeric&lt; ThePrecision, TheScale &gt;::ToUnscaledValue()</a>.</p>
 
 </div>
 </div>

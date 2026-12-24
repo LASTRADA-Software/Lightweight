@@ -108,6 +108,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a0d597628213e2b9f84a1ec69e477524c" id="r_a0d597628213e2b9f84a1ec69e477524c"><td class="memItemLeft" align="right" valign="top">std::weak_ordering&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dd/d27/structLightweight_1_1HasMany_1_1Loader.html#a0d597628213e2b9f84a1ec69e477524c">operator&lt;=&gt;</a> (<a class="el" href="../../dd/d27/structLightweight_1_1HasMany_1_1Loader.html">Loader</a> const &amp;) const noexcept</td></tr>
 <tr class="memdesc:a0d597628213e2b9f84a1ec69e477524c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Loaders carry no comparable state of their own, so any two are considered equivalent.  <br /></td></tr>
 <tr class="separator:a0d597628213e2b9f84a1ec69e477524c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a4f7e5f3940aa3d5e7d635d5cba267338" id="r_a4f7e5f3940aa3d5e7d635d5cba267338"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dd/d27/structLightweight_1_1HasMany_1_1Loader.html#a4f7e5f3940aa3d5e7d635d5cba267338">operator==</a> (<a class="el" href="../../dd/d27/structLightweight_1_1HasMany_1_1Loader.html">Loader</a> const &amp;) const noexcept</td></tr>
+<tr class="separator:a4f7e5f3940aa3d5e7d635d5cba267338"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
@@ -156,6 +158,37 @@ template&lt;typename OtherRecord , auto TheInverseSelector = AutoDetectRelation&
 <p>Loaders carry no comparable state of their own, so any two are considered equivalent. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../d8/deb/HasMany_8hpp_source.html#l00185">185</a> of file <a class="el" href="../../d8/deb/HasMany_8hpp_source.html">HasMany.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a4f7e5f3940aa3d5e7d635d5cba267338" name="a4f7e5f3940aa3d5e7d635d5cba267338"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4f7e5f3940aa3d5e7d635d5cba267338">&#9670;&#160;</a></span>operator==()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename OtherRecord , auto TheInverseSelector = AutoDetectRelation&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool <a class="el" href="../../da/df4/classLightweight_1_1HasMany.html">Lightweight::HasMany</a>&lt; OtherRecord, TheInverseSelector &gt;::Loader::operator== </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../dd/d27/structLightweight_1_1HasMany_1_1Loader.html">Loader</a> const &amp;&#160;</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Loaders carry no comparable state of their own, so any two compare equal. Without this operator the defaulted comparison of the enclosing class is deleted. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d8/deb/HasMany_8hpp_source.html#l00192">192</a> of file <a class="el" href="../../d8/deb/HasMany_8hpp_source.html">HasMany.hpp</a>.</p>
 
 </div>
 </div>

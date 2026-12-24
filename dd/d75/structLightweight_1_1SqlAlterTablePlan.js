@@ -1,6 +1,6 @@
 var structLightweight_1_1SqlAlterTablePlan =
 [
-    [ "schemaName", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#a303553e0c2089a553fd561f196cc039e", null ],
-    [ "tableName", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#a4d5476b81f6e3efc5057c49d797a9f07", null ],
+    [ "schemaName", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#a916292e444c07ac7f7401f6f939ef9c8", null ],
+    [ "tableName", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#a93d6e2ae889bdd4899ca50f5750b0361", null ],
     [ "commands", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#ace007f34324de43ff2ab887fbe321970", null ]
 ];

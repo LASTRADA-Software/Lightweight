@@ -12,5 +12,6 @@ var classLightweight_1_1SqlSchema_1_1EventHandler =
     [ "OnColumn", "df/da2/classLightweight_1_1SqlSchema_1_1EventHandler.html#a11394d602f3ebb20d53a20cf1f853d8a", null ],
     [ "OnExternalForeignKey", "df/da2/classLightweight_1_1SqlSchema_1_1EventHandler.html#adabe124eab18853596c5feeb6bdb3111", null ],
     [ "OnIndexes", "df/da2/classLightweight_1_1SqlSchema_1_1EventHandler.html#a286d76cbfaa1046897785df1f70ed7e7", null ],
+    [ "OnUndescribed", "df/da2/classLightweight_1_1SqlSchema_1_1EventHandler.html#af0f682446bbbc637f8cb683f392d3497", null ],
     [ "OnTableEnd", "df/da2/classLightweight_1_1SqlSchema_1_1EventHandler.html#a68c45a3bcd95c96b9eaee2253af5d209", null ]
 ];

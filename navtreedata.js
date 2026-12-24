@@ -95,6 +95,7 @@ var NAVTREE =
         [ "Example", "d9/dbe/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sqlquery.html#example", null ]
       ] ],
       [ "Insert elements", "d9/dbe/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sqlquery.html#insert-elements", null ],
+      [ "Update and delete elements", "d9/dbe/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sqlquery.html#update-and-delete-elements", null ],
       [ "Select elements", "d9/dbe/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sqlquery.html#select-elements", [
         [ "Example", "d9/dbe/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sqlquery.html#example-1", null ],
         [ "Reading result columns by name", "d9/dbe/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sqlquery.html#reading-result-columns-by-name", null ],
@@ -215,7 +216,8 @@ var NAVTREE =
         [ "2.3 Column Definition", "d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html#autotoc_md23-column-definition", [
           [ "2.3.1 Column Defaults on Restore", "d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html#autotoc_md231-column-defaults-on-restore", null ]
         ] ],
-        [ "2.4 Foreign Key Definition", "d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html#autotoc_md24-foreign-key-definition", null ]
+        [ "2.4 Foreign Key Definition", "d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html#autotoc_md24-foreign-key-definition", null ],
+        [ "2.5 Index Definition", "d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html#autotoc_md25-index-definition", null ]
       ] ],
       [ "3. Data Chunk Format (<tt>.msgpack</tt>)", "d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html#autotoc_md3-data-chunk-format-msgpack", [
         [ "3.1 Top-Level Structure", "d3/dac/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup-format.html#autotoc_md31-top-level-structure", null ],
@@ -490,18 +492,18 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "annotated.html",
-"d2/d3a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2composite-keys-design.html#the-inverse",
-"d3/d9d/structLightweight_1_1SqlCreateIndexOptions.html#a609f2b5470a7c042008ef45c50f834ad",
-"d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a429279886981f52b46ed7339b3db2658",
-"d6/de4/group__ConnectionPool.html#ggadf7777be559a52bca78d24e4a99a4f0ca0dd97bbc519abce897d0dd2dc4774411",
-"d7/d9a/classLightweight_1_1SqlDynamicString.html#a02be3f28ff302516bb8a6690464820f7",
-"d8/d63/classLightweight_1_1SqlResultCursor.html#a4d438ebb3df506c6357779bae58b0d11",
-"d9/d8a/group__CoreApi.html#ggac575bf775e5877a5eeddbde62f8e8e67a0508624b46fa4785138cf2fdff6d7039",
-"da/da6/structLightweight_1_1SqlPoolStatistics.html#ab94ec8b9865e5d838d4942cdbc45700a",
-"db/df6/group__SqlMigration.html#gae2b6bf04a649f9858eb4b9bc2689a2a8",
-"de/d33/classLightweight_1_1SqlSelectQueryBuilder.html#aa48d492721bbc7652d738c437988b72b",
-"de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#unwritableyear-optional",
-"dir_6f1d6fa2b219487ffef8a5d5282640f4.html"
+"d2/d3a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2composite-keys-design.html#navigation",
+"d3/d6b/Record_8hpp_source.html",
+"d4/dbe/classLightweight_1_1Async_1_1ManualExecutor.html#aba858080336447526293cf778b19b0d5",
+"d6/db6/classLightweight_1_1SqlDynamicBinary.html#afde24d5e752eb5c36a9db0e6e2241daa",
+"d7/d97/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-to-lightweight.html#offset--limit-pagination",
+"d8/d37/structLightweight_1_1SqlMigration_1_1MigrationStatus.html",
+"d9/d80/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2usage.html#sql-server-connectretrycount-and-connectretryinterval",
+"da/d51/classLightweight_1_1SqlCoreDataMapperQueryBuilder.html#afe4a9fffda6367ec3984a9eb02885985",
+"db/dad/classLightweight_1_1SqlStatement.html#aa021a10c4473e6f7051618708f19574e",
+"dd/d97/classLightweight_1_1SqlJoinConditionBuilder.html#a87d3a571e6e6f056a27b034199c88faa",
+"de/dae/classLightweight_1_1SqlFixedString.html#a2c1d201db4721645d327f01339e7e9c7",
+"df/d78/structLightweight_1_1SqlLatencyHistogram.html#a327c4c2f63f374dc7b71c414989ef972"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';

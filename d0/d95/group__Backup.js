@@ -21,7 +21,8 @@ var group__Backup =
       [ "memoryLimitBytes", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a066abf8c9d7c35374587d6fe850d8d2d", null ],
       [ "maxEntryBytes", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a0fd4b238ab3f6cfd63abdbf9c9394fff", null ],
       [ "refusedColumnDefault", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a3a99cbd1e802aa34f07233a4fc4c9214", null ],
-      [ "schemaOnly", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#af43bd7f7afe738d0d1b0cd4b0e6601ba", null ]
+      [ "schemaOnly", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#af43bd7f7afe738d0d1b0cd4b0e6601ba", null ],
+      [ "restoreFailedTables", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a84b3a82ae143c4671a0211f7a8f8cadc", null ]
     ] ],
     [ "Lightweight::SqlBackup::Progress", "d5/db5/structLightweight_1_1SqlBackup_1_1Progress.html", [
       [ "State", "d5/db5/structLightweight_1_1SqlBackup_1_1Progress.html#af3e84864298e18e83f13b0ad84ded7fc", [
@@ -53,6 +54,8 @@ var group__Backup =
       [ "SetTotalTables", "d2/d4a/structLightweight_1_1SqlBackup_1_1ProgressManager.html#a12d42709c2340a72d2739a77957894b6", null ]
     ] ],
     [ "Lightweight::SqlBackup::ErrorTrackingProgressManager", "df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html", [
+      [ "ErrorTrackingProgressManager", "df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html#ad7419e1d1053a32643d533c7baee8d94", null ],
+      [ "operator=", "df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html#a98c04ed9dd8970e4f4f66156f909763d", null ],
       [ "Update", "df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html#aaaac5355924f8867dac6c7b106cc44fb", null ],
       [ "ErrorCount", "df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html#a522f8b5d94a8744bdf7c9b6cc1c01fa8", null ]
     ] ],

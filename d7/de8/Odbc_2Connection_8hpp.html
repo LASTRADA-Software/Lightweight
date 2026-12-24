@@ -169,6 +169,9 @@ Functions</h2></td></tr>
 <tr class="memitem:abb524728ba740d10a9654019484a72d3" id="r_abb524728ba740d10a9654019484a72d3"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API SqlResult&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/de8/Odbc_2Connection_8hpp.html#abb524728ba740d10a9654019484a72d3">Lightweight::Driver::Odbc::SetIsolation</a> (<a class="el" href="../../dd/d61/structLightweight_1_1Driver_1_1Odbc_1_1Connection.html">Connection</a> &amp;connection, SqlIsolationMode mode) noexcept</td></tr>
 <tr class="memdesc:abb524728ba740d10a9654019484a72d3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets the transaction isolation level of the connection.  <br /></td></tr>
 <tr class="separator:abb524728ba740d10a9654019484a72d3"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab2e4eb866656f9f75c05687e3a7dd2bf" id="r_ab2e4eb866656f9f75c05687e3a7dd2bf"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::optional&lt; SqlIsolationMode &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/de8/Odbc_2Connection_8hpp.html#ab2e4eb866656f9f75c05687e3a7dd2bf">Lightweight::Driver::Odbc::Isolation</a> (<a class="el" href="../../dd/d61/structLightweight_1_1Driver_1_1Odbc_1_1Connection.html">Connection</a> const &amp;connection) noexcept</td></tr>
+<tr class="memdesc:ab2e4eb866656f9f75c05687e3a7dd2bf"><td class="mdescLeft">&#160;</td><td class="mdescRight">The transaction isolation level of the connection.  <br /></td></tr>
+<tr class="separator:ab2e4eb866656f9f75c05687e3a7dd2bf"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a387840f76b5538a84df24685ff17db30" id="r_a387840f76b5538a84df24685ff17db30"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/de8/Odbc_2Connection_8hpp.html#a387840f76b5538a84df24685ff17db30">Lightweight::Driver::Odbc::RollbackOpenTransaction</a> (<a class="el" href="../../dd/d61/structLightweight_1_1Driver_1_1Odbc_1_1Connection.html">Connection</a> &amp;connection) noexcept</td></tr>
 <tr class="memdesc:a387840f76b5538a84df24685ff17db30"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rolls back the open transaction and switches autocommit back on (<code>RestoreAutoCommitAfterRollback</code>), stopping at the first step that fails.  <br /></td></tr>
 <tr class="separator:a387840f76b5538a84df24685ff17db30"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -331,7 +334,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The driver's name or library path, or empty. </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00855">Lightweight::Driver::DriverNameOf()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00863">Lightweight::Driver::DriverNameOf()</a>.</p>
 
 </div>
 </div>
@@ -868,6 +871,43 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="ab2e4eb866656f9f75c05687e3a7dd2bf" name="ab2e4eb866656f9f75c05687e3a7dd2bf"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab2e4eb866656f9f75c05687e3a7dd2bf">&#9670;&#160;</a></span>Isolation()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_API std::optional&lt; SqlIsolationMode &gt; Lightweight::Driver::Odbc::Isolation </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../dd/d61/structLightweight_1_1Driver_1_1Odbc_1_1Connection.html">Connection</a> const &amp;&#160;</td>
+          <td class="paramname"><em>connection</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>The transaction isolation level of the connection. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">connection</td><td>The connection. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The level <code>SQL_ATTR_TXN_ISOLATION</code> reports, or none when the driver reports no level of its own. </dd></dl>
+
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00723">Lightweight::Driver::Isolation()</a>.</p>
+
+</div>
+</div>
 <a id="a387840f76b5538a84df24685ff17db30" name="a387840f76b5538a84df24685ff17db30"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a387840f76b5538a84df24685ff17db30">&#9670;&#160;</a></span>RollbackOpenTransaction()</h2>
 
@@ -901,7 +941,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Whether both steps succeeded. </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00723">Lightweight::Driver::RollbackOpenTransaction()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00731">Lightweight::Driver::RollbackOpenTransaction()</a>.</p>
 
 </div>
 </div>
@@ -956,7 +996,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The verdict, plus the injected diagnostic when one was injected. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/de8/Odbc_2Connection_8hpp_source.html#l00170">170</a> of file <a class="el" href="../../d7/de8/Odbc_2Connection_8hpp_source.html">Connection.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/de8/Odbc_2Connection_8hpp_source.html#l00175">175</a> of file <a class="el" href="../../d7/de8/Odbc_2Connection_8hpp_source.html">Connection.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00489">Lightweight::Driver::CheckResult()</a>, and <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00058">Lightweight::Driver::Odbc::Connection::dbc</a>.</p>
 
@@ -995,7 +1035,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> when the driver reports <code>SQL_GD_BOUND</code>; <code>false</code> when it does not, or cannot be asked. </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00820">Lightweight::Driver::ReadsBoundColumnsAgain()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00828">Lightweight::Driver::ReadsBoundColumnsAgain()</a>.</p>
 
 </div>
 </div>
@@ -1089,7 +1129,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Nothing on success, else the diagnostics of the failed step (an injected one through the fault seam where a test installed one). </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00782">Lightweight::Driver::Connect()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00790">Lightweight::Driver::Connect()</a>.</p>
 
 </div>
 </div>
@@ -1137,7 +1177,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Nothing on success, else the diagnostics of the failed step (an injected one through the fault seam where a test installed one). </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00782">Lightweight::Driver::Connect()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00790">Lightweight::Driver::Connect()</a>.</p>
 
 </div>
 </div>
@@ -1175,7 +1215,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> when the W entry points carry text intact, including when the driver cannot echo it. </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00805">Lightweight::Driver::AcceptsWideQueryText()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00813">Lightweight::Driver::AcceptsWideQueryText()</a>.</p>
 
 </div>
 </div>
@@ -1262,7 +1302,7 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00871">Lightweight::Driver::RegisterTextEntry()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00879">Lightweight::Driver::RegisterTextEntry()</a>.</p>
 
 </div>
 </div>

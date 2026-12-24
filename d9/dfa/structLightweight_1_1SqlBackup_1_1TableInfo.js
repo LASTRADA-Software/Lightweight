@@ -7,5 +7,7 @@ var structLightweight_1_1SqlBackup_1_1TableInfo =
     [ "indexes", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#ac5078f37747a5a12b4d3d7e8df8b7595", null ],
     [ "rowCount", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#a92351f3189fe1adade98ccec8d21a6b2", null ],
     [ "name", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#a230ea6c0e9d96800c718809e480b11bc", null ],
-    [ "schema", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#afc7d7a51b3ea929d76023dc381257619", null ]
+    [ "schema", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#afc7d7a51b3ea929d76023dc381257619", null ],
+    [ "sourceSchema", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#aa1f8468bb218a489a1aca05088cce61f", null ],
+    [ "backupFailed", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#aab441fd834753a4add392e85ea1c6b99", null ]
 ];

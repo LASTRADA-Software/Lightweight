@@ -150,6 +150,8 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnExternalFor
 virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnIndexes</b> (std::vector&lt; <a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html">IndexDefinition</a> &gt; const &amp;indexes)=0</td></tr>
 <tr class="memdesc:a286d76cbfaa1046897785df1f70ed7e7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Called when the indexes of a table are read. <br /></td></tr>
 <tr class="separator:a286d76cbfaa1046897785df1f70ed7e7"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af0f682446bbbc637f8cb683f392d3497" id="r_af0f682446bbbc637f8cb683f392d3497"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../df/da2/classLightweight_1_1SqlSchema_1_1EventHandler.html#af0f682446bbbc637f8cb683f392d3497">OnUndescribed</a> (std::string const &amp;description)</td></tr>
+<tr class="separator:af0f682446bbbc637f8cb683f392d3497"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a68c45a3bcd95c96b9eaee2253af5d209" id="r_a68c45a3bcd95c96b9eaee2253af5d209"><td class="memItemLeft" align="right" valign="top"><a id="a68c45a3bcd95c96b9eaee2253af5d209" name="a68c45a3bcd95c96b9eaee2253af5d209"></a>
 virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnTableEnd</b> ()=0</td></tr>
 <tr class="memdesc:a68c45a3bcd95c96b9eaee2253af5d209"><td class="mdescLeft">&#160;</td><td class="mdescRight">Called when a table's schema reading is complete. <br /></td></tr>
@@ -158,7 +160,7 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnTableEnd</b
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Callback interface for handling events while reading a database schema. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00284">284</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00302">302</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="a8870abb3a72671cdff7649b1b65f1db2" name="a8870abb3a72671cdff7649b1b65f1db2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a8870abb3a72671cdff7649b1b65f1db2">&#9670;&#160;</a></span>OnTable()</h2>
@@ -200,6 +202,40 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnTableEnd</b
   </table>
   </dd>
 </dl>
+
+</div>
+</div>
+<a id="af0f682446bbbc637f8cb683f392d3497" name="af0f682446bbbc637f8cb683f392d3497"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af0f682446bbbc637f8cb683f392d3497">&#9670;&#160;</a></span>OnUndescribed()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual void Lightweight::SqlSchema::EventHandler::OnUndescribed </td>
+          <td>(</td>
+          <td class="paramtype">std::string const &amp;&#160;</td>
+          <td class="paramname"><em>description</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Called for something the table has that the other events cannot describe (see <a class="el" href="../../d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a29206ea7cb06c75928db4e1a05602eee">Table::undescribed</a>). </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">description</td><td>What it is, as a sentence. </td></tr>
+  </table>
+  </dd>
+</dl>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00336">336</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>

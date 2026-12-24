@@ -110,6 +110,16 @@ Inheritance diagram for Lightweight::SqlBackup::ErrorTrackingProgressManager:</d
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
+<tr class="memitem:ad7419e1d1053a32643d533c7baee8d94" id="r_ad7419e1d1053a32643d533c7baee8d94"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html#ad7419e1d1053a32643d533c7baee8d94">ErrorTrackingProgressManager</a> (<a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> const &amp;other) noexcept</td></tr>
+<tr class="memdesc:ad7419e1d1053a32643d533c7baee8d94"><td class="mdescLeft">&#160;</td><td class="mdescRight">Copies the count.  <br /></td></tr>
+<tr class="separator:ad7419e1d1053a32643d533c7baee8d94"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a98c04ed9dd8970e4f4f66156f909763d" id="r_a98c04ed9dd8970e4f4f66156f909763d"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html#a98c04ed9dd8970e4f4f66156f909763d">operator=</a> (<a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> const &amp;other) noexcept</td></tr>
+<tr class="memdesc:a98c04ed9dd8970e4f4f66156f909763d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Copies the count.  <br /></td></tr>
+<tr class="separator:a98c04ed9dd8970e4f4f66156f909763d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a6e7fa109f540ac93a6cd3a90b7c2dcff" id="r_a6e7fa109f540ac93a6cd3a90b7c2dcff"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html#a6e7fa109f540ac93a6cd3a90b7c2dcff">ErrorTrackingProgressManager</a> (<a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> &amp;&amp;other) noexcept</td></tr>
+<tr class="separator:a6e7fa109f540ac93a6cd3a90b7c2dcff"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a0da4eba3ff4d96a3e818b638164de5bb" id="r_a0da4eba3ff4d96a3e818b638164de5bb"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html#a0da4eba3ff4d96a3e818b638164de5bb">operator=</a> (<a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> &amp;&amp;other) noexcept</td></tr>
+<tr class="separator:a0da4eba3ff4d96a3e818b638164de5bb"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:aaaac5355924f8867dac6c7b106cc44fb" id="r_aaaac5355924f8867dac6c7b106cc44fb"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html#aaaac5355924f8867dac6c7b106cc44fb">Update</a> (<a class="el" href="../../d5/db5/structLightweight_1_1SqlBackup_1_1Progress.html">Progress</a> const &amp;progress) override</td></tr>
 <tr class="memdesc:aaaac5355924f8867dac6c7b106cc44fb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Gets called when the progress of an individual backup/restore operation changes.  <br /></td></tr>
 <tr class="separator:aaaac5355924f8867dac6c7b106cc44fb"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -153,10 +163,128 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>AllDone</b> (
 <tr class="separator:a12d42709c2340a72d2739a77957894b6 inherit pub_methods_structLightweight_1_1SqlBackup_1_1ProgressManager"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Base class for progress managers that tracks errors automatically. </p>
+<div class="textblock"><p>Base class for progress managers that tracks errors automatically.</p>
+<p>Backup and restore call <a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html#aaaac5355924f8867dac6c7b106cc44fb" title="Gets called when the progress of an individual backup/restore operation changes.">Update()</a> from every worker thread at once, so an override must be safe to call from several threads; the count kept here is. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00323">323</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
-</div><h2 class="groupheader">Member Function Documentation</h2>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00339">339</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+</div><h2 class="groupheader">Constructor &amp; Destructor Documentation</h2>
+<a id="ad7419e1d1053a32643d533c7baee8d94" name="ad7419e1d1053a32643d533c7baee8d94"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad7419e1d1053a32643d533c7baee8d94">&#9670;&#160;</a></span>ErrorTrackingProgressManager() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">Lightweight::SqlBackup::ErrorTrackingProgressManager::ErrorTrackingProgressManager </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> const &amp;&#160;</td>
+          <td class="paramname"><em>other</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Copies the count. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00344">344</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a6e7fa109f540ac93a6cd3a90b7c2dcff" name="a6e7fa109f540ac93a6cd3a90b7c2dcff"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6e7fa109f540ac93a6cd3a90b7c2dcff">&#9670;&#160;</a></span>ErrorTrackingProgressManager() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">Lightweight::SqlBackup::ErrorTrackingProgressManager::ErrorTrackingProgressManager </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> &amp;&amp;&#160;</td>
+          <td class="paramname"><em>other</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00355">355</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">Member Function Documentation</h2>
+<a id="a98c04ed9dd8970e4f4f66156f909763d" name="a98c04ed9dd8970e4f4f66156f909763d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a98c04ed9dd8970e4f4f66156f909763d">&#9670;&#160;</a></span>operator=() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> &amp; Lightweight::SqlBackup::ErrorTrackingProgressManager::operator= </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> const &amp;&#160;</td>
+          <td class="paramname"><em>other</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Copies the count. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00350">350</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a0da4eba3ff4d96a3e818b638164de5bb" name="a0da4eba3ff4d96a3e818b638164de5bb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0da4eba3ff4d96a3e818b638164de5bb">&#9670;&#160;</a></span>operator=() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> &amp; Lightweight::SqlBackup::ErrorTrackingProgressManager::operator= </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../df/da5/classLightweight_1_1SqlBackup_1_1ErrorTrackingProgressManager.html">ErrorTrackingProgressManager</a> &amp;&amp;&#160;</td>
+          <td class="paramname"><em>other</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00360">360</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+
+</div>
+</div>
 <a id="aaaac5355924f8867dac6c7b106cc44fb" name="aaaac5355924f8867dac6c7b106cc44fb"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aaaac5355924f8867dac6c7b106cc44fb">&#9670;&#160;</a></span>Update()</h2>
 
@@ -185,9 +313,9 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>AllDone</b> (
 
 <p>Implements <a class="el" href="../../d2/d4a/structLightweight_1_1SqlBackup_1_1ProgressManager.html#a288e37cbeb6478a6b73c04d26dbc3d3d">Lightweight::SqlBackup::ProgressManager</a>.</p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00326">326</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00366">366</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00233">Lightweight::SqlBackup::Progress::state</a>.</p>
+<p class="reference">References <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00246">Lightweight::SqlBackup::Progress::state</a>.</p>
 
 </div>
 </div>
@@ -218,7 +346,7 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>AllDone</b> (
 
 <p>Reimplemented from <a class="el" href="../../d2/d4a/structLightweight_1_1SqlBackup_1_1ProgressManager.html#a4e2b371cc4658c3e205254cb2623ae3b">Lightweight::SqlBackup::ProgressManager</a>.</p>
 
-<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00332">332</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html#l00372">372</a> of file <a class="el" href="../../d1/d69/SqlBackup_2SqlBackup_8hpp_source.html">SqlBackup.hpp</a>.</p>
 
 </div>
 </div>

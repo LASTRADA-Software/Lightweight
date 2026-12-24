@@ -18,6 +18,7 @@ var Odbc_2Connection_8hpp =
     [ "Commit", "d7/de8/Odbc_2Connection_8hpp.html#a17103bef9e02f2d0954784c7283606b8", null ],
     [ "Rollback", "d7/de8/Odbc_2Connection_8hpp.html#ac4cd03bd06204fb536235b0755fbbf1a", null ],
     [ "SetIsolation", "d7/de8/Odbc_2Connection_8hpp.html#abb524728ba740d10a9654019484a72d3", null ],
+    [ "Isolation", "d7/de8/Odbc_2Connection_8hpp.html#ab2e4eb866656f9f75c05687e3a7dd2bf", null ],
     [ "RollbackOpenTransaction", "d7/de8/Odbc_2Connection_8hpp.html#a387840f76b5538a84df24685ff17db30", null ],
     [ "CheckResult", "d7/de8/Odbc_2Connection_8hpp.html#a4814262df11429be0a1781010b8f5de8", null ],
     [ "ReadsBoundColumnsAgain", "d7/de8/Odbc_2Connection_8hpp.html#a9a27c8f15b522122da3ed0dd38171e57", null ],

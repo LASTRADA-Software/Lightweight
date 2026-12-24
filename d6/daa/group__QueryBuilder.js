@@ -196,7 +196,15 @@ var group__QueryBuilder =
     ] ],
     [ "Lightweight::SqlForeignKeyReferenceDefinition", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html", [
       [ "tableName", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#a7337bbb0615e5f6eab7908828880f346", null ],
-      [ "columnName", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#ae356043d421b3718e00c5c44a95b8b0c", null ]
+      [ "columnName", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#ae356043d421b3718e00c5c44a95b8b0c", null ],
+      [ "onDelete", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#a0c28b1312bb06c555c7af5368617173e", null ],
+      [ "onUpdate", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html#a122da966965fed06d537338ec7dc8dbc", null ]
+    ] ],
+    [ "Lightweight::SqlIdentityDefinition", "d9/d1a/structLightweight_1_1SqlIdentityDefinition.html", [
+      [ "operator==", "d9/d1a/structLightweight_1_1SqlIdentityDefinition.html#a7ff8feefb2217212cbc1905e6c88d7b3", null ],
+      [ "start", "d9/d1a/structLightweight_1_1SqlIdentityDefinition.html#af307c5903680931f47ca61829fc6ffb6", null ],
+      [ "increment", "d9/d1a/structLightweight_1_1SqlIdentityDefinition.html#a1e76c4bcaba8eae5937792e0d806c252", null ],
+      [ "generatedAlways", "d9/d1a/structLightweight_1_1SqlIdentityDefinition.html#aaf784e4a8add3f28cb16fbea0bfa2811", null ]
     ] ],
     [ "Lightweight::SqlColumnDeclaration", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html", [
       [ "name", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a4f44edc807219a6714f522cf31bc4953", null ],
@@ -207,26 +215,30 @@ var group__QueryBuilder =
       [ "unique", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#ac7edfc2036f6d77ebce95c4a17d39fd8", null ],
       [ "defaultValue", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a9da76151b89502f7c2d8704e32bdcae6", null ],
       [ "index", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a22f0cff41af2b13c21aaeb2091c72046", null ],
-      [ "primaryKeyIndex", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#adc6c2316125cc865139f3dae21badfb6", null ]
+      [ "primaryKeyIndex", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#adc6c2316125cc865139f3dae21badfb6", null ],
+      [ "identity", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a9bcdbbf8a455661f9260c6f21c37c6de", null ]
     ] ],
     [ "Lightweight::SqlCompositeForeignKeyConstraint", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html", [
       [ "columns", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#a7ff517310d73f692b8d9bc9edf0dfae4", null ],
       [ "referencedTableName", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#ac8eedd4823a74f4f1d1ca3fc3305269e", null ],
-      [ "referencedColumns", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#aee0a5c26777b65cb014a850b69324214", null ]
+      [ "referencedColumns", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#aee0a5c26777b65cb014a850b69324214", null ],
+      [ "onDelete", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#a284c2462c8ed91da3122138e83f1511d", null ],
+      [ "onUpdate", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#a26dadf0ea50a9d30dc8a518b8a34cd66", null ],
+      [ "constraintName", "d3/d18/structLightweight_1_1SqlCompositeForeignKeyConstraint.html#ac8ecd9d1fd22eba9de06e17ee8cf538f", null ]
     ] ],
     [ "Lightweight::SqlAlterTablePlan", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html", [
-      [ "schemaName", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#a303553e0c2089a553fd561f196cc039e", null ],
-      [ "tableName", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#a4d5476b81f6e3efc5057c49d797a9f07", null ],
+      [ "schemaName", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#a916292e444c07ac7f7401f6f939ef9c8", null ],
+      [ "tableName", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#a93d6e2ae889bdd4899ca50f5750b0361", null ],
       [ "commands", "dd/d75/structLightweight_1_1SqlAlterTablePlan.html#ace007f34324de43ff2ab887fbe321970", null ]
     ] ],
     [ "Lightweight::SqlDropTablePlan", "dd/d47/structLightweight_1_1SqlDropTablePlan.html", [
-      [ "schemaName", "dd/d47/structLightweight_1_1SqlDropTablePlan.html#a36797cc9ea243cafa5f2627920401c91", null ],
-      [ "tableName", "dd/d47/structLightweight_1_1SqlDropTablePlan.html#a881594ba67a9c5f1443d92f285b53bbe", null ],
+      [ "schemaName", "dd/d47/structLightweight_1_1SqlDropTablePlan.html#a67daa5cc93fb6756adf707b3d78b019b", null ],
+      [ "tableName", "dd/d47/structLightweight_1_1SqlDropTablePlan.html#a0ffddcccd4f46f00181740166ec26d0c", null ],
       [ "ifExists", "dd/d47/structLightweight_1_1SqlDropTablePlan.html#af7adb5af3a0ff6c6a366fee2ce29beff", null ],
       [ "cascade", "dd/d47/structLightweight_1_1SqlDropTablePlan.html#a70993d937b9b2479d4fc33bfec3ffd81", null ]
     ] ],
     [ "Lightweight::SqlRawSqlPlan", "dc/d47/structLightweight_1_1SqlRawSqlPlan.html", [
-      [ "sql", "dc/d47/structLightweight_1_1SqlRawSqlPlan.html#a5d326696e3b77aa3f9ab20dd0c5e8d1d", null ]
+      [ "sql", "dc/d47/structLightweight_1_1SqlRawSqlPlan.html#a29e2ebe8b11c009ed0661784acfdbdee", null ]
     ] ],
     [ "Lightweight::SqlInsertDataPlan", "dd/d76/structLightweight_1_1SqlInsertDataPlan.html", [
       [ "schemaName", "dd/d76/structLightweight_1_1SqlInsertDataPlan.html#a71fa23f7cd74e66242eb2042fb019dec", null ],
@@ -290,9 +302,17 @@ var group__QueryBuilder =
       [ "Lightweight::IndexType::Unique", "d6/daa/group__QueryBuilder.html#gga17470447b60d4554d19d30e877645d07ad019979a29c88c8d69bab3a63388da97", null ]
     ] ],
     [ "Lightweight::SqlPrimaryKeyType", "d6/daa/group__QueryBuilder.html#ga7d3d803ee8e7236cf6257b7bf760b471", null ],
+    [ "Lightweight::SqlForeignKeyAction", "d6/daa/group__QueryBuilder.html#ga8e4c19df36bb008eb2b598c757026903", [
+      [ "Lightweight::SqlForeignKeyAction::NoAction", "d6/daa/group__QueryBuilder.html#gga8e4c19df36bb008eb2b598c757026903a1e601ea653db1c729c9ee5746730fabe", null ],
+      [ "Lightweight::SqlForeignKeyAction::Restrict", "d6/daa/group__QueryBuilder.html#gga8e4c19df36bb008eb2b598c757026903a034d70b46e41ec9d0306b0001e04cae7", null ],
+      [ "Lightweight::SqlForeignKeyAction::Cascade", "d6/daa/group__QueryBuilder.html#gga8e4c19df36bb008eb2b598c757026903a2dc2b15e8b0ee7ed3fdd4cf53ad0a8c3", null ],
+      [ "Lightweight::SqlForeignKeyAction::SetNull", "d6/daa/group__QueryBuilder.html#gga8e4c19df36bb008eb2b598c757026903a2ac481dd701d4f580b6b01eb34442e71", null ],
+      [ "Lightweight::SqlForeignKeyAction::SetDefault", "d6/daa/group__QueryBuilder.html#gga8e4c19df36bb008eb2b598c757026903a34bafac0a152ef37a7f370cf90f1ecc1", null ]
+    ] ],
     [ "Lightweight::ToSql", "d6/daa/group__QueryBuilder.html#ga4c68045b2a9228548ad924f9699f036f", null ],
     [ "Lightweight::ToBoundSql", "d6/daa/group__QueryBuilder.html#ga64b43173582d2792574a35a701acc139", null ],
     [ "Lightweight::ToSql", "d6/daa/group__QueryBuilder.html#gaf9ef87a2dfb32d1e09850a53a5ca73eb", null ],
     [ "Lightweight::SqlMaxBoundSetSize", "d6/daa/group__QueryBuilder.html#gaf5129886f9f25ac627e908d6ce38406b", null ],
+    [ "Lightweight::SqlMaxBoundParameters", "d6/daa/group__QueryBuilder.html#gaf6b6b014d13c3258a4162ed01d671f3b", null ],
     [ "Lightweight::SqlColumnTypeDefinitionOf", "d6/daa/group__QueryBuilder.html#gaeba5ba4ebe64ce27d81a82bdf1ea11d7", null ]
 ];

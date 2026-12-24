@@ -6,5 +6,6 @@ var structLightweight_1_1SqlBackup_1_1RestoreSettings =
     [ "memoryLimitBytes", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a066abf8c9d7c35374587d6fe850d8d2d", null ],
     [ "maxEntryBytes", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a0fd4b238ab3f6cfd63abdbf9c9394fff", null ],
     [ "refusedColumnDefault", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a3a99cbd1e802aa34f07233a4fc4c9214", null ],
-    [ "schemaOnly", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#af43bd7f7afe738d0d1b0cd4b0e6601ba", null ]
+    [ "schemaOnly", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#af43bd7f7afe738d0d1b0cd4b0e6601ba", null ],
+    [ "restoreFailedTables", "da/d0d/structLightweight_1_1SqlBackup_1_1RestoreSettings.html#a84b3a82ae143c4671a0211f7a8f8cadc", null ]
 ];

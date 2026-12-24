@@ -32,7 +32,8 @@ var group__SqlMigration =
       [ "failedStepIndex", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#aaff64552c326188435a7f8217ca3ff88", null ],
       [ "failedSql", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#a171522a1b7c4ee9d70347673a27c3d34", null ],
       [ "sqlState", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#a787dda752e27a7b9082e646894506d41", null ],
-      [ "nativeErrorCode", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#a20a7f54358cff76d2b5d7d195c8f487e", null ]
+      [ "nativeErrorCode", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#a20a7f54358cff76d2b5d7d195c8f487e", null ],
+      [ "stopped", "d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#a35d85e3e22cc5c1464aebbd1a382c888", null ]
     ] ],
     [ "Lightweight::SqlMigration::MigrationStatus", "d8/d37/structLightweight_1_1SqlMigration_1_1MigrationStatus.html", [
       [ "appliedCount", "d8/d37/structLightweight_1_1SqlMigration_1_1MigrationStatus.html#a1ac8a6b73ea294f3a7bee66b97feb2c1", null ],
@@ -186,7 +187,7 @@ var group__SqlMigration =
       [ "PreviewPendingMigrationsUpTo", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a36f682922ad76bec5ec7bc732092d561", null ],
       [ "VerifyChecksums", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a63ce9461c4cd37394364f25f4e9f0cc8", null ],
       [ "MarkMigrationAsApplied", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a0ddf3ef0e6d833b829509ac769d04530", null ],
-      [ "RevertToMigration", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a1dece4a4dc2811ac8cd8dce1c1130b11", null ],
+      [ "RevertToMigration", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#ae9c6e55aa6176611b69b49328133769e", null ],
       [ "GetMigrationStatus", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#aaaca2ec37763d11612d487ecad5daebf", null ],
       [ "ValidateDependencies", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#ab30c624d73149913fc06226b9d7b595a", null ],
       [ "RegisterRelease", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a92f68d4760e1e7c1fca3b864597d3a12", null ],

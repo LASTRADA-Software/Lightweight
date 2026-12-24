@@ -172,6 +172,7 @@ var hierarchy =
     [ "Lightweight::SqlFixedString< N, T, Mode >", "de/dae/classLightweight_1_1SqlFixedString.html", null ],
     [ "Lightweight::SqlForeignKeyReferenceDefinition", "d5/d8f/structLightweight_1_1SqlForeignKeyReferenceDefinition.html", null ],
     [ "Lightweight::SqlGuid", "df/d7c/structLightweight_1_1SqlGuid.html", null ],
+    [ "Lightweight::SqlIdentityDefinition", "d9/d1a/structLightweight_1_1SqlIdentityDefinition.html", null ],
     [ "Lightweight::SqlInsertDataPlan", "dd/d76/structLightweight_1_1SqlInsertDataPlan.html", null ],
     [ "Lightweight::SqlInsertQueryBuilder", "de/dd9/classLightweight_1_1SqlInsertQueryBuilder.html", null ],
     [ "Lightweight::SqliteConnectInfo", "db/df4/structLightweight_1_1SqliteConnectInfo.html", null ],
@@ -286,6 +287,7 @@ var hierarchy =
     [ "std::exception", null, [
       [ "std::runtime_error", null, [
         [ "Lightweight::Async::OperationCancelledError", "d3/dd5/classLightweight_1_1Async_1_1OperationCancelledError.html", null ],
+        [ "Lightweight::RowArrayCursorTruncated", "d4/dcc/classLightweight_1_1RowArrayCursorTruncated.html", null ],
         [ "Lightweight::RowArrayCursorUnsupported", "de/d9f/classLightweight_1_1RowArrayCursorUnsupported.html", null ],
         [ "Lightweight::SqlMigration::PreMigrateStepError", "da/de3/classLightweight_1_1SqlMigration_1_1PreMigrateStepError.html", null ],
         [ "Lightweight::SqlRequireLoadedError", "da/df2/classLightweight_1_1SqlRequireLoadedError.html", null ],

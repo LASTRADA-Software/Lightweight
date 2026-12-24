@@ -91,6 +91,7 @@ $(document).ready(function(){initNavTree('d8/da3/structLightweight_1_1HasManyThr
 
 <div class="header">
   <div class="summary">
+<a href="#pub-methods">Public Member Functions</a> &#124;
 <a href="#pub-attribs">Public Attributes</a> &#124;
 <a href="../../dc/dff/structLightweight_1_1HasManyThrough_1_1Loader-members.html">List of all members</a>  </div>
   <div class="headertitle"><div class="title">Lightweight::HasManyThrough&lt; ReferencedRecordT, ThroughSpec, TheOwnerSelector, TheReferencedSelector &gt;::Loader Struct Reference</div></div>
@@ -102,6 +103,14 @@ $(document).ready(function(){initNavTree('d8/da3/structLightweight_1_1HasManyThr
 
 <p><code>#include &lt;<a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html">HasManyThrough.hpp</a>&gt;</code></p>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
+Public Member Functions</h2></td></tr>
+<tr class="memitem:af1188b12d291d4a4a3507b5123a3f9ab" id="r_af1188b12d291d4a4a3507b5123a3f9ab"><td class="memItemLeft" align="right" valign="top">std::weak_ordering&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html#af1188b12d291d4a4a3507b5123a3f9ab">operator&lt;=&gt;</a> (<a class="el" href="../../d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html">Loader</a> const &amp;) const noexcept</td></tr>
+<tr class="memdesc:af1188b12d291d4a4a3507b5123a3f9ab"><td class="mdescLeft">&#160;</td><td class="mdescRight">Loaders carry no comparable state of their own, so any two are considered equivalent.  <br /></td></tr>
+<tr class="separator:af1188b12d291d4a4a3507b5123a3f9ab"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a7ddfc3d9c3436744590c8290bc3e3caf" id="r_a7ddfc3d9c3436744590c8290bc3e3caf"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html#a7ddfc3d9c3436744590c8290bc3e3caf">operator==</a> (<a class="el" href="../../d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html">Loader</a> const &amp;) const noexcept</td></tr>
+<tr class="separator:a7ddfc3d9c3436744590c8290bc3e3caf"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
 <tr class="memitem:a5c2d91b5ef4a25da02e515400ae703ed" id="r_a5c2d91b5ef4a25da02e515400ae703ed"><td class="memItemLeft" align="right" valign="top">std::function&lt; <a class="el" href="../../d7/d2f/group__DataMapper.html#ga4be41b60128a724d65b80270ef863741">RelationResult</a>&lt; size_t &gt;()&gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html#a5c2d91b5ef4a25da02e515400ae703ed">count</a></td></tr>
@@ -119,7 +128,71 @@ Public Attributes</h2></td></tr>
 struct Lightweight::HasManyThrough&lt; ReferencedRecordT, ThroughSpec, TheOwnerSelector, TheReferencedSelector &gt;::Loader</div><p>Carries the deferred loads, installed by the <a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html" title="Main API for mapping records to and from the database using high level C++ syntax.">DataMapper</a>. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html#l00220">220</a> of file <a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html">HasManyThrough.hpp</a>.</p>
-</div><h2 class="groupheader">Member Data Documentation</h2>
+</div><h2 class="groupheader">Member Function Documentation</h2>
+<a id="af1188b12d291d4a4a3507b5123a3f9ab" name="af1188b12d291d4a4a3507b5123a3f9ab"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af1188b12d291d4a4a3507b5123a3f9ab">&#9670;&#160;</a></span>operator&lt;=&gt;()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename ReferencedRecordT , typename ThroughSpec , auto TheOwnerSelector = AutoDetectRelation, auto TheReferencedSelector = AutoDetectRelation&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::weak_ordering <a class="el" href="../../de/d73/classLightweight_1_1HasManyThrough.html">Lightweight::HasManyThrough</a>&lt; ReferencedRecordT, ThroughSpec, TheOwnerSelector, TheReferencedSelector &gt;::Loader::operator&lt;=&gt; </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html">Loader</a> const &amp;&#160;</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Loaders carry no comparable state of their own, so any two are considered equivalent. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html#l00230">230</a> of file <a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html">HasManyThrough.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a7ddfc3d9c3436744590c8290bc3e3caf" name="a7ddfc3d9c3436744590c8290bc3e3caf"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7ddfc3d9c3436744590c8290bc3e3caf">&#9670;&#160;</a></span>operator==()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename ReferencedRecordT , typename ThroughSpec , auto TheOwnerSelector = AutoDetectRelation, auto TheReferencedSelector = AutoDetectRelation&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool <a class="el" href="../../de/d73/classLightweight_1_1HasManyThrough.html">Lightweight::HasManyThrough</a>&lt; ReferencedRecordT, ThroughSpec, TheOwnerSelector, TheReferencedSelector &gt;::Loader::operator== </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html">Loader</a> const &amp;&#160;</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Loaders carry no comparable state of their own, so any two compare equal. Without this operator the defaulted comparison of the enclosing class is deleted. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html#l00237">237</a> of file <a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html">HasManyThrough.hpp</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">Member Data Documentation</h2>
 <a id="a5c2d91b5ef4a25da02e515400ae703ed" name="a5c2d91b5ef4a25da02e515400ae703ed"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a5c2d91b5ef4a25da02e515400ae703ed">&#9670;&#160;</a></span>count</h2>
 
@@ -180,7 +253,7 @@ template&lt;typename ReferencedRecordT , typename ThroughSpec , auto TheOwnerSel
 
 <p class="definition">Definition at line <a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html#l00227">227</a> of file <a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html">HasManyThrough.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html#l00253">Lightweight::HasManyThrough&lt; ReferencedRecordT, ThroughSpec, TheOwnerSelector, TheReferencedSelector &gt;::Each()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../da/daf/HasManyThrough_8hpp_source.html#l00266">Lightweight::HasManyThrough&lt; ReferencedRecordT, ThroughSpec, TheOwnerSelector, TheReferencedSelector &gt;::Each()</a>.</p>
 
 </div>
 </div>

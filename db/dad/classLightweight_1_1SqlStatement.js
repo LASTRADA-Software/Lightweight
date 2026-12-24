@@ -46,6 +46,8 @@ var classLightweight_1_1SqlStatement =
     [ "ExecuteDirectScalar", "db/dad/classLightweight_1_1SqlStatement.html#a2f51e2e203c890b25312deadcad244b1", null ],
     [ "ExecuteDirectScalar", "db/dad/classLightweight_1_1SqlStatement.html#a1dbd5345afd309378028c7ea6f455666", null ],
     [ "LastInsertId", "db/dad/classLightweight_1_1SqlStatement.html#a34c08cddca600ab42f61f92c3bef7d1a", null ],
+    [ "FetchRowOfResult", "db/dad/classLightweight_1_1SqlStatement.html#add5c76d300063fbc965f632ebb39be96", null ],
+    [ "NextResult", "db/dad/classLightweight_1_1SqlStatement.html#ab8ccb5bbe078fc5e78d8a65f8c07da5b", null ],
     [ "ConsumePendingResults", "db/dad/classLightweight_1_1SqlStatement.html#a705b446509914d24e38602cf36ab56af", null ],
     [ "VisitDriver", "db/dad/classLightweight_1_1SqlStatement.html#a5826872839a5c3bbd53d6985c61cb932", null ],
     [ "VisitDriver", "db/dad/classLightweight_1_1SqlStatement.html#a2c26246da595f4800358e323105fe55b", null ],

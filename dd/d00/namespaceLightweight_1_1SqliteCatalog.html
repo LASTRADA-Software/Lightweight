@@ -117,11 +117,6 @@ Variables</h2></td></tr>
 <tr class="memitem:abbc89aa048308c9337cb5bdc28aff9e4" id="r_abbc89aa048308c9337cb5bdc28aff9e4"><td class="memItemLeft" align="right" valign="top">constexpr auto&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#abbc89aa048308c9337cb5bdc28aff9e4">Columns</a></td></tr>
 <tr class="memdesc:abbc89aa048308c9337cb5bdc28aff9e4"><td class="mdescLeft">&#160;</td><td class="mdescRight">The columns of a table, without generated columns (hidden &lt;&gt; 0).  <br /></td></tr>
 <tr class="separator:abbc89aa048308c9337cb5bdc28aff9e4"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a80a0da19330fd1121b438bb52336cb52" id="r_a80a0da19330fd1121b438bb52336cb52"><td class="memItemLeft" align="right" valign="top">constexpr auto&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a80a0da19330fd1121b438bb52336cb52">Statistics</a></td></tr>
-<tr class="separator:a80a0da19330fd1121b438bb52336cb52"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a42e39f6275db0e62dc55c39773de24f2" id="r_a42e39f6275db0e62dc55c39773de24f2"><td class="memItemLeft" align="right" valign="top">constexpr auto&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a42e39f6275db0e62dc55c39773de24f2">UniqueStatistics</a></td></tr>
-<tr class="memdesc:a42e39f6275db0e62dc55c39773de24f2"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a80a0da19330fd1121b438bb52336cb52">Statistics</a>, unique indexes only.  <br /></td></tr>
-<tr class="separator:a42e39f6275db0e62dc55c39773de24f2"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:aa01774391ed22f9e139b0566db3b7b69" id="r_aa01774391ed22f9e139b0566db3b7b69"><td class="memItemLeft" align="right" valign="top">constexpr auto&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#aa01774391ed22f9e139b0566db3b7b69">ForeignKeysTo</a></td></tr>
 <tr class="separator:aa01774391ed22f9e139b0566db3b7b69"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a04418376d33e81db595759f0ee728986" id="r_a04418376d33e81db595759f0ee728986"><td class="memItemLeft" align="right" valign="top">constexpr auto&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a04418376d33e81db595759f0ee728986">PrimaryKeyColumns</a></td></tr>
@@ -159,7 +154,7 @@ Variables</h2></td></tr>
 
 <p>The schema read when none is named: <code>main</code>, so that a temporary table shadows no table of it. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00028">28</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00029">29</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -187,7 +182,7 @@ Variables</h2></td></tr>
 <div class="line"><span class="stringliteral">    }</span></div>
 </div><!-- fragment --><p>The tables of the schema's <code>sqlite_schema</code> (its own internal tables included, as the SQLite ODBC driver lists them; views not), in the order they were created. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00032">32</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00033">33</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -216,7 +211,7 @@ Variables</h2></td></tr>
 </div><!-- fragment -->
 <p>As <a class="el" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#aa525c164326188dd51662b34e6463d7f">Tables</a>, narrowed to the names matching a LIKE pattern (case-insensitive, as SQLite's LIKE is). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00037">37</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00038">38</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -245,7 +240,7 @@ Variables</h2></td></tr>
 <div class="line"><span class="stringliteral">                           R</span><span class="stringliteral">&quot;( AND NOT EXISTS (SELECT 1 FROM pragma_database_list WHERE &quot;name&quot; = &#39;temp&#39;))&quot; }</span></div>
 </div><!-- fragment --><p>The schema of a name (case-insensitively) when the connection has one: <code>main</code>, <code>temp</code> or an attached database's. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00043">43</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00044">44</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -271,7 +266,7 @@ Variables</h2></td></tr>
 
 <p>The escape character of <a class="el" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a380631c3be74a4b7a65db545e7f28dbb">TablesLike</a>'s pattern. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00049">49</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00050">50</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -301,77 +296,7 @@ Variables</h2></td></tr>
 </div><!-- fragment -->
 <p>The columns of a table, without generated columns (hidden &lt;&gt; 0). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00052">52</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
-
-</div>
-</div>
-<a id="a80a0da19330fd1121b438bb52336cb52" name="a80a0da19330fd1121b438bb52336cb52"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a80a0da19330fd1121b438bb52336cb52">&#9670;&#160;</a></span>Statistics</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">constexpr auto Lightweight::SqliteCatalog::Statistics</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">constexpr</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-<b>Initial value:</b><div class="fragment"><div class="line">= std::string_view {</div>
-<div class="line">        R<span class="stringliteral">&quot;(SELECT NULL, NULL, ?1, NOT &quot;il&quot;.&quot;unique&quot;, NULL, &quot;il&quot;.&quot;name&quot;, 3, &quot;ii&quot;.&quot;seqno&quot; + 1, &quot;ii&quot;.&quot;name&quot;,)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( NULL, NULL, NULL, NULL FROM pragma_index_list(?1, ?2) AS &quot;il&quot;, pragma_index_info(&quot;il&quot;.&quot;name&quot;, ?2) AS &quot;ii&quot;)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( UNION ALL SELECT NULL, NULL, ?1, 0, NULL, &#39;sqlite_autoindex_0&#39;, 3, 1, &quot;ti&quot;.&quot;name&quot;, NULL, NULL, NULL, NULL)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( FROM pragma_table_info(?1, ?2) AS &quot;ti&quot; WHERE &quot;ti&quot;.&quot;pk&quot; = 1)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( AND (SELECT count(*) FROM pragma_table_info(?1, ?2) WHERE &quot;pk&quot; &gt; 0) = 1)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( AND NOT EXISTS (SELECT 1 FROM pragma_index_list(?1, ?2) WHERE &quot;origin&quot; = &#39;pk&#39;))&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( ORDER BY 6, 8)&quot;</span></div>
-<div class="line"><span class="stringliteral">    }</span></div>
-</div><!-- fragment --><p>The columns of every index of a table, in SQLStatistics' layout; an expression's COLUMN_NAME is NULL. A table whose primary key is its rowid (an INTEGER PRIMARY KEY) has no index for it: its key is listed as the unique index <code>sqlite_autoindex_0</code>, the name the SQLite ODBC driver gives it (no user index can have it). </p>
-
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00060">60</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
-
-</div>
-</div>
-<a id="a42e39f6275db0e62dc55c39773de24f2" name="a42e39f6275db0e62dc55c39773de24f2"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a42e39f6275db0e62dc55c39773de24f2">&#9670;&#160;</a></span>UniqueStatistics</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">constexpr auto Lightweight::SqliteCatalog::UniqueStatistics</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">constexpr</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-<b>Initial value:</b><div class="fragment"><div class="line">= std::string_view {</div>
-<div class="line">        R<span class="stringliteral">&quot;(SELECT NULL, NULL, ?1, NOT &quot;il&quot;.&quot;unique&quot;, NULL, &quot;il&quot;.&quot;name&quot;, 3, &quot;ii&quot;.&quot;seqno&quot; + 1, &quot;ii&quot;.&quot;name&quot;,)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( NULL, NULL, NULL, NULL FROM pragma_index_list(?1, ?2) AS &quot;il&quot;, pragma_index_info(&quot;il&quot;.&quot;name&quot;, ?2) AS &quot;ii&quot;)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( WHERE &quot;il&quot;.&quot;unique&quot;)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( UNION ALL SELECT NULL, NULL, ?1, 0, NULL, &#39;sqlite_autoindex_0&#39;, 3, 1, &quot;ti&quot;.&quot;name&quot;, NULL, NULL, NULL, NULL)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( FROM pragma_table_info(?1, ?2) AS &quot;ti&quot; WHERE &quot;ti&quot;.&quot;pk&quot; = 1)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( AND (SELECT count(*) FROM pragma_table_info(?1, ?2) WHERE &quot;pk&quot; &gt; 0) = 1)&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( AND NOT EXISTS (SELECT 1 FROM pragma_index_list(?1, ?2) WHERE &quot;origin&quot; = &#39;pk&#39;))&quot;</span></div>
-<div class="line"><span class="stringliteral">        R</span><span class="stringliteral">&quot;( ORDER BY 6, 8)&quot;</span></div>
-<div class="line"><span class="stringliteral">    }</span></div>
-</div><!-- fragment -->
-<p>As <a class="el" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a80a0da19330fd1121b438bb52336cb52">Statistics</a>, unique indexes only. </p>
-
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00071">71</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00053">53</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -409,7 +334,7 @@ Variables</h2></td></tr>
 <div class="line"><span class="stringliteral">    }</span></div>
 </div><!-- fragment --><p>The foreign keys of every table that reference one table, in SQLForeignKeys' layout. A constraint without a column list references the primary key of its table; its UPDATE_RULE and DELETE_RULE are ODBC's codes of the actions (CASCADE 0, RESTRICT 1, SET NULL 2, NO ACTION 3, SET DEFAULT 4), DEFERRABILITY "not deferrable" (7). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00085">85</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00061">61</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -437,7 +362,7 @@ Variables</h2></td></tr>
 </div><!-- fragment -->
 <p>The columns of a table with their position in its primary key, as <code>PRAGMA</code> table_info lists them. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00100">100</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00076">76</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -466,7 +391,7 @@ Variables</h2></td></tr>
 </div><!-- fragment -->
 <p>The foreign keys of a table, as <code>PRAGMA</code> foreign_key_list lists them. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00104">104</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00080">80</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -496,27 +421,23 @@ Variables</h2></td></tr>
 <div class="line">        .tablesLike = <a class="code hl_variable" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a380631c3be74a4b7a65db545e7f28dbb">TablesLike</a>,</div>
 <div class="line">        .searchPatternEscape = <a class="code hl_variable" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#ab99cb4a9217c85067d8f7f86061ef8cc">SearchPatternEscape</a>,</div>
 <div class="line">        .columns = <a class="code hl_variable" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#abbc89aa048308c9337cb5bdc28aff9e4">Columns</a>,</div>
-<div class="line">        .statistics = <a class="code hl_variable" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a80a0da19330fd1121b438bb52336cb52">Statistics</a>,</div>
-<div class="line">        .uniqueStatistics = <a class="code hl_variable" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a42e39f6275db0e62dc55c39773de24f2">UniqueStatistics</a>,</div>
 <div class="line">        .foreignKeysTo = <a class="code hl_variable" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#aa01774391ed22f9e139b0566db3b7b69">ForeignKeysTo</a>,</div>
 <div class="line">        .primaryKeyColumns = <a class="code hl_variable" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a04418376d33e81db595759f0ee728986">PrimaryKeyColumns</a>,</div>
 <div class="line">        .outgoingForeignKeys = <a class="code hl_variable" href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#af4633718a1c91fc2a72e01436485f7c4">OutgoingForeignKeys</a>,</div>
 <div class="line">    }</div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_a04418376d33e81db595759f0ee728986"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a04418376d33e81db595759f0ee728986">Lightweight::SqliteCatalog::PrimaryKeyColumns</a></div><div class="ttdeci">constexpr auto PrimaryKeyColumns</div><div class="ttdoc">The columns of a table with their position in its primary key, as PRAGMA table_info lists them.</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00100">SQLiteFormatter.hpp:100</a></div></div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_a380631c3be74a4b7a65db545e7f28dbb"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a380631c3be74a4b7a65db545e7f28dbb">Lightweight::SqliteCatalog::TablesLike</a></div><div class="ttdeci">constexpr auto TablesLike</div><div class="ttdoc">As Tables, narrowed to the names matching a LIKE pattern (case-insensitive, as SQLite's LIKE is).</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00037">SQLiteFormatter.hpp:37</a></div></div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_a42e39f6275db0e62dc55c39773de24f2"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a42e39f6275db0e62dc55c39773de24f2">Lightweight::SqliteCatalog::UniqueStatistics</a></div><div class="ttdeci">constexpr auto UniqueStatistics</div><div class="ttdoc">As Statistics, unique indexes only.</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00071">SQLiteFormatter.hpp:71</a></div></div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_a76ff03bb56b9617a8dc1ecdb06cd78ab"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a76ff03bb56b9617a8dc1ecdb06cd78ab">Lightweight::SqliteCatalog::SchemaNamed</a></div><div class="ttdeci">constexpr auto SchemaNamed</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00043">SQLiteFormatter.hpp:43</a></div></div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_a80a0da19330fd1121b438bb52336cb52"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a80a0da19330fd1121b438bb52336cb52">Lightweight::SqliteCatalog::Statistics</a></div><div class="ttdeci">constexpr auto Statistics</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00060">SQLiteFormatter.hpp:60</a></div></div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_aa01774391ed22f9e139b0566db3b7b69"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#aa01774391ed22f9e139b0566db3b7b69">Lightweight::SqliteCatalog::ForeignKeysTo</a></div><div class="ttdeci">constexpr auto ForeignKeysTo</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00085">SQLiteFormatter.hpp:85</a></div></div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_aa525c164326188dd51662b34e6463d7f"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#aa525c164326188dd51662b34e6463d7f">Lightweight::SqliteCatalog::Tables</a></div><div class="ttdeci">constexpr auto Tables</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00032">SQLiteFormatter.hpp:32</a></div></div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_ab99cb4a9217c85067d8f7f86061ef8cc"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#ab99cb4a9217c85067d8f7f86061ef8cc">Lightweight::SqliteCatalog::SearchPatternEscape</a></div><div class="ttdeci">constexpr auto SearchPatternEscape</div><div class="ttdoc">The escape character of TablesLike's pattern.</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00049">SQLiteFormatter.hpp:49</a></div></div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_abbc89aa048308c9337cb5bdc28aff9e4"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#abbc89aa048308c9337cb5bdc28aff9e4">Lightweight::SqliteCatalog::Columns</a></div><div class="ttdeci">constexpr auto Columns</div><div class="ttdoc">The columns of a table, without generated columns (hidden &lt;&gt; 0).</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00052">SQLiteFormatter.hpp:52</a></div></div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_ae0852a07e45c1ebfac562c72836061df"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#ae0852a07e45c1ebfac562c72836061df">Lightweight::SqliteCatalog::DefaultSchema</a></div><div class="ttdeci">constexpr auto DefaultSchema</div><div class="ttdoc">The schema read when none is named: main, so that a temporary table shadows no table of it.</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00028">SQLiteFormatter.hpp:28</a></div></div>
-<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_af4633718a1c91fc2a72e01436485f7c4"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#af4633718a1c91fc2a72e01436485f7c4">Lightweight::SqliteCatalog::OutgoingForeignKeys</a></div><div class="ttdeci">constexpr auto OutgoingForeignKeys</div><div class="ttdoc">The foreign keys of a table, as PRAGMA foreign_key_list lists them.</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00104">SQLiteFormatter.hpp:104</a></div></div>
+<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_a04418376d33e81db595759f0ee728986"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a04418376d33e81db595759f0ee728986">Lightweight::SqliteCatalog::PrimaryKeyColumns</a></div><div class="ttdeci">constexpr auto PrimaryKeyColumns</div><div class="ttdoc">The columns of a table with their position in its primary key, as PRAGMA table_info lists them.</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00076">SQLiteFormatter.hpp:76</a></div></div>
+<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_a380631c3be74a4b7a65db545e7f28dbb"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a380631c3be74a4b7a65db545e7f28dbb">Lightweight::SqliteCatalog::TablesLike</a></div><div class="ttdeci">constexpr auto TablesLike</div><div class="ttdoc">As Tables, narrowed to the names matching a LIKE pattern (case-insensitive, as SQLite's LIKE is).</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00038">SQLiteFormatter.hpp:38</a></div></div>
+<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_a76ff03bb56b9617a8dc1ecdb06cd78ab"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#a76ff03bb56b9617a8dc1ecdb06cd78ab">Lightweight::SqliteCatalog::SchemaNamed</a></div><div class="ttdeci">constexpr auto SchemaNamed</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00044">SQLiteFormatter.hpp:44</a></div></div>
+<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_aa01774391ed22f9e139b0566db3b7b69"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#aa01774391ed22f9e139b0566db3b7b69">Lightweight::SqliteCatalog::ForeignKeysTo</a></div><div class="ttdeci">constexpr auto ForeignKeysTo</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00061">SQLiteFormatter.hpp:61</a></div></div>
+<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_aa525c164326188dd51662b34e6463d7f"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#aa525c164326188dd51662b34e6463d7f">Lightweight::SqliteCatalog::Tables</a></div><div class="ttdeci">constexpr auto Tables</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00033">SQLiteFormatter.hpp:33</a></div></div>
+<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_ab99cb4a9217c85067d8f7f86061ef8cc"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#ab99cb4a9217c85067d8f7f86061ef8cc">Lightweight::SqliteCatalog::SearchPatternEscape</a></div><div class="ttdeci">constexpr auto SearchPatternEscape</div><div class="ttdoc">The escape character of TablesLike's pattern.</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00050">SQLiteFormatter.hpp:50</a></div></div>
+<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_abbc89aa048308c9337cb5bdc28aff9e4"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#abbc89aa048308c9337cb5bdc28aff9e4">Lightweight::SqliteCatalog::Columns</a></div><div class="ttdeci">constexpr auto Columns</div><div class="ttdoc">The columns of a table, without generated columns (hidden &lt;&gt; 0).</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00053">SQLiteFormatter.hpp:53</a></div></div>
+<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_ae0852a07e45c1ebfac562c72836061df"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#ae0852a07e45c1ebfac562c72836061df">Lightweight::SqliteCatalog::DefaultSchema</a></div><div class="ttdeci">constexpr auto DefaultSchema</div><div class="ttdoc">The schema read when none is named: main, so that a temporary table shadows no table of it.</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00029">SQLiteFormatter.hpp:29</a></div></div>
+<div class="ttc" id="anamespaceLightweight_1_1SqliteCatalog_html_af4633718a1c91fc2a72e01436485f7c4"><div class="ttname"><a href="../../dd/d00/namespaceLightweight_1_1SqliteCatalog.html#af4633718a1c91fc2a72e01436485f7c4">Lightweight::SqliteCatalog::OutgoingForeignKeys</a></div><div class="ttdeci">constexpr auto OutgoingForeignKeys</div><div class="ttdoc">The foreign keys of a table, as PRAGMA foreign_key_list lists them.</div><div class="ttdef"><b>Definition</b> <a href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00080">SQLiteFormatter.hpp:80</a></div></div>
 </div><!-- fragment -->
 <p>The whole SQL catalog. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00109">109</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html#l00085">85</a> of file <a class="el" href="../../da/d62/SQLiteFormatter_8hpp_source.html">SQLiteFormatter.hpp</a>.</p>
 
 </div>
 </div>

@@ -8,7 +8,7 @@ var group__DataMapper =
     [ "Lightweight::HasDescription", "d2/d93/conceptLightweight_1_1HasDescription.html", null ],
     [ "Lightweight::BelongsTo< TheReferencedField, ColumnNameOverrideString, Nullable >", "d0/df7/classLightweight_1_1BelongsTo.html", [
       [ "Loader", "dd/d4c/structLightweight_1_1BelongsTo_1_1Loader.html", [
-        [ "loadReference", "dd/d4c/structLightweight_1_1BelongsTo_1_1Loader.html#af2c25ae2649b898e5c65ce63c811ad1d", null ]
+        [ "loadReference", "dd/d4c/structLightweight_1_1BelongsTo_1_1Loader.html#ae3a342d982b0b6a0a8735bda7ba79b20", null ]
       ] ],
       [ "ReferencedRecord", "d0/df7/classLightweight_1_1BelongsTo.html#ae3deecf75fdd98c06884f76ce07f077b", null ],
       [ "BaseType", "d0/df7/classLightweight_1_1BelongsTo.html#a1ea1e35fcc93942ed865c095b0546be9", null ],
@@ -36,6 +36,7 @@ var group__DataMapper =
       [ "LoadedRecord", "d0/df7/classLightweight_1_1BelongsTo.html#a52d72c4ac5bf57ac483a0f9c2679d139", null ],
       [ "LoadedRecord", "d0/df7/classLightweight_1_1BelongsTo.html#a9f20fdf9efc9192e1d34ba828fdd8d4b", null ],
       [ "EmplaceRecord", "d0/df7/classLightweight_1_1BelongsTo.html#a21f8ee040039eae60a398ebb2864a7f7", null ],
+      [ "Unload", "d0/df7/classLightweight_1_1BelongsTo.html#aad91a7c8e99b5ccba18d9bdde1224988", null ],
       [ "AdoptFetchedRecord", "d0/df7/classLightweight_1_1BelongsTo.html#a07472abfd8c6bcd51dc60e7970be3c45", null ],
       [ "BindOutputColumn", "d0/df7/classLightweight_1_1BelongsTo.html#a4dafc78e53ceb7489edb9f59976bc347", null ],
       [ "operator<=>", "d0/df7/classLightweight_1_1BelongsTo.html#a1723d02f7e1d3be3ee1e77d9ac5ae167", null ],
@@ -104,7 +105,7 @@ var group__DataMapper =
       [ "Query", "de/d61/classLightweight_1_1DataMapper.html#a2b2b5b2f4bc610b6a8f518ce88a6e485", null ],
       [ "Update", "de/d61/classLightweight_1_1DataMapper.html#ac05404e9ac572f44c6a312db5a75e814", null ],
       [ "UpdateAll", "de/d61/classLightweight_1_1DataMapper.html#a489a4e560de6cc475eec66252d6412bd", null ],
-      [ "Delete", "de/d61/classLightweight_1_1DataMapper.html#a708db890dfc02b9ad4183ee9c7ea2512", null ],
+      [ "Delete", "de/d61/classLightweight_1_1DataMapper.html#a31d08284092be96194bea7b62feb93ae", null ],
       [ "FromTable", "de/d61/classLightweight_1_1DataMapper.html#ac0e2e432c3ad94048fb407883f4dd64d", null ],
       [ "IsModified", "de/d61/classLightweight_1_1DataMapper.html#a14f4830a73bb932956d1d66f8f1ef69f", null ],
       [ "SetModifiedState", "de/d61/classLightweight_1_1DataMapper.html#a488bd29dff332905ebd7975e16b095dc", null ],
@@ -114,7 +115,7 @@ var group__DataMapper =
       [ "CreateAsync", "de/d61/classLightweight_1_1DataMapper.html#ab12c2b64f36fba895858da2ea17ed584", null ],
       [ "QuerySingleAsync", "de/d61/classLightweight_1_1DataMapper.html#a491f414bc1e2179dd7bad850142a2c89", null ],
       [ "UpdateAsync", "de/d61/classLightweight_1_1DataMapper.html#a49a09de3ddac27a67a854688b0b506bc", null ],
-      [ "DeleteAsync", "de/d61/classLightweight_1_1DataMapper.html#ae9f72ee83df78eb1423f84d4ab4088fc", null ],
+      [ "DeleteAsync", "de/d61/classLightweight_1_1DataMapper.html#a878c222871ad6ece4a0fffe2d54769c5", null ],
       [ "LoadRelationsAsync", "de/d61/classLightweight_1_1DataMapper.html#a1c49ec5976087ab4899eb8d2b3c534b3", null ],
       [ "Query", "de/d61/classLightweight_1_1DataMapper.html#a12eb981abeb0a4754aafb1e3050db3d9", null ],
       [ "SetId", "de/d61/classLightweight_1_1DataMapper.html#a26cf5a8f4f6f3cf5840bb6fe6974e168", null ],
@@ -153,6 +154,7 @@ var group__DataMapper =
     [ "Lightweight::HasMany< OtherRecord, TheInverseSelector >", "da/df4/classLightweight_1_1HasMany.html", [
       [ "Loader", "dd/d27/structLightweight_1_1HasMany_1_1Loader.html", [
         [ "operator<=>", "dd/d27/structLightweight_1_1HasMany_1_1Loader.html#a0d597628213e2b9f84a1ec69e477524c", null ],
+        [ "operator==", "dd/d27/structLightweight_1_1HasMany_1_1Loader.html#a4f7e5f3940aa3d5e7d635d5cba267338", null ],
         [ "count", "dd/d27/structLightweight_1_1HasMany_1_1Loader.html#ac87f69b7547f04809682e2f312948170", null ],
         [ "all", "dd/d27/structLightweight_1_1HasMany_1_1Loader.html#aaabe04603600df384d30d62563315d4f", null ],
         [ "each", "dd/d27/structLightweight_1_1HasMany_1_1Loader.html#a828c208745939b09132570ee08cca7e1", null ]
@@ -184,6 +186,8 @@ var group__DataMapper =
     ] ],
     [ "Lightweight::HasManyThrough< ReferencedRecordT, ThroughSpec, TheOwnerSelector, TheReferencedSelector >", "de/d73/classLightweight_1_1HasManyThrough.html", [
       [ "Loader", "d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html", [
+        [ "operator<=>", "d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html#af1188b12d291d4a4a3507b5123a3f9ab", null ],
+        [ "operator==", "d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html#a7ddfc3d9c3436744590c8290bc3e3caf", null ],
         [ "count", "d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html#a5c2d91b5ef4a25da02e515400ae703ed", null ],
         [ "all", "d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html#a7da6ad55333f58bf876b528fc198f17c", null ],
         [ "each", "d8/da3/structLightweight_1_1HasManyThrough_1_1Loader.html#a271f03f5d1792935cf231fda72654e22", null ]
@@ -214,6 +218,8 @@ var group__DataMapper =
     ] ],
     [ "Lightweight::HasOneThrough< OtherTable, ThroughSpec, TheOwnerSelector, TheThroughSelector >", "df/d63/classLightweight_1_1HasOneThrough.html", [
       [ "Loader", "d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html", [
+        [ "operator<=>", "d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html#ac87322c595ff919665f601d54e9905a7", null ],
+        [ "operator==", "d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html#ad33a1d9a8de573f8b74843909e774eb2", null ],
         [ "loadReference", "d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html#ad65df696cad90aee8fb46aff1515a587", null ]
       ] ],
       [ "ThroughRecord", "df/d63/classLightweight_1_1HasOneThrough.html#ae099c15e7beb285410872fc7c08be768", null ],

@@ -55,6 +55,7 @@ var Dispatch_8hpp =
     [ "Commit", "d7/d9b/Dispatch_8hpp.html#a831401c81f5fb95b569ec031f5a33252", null ],
     [ "Rollback", "d7/d9b/Dispatch_8hpp.html#ac7d3cbdc420d94aef5d9ea325d3e39ca", null ],
     [ "SetIsolation", "d7/d9b/Dispatch_8hpp.html#a54ab538029c89b21c4e62ea82bdb15b5", null ],
+    [ "Isolation", "d7/d9b/Dispatch_8hpp.html#a8f9b5f398fdf26c30b66751fa811a2a5", null ],
     [ "RollbackOpenTransaction", "d7/d9b/Dispatch_8hpp.html#a6aa8e4ae12919f2dbed1b9959e04a618", null ],
     [ "SearchPatternEscape", "d7/d9b/Dispatch_8hpp.html#a82aaa9ba5e7121fca3d14d01e639394d", null ],
     [ "RebindsDriverFor", "d7/d9b/Dispatch_8hpp.html#a673dceb55514d384c5823d1f6bd6038f", null ],

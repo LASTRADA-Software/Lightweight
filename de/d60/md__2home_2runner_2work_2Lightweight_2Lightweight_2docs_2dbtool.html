@@ -305,7 +305,7 @@ new-migration &lt;TITLE&gt;</h2>
 <div class="line">    <span class="comment">// Remove the line below once `plan` is used. See docs/sql-migrations.md.</span></div>
 <div class="line">    <span class="keyword">static_cast&lt;</span><span class="keywordtype">void</span><span class="keyword">&gt;</span>(plan);</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_ga41dacd6fabd65f95ca0dfb209e7d187e"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga41dacd6fabd65f95ca0dfb209e7d187e">LIGHTWEIGHT_SQL_MIGRATION</a></div><div class="ttdeci">#define LIGHTWEIGHT_SQL_MIGRATION(timestamp, description)</div><div class="ttdoc">Creates a new migration.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01606">SqlMigration.hpp:1606</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga41dacd6fabd65f95ca0dfb209e7d187e"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga41dacd6fabd65f95ca0dfb209e7d187e">LIGHTWEIGHT_SQL_MIGRATION</a></div><div class="ttdeci">#define LIGHTWEIGHT_SQL_MIGRATION(timestamp, description)</div><div class="ttdoc">Creates a new migration.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01620">SqlMigration.hpp:1620</a></div></div>
 </div><!-- fragment --><ul>
 <li>The timestamp is the current time in <b>UTC</b>, so developers in different time zones sort consistently. When a file in the target directory already starts with that timestamp or a later one, the new timestamp is one second after the latest of them: timestamps stay unique and increasing there.</li>
 <li>The file goes into the current directory, or into <code>--output-dir</code>, which must exist. It is a plain source file: add it to your plugin's build yourself, and keep <code><a class="el" href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN()</a></code> in exactly one source file of the plugin (see <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#plugin-system">Plugin System</a>).</li>
@@ -319,6 +319,9 @@ migrate</h2>
 <div class="fragment"><div class="line">dbtool migrate --connection-string &quot;DRIVER=SQLite3;Database=test.db&quot;</div>
 </div><!-- fragment --><p>Use <code>--dry-run</code> to preview SQL without executing:</p>
 <div class="fragment"><div class="line">dbtool migrate --dry-run --connection-string &quot;...&quot;</div>
+</div><!-- fragment --><p>Only the SQL and its comments go to stdout; everything else, such as the plugins that are loaded, goes to stderr. So <code>dbtool migrate --dry-run &gt; plan.sql</code> writes a file that a database shell can run.</p>
+<p>Use <code>--up-to &lt;TIMESTAMP&gt;</code> to stop after the migration of that timestamp:</p>
+<div class="fragment"><div class="line">dbtool migrate --up-to 20260126120000</div>
 </div><!-- fragment --><p>Plugins may register <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#optional-pre-migrate-steps">pre-migrate steps</a> that run before the first migration.</p>
 <p>On success, <code>migrate</code> prints a status summary (registered, applied, pending, latest release, checksum verdict) so you can confirm the database's current state in a single command. If there are no pending migrations, it explicitly reports that the database is already up to date instead of <code>"Applied 0 migrations."</code>.</p>
 <h3><a class="anchor" id="backup-requirement"></a>
@@ -414,7 +417,7 @@ rollback &lt;TIMESTAMP&gt;</h2>
 rollback-to &lt;TIMESTAMP&gt;</h2>
 <p>Rollback all migrations applied after the specified timestamp:</p>
 <div class="fragment"><div class="line">dbtool rollback-to 20260101000000</div>
-</div><!-- fragment --><p>The target migration itself is NOT reverted.</p>
+</div><!-- fragment --><p>The target migration itself is NOT reverted. A migration that another applied migration depends on is not reverted before that one: the command stops with an error when the dependent migration would stay.</p>
 <h2><a class="anchor" id="mark-applied-timestamp"></a>
 mark-applied &lt;TIMESTAMP&gt;</h2>
 <p>Mark a migration as applied without executing its SQL:</p>
@@ -428,6 +431,7 @@ rollback-to-release &lt;VERSION&gt;</h2>
 <p>Rolls back every migration applied after the named release:</p>
 <div class="fragment"><div class="line">dbtool rollback-to-release 1.0.0</div>
 </div><!-- fragment --><p>The release's own migrations are kept; only what came after is reverted.</p>
+<p><code>rollback</code>, <code>rollback-to</code>, <code>rollback-to-release</code>, <code>mark-applied</code>, <code>apply</code> and <code>exec</code> have no preview, so they refuse <code>--dry-run</code>.</p>
 <h2><a class="anchor" id="releases"></a>
 releases</h2>
 <p>Lists the releases declared by the registered migrations, with each one's migration count and whether it is fully applied:</p>
@@ -474,7 +478,8 @@ exec &lt;QUERY&gt;</h2>
 </div><!-- fragment --><p>Pass <code>-</code> as the argument, or omit it entirely, to read the query from stdin:</p>
 <div class="fragment"><div class="line">echo &quot;SELECT * FROM Users WHERE id = 1&quot; | dbtool exec -</div>
 <div class="line">dbtool exec &lt; query.sql</div>
-</div><!-- fragment --><h2><a class="anchor" id="list-profiles"></a>
+</div><!-- fragment --><p>A text with several statements prints every result set and row count, and the command fails when any of the statements does.</p>
+<h2><a class="anchor" id="list-profiles"></a>
 list-profiles</h2>
 <p>Lists the profiles defined in the configuration file (see <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#configuration">Configuration</a>):</p>
 <div class="fragment"><div class="line">dbtool list-profiles</div>
@@ -495,7 +500,7 @@ add-profile</h2>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><code>--connection-string &lt;STR&gt;</code> / <code>--dsn &lt;DSN&gt;</code>   </td><td class="markdownTableBodyNone">Exactly one is required. A <code>PWD=</code> inside the connection string is moved into the encrypted <code>password</code> field    </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><code>--uid &lt;UID&gt;</code>   </td><td class="markdownTableBodyNone">User name for a DSN profile    </td></tr>
+<td class="markdownTableBodyNone"><code>--uid &lt;UID&gt;</code>   </td><td class="markdownTableBodyNone">User name, also for a connection string that has no <code>UID</code>    </td></tr>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><code>--schema &lt;S&gt;</code>, <code>--plugins-dir &lt;DIR&gt;</code>, <code>--backup-dir &lt;DIR&gt;</code>   </td><td class="markdownTableBodyNone">Stored on the profile (<code>--backup-dir</code> becomes its <code>backupDir</code>). A relative directory is made absolute against the current directory before it is written, since relative values in <code>dbtool.yml</code> resolve against that file's directory    </td></tr>
 <tr class="markdownTableRowOdd">
@@ -512,7 +517,8 @@ resolve-secret &lt;REF&gt;</h2>
 <div class="fragment"><div class="line">dbtool resolve-secret env:DB_PASSWORD</div>
 <div class="line">dbtool resolve-secret file:/run/secrets/db_password</div>
 <div class="line">dbtool resolve-secret stdin:</div>
-</div><!-- fragment --><p>This is a debugging aid for configuration: it lets you confirm that a <code>env:</code> / <code>file:</code> / <code>stdin:</code> reference in a profile resolves to what you expect, before a connection failure sends you looking in the wrong place.</p>
+</div><!-- fragment --><p><code>file:</code> followed by an absolute path reads that file, as container platforms mount secrets: its whole content without the line break at its end. <code>file:</code> followed by anything else looks that name up as a key in the per-user credentials file. A user without a home directory has no credentials file; none is read from the working directory.</p>
+<p>This is a debugging aid for configuration: it lets you confirm that a <code>env:</code> / <code>file:</code> / <code>stdin:</code> reference in a profile resolves to what you expect, before a connection failure sends you looking in the wrong place.</p>
 <h1><a class="anchor" id="backup--restore"></a>
 Backup &amp; Restore</h1>
 <h2><a class="anchor" id="backup"></a>
@@ -551,6 +557,8 @@ backup</h2>
 <blockquote class="doxtable">
 <p>&zwj;<b>SQL Server and PostgreSQL without <code>--schema</code>:</b> the backup reads the tables of every schema but records none of them, and a restore puts every table into one schema. Tables of the same name in different schemas are refused: the backup stops and names them. For a database whose tables span several schemas, use <code>--all-schemas</code> or <code>--schema a,b</code>. </p>
 </blockquote>
+<p><b>A failed backup keeps the archive before it.</b> The archive is written to <code>&lt;output&gt;.partial</code> and gets its name only when the backup is done, so a backup that stops early never replaces the good archive of the day before. A table whose rows could not all be read is marked in the archive, and <code>restore</code> refuses that table.</p>
+<p><b>A filter that matches nothing is an error</b>, for <code>backup</code> and for <code>restore</code>.</p>
 <h2><a class="anchor" id="restore"></a>
 restore</h2>
 <p>Restore a database from backup:</p>
@@ -559,7 +567,9 @@ restore</h2>
 <div class="fragment"><div class="line">dbtool restore --input backup.zip --schema new_schema</div>
 </div><!-- fragment --><p><b>Restore only specific tables:</b></p>
 <div class="fragment"><div class="line">dbtool restore --input backup.zip --filter-tables=Users,Products</div>
-</div><!-- fragment --><p><b>Multi-schema archives.</b> An archive written with several schemas restores every table into the schema it comes from:</p>
+</div><!-- fragment --><p>The foreign keys that other tables have to a restored table are created again after the restore. A view of another object that depends on the table does not come back, and the restore warns about it.</p>
+<p><b>Tables whose backup failed.</b> An archive marks a table whose rows the backup could not all read. <code>restore</code> does not touch such a table and exits non-zero. <code>--restore-failed-tables</code> restores the rows the archive has.</p>
+<p><b>Multi-schema archives.</b> An archive written with several schemas restores every table into the schema it comes from:</p>
 <ul>
 <li>Schemas that do not exist yet are created first. Then come the tables, the data, and finally all foreign keys, including those that cross schemas.</li>
 <li><code>--schema</code> is refused: remapping several schemas onto others is not supported. A profile's <code>schema</code> is ignored when it names one of the archive's schemas (compared case-insensitively), so a profile with <code>schema: dbo</code> restores a <code>dbo,sales</code> archive; any other profile schema is refused like <code>--schema</code>, before anything is touched. dbtool-gui applies the same rule to a profile's schema, and passes a schema typed for a custom target on, where it is refused.</li>
@@ -586,7 +596,7 @@ backup-diff</h2>
 </div><!-- fragment --><p>This is a pure file comparison: it opens <b>no database connection</b>.</p>
 <p>The comparison is <b>order-independent</b>. Two backups of the same database can legitimately emit rows in a different order and split them into different chunks (different pagination, worker interleaving), so chunk-level checksums would diverge even when the data is identical. Instead, <code>backup-diff</code> compares the <em>multiset of rows</em> per table:</p>
 <ul>
-<li>Tables present in only one archive are reported as a difference.</li>
+<li>Tables present in only one archive are reported as a difference, also when they are empty.</li>
 <li>For each common table, every row is decoded from its <code>data/&lt;table&gt;/NNNN.msgpack</code> chunks (<code>data/&lt;schema&gt;/&lt;table&gt;/...</code> in a multi-schema archive), serialized to a canonical, length-prefixed, type-tagged byte encoding (with an explicit NULL marker so e.g. string <code>"12"</code> followed by int <code>3</code> can never collide with string <code>"123"</code>), hashed with SHA-256, and counted into a <code>digest -&gt; count</code> map. The two maps are then compared. Only digests and counts are retained, so memory stays proportional to the number of <em>distinct</em> rows — archives with millions of rows remain tractable. One table is processed at a time on both sides; neither archive is held in memory in full.</li>
 <li>For differing tables, the command reports the per-side row count, the number of rows present only on each side, and up to three example differing row digests.</li>
 </ul>
@@ -594,6 +604,7 @@ backup-diff</h2>
 <p><code>schema_backups</code>, the backup bookkeeping table, is always treated as ignored. Backups leave it out; archives of older versions hold it, and two of them differ in it by the record of the first.</p>
 <h1><a class="anchor" id="command-line-options-reference"></a>
 Command-Line Options Reference</h1>
+<p>An option takes its value as the next argument or after an equals sign (<code>--name=value</code>). dbtool refuses an option it does not know, an empty value (<code>--backup-to ""</code>), and a number with anything behind it, and runs nothing in these cases.</p>
 <table class="markdownTable">
 <tr class="markdownTableHead">
 <th class="markdownTableHeadNone">Option   </th><th class="markdownTableHeadNone">Description   </th><th class="markdownTableHeadNone">Default    </th></tr>
@@ -630,9 +641,9 @@ Command-Line Options Reference</h1>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><code>--progress &lt;TYPE&gt;</code>   </td><td class="markdownTableBodyNone">Progress output: <code>unicode</code>, <code>ascii</code>, <code>logline</code>   </td><td class="markdownTableBodyNone"><code>unicode</code>    </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><code>--quiet</code>, <code>-q</code>   </td><td class="markdownTableBodyNone">Suppress progress output   </td><td class="markdownTableBodyNone"></td></tr>
+<td class="markdownTableBodyNone"><code>--quiet</code>, <code>-q</code>   </td><td class="markdownTableBodyNone">Suppress progress output; errors are still written to stderr   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><code>--dry-run</code>, <code>-n</code>   </td><td class="markdownTableBodyNone">Preview without executing; <code>apply</code> rejects it   </td><td class="markdownTableBodyNone"></td></tr>
+<td class="markdownTableBodyNone"><code>--dry-run</code>, <code>-n</code>   </td><td class="markdownTableBodyNone">Preview without executing. Commands that change the database and have no preview (<code>apply</code>, <code>rollback</code>, <code>rollback-to</code>, <code>rollback-to-release</code>, <code>mark-applied</code>, <code>exec</code>) reject it   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--no-lock</code>   </td><td class="markdownTableBodyNone">Skip migration locking   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowEven">
@@ -648,22 +659,24 @@ Command-Line Options Reference</h1>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--batch-size &lt;N&gt;</code>   </td><td class="markdownTableBodyNone">Rows per batch for restore   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><code>--restore-failed-tables</code>   </td><td class="markdownTableBodyNone">For restore: also restore the tables whose backup failed, with the rows the archive has   </td><td class="markdownTableBodyNone"></td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--drop-refused-defaults</code>   </td><td class="markdownTableBodyNone">For restore: a column default the target database refuses (see <a href="../../sql-backup-format.md#231-column-defaults-on-restore">the backup format</a>) is dropped, with a warning, and its table restored without it. Without it, that table is not restored. <code>--dry-run</code> lists the defaults a restore into the archive's own database refuses   </td><td class="markdownTableBodyNone"></td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><code>--ignore-table &lt;NAME&gt;</code>   </td><td class="markdownTableBodyNone">For <code>backup-diff</code>: report differences in this table but do not fail. Repeatable. In a multi-schema archive a table is <code>&lt;schema&gt;/&lt;table&gt;</code> or <code>&lt;schema&gt;.&lt;table&gt;</code> (dots in names written as <code>_</code>); a bare table name also matches when only one schema holds it, and is refused as ambiguous otherwise. A name that matches no table is reported as a warning   </td><td class="markdownTableBodyNone"></td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--profile &lt;NAME&gt;</code>   </td><td class="markdownTableBodyNone">Named profile from the configuration file   </td><td class="markdownTableBodyNone">store default    </td></tr>
-<tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><code>--up-to &lt;TIMESTAMP&gt;</code>   </td><td class="markdownTableBodyNone">Upper bound for migration commands   </td><td class="markdownTableBodyNone">no bound    </td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><code>--up-to &lt;TIMESTAMP&gt;</code>   </td><td class="markdownTableBodyNone">For <code>migrate</code>: the last migration to apply. Other commands reject it   </td><td class="markdownTableBodyNone">no bound    </td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--max-retries &lt;N&gt;</code>   </td><td class="markdownTableBodyNone">Maximum retry attempts for transient errors   </td><td class="markdownTableBodyNone"><code>3</code>    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><code>--verbose</code>, <code>-v</code>   </td><td class="markdownTableBodyNone">Emit extra informational output (e.g. shadowed plugins)   </td><td class="markdownTableBodyNone"></td></tr>
-<tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><code>--yes</code>, <code>-y</code>   </td><td class="markdownTableBodyNone">Confirm destructive actions without prompting   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><code>--show-examples</code>   </td><td class="markdownTableBodyNone">Print usage examples and exit   </td><td class="markdownTableBodyNone"></td></tr>
+<td class="markdownTableBodyNone"><code>--yes</code>, <code>-y</code>   </td><td class="markdownTableBodyNone">Confirm destructive actions without prompting   </td><td class="markdownTableBodyNone"></td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><code>--show-examples</code>   </td><td class="markdownTableBodyNone">Print usage examples and exit   </td><td class="markdownTableBodyNone"></td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>--help</code>   </td><td class="markdownTableBodyNone">Show help message   </td><td class="markdownTableBodyNone"></td></tr>
 </table>
 <h2><a class="anchor" id="size-suffixes"></a>
@@ -696,7 +709,7 @@ Creating a Migration Plugin</h2>
 <div class="line">        .RequiredColumn(<span class="stringliteral">&quot;email&quot;</span>, Varchar(255))</div>
 <div class="line">        .Timestamps();</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_gaef227c1f2230d962d19572a234ceaa73"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN()</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01192">SqlMigration.hpp:1192</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_gaef227c1f2230d962d19572a234ceaa73"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN()</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01206">SqlMigration.hpp:1206</a></div></div>
 </div><!-- fragment --><h2><a class="anchor" id="loading-plugins"></a>
 Loading Plugins</h2>
 <div class="fragment"><div class="line">dbtool migrate --plugins-dir ./build/plugins</div>
@@ -714,7 +727,7 @@ Optional Post-Init Hook</h2>
 <div class="line">    <span class="comment">// to do.</span></div>
 <div class="line">    MyPlugin::BridgeLegacyState(manager, connection);</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_ga8292c8bc098a73ae82344c31693bb4ff"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga8292c8bc098a73ae82344c31693bb4ff">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01251">SqlMigration.hpp:1251</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga8292c8bc098a73ae82344c31693bb4ff"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga8292c8bc098a73ae82344c31693bb4ff">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01265">SqlMigration.hpp:1265</a></div></div>
 </div><!-- fragment --><p>The hook is <b>optional</b> — plugins that don't export the symbol behave exactly as before. Per-plugin exceptions are logged to stderr but do not abort <code>dbtool</code>: the macro's entry point catches them, so none crosses the plugin boundary. A plugin built against an older Lightweight exports only <code>LightweightMigrationPluginPostInit</code>, whose signature differs; <code>dbtool</code> does not call it and logs a warning to rebuild the plugin.</p>
 <p>Post-init runs before every command, read-only ones included, and before the migration lock is taken and any migration runs. It is therefore the wrong place for work that needs the migrated schema; use the post-migrate hook for that.</p>
 <h2><a class="anchor" id="optional-post-migrate-hook"></a>
@@ -730,7 +743,7 @@ Optional Post-Migrate Hook</h2>
 <div class="line">    <span class="comment">// successful migrate, including runs where nothing was pending.</span></div>
 <div class="line">    MyPlugin::SeedReferenceData(connection);</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_ga1035792e18e9c01e4d09f2ff9a19f7f6"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga1035792e18e9c01e4d09f2ff9a19f7f6">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01276">SqlMigration.hpp:1276</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga1035792e18e9c01e4d09f2ff9a19f7f6"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga1035792e18e9c01e4d09f2ff9a19f7f6">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01290">SqlMigration.hpp:1290</a></div></div>
 </div><!-- fragment --><p>The hook is <b>optional</b> — plugins that don't export the symbol behave exactly as before. Unlike post-init, a failure is fatal for the command: when the body throws, the error is reported on stderr (<code>Plugin post-migrate failed (&lt;plugin&gt;): &lt;message&gt;</code>) and <code>dbtool</code> exits non-zero. The migrations that ran before the hook stay applied; the remaining plugins' hooks still run. The macro exports a non-throwing entry point that catches the exception inside the plugin, so it never crosses the shared-library boundary.</p>
 <h2><a class="anchor" id="optional-pre-migrate-steps"></a>
 Optional Pre-Migrate Steps</h2>
@@ -792,7 +805,15 @@ Checksum Mismatches</h2>
 <p>If <code>dbtool status</code> reports checksum mismatches, there are two quite different causes — check the second one first, because it is benign and easy to mistake for the first.</p>
 <p><b>1. You upgraded Lightweight and the generated SQL changed.</b> The checksum is computed over the SQL text that the <em>formatter</em> renders for a migration, not over your C++ source. So a library release that changes emitted DDL re-hashes every already-applied migration that uses the affected construct, even though nobody touched the migration. Example: the PostgreSQL formatter now emits <code>BIGSERIAL</code> instead of <code>SERIAL</code> for a <code>Bigint</code> auto-increment key, so every PostgreSQL migration using <code>PrimaryKeyWithAutoIncrement</code> reports a mismatch after upgrading past that change. Nothing is out of sync and nothing breaks — mismatches are reported, not enforced. Confirm the mismatching migrations are exactly the ones touched by the release, then re-baseline:</p>
 <div class="fragment"><div class="line">dbtool rewrite-checksums          # rewrites schema_migrations.checksum to match current code</div>
-</div><!-- fragment --><p><b>2. A migration really was modified after it was applied.</b> Then the database schema may genuinely be out of sync with the code. Review the change and create a new migration instead of editing the old one; do <b>not</b> run <code>rewrite-checksums</code>, which would erase the evidence.</p>
+</div><!-- fragment --><p>The release that fixes the findings of issue #732 changes the SQL of these steps:</p>
+<ul>
+<li>text that is not plain ASCII, date and time literals, and binary values in <code>Insert</code>, <code>Update</code> and <code>Delete</code>;</li>
+<li><code>UPDATE</code> and <code>DELETE</code> with a schema or a table alias, and <code>WHERE</code> clauses on them;</li>
+<li><code>CREATE TABLE IF NOT EXISTS</code>, foreign keys and indexes on SQL Server, where the check for an existing object now looks at the table it belongs to;</li>
+<li>foreign keys, and <code>DROP TABLE</code> and <code>DROP INDEX</code>, of migrations with <code>WithSchema(...)</code>;</li>
+<li>dropping and altering columns, foreign keys and indexes, which now looks their names up in the catalog.</li>
+</ul>
+<p><b>2. A migration really was modified after it was applied.</b> Then the database schema may genuinely be out of sync with the code. Review the change and create a new migration instead of editing the old one; do <b>not</b> run <code>rewrite-checksums</code>, which would erase the evidence.</p>
 <h2><a class="anchor" id="lock-acquisition-failed"></a>
 Lock Acquisition Failed</h2>
 <p>If migration locking fails:</p><ul>

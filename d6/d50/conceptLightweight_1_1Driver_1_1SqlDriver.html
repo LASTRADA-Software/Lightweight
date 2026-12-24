@@ -113,7 +113,7 @@ $(document).ready(function(){initNavTree('d6/d50/conceptLightweight_1_1Driver_1_
 <div class="line">        { D::HasCatalogFunctions } -&gt; std::convertible_to&lt;bool&gt;;</div>
 <div class="line">    } &amp;&amp; SqlDriverHandleStruct&lt;typename D::Statement&gt; &amp;&amp; SqlDriverHandleStruct&lt;typename D::Connection&gt;</div>
 <div class="line">    &amp;&amp; SqlDriverStatementOperations&lt;D&gt; &amp;&amp; SqlDriverConnectionOperations&lt;D&gt;</div>
-<div class="ttc" id="aconceptLightweight_1_1Driver_1_1SqlDriver_html"><div class="ttname"><a href="../../d6/d50/conceptLightweight_1_1Driver_1_1SqlDriver.html">Lightweight::Driver::SqlDriver</a></div><div class="ttdoc">A database driver the library can be built with.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d3d/Concept_8hpp_source.html#l00316">Concept.hpp:316</a></div></div>
+<div class="ttc" id="aconceptLightweight_1_1Driver_1_1SqlDriver_html"><div class="ttname"><a href="../../d6/d50/conceptLightweight_1_1Driver_1_1SqlDriver.html">Lightweight::Driver::SqlDriver</a></div><div class="ttdoc">A database driver the library can be built with.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d3d/Concept_8hpp_source.html#l00317">Concept.hpp:317</a></div></div>
 </div><!-- fragment --><a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>A database driver the library can be built with. </p>
 <p>A driver names its statement and connection handle structs, its <code>SqlDriverId</code>, its display <code>Name</code> (as error messages show it) and its capabilities, and provides the <code>SqlDriverStatementOperations</code> and the <code>SqlDriverConnectionOperations</code>. The capabilities are compile-time constants:</p><ul>
@@ -124,7 +124,7 @@ $(document).ready(function(){initNavTree('d6/d50/conceptLightweight_1_1Driver_1_
 <li><code>HasCatalogFunctions:</code> whether the driver reads a database's catalog with catalog functions of its own (ODBC's <code>SQLTables</code>, <code>SQLColumns</code>, ...); a driver without says <code>false</code>, and SqlSchema reads the catalog with the SQL of <code>SqlQueryFormatter::CatalogQueries()</code>. </li>
 </ul>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00316">316</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00317">317</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
 </div></div><!-- contents -->
 </div><!-- doc-content -->
 <!-- start footer part -->

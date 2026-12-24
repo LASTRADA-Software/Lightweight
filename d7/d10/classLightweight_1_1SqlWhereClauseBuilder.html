@@ -127,10 +127,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:abbdd0b395fffa11f2d2b01bd0558b5cf"><td class="memTemplItemLeft" align="right" valign="top">auto&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#abbdd0b395fffa11f2d2b01bd0558b5cf">If</a> (std::optional&lt; T &gt; const &amp;value) noexcept</td></tr>
 <tr class="memdesc:abbdd0b395fffa11f2d2b01bd0558b5cf"><td class="mdescLeft">&#160;</td><td class="mdescRight">Starts a conditional WHERE chain driven by a <code>std::optional&lt;T&gt;</code> value.  <br /></td></tr>
 <tr class="separator:abbdd0b395fffa11f2d2b01bd0558b5cf"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:a30f6074add24d19f3d657f17b1879963" id="r_a30f6074add24d19f3d657f17b1879963"><td class="memTemplParams" colspan="2"><a id="a30f6074add24d19f3d657f17b1879963" name="a30f6074add24d19f3d657f17b1879963"></a>
-template&lt;typename ColumnName , typename T &gt; </td></tr>
-<tr class="memitem:a30f6074add24d19f3d657f17b1879963"><td class="memTemplItemLeft" align="right" valign="top">Derived &amp;&#160;</td><td class="memTemplItemRight" valign="bottom"><b>Where</b> (ColumnName const &amp;columnName, std::string_view binaryOp, T const &amp;value)</td></tr>
-<tr class="memdesc:a30f6074add24d19f3d657f17b1879963"><td class="mdescLeft">&#160;</td><td class="mdescRight">Constructs or extends a WHERE clause to test for a binary operation. <br /></td></tr>
+<tr class="memitem:a30f6074add24d19f3d657f17b1879963" id="r_a30f6074add24d19f3d657f17b1879963"><td class="memTemplParams" colspan="2">template&lt;typename ColumnName , typename T &gt; </td></tr>
+<tr class="memitem:a30f6074add24d19f3d657f17b1879963"><td class="memTemplItemLeft" align="right" valign="top">Derived &amp;&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#a30f6074add24d19f3d657f17b1879963">Where</a> (ColumnName const &amp;columnName, std::string_view binaryOp, T const &amp;value)</td></tr>
 <tr class="separator:a30f6074add24d19f3d657f17b1879963"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a928ea3e7274e0d1bdabfb4fe94cc7e3d" id="r_a928ea3e7274e0d1bdabfb4fe94cc7e3d"><td class="memTemplParams" colspan="2"><a id="a928ea3e7274e0d1bdabfb4fe94cc7e3d" name="a928ea3e7274e0d1bdabfb4fe94cc7e3d"></a>
 template&lt;typename ColumnName , typename SubSelectQuery &gt; <br />
@@ -356,7 +354,7 @@ Protected Member Functions</h2></td></tr>
 class Lightweight::SqlWhereClauseBuilder&lt; Derived &gt;</div><p>Helper CRTP-based class for building WHERE clauses.</p>
 <p>This class is inherited by the <a class="el" href="../../de/d33/classLightweight_1_1SqlSelectQueryBuilder.html" title="Query builder for building SELECT ... queries.">SqlSelectQueryBuilder</a>, <a class="el" href="../../d0/d3a/classLightweight_1_1SqlUpdateQueryBuilder.html" title="Query builder for building UPDATE ... queries.">SqlUpdateQueryBuilder</a>, and <a class="el" href="../../d1/d57/classLightweight_1_1SqlDeleteQueryBuilder.html" title="Query builder for building DELETE FROM ... queries.">SqlDeleteQueryBuilder</a> </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l00427">427</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l00488">488</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="ac165a8f3c78ea465d7488b41e7af6ee7" name="ac165a8f3c78ea465d7488b41e7af6ee7"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac165a8f3c78ea465d7488b41e7af6ee7">&#9670;&#160;</a></span>And()</h2>
@@ -385,7 +383,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Indicates, that the next WHERE clause should be AND-ed (default). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01130">1130</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01199">1199</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -416,7 +414,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Indicates, that the next WHERE clause should be OR-ed. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01137">1137</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01206">1206</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -447,7 +445,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Indicates, that the next WHERE clause should be negated. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01144">1144</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01213">1213</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -479,7 +477,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Constructs or extends a raw WHERE clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01551">1551</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01653">1653</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -512,7 +510,7 @@ template&lt;typename T &gt; </div>
 </div><div class="memdoc">
 
 <p>Starts a conditional WHERE chain driven by a <code>std::optional&lt;T&gt;</code> value. </p>
-<p>The returned sub-builder exposes two <code>ThenWhere</code> overloads: <code>ThenWhere(column)</code> appends <code>WHERE column = *value</code>, and <code>ThenWhere(column, binaryOp)</code> appends <code>WHERE column &lt;binaryOp&gt; *value</code> (e.g. <code>"&gt;="</code>, <code>"&lt;"</code>, <code>"!="</code>). Both overloads emit nothing when <code>value</code> is empty and return the underlying builder for further chaining.</p>
+<p>The returned sub-builder exposes two <code>ThenWhere</code> overloads: <code>ThenWhere(column)</code> appends <code>WHERE column = *value</code>, and <code>ThenWhere(column, binaryOp)</code> appends <code>WHERE column &lt;binaryOp&gt; *value</code> (e.g. <code>"&gt;="</code>, <code>"&lt;"</code>, <code>"!="</code>). Both overloads emit nothing when <code>value</code> is empty, dropping an <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#ac165a8f3c78ea465d7488b41e7af6ee7" title="Indicates, that the next WHERE clause should be AND-ed (default).">And()</a>, <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#ad63ee3002c9921bfb053c5b611d6511b" title="Indicates, that the next WHERE clause should be OR-ed.">Or()</a> or <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#a70eca9201efb0d7311b20cef6ef4db34" title="Indicates, that the next WHERE clause should be negated.">Not()</a> asked for the skipped condition, and return the underlying builder for further chaining.</p>
 <p>The optional is captured by reference and must outlive the chain.</p>
 <dl class="tparams"><dt>Template Parameters</dt><dd>
   <table class="tparams">
@@ -535,6 +533,48 @@ template&lt;typename T &gt; </div>
 <div class="line">builder.If(since).ThenWhere(FullyQualifiedNameOf&lt;&amp;Events::createdAt&gt;, <span class="stringliteral">&quot;&gt;=&quot;</span>);</div>
 <div class="line"><span class="comment">// Appends: WHERE &quot;Events&quot;.&quot;createdAt&quot; &gt;= &#39;2026-05-18T12:30:45.000&#39;  (when since holds a value)</span></div>
 </div><!-- fragment --> 
+</div>
+</div>
+<a id="a30f6074add24d19f3d657f17b1879963" name="a30f6074add24d19f3d657f17b1879963"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a30f6074add24d19f3d657f17b1879963">&#9670;&#160;</a></span>Where() <span class="overload">[1/6]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename Derived &gt; </div>
+<div class="memtemplate">
+template&lt;typename ColumnName , typename T &gt; </div>
+      <table class="memname">
+        <tr>
+          <td class="memname">Derived &amp; <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html">Lightweight::SqlWhereClauseBuilder</a>&lt; Derived &gt;::Where </td>
+          <td>(</td>
+          <td class="paramtype">ColumnName const &amp;&#160;</td>
+          <td class="paramname"><em>columnName</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::string_view&#160;</td>
+          <td class="paramname"><em>binaryOp</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">T const &amp;&#160;</td>
+          <td class="paramname"><em>value</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Constructs or extends a WHERE clause to test for a binary operation.</p>
+<p>Compared with <code>=</code>, <code>!=</code> or <code>&lt;&gt;</code>, an empty optional or a NULL <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html">SqlVariant</a> is tested for with <code>IS NULL</code> or <code>IS NOT NULL</code>, as <code>std::nullopt</code> is. </p>
+
+<p class="reference">Referenced by <a class="el" href="../../df/d4f/DataMapper_8hpp_source.html#l02916">Lightweight::DataMapper::QuerySingle()</a>.</p>
+
 </div>
 </div>
 <a id="ac8acfa239959c3a361aae62ddac1df04" name="ac8acfa239959c3a361aae62ddac1df04"></a>
@@ -588,7 +628,7 @@ template&lt;typename Derived &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01364">1364</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01459">1459</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -636,7 +676,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Constructs an INNER JOIN clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01372">1372</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01467">1467</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -681,7 +721,7 @@ requires std::invocable&lt;OnChainCallable, <a class="el" href="../../dd/d97/cla
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query builder, for chaining. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01400">1400</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01495">1495</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -714,7 +754,7 @@ template&lt;auto LeftField, auto RightField&gt; </div>
 <p>Example: </p><div class="fragment"><div class="line">InnerJoin&lt;&amp;JoinTestB::a_id, &amp;JoinTestA::id&gt;()</div>
 <div class="line"><span class="comment">// This will generate a INNER JOIN &quot;JoinTestB&quot; ON &quot;InnerTestB&quot;.&quot;a_id&quot; = &quot;JoinTestA&quot;.&quot;id&quot;</span></div>
 </div><!-- fragment --> 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01381">1381</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01476">1476</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/d09/Utils_8hpp_source.html#l00409">Lightweight::RecordTableName</a>.</p>
 
@@ -764,7 +804,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Constructs an LEFT OUTER JOIN clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01406">1406</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01501">1501</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -812,7 +852,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Constructs an LEFT OUTER JOIN clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01413">1413</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01508">1508</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -857,7 +897,7 @@ requires std::invocable&lt;OnChainCallable, <a class="el" href="../../dd/d97/cla
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query builder, for chaining. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01423">1423</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01518">1518</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -905,7 +945,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Constructs an RIGHT OUTER JOIN clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01429">1429</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01524">1524</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -953,7 +993,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Constructs an RIGHT OUTER JOIN clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01436">1436</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01531">1531</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -998,7 +1038,7 @@ requires std::invocable&lt;OnChainCallable, <a class="el" href="../../dd/d97/cla
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query builder, for chaining. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01446">1446</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01541">1541</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1046,7 +1086,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Constructs an FULL OUTER JOIN clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01452">1452</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01547">1547</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1094,7 +1134,7 @@ template&lt;typename Derived &gt; </div>
 
 <p>Constructs an FULL OUTER JOIN clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01459">1459</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01554">1554</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1139,7 +1179,7 @@ requires std::invocable&lt;OnChainCallable, <a class="el" href="../../dd/d97/cla
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query builder, for chaining. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01469">1469</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01564">1564</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1167,12 +1207,9 @@ template&lt;typename Derived &gt; </div>
   </tr>
 </table>
 </div><div class="memdoc">
-<p>Hands a pending <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#ac165a8f3c78ea465d7488b41e7af6ee7" title="Indicates, that the next WHERE clause should be AND-ed (default).">And()</a>, <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#ad63ee3002c9921bfb053c5b611d6511b" title="Indicates, that the next WHERE clause should be OR-ed.">Or()</a> or <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#a70eca9201efb0d7311b20cef6ef4db34" title="Indicates, that the next WHERE clause should be negated.">Not()</a> over to a term of the HAVING clause.</p>
-<p>They are called on the shared builder, so they cannot tell which clause they are for. Leaving them behind would make the next Where() begin with AND or OR rather than WHERE. </p><dl class="section return"><dt>Returns</dt><dd>The connective requested; the WHERE clause continues as though it had not been asked. </dd></dl>
+<p>Hands a pending <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#ac165a8f3c78ea465d7488b41e7af6ee7" title="Indicates, that the next WHERE clause should be AND-ed (default).">And()</a>, <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#ad63ee3002c9921bfb053c5b611d6511b" title="Indicates, that the next WHERE clause should be OR-ed.">Or()</a> or <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#a70eca9201efb0d7311b20cef6ef4db34" title="Indicates, that the next WHERE clause should be negated.">Not()</a> over to the term it was asked for: a condition of the WHERE clause, a term of the HAVING clause, or a condition that is skipped and takes its connective with it. </p><dl class="section return"><dt>Returns</dt><dd>The connective requested; the next term continues as though it had not been asked. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01562">1562</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
-
-<p class="reference">References <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l00653">Lightweight::SqlWhereClauseBuilder&lt; Derived &gt;::PendingConnective::isOr</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01664">1664</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1203,12 +1240,12 @@ template&lt;typename Derived &gt; </div>
 
 <p>The formatter of the derived builder, which <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html">SqlWhereClauseBuilder</a> does not own itself. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01580">1580</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01676">1676</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
 <a id="ab31fe6eb54cec3b3db5060438a0c9937" name="ab31fe6eb54cec3b3db5060438a0c9937"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab31fe6eb54cec3b3db5060438a0c9937">&#9670;&#160;</a></span>Where() <span class="overload">[1/5]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#ab31fe6eb54cec3b3db5060438a0c9937">&#9670;&#160;</a></span>Where() <span class="overload">[2/6]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1247,7 +1284,7 @@ template&lt;typename ColumnName , typename T &gt; </div>
 
 <p>Constructs or extends a WHERE clause to test for equality. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01153">1153</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01222">1222</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1291,7 +1328,7 @@ template&lt;typename ColumnName , typename T &gt; </div>
 
 <p>Constructs or extends a WHERE/OR clause to test for equality. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01172">1172</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01241">1241</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1326,12 +1363,12 @@ requires std::invocable&lt;Callable, <a class="el" href="../../d7/d10/classLight
 
 <p>Constructs or extends a WHERE/OR clause to test for a group of values. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01182">1182</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01251">1251</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
 <a id="af48b66cbec56b1d08aff286efa67a30b" name="af48b66cbec56b1d08aff286efa67a30b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af48b66cbec56b1d08aff286efa67a30b">&#9670;&#160;</a></span>Where() <span class="overload">[2/5]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#af48b66cbec56b1d08aff286efa67a30b">&#9670;&#160;</a></span>Where() <span class="overload">[3/6]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1361,7 +1398,7 @@ requires std::invocable&lt;Callable, <a class="el" href="../../d7/d10/classLight
 
 <p>Constructs or extends a WHERE/AND clause to test for a group of values. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01191">1191</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01260">1260</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1405,7 +1442,7 @@ template&lt;typename ColumnName , std::ranges::input_range InputRange&gt; </div>
 
 <p>Constructs or extends a WHERE IN clause with an input range. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01216">1216</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01291">1291</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1449,7 +1486,7 @@ template&lt;typename ColumnName , typename T &gt; </div>
 
 <p>Constructs or extends a WHERE IN clause with an initializer list. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01232">1232</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01307">1307</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1494,7 +1531,7 @@ requires (std::is_invocable_r_v&lt;std::string, decltype(&amp;SubSelectQuery::To
 
 <p>Constructs or extends a WHERE IN clause with a sub-select query. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01245">1245</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01320">1320</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1528,7 +1565,7 @@ template&lt;typename ColumnName &gt; </div>
 
 <p>Constructs or extends a WHERE clause to test for a value being not null. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01254">1254</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01329">1329</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1562,7 +1599,7 @@ template&lt;typename ColumnName &gt; </div>
 
 <p>Constructs or extends a WHERE clause to test for a value being null. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01262">1262</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01337">1337</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1606,7 +1643,7 @@ template&lt;typename ColumnName , typename T &gt; </div>
 
 <p>Constructs or extends a WHERE clause to test for inequality. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01270">1270</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01345">1345</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1640,7 +1677,7 @@ template&lt;typename ColumnName &gt; </div>
 
 <p>Constructs or extends a WHERE clause to test for a value being true. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01282">1282</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01357">1357</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1674,12 +1711,12 @@ template&lt;typename ColumnName &gt; </div>
 
 <p>Constructs or extends a WHERE clause to test for a value being false. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01290">1290</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01365">1365</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
 <a id="acbcd0741a62d955a0e7e56ec7f264499" name="acbcd0741a62d955a0e7e56ec7f264499"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#acbcd0741a62d955a0e7e56ec7f264499">&#9670;&#160;</a></span>Where() <span class="overload">[3/5]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#acbcd0741a62d955a0e7e56ec7f264499">&#9670;&#160;</a></span>Where() <span class="overload">[4/6]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1724,12 +1761,12 @@ template&lt;typename ColumnName , std::size_t N&gt; </div>
 
 <p>Constructs or extends a WHERE clause with a string literal value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01316">1316</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01399">1399</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
 <a id="a6b83a086d2fbfc0417a6a313a0048b9c" name="a6b83a086d2fbfc0417a6a313a0048b9c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6b83a086d2fbfc0417a6a313a0048b9c">&#9670;&#160;</a></span>Where() <span class="overload">[4/5]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a6b83a086d2fbfc0417a6a313a0048b9c">&#9670;&#160;</a></span>Where() <span class="overload">[5/6]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1774,12 +1811,12 @@ template&lt;typename ColumnName , typename T &gt; </div>
 
 <p>Constructs or extends a WHERE clause to test for a binary operation. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01326">1326</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01409">1409</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
 <a id="a920840bddb79e3d841b4f9b23250b6d1" name="a920840bddb79e3d841b4f9b23250b6d1"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a920840bddb79e3d841b4f9b23250b6d1">&#9670;&#160;</a></span>Where() <span class="overload">[5/5]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a920840bddb79e3d841b4f9b23250b6d1">&#9670;&#160;</a></span>Where() <span class="overload">[6/6]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1825,7 +1862,7 @@ requires (std::is_invocable_r_v&lt;std::string, decltype(&amp;SubSelectQuery::To
 
 <p>Constructs or extends a WHERE clause with a sub-select query. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01346">1346</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01441">1441</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1875,9 +1912,7 @@ template&lt;typename ColumnName , typename T &gt; </div>
 
 <p>Constructs or extends a WHERE/OR clause with a binary operation. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01356">1356</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
-
-<p class="reference">References <a class="el" href="../../d7/d10/classLightweight_1_1SqlWhereClauseBuilder.html#a30f6074add24d19f3d657f17b1879963">Lightweight::SqlWhereClauseBuilder&lt; Derived &gt;::Where()</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01451">1451</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1911,7 +1946,7 @@ template&lt;typename T &gt; </div>
 
 <p>Starts a conditional WHERE chain gated by a <code>std::optional</code> value. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01545">1545</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01647">1647</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1946,7 +1981,7 @@ requires (std::same_as&lt;ColumnName, <a class="el" href="../../db/d8e/structLig
 
 <p>Appends a column name to the WHERE condition. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01621">1621</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01713">1713</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -1980,7 +2015,7 @@ template&lt;typename LiteralType &gt; </div>
 
 <p>Appends a literal value to the WHERE condition. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01629">1629</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01721">1721</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -2024,7 +2059,7 @@ template&lt;typename LiteralType , typename TargetType &gt; </div>
 
 <p>Populates a literal value into the target string. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01715">1715</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01844">1844</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -2074,7 +2109,7 @@ template&lt;typename Callable &gt; </div>
 
 <p>Constructs a JOIN clause with a custom ON clause builder. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01852">1852</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01961">1961</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a6dd5d1a4e6a675a2ebe3372e84588b16">Lightweight::SqlQueryFormatter::QuoteIdentifier()</a>.</p>
 

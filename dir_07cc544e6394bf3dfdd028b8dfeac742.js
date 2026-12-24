@@ -10,6 +10,7 @@ var dir_07cc544e6394bf3dfdd028b8dfeac742 =
     [ "Tools", "dir_4beb59c78768ffa1a54c55803c4c35c2.html", "dir_4beb59c78768ffa1a54c55803c4c35c2" ],
     [ "Zip", "dir_02b8df35666f4569a051687d37d57615.html", "dir_02b8df35666f4569a051687d37d57615" ],
     [ "Api.hpp", "d1/de4/Api_8hpp_source.html", null ],
+    [ "AsciiCase.hpp", "d9/d13/AsciiCase_8hpp_source.html", null ],
     [ "BlockingQueue.hpp", "d0/d59/BlockingQueue_8hpp_source.html", null ],
     [ "Description.hpp", "d1/dbc/Description_8hpp_source.html", null ],
     [ "ImmortalInstance.hpp", "d0/dff/ImmortalInstance_8hpp_source.html", null ],

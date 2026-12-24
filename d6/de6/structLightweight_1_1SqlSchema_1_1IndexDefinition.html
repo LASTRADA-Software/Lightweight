@@ -113,11 +113,16 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:afc6863e451eb5828a2c241e56743c600" id="r_afc6863e451eb5828a2c241e56743c600"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#afc6863e451eb5828a2c241e56743c600">isUnique</a> = false</td></tr>
 <tr class="memdesc:afc6863e451eb5828a2c241e56743c600"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether the index enforces uniqueness.  <br /></td></tr>
 <tr class="separator:afc6863e451eb5828a2c241e56743c600"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad197e9b7825965251810272e419a1b2b" id="r_ad197e9b7825965251810272e419a1b2b"><td class="memItemLeft" align="right" valign="top">std::vector&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#ad197e9b7825965251810272e419a1b2b">descendingColumns</a> {}</td></tr>
+<tr class="memdesc:ad197e9b7825965251810272e419a1b2b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Those of <a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#ab877b33adddf8288d0b91db1d1cef4a2">columns</a> the index holds in descending order.  <br /></td></tr>
+<tr class="separator:ad197e9b7825965251810272e419a1b2b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3867927a52a82239856b23c0109cf6fd" id="r_a3867927a52a82239856b23c0109cf6fd"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#a3867927a52a82239856b23c0109cf6fd">isPartial</a> = false</td></tr>
+<tr class="separator:a3867927a52a82239856b23c0109cf6fd"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Represents an index definition on a table. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00234">234</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00242">242</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 </div><h2 class="groupheader">Member Data Documentation</h2>
 <a id="a8d75bccd08fdf35b48d793ca62eb0e82" name="a8d75bccd08fdf35b48d793ca62eb0e82"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a8d75bccd08fdf35b48d793ca62eb0e82">&#9670;&#160;</a></span>name</h2>
@@ -133,7 +138,7 @@ Public Attributes</h2></td></tr>
 
 <p>The name of the index. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00237">237</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00245">245</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -151,7 +156,7 @@ Public Attributes</h2></td></tr>
 
 <p>The columns in the index (in order for composite indexes). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00240">240</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00248">248</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>
@@ -169,7 +174,42 @@ Public Attributes</h2></td></tr>
 
 <p>Whether the index enforces uniqueness. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00243">243</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00251">251</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+
+</div>
+</div>
+<a id="ad197e9b7825965251810272e419a1b2b" name="ad197e9b7825965251810272e419a1b2b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad197e9b7825965251810272e419a1b2b">&#9670;&#160;</a></span>descendingColumns</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt;std::string&gt; Lightweight::SqlSchema::IndexDefinition::descendingColumns {}</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Those of <a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#ab877b33adddf8288d0b91db1d1cef4a2">columns</a> the index holds in descending order. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00254">254</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a3867927a52a82239856b23c0109cf6fd" name="a3867927a52a82239856b23c0109cf6fd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3867927a52a82239856b23c0109cf6fd">&#9670;&#160;</a></span>isPartial</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool Lightweight::SqlSchema::IndexDefinition::isPartial = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Whether the index covers some of the rows only (it has a filter), or holds an expression that <a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#ab877b33adddf8288d0b91db1d1cef4a2">columns</a> leaves out. Such an index cannot be created again from this description, and a unique one does not make its columns unique. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00259">259</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>

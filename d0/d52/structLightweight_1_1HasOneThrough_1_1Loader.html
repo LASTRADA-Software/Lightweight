@@ -91,6 +91,7 @@ $(document).ready(function(){initNavTree('d0/d52/structLightweight_1_1HasOneThro
 
 <div class="header">
   <div class="summary">
+<a href="#pub-methods">Public Member Functions</a> &#124;
 <a href="#pub-attribs">Public Attributes</a> &#124;
 <a href="../../df/dee/structLightweight_1_1HasOneThrough_1_1Loader-members.html">List of all members</a>  </div>
   <div class="headertitle"><div class="title">Lightweight::HasOneThrough&lt; OtherTable, ThroughSpec, TheOwnerSelector, TheThroughSelector &gt;::Loader Struct Reference</div></div>
@@ -102,6 +103,14 @@ $(document).ready(function(){initNavTree('d0/d52/structLightweight_1_1HasOneThro
 
 <p><code>#include &lt;<a class="el" href="../../d4/d56/HasOneThrough_8hpp_source.html">HasOneThrough.hpp</a>&gt;</code></p>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-methods" name="pub-methods"></a>
+Public Member Functions</h2></td></tr>
+<tr class="memitem:ac87322c595ff919665f601d54e9905a7" id="r_ac87322c595ff919665f601d54e9905a7"><td class="memItemLeft" align="right" valign="top">std::weak_ordering&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html#ac87322c595ff919665f601d54e9905a7">operator&lt;=&gt;</a> (<a class="el" href="../../d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html">Loader</a> const &amp;) const noexcept</td></tr>
+<tr class="memdesc:ac87322c595ff919665f601d54e9905a7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Loaders carry no comparable state of their own, so any two are considered equivalent.  <br /></td></tr>
+<tr class="separator:ac87322c595ff919665f601d54e9905a7"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ad33a1d9a8de573f8b74843909e774eb2" id="r_ad33a1d9a8de573f8b74843909e774eb2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html#ad33a1d9a8de573f8b74843909e774eb2">operator==</a> (<a class="el" href="../../d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html">Loader</a> const &amp;) const noexcept</td></tr>
+<tr class="separator:ad33a1d9a8de573f8b74843909e774eb2"><td class="memSeparator" colspan="2">&#160;</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
 <tr class="memitem:ad65df696cad90aee8fb46aff1515a587" id="r_ad65df696cad90aee8fb46aff1515a587"><td class="memItemLeft" align="right" valign="top">std::function&lt; <a class="el" href="../../d7/d2f/group__DataMapper.html#ga4be41b60128a724d65b80270ef863741">RelationResult</a>&lt; std::shared_ptr&lt; <a class="el" href="../../df/d63/classLightweight_1_1HasOneThrough.html#af7ecac186a84c8a6b5b044b6fde34646">ReferencedRecord</a> &gt; &gt;()&gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html#ad65df696cad90aee8fb46aff1515a587">loadReference</a> {}</td></tr>
@@ -113,7 +122,71 @@ Public Attributes</h2></td></tr>
 struct Lightweight::HasOneThrough&lt; OtherTable, ThroughSpec, TheOwnerSelector, TheThroughSelector &gt;::Loader</div><p>Carries the deferred load, installed by the <a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html" title="Main API for mapping records to and from the database using high level C++ syntax.">DataMapper</a>. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../d4/d56/HasOneThrough_8hpp_source.html#l00147">147</a> of file <a class="el" href="../../d4/d56/HasOneThrough_8hpp_source.html">HasOneThrough.hpp</a>.</p>
-</div><h2 class="groupheader">Member Data Documentation</h2>
+</div><h2 class="groupheader">Member Function Documentation</h2>
+<a id="ac87322c595ff919665f601d54e9905a7" name="ac87322c595ff919665f601d54e9905a7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac87322c595ff919665f601d54e9905a7">&#9670;&#160;</a></span>operator&lt;=&gt;()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename OtherTable , typename ThroughSpec , auto TheOwnerSelector = AutoDetectRelation, auto TheThroughSelector = AutoDetectRelation&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::weak_ordering <a class="el" href="../../df/d63/classLightweight_1_1HasOneThrough.html">Lightweight::HasOneThrough</a>&lt; OtherTable, ThroughSpec, TheOwnerSelector, TheThroughSelector &gt;::Loader::operator&lt;=&gt; </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html">Loader</a> const &amp;&#160;</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Loaders carry no comparable state of their own, so any two are considered equivalent. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d4/d56/HasOneThrough_8hpp_source.html#l00153">153</a> of file <a class="el" href="../../d4/d56/HasOneThrough_8hpp_source.html">HasOneThrough.hpp</a>.</p>
+
+</div>
+</div>
+<a id="ad33a1d9a8de573f8b74843909e774eb2" name="ad33a1d9a8de573f8b74843909e774eb2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad33a1d9a8de573f8b74843909e774eb2">&#9670;&#160;</a></span>operator==()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename OtherTable , typename ThroughSpec , auto TheOwnerSelector = AutoDetectRelation, auto TheThroughSelector = AutoDetectRelation&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool <a class="el" href="../../df/d63/classLightweight_1_1HasOneThrough.html">Lightweight::HasOneThrough</a>&lt; OtherTable, ThroughSpec, TheOwnerSelector, TheThroughSelector &gt;::Loader::operator== </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d0/d52/structLightweight_1_1HasOneThrough_1_1Loader.html">Loader</a> const &amp;&#160;</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Loaders carry no comparable state of their own, so any two compare equal. Without this operator the defaulted comparison of the enclosing class is deleted. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d4/d56/HasOneThrough_8hpp_source.html#l00160">160</a> of file <a class="el" href="../../d4/d56/HasOneThrough_8hpp_source.html">HasOneThrough.hpp</a>.</p>
+
+</div>
+</div>
+<h2 class="groupheader">Member Data Documentation</h2>
 <a id="ad65df696cad90aee8fb46aff1515a587" name="ad65df696cad90aee8fb46aff1515a587"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad65df696cad90aee8fb46aff1515a587">&#9670;&#160;</a></span>loadReference</h2>
 

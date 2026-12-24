@@ -7,5 +7,6 @@ var searchData=
   ['revertresult_4',['RevertResult',['../d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html',1,'Lightweight::SqlMigration']]],
   ['rewritechecksumsresult_5',['RewriteChecksumsResult',['../d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html',1,'Lightweight::SqlMigration::MigrationManager']]],
   ['rowarraycursor_6',['RowArrayCursor',['../da/d6c/classLightweight_1_1RowArrayCursor.html',1,'Lightweight']]],
-  ['rowarraycursorunsupported_7',['RowArrayCursorUnsupported',['../de/d9f/classLightweight_1_1RowArrayCursorUnsupported.html',1,'Lightweight']]]
+  ['rowarraycursortruncated_7',['RowArrayCursorTruncated',['../d4/dcc/classLightweight_1_1RowArrayCursorTruncated.html',1,'Lightweight']]],
+  ['rowarraycursorunsupported_8',['RowArrayCursorUnsupported',['../de/d9f/classLightweight_1_1RowArrayCursorUnsupported.html',1,'Lightweight']]]
 ];

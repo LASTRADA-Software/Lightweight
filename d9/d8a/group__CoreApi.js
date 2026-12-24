@@ -169,7 +169,8 @@ var group__CoreApi =
       [ "isPrimaryKey", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a5e6dfa8e5cd698a3f79634d735be8428", null ],
       [ "isForeignKey", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1e358b0f28cd16323fa55967128bbcce", null ],
       [ "foreignKeyConstraint", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#ab62b2c02aa099813864f9311b4517b50", null ],
-      [ "defaultValue", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1c968d8d9cf8634b19730e4532dc9695", null ]
+      [ "defaultValue", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1c968d8d9cf8634b19730e4532dc9695", null ],
+      [ "identity", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1419aa60fb4157b14d9db418c2a66ccd", null ]
     ] ],
     [ "Lightweight::SqlSchema::Table", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html", [
       [ "schema", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#aa8375cb544d561dd4f92edb9ea8c9b36", null ],
@@ -178,7 +179,8 @@ var group__CoreApi =
       [ "foreignKeys", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a774feb3fa67174c1d22ffa9463877e9e", null ],
       [ "externalForeignKeys", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#adcc20146f5ad58c2aa8848920a8d6124", null ],
       [ "primaryKeys", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a887fd3f6aeda2b77532b4ad88c9c9ed3", null ],
-      [ "indexes", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#afb92036f7695851c2246f5574d7f3bde", null ]
+      [ "indexes", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#afb92036f7695851c2246f5574d7f3bde", null ],
+      [ "undescribed", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a29206ea7cb06c75928db4e1a05602eee", null ]
     ] ],
     [ "Lightweight::SqlScopedLock", "d3/de6/classLightweight_1_1SqlScopedLock.html", [
       [ "SqlScopedLock", "d3/de6/classLightweight_1_1SqlScopedLock.html#a6d7295c0894b8901cf1835927d76c693", null ],
@@ -236,6 +238,8 @@ var group__CoreApi =
       [ "ExecuteDirectScalar", "db/dad/classLightweight_1_1SqlStatement.html#a2f51e2e203c890b25312deadcad244b1", null ],
       [ "ExecuteDirectScalar", "db/dad/classLightweight_1_1SqlStatement.html#a1dbd5345afd309378028c7ea6f455666", null ],
       [ "LastInsertId", "db/dad/classLightweight_1_1SqlStatement.html#a34c08cddca600ab42f61f92c3bef7d1a", null ],
+      [ "FetchRowOfResult", "db/dad/classLightweight_1_1SqlStatement.html#add5c76d300063fbc965f632ebb39be96", null ],
+      [ "NextResult", "db/dad/classLightweight_1_1SqlStatement.html#ab8ccb5bbe078fc5e78d8a65f8c07da5b", null ],
       [ "ConsumePendingResults", "db/dad/classLightweight_1_1SqlStatement.html#a705b446509914d24e38602cf36ab56af", null ],
       [ "VisitDriver", "db/dad/classLightweight_1_1SqlStatement.html#a5826872839a5c3bbd53d6985c61cb932", null ],
       [ "VisitDriver", "db/dad/classLightweight_1_1SqlStatement.html#a2c26246da595f4800358e323105fe55b", null ],
@@ -249,11 +253,13 @@ var group__CoreApi =
     [ "Lightweight::SqlResultCursor", "d8/d63/classLightweight_1_1SqlResultCursor.html", [
       [ "SqlResultCursor", "d8/d63/classLightweight_1_1SqlResultCursor.html#a33db70d71e35b772223c734f900af966", null ],
       [ "SqlResultCursor", "d8/d63/classLightweight_1_1SqlResultCursor.html#a2d160238db489271e7d4244109242b7c", null ],
-      [ "operator=", "d8/d63/classLightweight_1_1SqlResultCursor.html#a5ea1e9b924db4690cd53663373b6a61b", null ],
+      [ "operator=", "d8/d63/classLightweight_1_1SqlResultCursor.html#ae80e06d8b474ec9d3bcebc4cff790963", null ],
       [ "NumRowsAffected", "d8/d63/classLightweight_1_1SqlResultCursor.html#ac429ba6642b47cb29ff6cdab7d5a3586", null ],
       [ "NumColumnsAffected", "d8/d63/classLightweight_1_1SqlResultCursor.html#ab38c77d3ca09d4546ea738da8e859d8c", null ],
       [ "NarrowTextBindingMode", "d8/d63/classLightweight_1_1SqlResultCursor.html#afb3eea26cb82ef60df54f6809f4a9d42", null ],
       [ "ColumnSqlType", "d8/d63/classLightweight_1_1SqlResultCursor.html#af4d75a052afbf92cc77e5b8bce2905c6", null ],
+      [ "FetchRowOfResult", "d8/d63/classLightweight_1_1SqlResultCursor.html#ae86eddff9df1ee923fa2f4a48e308c79", null ],
+      [ "NextResult", "d8/d63/classLightweight_1_1SqlResultCursor.html#afdee4c26f593bc9c141ddd33a24455af", null ],
       [ "ConsumePendingResults", "d8/d63/classLightweight_1_1SqlResultCursor.html#ae4d45f07239cc082de7b498b3bbad130", null ],
       [ "BindOutputColumns", "d8/d63/classLightweight_1_1SqlResultCursor.html#a8de60e0c6c3bcd3346c3a6df06cfaa3b", null ],
       [ "BindOutputColumn", "d8/d63/classLightweight_1_1SqlResultCursor.html#a706ec1b969f477bf6272b2843f697d73", null ],

@@ -8,5 +8,6 @@ var structLightweight_1_1SqlColumnDeclaration =
     [ "unique", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#ac7edfc2036f6d77ebce95c4a17d39fd8", null ],
     [ "defaultValue", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a9da76151b89502f7c2d8704e32bdcae6", null ],
     [ "index", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a22f0cff41af2b13c21aaeb2091c72046", null ],
-    [ "primaryKeyIndex", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#adc6c2316125cc865139f3dae21badfb6", null ]
+    [ "primaryKeyIndex", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#adc6c2316125cc865139f3dae21badfb6", null ],
+    [ "identity", "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a9bcdbbf8a455661f9260c6f21c37c6de", null ]
 ];
