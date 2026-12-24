@@ -1108,8 +1108,9 @@ constexpr auto FlagOptions = std::to_array<FlagOption>({
 [[nodiscard]] std::expected<bool, std::string> TakeOption(Options& options, std::span<std::string const>& arguments)
 {
     auto const& word = arguments.front();
-    if (auto const* const flag = std::ranges::find(FlagOptions, std::string_view { word }, &FlagOption::name);
-        flag != FlagOptions.end())
+    // Searched as spans: the iterator of an array is a pointer in one standard library and a class in another.
+    auto const flags = std::span { FlagOptions };
+    if (auto const flag = std::ranges::find(flags, std::string_view { word }, &FlagOption::name); flag != flags.end())
     {
         flag->apply(options);
         arguments = arguments.subspan(1);
@@ -1122,8 +1123,9 @@ constexpr auto FlagOptions = std::to_array<FlagOption>({
         return std::unexpected { std::string {
             "Error: passwords are never accepted on the command line; dbtool add-profile prompts for it "
             "(or reads it from stdin)" } };
-    auto const* const option = std::ranges::find(ValueOptions, name, &ValueOption::name);
-    if (option == ValueOptions.end())
+    auto const valueOptions = std::span { ValueOptions };
+    auto const option = std::ranges::find(valueOptions, name, &ValueOption::name);
+    if (option == valueOptions.end())
         return false;
 
     auto value = std::string {};
