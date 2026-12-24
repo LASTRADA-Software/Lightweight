@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "../AsciiCase.hpp"
 #include "../Driver/Odbc/Diagnostics.hpp"
 #include "../SqlErrorDetection.hpp"
 #include "../SqlQueryFormatter.hpp"
@@ -557,9 +558,7 @@ namespace
     {
         constexpr auto reservedPrefix = std::string_view { "sqlite_" };
         return indexName.size() >= reservedPrefix.size()
-               && std::ranges::equal(indexName.substr(0, reservedPrefix.size()), reservedPrefix, [](char a, char b) {
-                      return std::tolower(static_cast<unsigned char>(a)) == b;
-                  });
+               && Lightweight::detail::EqualsIgnoreAsciiCase(indexName.substr(0, reservedPrefix.size()), reservedPrefix);
     }
 
     /// The name restore creates @p index of table @p tableName under: its own, unless SQLite reserves

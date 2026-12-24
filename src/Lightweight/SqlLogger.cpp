@@ -268,8 +268,13 @@ namespace
 
         void OnBind(std::string_view const& name, std::string value) override
         {
-            if (auto* const trace = Current())
-                trace->binds.emplace_back(name, std::move(value));
+            auto* const trace = Current();
+            if (!trace)
+                return;
+            // A statement being fetched has all its values: this one belongs to the statement executed next.
+            if (trace->state == State::Fetching)
+                EndFetch(*trace);
+            trace->binds.emplace_back(name, std::move(value));
         }
 
         void OnExecuteDirect(std::string_view const& query) override
@@ -292,7 +297,7 @@ namespace
             auto* const trace = Current();
             if (!trace)
                 return;
-            if (trace->state == State::Executing)
+            if (trace->state == State::Executing || trace->state == State::Fetching)
                 EndFetch(*trace);
 
             trace->state = State::Executing;
@@ -321,7 +326,8 @@ namespace
 
         void OnFetchRow() override
         {
-            if (auto* const trace = Current())
+            // An outer statement goes on fetching after one executed inside its loop: it was written out then.
+            if (auto* const trace = Current(); trace && (trace->state == State::Executing || trace->state == State::Fetching))
             {
                 trace->state = State::Fetching;
                 ++trace->fetchRowCount;
@@ -442,6 +448,11 @@ SqlLogger::SqlLogger():
 SqlLogger::SqlLogger(SupportBindLogging supportBindLogging, MessageWriter writer):
     _supportsBindLogging { supportBindLogging == SupportBindLogging::Yes }
 {
+    SetLoggingSink(std::move(writer));
+}
+
+void SqlLogger::SetLoggingSink(MessageWriter writer)
+{
     if (writer)
         _messageWriter = std::move(writer);
     else
@@ -451,11 +462,6 @@ SqlLogger::SqlLogger(SupportBindLogging supportBindLogging, MessageWriter writer
             auto const currentTimeStr = std::format("{:%F %X}.{:03}", currentTime, nowMs.time_since_epoch().count() % 1'000);
             std::println("[{}] {}", currentTimeStr, message);
         };
-}
-
-void SqlLogger::SetLoggingSink(MessageWriter writer)
-{
-    _messageWriter = std::move(writer);
 }
 
 // The built-in loggers are deliberately never destroyed. SQL statements and connections report to the

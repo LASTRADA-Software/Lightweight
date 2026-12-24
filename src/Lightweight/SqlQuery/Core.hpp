@@ -14,6 +14,9 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace Lightweight
@@ -78,7 +81,8 @@ namespace detail
     ///                  written as themselves; everything else is formatted, and quoted when its
     ///                  type needs quoting.
     /// @param target    The fragment to append to.
-    /// @param formatter Supplies the dialect's spelling of a boolean literal.
+    /// @param formatter Supplies the dialect's spelling of a literal.
+    /// @throws std::invalid_argument @p value is binary, which has no text to be written as.
     template <typename LiteralType, typename TargetType>
     void AppendLiteralValueInto(LiteralType const& value, TargetType& target, SqlQueryFormatter const& formatter);
 
@@ -149,21 +153,33 @@ namespace detail
         return output;
     }
 
-    template <typename T>
-    std::string MakeEscapedSqlString(T const& value)
+    /// The text held in a character array: up to its first NUL, or all of it when it has none.
+    ///
+    /// An array may be a buffer longer than its text, not just a string literal.
+    /// @param text The array.
+    /// @return A view of the text in the array.
+    template <std::size_t N>
+    [[nodiscard]] constexpr std::string_view TextOfArray(char const (&text)[N]) noexcept
     {
-        std::string escapedValue;
-        escapedValue += '\'';
+        return std::string_view { text, static_cast<std::size_t>(std::ranges::find(text, char {}) - text) };
+    }
 
-        for (auto const ch: value)
+    /// Whether @p value is one that is known to be NULL only at run time: an empty optional or a NULL variant.
+    /// @param value Any value a query builder takes.
+    /// @return @c true for an empty optional or a NULL variant.
+    template <typename T>
+    [[nodiscard]] constexpr bool IsNullAtRuntime(T const& value) noexcept
+    {
+        if constexpr (IsSpecializationOf<std::optional, T>)
         {
-            // In SQL strings, single quotes are escaped by doubling them.
-            if (ch == '\'')
-                escapedValue += '\'';
-            escapedValue += ch;
+            if (!value.has_value())
+                return true;
+            return IsNullAtRuntime(*value);
         }
-        escapedValue += '\'';
-        return escapedValue;
+        else if constexpr (std::same_as<T, SqlVariant>)
+            return value.IsNull();
+        else
+            return false;
     }
 
 } // namespace detail
@@ -175,6 +191,16 @@ struct [[nodiscard]] SqlSearchCondition
     std::string tableJoins;
     std::string condition;
     std::vector<SqlVariant>* inputBindings = nullptr;
+
+    /// How many values @c inputBindings held before this query added its first one.
+    ///
+    /// A sub-select shares the vector of the query it is written into, whose values precede its own.
+    std::size_t bindingsBegin = 0;
+
+    /// How many of @c inputBindings were contributed by the SET clause of an UPDATE.
+    ///
+    /// SET precedes the joins and the WHERE clause in the statement, however the calls are interleaved.
+    std::size_t setBindingCount = 0;
 
     /// How many of @c inputBindings were contributed by ON clauses.
     ///
@@ -195,6 +221,38 @@ struct [[nodiscard]] SqlSearchCondition
     /// Refers to text owned by the query's formatter (see SqlQueryFormatter::ReadUncommittedTableHint()).
     /// A join renders its table reference when it is attached, so the hint must be set before any join.
     std::string_view tableHint;
+
+    /// Makes this query add its values to @p bindings, after the ones already there.
+    /// @param bindings The vector, or null to write the values into the statement text.
+    void BindInto(std::vector<SqlVariant>* bindings) noexcept
+    {
+        inputBindings = bindings;
+        bindingsBegin = bindings != nullptr ? bindings->size() : 0;
+    }
+
+    /// Binds a value of the SET clause, ahead of the values of all the other clauses.
+    /// @param value The value.
+    /// @pre @c inputBindings is set.
+    void BindSetValue(SqlVariant value)
+    {
+        InsertBinding(bindingsBegin + setBindingCount, std::move(value));
+        ++setBindingCount;
+    }
+
+    /// Binds a value of an ON clause, after the SET values and ahead of the WHERE values.
+    /// @param value The value.
+    /// @pre @c inputBindings is set.
+    void BindJoinValue(SqlVariant value)
+    {
+        InsertBinding(bindingsBegin + setBindingCount + joinBindingCount, std::move(value));
+        ++joinBindingCount;
+    }
+
+  private:
+    void InsertBinding(std::size_t position, SqlVariant value)
+    {
+        inputBindings->insert(inputBindings->begin() + static_cast<std::ptrdiff_t>(position), std::move(value));
+    }
 };
 
 /// @brief Query builder for building JOIN conditions.
@@ -339,7 +397,7 @@ class SqlJoinConditionBuilder
 
     void AppendReferenceColumn(std::string_view joinColumnName)
     {
-        SqlQueryFormatter::AppendQuotedIdentifier(Condition(), _referenceTable);
+        Condition() += _formatter.QuoteTableReference(_referenceTable);
         Condition() += '.';
         SqlQueryFormatter::AppendQuotedIdentifier(Condition(), joinColumnName);
     }
@@ -357,11 +415,7 @@ class SqlJoinConditionBuilder
         if (_searchCondition.inputBindings != nullptr)
         {
             Condition() += '?';
-            // Ahead of the WHERE values, because the JOIN clause precedes the WHERE clause.
-            _searchCondition.inputBindings->insert(_searchCondition.inputBindings->begin()
-                                                       + static_cast<std::ptrdiff_t>(_searchCondition.joinBindingCount),
-                                                   SqlVariant { value });
-            ++_searchCondition.joinBindingCount;
+            _searchCondition.BindJoinValue(SqlVariant { value });
         }
         else
             detail::AppendLiteralValueInto(value, Condition(), _formatter);
@@ -418,6 +472,12 @@ class SqlJoinConditionBuilder
     bool _firstCall = true;
 };
 
+namespace detail
+{
+    template <typename Derived, typename T>
+    class ConditionalWhereBuilder;
+} // namespace detail
+
 /// Helper CRTP-based class for building WHERE clauses.
 ///
 /// This class is inherited by the SqlSelectQueryBuilder, SqlUpdateQueryBuilder, and SqlDeleteQueryBuilder
@@ -445,7 +505,8 @@ class [[nodiscard]] SqlWhereClauseBuilder
     /// `ThenWhere(column)` appends `WHERE column = *value`, and
     /// `ThenWhere(column, binaryOp)` appends `WHERE column <binaryOp> *value`
     /// (e.g. `">="`, `"<"`, `"!="`). Both overloads emit nothing when @p value
-    /// is empty and return the underlying builder for further chaining.
+    /// is empty, dropping an And(), Or() or Not() asked for the skipped condition, and
+    /// return the underlying builder for further chaining.
     ///
     /// The optional is captured by reference and must outlive the chain.
     ///
@@ -467,6 +528,9 @@ class [[nodiscard]] SqlWhereClauseBuilder
     [[nodiscard]] auto If(std::optional<T> const& value) noexcept;
 
     /// Constructs or extends a WHERE clause to test for a binary operation.
+    ///
+    /// Compared with `=`, `!=` or `<>`, an empty optional or a NULL @ref SqlVariant is tested for with `IS NULL` or
+    /// `IS NOT NULL`, as `std::nullopt` is.
     template <typename ColumnName, typename T>
     [[nodiscard]] Derived& Where(ColumnName const& columnName, std::string_view binaryOp, T const& value);
 
@@ -655,11 +719,9 @@ class [[nodiscard]] SqlWhereClauseBuilder
         bool isNot = false;
     };
 
-    /// Hands a pending And(), Or() or Not() over to a term of the HAVING clause.
-    ///
-    /// They are called on the shared builder, so they cannot tell which clause they are for. Leaving
-    /// them behind would make the next Where() begin with AND or OR rather than WHERE.
-    /// @return The connective requested; the WHERE clause continues as though it had not been asked.
+    /// Hands a pending And(), Or() or Not() over to the term it was asked for: a condition of the WHERE clause, a
+    /// term of the HAVING clause, or a condition that is skipped and takes its connective with it.
+    /// @return The connective requested; the next term continues as though it had not been asked.
     [[nodiscard]] PendingConnective TakePendingConnective() noexcept;
 
     /// The formatter of the derived builder, which SqlWhereClauseBuilder does not own itself.
@@ -669,16 +731,22 @@ class [[nodiscard]] SqlWhereClauseBuilder
     /// The search condition of the derived builder, which SqlWhereClauseBuilder does not own itself.
     [[nodiscard]] SqlSearchCondition& DerivedSearchCondition() noexcept;
 
-    enum class WhereJunctor : uint8_t
+    /// What has to precede the next condition of the WHERE clause.
+    enum class NextWhereTerm : std::uint8_t
     {
-        Null,
-        Where,
-        And,
-        Or,
+        OpensClause,
+        OpensGroup,
+        Continues,
     };
 
-    WhereJunctor m_nextWhereJunctor = WhereJunctor::Where;
-    bool m_nextIsNot = false;
+    template <typename, typename>
+    friend class detail::ConditionalWhereBuilder;
+
+    NextWhereTerm m_nextWhereTerm = NextWhereTerm::OpensClause;
+
+    /// What And(), Or() and Not() asked of the next condition; a condition that opens the clause or a group has
+    /// nothing to be connected to and ignores AND and OR.
+    PendingConnective m_pending {};
 
     void AppendWhereJunctor();
 
@@ -1065,7 +1133,7 @@ inline Derived& SqlBasicSelectQueryBuilder<Derived>::Having(SqlFieldExpression c
                                                             std::string_view binaryOp,
                                                             char const (&value)[N])
 {
-    return Having(aggregate, binaryOp, std::string_view { value, N - 1 });
+    return Having(aggregate, binaryOp, detail::TextOfArray(value));
 }
 
 template <typename Derived>
@@ -1129,21 +1197,21 @@ inline Derived& SqlBasicSelectQueryBuilder<Derived>::OrHaving(Callable const& gr
 template <typename Derived>
 inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::And() noexcept
 {
-    m_nextWhereJunctor = WhereJunctor::And;
+    m_pending.isOr = false;
     return static_cast<Derived&>(*this);
 }
 
 template <typename Derived>
 inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Or() noexcept
 {
-    m_nextWhereJunctor = WhereJunctor::Or;
+    m_pending.isOr = true;
     return static_cast<Derived&>(*this);
 }
 
 template <typename Derived>
 inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Not() noexcept
 {
-    m_nextIsNot = !m_nextIsNot;
+    m_pending.isNot = !m_pending.isNot;
     return static_cast<Derived&>(*this);
 }
 
@@ -1154,9 +1222,9 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Where(C
 {
     if constexpr (detail::OneOf<T, SqlNullType, std::nullopt_t>)
     {
-        if (m_nextIsNot)
+        if (m_pending.isNot)
         {
-            m_nextIsNot = false;
+            m_pending.isNot = false;
             return Where(columnName, "IS NOT", value);
         }
         else
@@ -1193,9 +1261,10 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Where(C
     auto& condition = DerivedSearchCondition().condition;
 
     auto const originalSize = condition.size();
+    auto const originalNextTerm = m_nextWhereTerm;
 
     AppendWhereJunctor();
-    m_nextWhereJunctor = WhereJunctor::Null;
+    m_nextWhereTerm = NextWhereTerm::OpensGroup;
     condition += '(';
 
     auto const sizeBeforeCallable = condition.size();
@@ -1203,7 +1272,12 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Where(C
     (void) callable(*this);
 
     if (condition.size() == sizeBeforeCallable)
+    {
+        // An empty group leaves no trace: neither its text nor what was asked for it or inside it.
         condition.resize(originalSize);
+        m_nextWhereTerm = originalNextTerm;
+        (void) TakePendingConnective();
+    }
     else
         condition += ')';
 
@@ -1292,9 +1366,9 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::WhereFa
     return Where(columnName, "=", false);
 }
 
-/// @brief Largest IN-set that WhereIn passes as bound parameters.
+/// @brief Most parameters a statement may have for WhereIn to pass its set as bound parameters.
 ///
-/// Beyond this the set is written into the SQL text as literals, which is what WhereIn did before
+/// The set's values and those bound before it are counted. Beyond this the set is written into the SQL text as literals, which is what WhereIn did before
 /// it learned to bind. Drivers cap how many parameters one statement may carry -- MS SQL Server
 /// refuses more than 2100 with "07002 COUNT field incorrect" -- and a caller filtering on a few
 /// thousand keys would otherwise build a statement no driver accepts. The margin below that cap
@@ -1306,8 +1380,9 @@ constexpr inline std::size_t SqlMaxBoundSetSize = 2000;
 template <typename T>
 struct WhereConditionLiteralType
 {
-    constexpr static bool needsQuotes = !std::is_integral_v<T> && !std::is_floating_point_v<T> && !std::same_as<T, bool>
-                                        && !std::same_as<T, SqlWildcardType>;
+    constexpr static bool needsQuotes =
+        std::same_as<T, char> || std::same_as<T, char8_t>
+        || (!std::is_integral_v<T> && !std::is_floating_point_v<T> && !std::same_as<T, SqlWildcardType>);
 };
 
 /// Constructs or extends a WHERE clause with a string literal value.
@@ -1317,7 +1392,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Where(C
                                                                                std::string_view binaryOp,
                                                                                char const (&value)[N])
 {
-    return Where(columnName, binaryOp, std::string_view { value, N - 1 });
+    return Where(columnName, binaryOp, detail::TextOfArray(value));
 }
 
 /// Constructs or extends a WHERE clause to test for a binary operation.
@@ -1327,6 +1402,18 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Where(C
                                                                                std::string_view binaryOp,
                                                                                T const& value)
 {
+    // A comparison with NULL is never true: an empty optional or a NULL variant is tested for with IS, as nullopt is.
+    if constexpr (IsSpecializationOf<std::optional, T> || std::same_as<T, SqlVariant>)
+    {
+        if (detail::IsNullAtRuntime(value))
+        {
+            if (binaryOp == "=")
+                return Where(columnName, "IS", detail::RawSqlCondition { "NULL" });
+            if (binaryOp == "!=" || binaryOp == "<>")
+                return Where(columnName, "IS NOT", detail::RawSqlCondition { "NULL" });
+        }
+    }
+
     auto& searchCondition = DerivedSearchCondition();
 
     AppendWhereJunctor();
@@ -1503,7 +1590,7 @@ namespace detail
         {
             if (_value.has_value())
                 return _builder.Where(column, *_value);
-            return _builder;
+            return Skip();
         }
 
         /// Commits the conditional WHERE for @p column using an explicit binary
@@ -1529,10 +1616,17 @@ namespace detail
         {
             if (_value.has_value())
                 return _builder.Where(column, binaryOp, *_value);
-            return _builder;
+            return Skip();
         }
 
       private:
+        /// Adds no condition; an And(), Or() or Not() asked for it is not left to the next one.
+        [[nodiscard]] Derived& Skip() const
+        {
+            (void) static_cast<SqlWhereClauseBuilder<Derived>&>(_builder).TakePendingConnective();
+            return _builder;
+        }
+
         Derived& _builder;
         std::optional<T> const& _value;
     };
@@ -1561,13 +1655,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::WhereRa
 template <typename Derived>
 inline auto SqlWhereClauseBuilder<Derived>::TakePendingConnective() noexcept -> PendingConnective
 {
-    auto const pending = PendingConnective { .isOr = m_nextWhereJunctor == WhereJunctor::Or, .isNot = m_nextIsNot };
-
-    m_nextIsNot = false;
-    if (m_nextWhereJunctor == WhereJunctor::And || m_nextWhereJunctor == WhereJunctor::Or)
-        m_nextWhereJunctor = DerivedSearchCondition().condition.empty() ? WhereJunctor::Where : WhereJunctor::And;
-
-    return pending;
+    return std::exchange(m_pending, PendingConnective {});
 }
 
 template <typename Derived>
@@ -1589,28 +1677,24 @@ inline LIGHTWEIGHT_FORCE_INLINE void SqlWhereClauseBuilder<Derived>::AppendWhere
 
     auto& condition = DerivedSearchCondition().condition;
 
-    switch (m_nextWhereJunctor)
+    auto const pending = TakePendingConnective();
+
+    switch (m_nextWhereTerm)
     {
-        case WhereJunctor::Null:
-            break;
-        case WhereJunctor::Where:
+        case NextWhereTerm::OpensClause:
             condition += "\n WHERE "sv;
             break;
-        case WhereJunctor::And:
-            condition += " AND "sv;
+        case NextWhereTerm::OpensGroup:
             break;
-        case WhereJunctor::Or:
-            condition += " OR "sv;
+        case NextWhereTerm::Continues:
+            condition += pending.isOr ? " OR "sv : " AND "sv;
             break;
     }
 
-    if (m_nextIsNot)
-    {
+    if (pending.isNot)
         condition += "NOT "sv;
-        m_nextIsNot = false;
-    }
 
-    m_nextWhereJunctor = WhereJunctor::And;
+    m_nextWhereTerm = NextWhereTerm::Continues;
 }
 
 /// Appends a column name to the WHERE condition.
@@ -1645,7 +1729,7 @@ namespace detail
     {
         if constexpr (std::is_same_v<LiteralType, SqlQualifiedTableColumnName>)
         {
-            SqlQueryFormatter::AppendQuotedIdentifier(target, value.tableName);
+            target += formatter.QuoteTableReference(value.tableName);
             target += '.';
             SqlQueryFormatter::AppendQuotedIdentifier(target, value.columnName);
         }
@@ -1661,17 +1745,48 @@ namespace detail
         {
             target += value.condition;
         }
+        else if constexpr (IsSpecializationOf<std::optional, LiteralType>)
+        {
+            if (value.has_value())
+                AppendLiteralValueInto(*value, target, formatter);
+            else
+                target += "NULL";
+        }
+        else if constexpr (std::is_same_v<LiteralType, SqlVariant>)
+        {
+            std::visit([&](auto const& held) { AppendLiteralValueInto(held, target, formatter); }, value.value);
+        }
+        else if constexpr (detail::IsBinaryLiteral<LiteralType>)
+        {
+            // Formatting it would put a description of the value, not the value, into the SQL text.
+            throw std::invalid_argument { "A binary value cannot be written into the SQL text as a literal. Pass it "
+                                          "through a query that binds its values (e.g. DataMapper::Query()), or bind it "
+                                          "to a SqlWildcard placeholder." };
+        }
         else if constexpr (std::is_same_v<LiteralType, bool>)
         {
             target += formatter.BooleanLiteral(value);
+        }
+        else if constexpr (detail::OneOf<LiteralType, SqlDate, SqlTime, SqlDateTime>)
+        {
+            target += formatter.TemporalLiteral(value);
+        }
+        else if constexpr (detail::OneOf<LiteralType, char, char8_t>)
+        {
+            auto const character = static_cast<char>(value);
+            target += formatter.TextLiteral(std::string_view { &character, 1 });
         }
         else if constexpr (!WhereConditionLiteralType<LiteralType>::needsQuotes)
         {
             target += std::format("{}", value);
         }
+        else if constexpr (std::is_convertible_v<LiteralType const&, std::string_view>)
+        {
+            target += formatter.TextLiteral(value);
+        }
         else
         {
-            target += detail::MakeEscapedSqlString(std::format("{}", value));
+            target += formatter.TextLiteral(std::format("{}", value));
         }
     }
 
@@ -1693,13 +1808,6 @@ namespace detail
         {
             target += '?';
             inputBindings->emplace(inputBindings->end() - static_cast<std::ptrdiff_t>(bindingsBehind), value);
-        }
-        else if constexpr (detail::IsBinaryLiteral<LiteralType>)
-        {
-            // Formatting it would put a description of the value, not the value, into the SQL text.
-            throw std::invalid_argument { "A binary value cannot be written into the SQL text as a literal. Compare it "
-                                          "through a query that binds its values (e.g. DataMapper::Query()), or bind it "
-                                          "to a SqlWildcard placeholder." };
         }
         else
         {
@@ -1756,7 +1864,8 @@ detail::RawSqlCondition SqlWhereClauseBuilder<Derived>::PopulateSqlSetExpression
     // can be measured without consuming it; an unsized one keeps binding, as it did before.
     bool bindValues = searchCondition.inputBindings != nullptr;
     if constexpr (std::ranges::sized_range<LiteralType>)
-        if (std::ranges::size(values) > SqlMaxBoundSetSize)
+        // The cap is on the parameters of the whole statement, so the values already bound count too.
+        if (bindValues && std::ranges::size(values) + searchCondition.inputBindings->size() > SqlMaxBoundSetSize)
             bindValues = false;
 
     auto const appendValue = [&](auto const& value) {
@@ -1802,35 +1911,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Join(Jo
                                                                               std::string_view joinColumnName,
                                                                               SqlQualifiedTableColumnName onOtherColumn)
 {
-    static constexpr std::array<std::string_view, 4> JoinTypeStrings = {
-        "INNER",
-        "LEFT OUTER",
-        "RIGHT OUTER",
-        "FULL OUTER",
-    };
-
-    if constexpr (std::is_same_v<std::remove_cvref_t<decltype(joinTable)>, AliasedTableName>)
-    {
-        DerivedSearchCondition().tableJoins += std::format("\n {0} JOIN {1} AS {2}{6} ON {2}.{3} = {4}.{5}",
-                                                           JoinTypeStrings[static_cast<std::size_t>(joinType)],
-                                                           SqlQueryFormatter::QuoteIdentifier(joinTable.tableName),
-                                                           SqlQueryFormatter::QuoteIdentifier(joinTable.alias),
-                                                           SqlQueryFormatter::QuoteIdentifier(joinColumnName),
-                                                           SqlQueryFormatter::QuoteIdentifier(onOtherColumn.tableName),
-                                                           SqlQueryFormatter::QuoteIdentifier(onOtherColumn.columnName),
-                                                           DerivedSearchCondition().tableHint);
-    }
-    else
-    {
-        DerivedSearchCondition().tableJoins += std::format("\n {0} JOIN {1}{5} ON {1}.{2} = {3}.{4}",
-                                                           JoinTypeStrings[static_cast<std::size_t>(joinType)],
-                                                           SqlQueryFormatter::QuoteIdentifier(joinTable),
-                                                           SqlQueryFormatter::QuoteIdentifier(joinColumnName),
-                                                           SqlQueryFormatter::QuoteIdentifier(onOtherColumn.tableName),
-                                                           SqlQueryFormatter::QuoteIdentifier(onOtherColumn.columnName),
-                                                           DerivedSearchCondition().tableHint);
-    }
-    return static_cast<Derived&>(*this);
+    return Join(joinType, joinTable, [&](SqlJoinConditionBuilder join) { (void) join.On(joinColumnName, onOtherColumn); });
 }
 
 template <typename Derived>
@@ -1843,7 +1924,11 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Join(Jo
         joinType,
         joinTable,
         joinColumnName,
-        SqlQualifiedTableColumnName { .tableName = DerivedSearchCondition().tableName, .columnName = onMainTableColumn });
+        // Once a table has an alias, the statement knows it by that alone.
+        SqlQualifiedTableColumnName { .tableName = DerivedSearchCondition().tableAlias.empty()
+                                                       ? std::string_view { DerivedSearchCondition().tableName }
+                                                       : std::string_view { DerivedSearchCondition().tableAlias },
+                                      .columnName = onMainTableColumn });
 }
 
 /// Constructs a JOIN clause with a custom ON clause builder.
@@ -1869,7 +1954,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Join(Jo
         {
             DerivedSearchCondition().tableJoins += std::format("\n {0} JOIN {1} AS {2}{3} ON ",
                                                                joinTypeString,
-                                                               SqlQueryFormatter::QuoteIdentifier(joinTable.tableName),
+                                                               DerivedFormatter().QuoteTableReference(joinTable.tableName),
                                                                SqlQueryFormatter::QuoteIdentifier(joinTable.alias),
                                                                DerivedSearchCondition().tableHint);
             return joinTable.alias;
@@ -1878,7 +1963,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Join(Jo
         {
             DerivedSearchCondition().tableJoins += std::format("\n {0} JOIN {1}{2} ON ",
                                                                joinTypeString,
-                                                               SqlQueryFormatter::QuoteIdentifier(joinTable),
+                                                               DerivedFormatter().QuoteTableReference(joinTable),
                                                                DerivedSearchCondition().tableHint);
             return joinTable;
         }

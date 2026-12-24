@@ -451,6 +451,7 @@ namespace Driver
     using Lightweight::Driver::ResetParameters;
     using Lightweight::Driver::ResetRowArrayAttributes;
     using Lightweight::Driver::Rollback;
+    using Lightweight::Driver::Isolation;
     using Lightweight::Driver::RollbackOpenTransaction;
     using Lightweight::Driver::SearchPatternEscape;
     using Lightweight::Driver::ServerName;
@@ -534,6 +535,7 @@ namespace Driver
         using Lightweight::Driver::Odbc::ResetRowArrayAttributes;
         using Lightweight::Driver::Odbc::RestoreAutoCommitAfterRollback;
         using Lightweight::Driver::Odbc::Rollback;
+        using Lightweight::Driver::Odbc::Isolation;
         using Lightweight::Driver::Odbc::RollbackOpenTransaction;
         using Lightweight::Driver::Odbc::RowStatus;
         using Lightweight::Driver::Odbc::SearchPatternEscape;
@@ -619,6 +621,7 @@ namespace Driver
         using Lightweight::Driver::Sqlite3::ResetParameters;
         using Lightweight::Driver::Sqlite3::ResetRowArrayAttributes;
         using Lightweight::Driver::Sqlite3::Rollback;
+        using Lightweight::Driver::Sqlite3::Isolation;
         using Lightweight::Driver::Sqlite3::RollbackOpenTransaction;
         using Lightweight::Driver::Sqlite3::SearchPatternEscape;
         using Lightweight::Driver::Sqlite3::ServerName;

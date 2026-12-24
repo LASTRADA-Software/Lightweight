@@ -191,6 +191,10 @@ class [[nodiscard]] SqlCoreDataMapperQueryBuilder: public SqlBasicSelectQueryBui
     ///       To eagerly load everything instead of naming paths, see
     ///       @ref DataMapperOptions::eagerLoadDepth.
     ///
+    /// @note Only the finishers that read whole records load the named relations. Those that select fields,
+    ///       such as `All<&Record::a, &Record::b>()`, do not: the keys that the relations are found by may
+    ///       not be among the selected fields. Relations of such records load on demand.
+    ///
     /// @return This builder, for chaining.
     template <auto... RelationPath>
         requires DataMapperRecord<Record> && (sizeof...(RelationPath) >= 1)
@@ -343,6 +347,21 @@ class [[nodiscard]] SqlCoreDataMapperQueryBuilder: public SqlBasicSelectQueryBui
     /// @param finisher The name of the refusing finisher, for the message.
     /// @throws std::logic_error if the query has a @c GroupBy.
     void RequireNoGroupByForWholeRecord(std::string_view finisher) const;
+
+    /// Completes a record that a finisher has just read: marks its fields unmodified, as they hold what the
+    /// database holds, and prepares the on-demand loading of its relations.
+    void FinishLoadedRecord(Record& record);
+
+    /// The ORDER BY clause of Range(): the caller's, or else one that gives every row a defined place, as
+    /// pages would overlap otherwise.
+    ///
+    /// @tparam SelectedFields The selected fields, or none when whole records are read.
+    /// @return The clause, starting with a space.
+    template <auto... SelectedFields>
+    [[nodiscard]] std::string OrderForRange() const;
+
+    /// The most records a finisher makes room for before it knows how many rows there are.
+    static constexpr std::size_t MaxReservedRecords = 1024;
 
     [[nodiscard]] bool ExistImpl();
     [[nodiscard]] size_t CountImpl();

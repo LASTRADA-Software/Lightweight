@@ -462,28 +462,48 @@ class Pool
     }
 
     /// Takes what @ref ReturnLocked or @ref ReleaseSlotLocked handed a fulfilled sync waiter: a
-    /// connection, or a bare slot to connect for (outside @c _mutex, see @ref ConnectForTransferredSlot).
+    /// connection, or a bare slot to connect for (outside @c _mutex, see @ref ConnectForReservedSlot).
     ///
     /// @param node The fulfilled waiter node.
     /// @param lock The caller's lock on @c _mutex; released before a connect.
+    /// @param acquireStartedAt When the caller began to acquire, for the statistics.
     /// @return The pooled data mapper.
-    PooledDataMapper TakeHandedOff(WaiterNode& node, std::unique_lock<std::mutex>& lock)
+    PooledDataMapper TakeHandedOff(WaiterNode& node,
+                                   std::unique_lock<std::mutex>& lock,
+                                   [[maybe_unused]] std::chrono::steady_clock::time_point acquireStartedAt)
         requires(Config.growthStrategy == GrowthStrategy::BoundedWait)
     {
-        if (node.entry.mapper)
-            return PooledDataMapper(*this, std::move(node.entry));
+        LIGHTWEIGHT_STATS_POOL_OCCUPANCY(_idleDataMappers.size(), _checkedOut);
+        // Only this path actually blocked, so only this path contributes a wait-latency sample. The wait
+        // ends here; a connect made below is not part of it.
+        [[maybe_unused]] auto const waited =
+            std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - acquireStartedAt);
+        auto entry = std::move(node.entry);
         lock.unlock();
-        return PooledDataMapper(*this, ConnectForTransferredSlot());
+        [[maybe_unused]] auto const reused = entry.mapper != nullptr;
+        if (!entry.mapper)
+            entry = ConnectForReservedSlot();
+        // Counted only now that there is a connection to hand out: a failed connect is no acquisition.
+        LIGHTWEIGHT_STATS_POOL_ACQUIRE(waited, reused, true);
+        return PooledDataMapper(*this, std::move(entry));
     }
 
-    /// Produces a data mapper for a caller without waiting: reuses a usable idle one, otherwise
-    /// creates a fresh one while the pool is below capacity.
+    /// What @ref AcquireReadyLocked found for a caller that has not waited.
+    struct ReadyResult
+    {
+        Entry entry {};             ///< A usable idle connection; its mapper is null when there is none.
+        bool slotReserved = false;  ///< A slot was reserved: connect for it with @ref ConnectForReservedSlot.
+    };
+
+    /// Produces what a caller can have without waiting: a usable idle data mapper, otherwise a slot to
+    /// connect for while the pool is below capacity. Connecting itself is left to the caller, after it
+    /// has released @c _mutex, so that a slow server holds up nobody else.
     ///
     /// @pre @c _mutex is held by the caller.
     /// @param retired Collects entries retired while scanning the idle set; must outlive the lock.
-    /// @return A ready entry, or an entry with a null mapper when the pool is at capacity and the
+    /// @return The idle connection or the reserved slot; neither when the pool is at capacity and the
     ///         caller must park.
-    [[nodiscard]] Entry AcquireReadyLocked(std::vector<Entry>& retired)
+    [[nodiscard]] ReadyResult AcquireReadyLocked(std::vector<Entry>& retired)
         requires(Config.growthStrategy == GrowthStrategy::BoundedWait)
     {
         if (auto entry = TakeIdleLocked(retired); entry.mapper)
@@ -494,20 +514,34 @@ class Pool
             // parking paths record their own sample once they are handed a connection.
             LIGHTWEIGHT_STATS_POOL_ACQUIRE(std::chrono::microseconds { 0 }, true, false);
             LIGHTWEIGHT_STATS_POOL_OCCUPANCY(_idleDataMappers.size(), _checkedOut);
-            return entry;
+            return { .entry = std::move(entry) };
         }
         if (_checkedOut < Config.maxSize)
         {
-            // below capacity: create a fresh data mapper. Claim the slot only once the connection
-            // actually stands up, so a failing connect does not leak capacity.
-            auto fresh = MakeEntry();
+            // Below capacity: reserve the slot. ConnectForReservedSlot() gives it back if connecting fails.
             ++_checkedOut;
-            LIGHTWEIGHT_STATS_POOL_ACQUIRE(std::chrono::microseconds { 0 }, false, false);
             LIGHTWEIGHT_STATS_POOL_OCCUPANCY(_idleDataMappers.size(), _checkedOut);
-            return fresh;
+            return { .slotReserved = true };
         }
         // At capacity: the caller parks and records its own acquire sample.
         return {};
+    }
+
+    /// Turns the result of @ref AcquireReadyLocked into a data mapper, connecting outside the lock.
+    ///
+    /// @param ready What was found; holds a connection or a reserved slot.
+    /// @param lock The caller's lock on @c _mutex; released here.
+    /// @return The pooled data mapper.
+    PooledDataMapper TakeReady(ReadyResult ready, std::unique_lock<std::mutex>& lock)
+        requires(Config.growthStrategy == GrowthStrategy::BoundedWait)
+    {
+        lock.unlock();
+        if (ready.slotReserved)
+        {
+            ready.entry = ConnectForReservedSlot();
+            LIGHTWEIGHT_STATS_POOL_ACQUIRE(std::chrono::microseconds { 0 }, false, false);
+        }
+        return PooledDataMapper(*this, std::move(ready.entry));
     }
 
     /// Hands @p entry to the next FIFO waiter (transferring the checked-out count) or idles it. Serving
@@ -571,7 +605,7 @@ class Pool
 
     /// Releases a checked-out slot that no connection comes back with: hands it to the next FIFO
     /// waiter as an entry with a null mapper (the waiter then connects for itself, see
-    /// @ref ConnectForTransferredSlot), or frees it when nobody waits.
+    /// @ref ConnectForReservedSlot), or frees it when nobody waits.
     ///
     /// @pre @c _mutex is held by the caller.
     /// @return The async waiter node handed the slot, to be resumed by the caller after releasing
@@ -621,14 +655,14 @@ class Pool
         return nullptr;
     }
 
-    /// Connects for a waiter that was handed a bare slot by @ref ReleaseSlotLocked. The slot is
-    /// already counted in @c _checkedOut; if the connect fails, it is released again (to the next
+    /// Connects for a slot this acquirer holds without a connection: reserved by
+    /// @ref AcquireReadyLocked, or handed over by @ref ReleaseSlotLocked. The slot is already counted in @c _checkedOut; if the connect fails, it is released again (to the next
     /// waiter, or freed) so the pool's capacity does not shrink.
     ///
     /// @pre @c _mutex is not held by the caller.
     /// @return The fresh entry; its mapper is never null.
     /// @throws Whatever @ref MakeEntry throws, after releasing the slot.
-    [[nodiscard]] Entry ConnectForTransferredSlot()
+    [[nodiscard]] Entry ConnectForReservedSlot()
         requires(Config.growthStrategy == GrowthStrategy::BoundedWait)
     {
         try
@@ -723,23 +757,17 @@ class Pool
         requires(Config.growthStrategy == GrowthStrategy::BoundedWait)
     {
         std::vector<Entry> retired; // declared before the lock: disconnects run after it is released
-        [[maybe_unused]] auto const acquireStartedAt = std::chrono::steady_clock::now();
+        auto const acquireStartedAt = std::chrono::steady_clock::now();
         std::unique_lock lock(_mutex);
-        if (auto entry = AcquireReadyLocked(retired); entry.mapper)
-            return PooledDataMapper(*this, std::move(entry));
+        if (auto ready = AcquireReadyLocked(retired); ready.entry.mapper || ready.slotReserved)
+            return TakeReady(std::move(ready), lock);
 
         // Pool exhausted: park as a FIFO waiter (fair with AcquireAsync waiters) and block until a
         // mapper is handed to this node. The hand-off transfers a checked-out slot, so no ++_checkedOut.
         auto node = std::make_shared<WaiterNode>(WaiterNode::Kind::Sync);
         _waiters.push_back(node);
         node->cv.wait(lock, [&node] { return node->state == WaiterNode::State::Fulfilled; });
-        // Only this branch actually blocked, so only this branch contributes a wait-latency sample.
-        LIGHTWEIGHT_STATS_POOL_ACQUIRE(
-            std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - acquireStartedAt),
-            true,
-            true);
-        LIGHTWEIGHT_STATS_POOL_OCCUPANCY(_idleDataMappers.size(), _checkedOut);
-        return TakeHandedOff(*node, lock);
+        return TakeHandedOff(*node, lock, acquireStartedAt);
     }
 
     /// Acquires a data mapper, giving up if none becomes available within @p timeout.
@@ -748,16 +776,17 @@ class Pool
     /// overloaded pool surfaces as an error the caller can act on rather than as an indefinite hang.
     ///
     /// @param timeout How long to wait for a data mapper to be returned. A non-positive value makes
-    ///                this a pure try-acquire.
+    ///                this a pure try-acquire. The time a new connection takes to stand up, when the
+    ///                pool is below capacity, comes on top and is bounded by the connection's login timeout.
     /// @return The acquired data mapper, or @ref PoolError::Timeout if @p timeout elapsed first.
     [[nodiscard]] std::expected<PooledDataMapper, PoolError> Acquire(std::chrono::milliseconds timeout)
         requires(Config.growthStrategy == GrowthStrategy::BoundedWait)
     {
         std::vector<Entry> retired; // declared before the lock: disconnects run after it is released
-        [[maybe_unused]] auto const acquireStartedAt = std::chrono::steady_clock::now();
+        auto const acquireStartedAt = std::chrono::steady_clock::now();
         std::unique_lock lock(_mutex);
-        if (auto entry = AcquireReadyLocked(retired); entry.mapper)
-            return PooledDataMapper(*this, std::move(entry));
+        if (auto ready = AcquireReadyLocked(retired); ready.entry.mapper || ready.slotReserved)
+            return TakeReady(std::move(ready), lock);
 
         auto node = std::make_shared<WaiterNode>(WaiterNode::Kind::Sync);
         _waiters.push_back(node);
@@ -771,13 +800,7 @@ class Pool
             // A timed-out acquire yields no connection, so it contributes no acquire sample.
             return std::unexpected { PoolError::Timeout };
         }
-        // Reached only after actually blocking, so this contributes a wait-latency sample.
-        LIGHTWEIGHT_STATS_POOL_ACQUIRE(
-            std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - acquireStartedAt),
-            true,
-            true);
-        LIGHTWEIGHT_STATS_POOL_OCCUPANCY(_idleDataMappers.size(), _checkedOut);
-        return TakeHandedOff(*node, lock);
+        return TakeHandedOff(*node, lock, acquireStartedAt);
     }
 
     /// Function to acquire a data mapper from the pool, the behavior of this function depends on the growth strategy
@@ -787,14 +810,17 @@ class Pool
         requires(Config.growthStrategy != GrowthStrategy::BoundedWait)
     {
         std::vector<Entry> retired; // declared before the lock: disconnects run after it is released
-        std::scoped_lock lock(_mutex);
+        std::unique_lock lock(_mutex);
         auto entry = TakeIdleLocked(retired);
         if (!entry.mapper)
         {
-            // no usable idle data mapper: create a new one and return it
-            LIGHTWEIGHT_STATS_POOL_ACQUIRE(std::chrono::microseconds { 0 }, false, false);
+            // no usable idle data mapper: create a new one and return it. Connecting may take long, so it
+            // happens outside the lock, and it is counted only once it has succeeded.
             LIGHTWEIGHT_STATS_POOL_OCCUPANCY(_idleDataMappers.size(), _checkedOut);
-            return PooledDataMapper(*this, MakeEntry());
+            lock.unlock();
+            auto fresh = MakeEntry();
+            LIGHTWEIGHT_STATS_POOL_ACQUIRE(std::chrono::microseconds { 0 }, false, false);
+            return PooledDataMapper(*this, std::move(fresh));
         }
         SqlLogger::GetLogger().OnConnectionReuse(entry.mapper->Connection());
         LIGHTWEIGHT_STATS_POOL_ACQUIRE(std::chrono::microseconds { 0 }, true, false);
@@ -1036,6 +1062,14 @@ class Pool
         }
     };
 
+    /// What an @ref AsyncAcquireAwaitable yields.
+    struct AsyncAcquisition
+    {
+        Entry entry {};                      ///< The connection; its mapper is null for a bare slot.
+        std::chrono::microseconds waited {}; ///< How long the coroutine was parked.
+        bool parked = false;                 ///< Whether the coroutine was parked at all.
+    };
+
     /// Awaitable that acquires a DataMapper, suspending only when the pool is at capacity.
     ///
     /// Non-copyable/non-movable: constructed in place in the co_await expression. On suspension it
@@ -1045,7 +1079,7 @@ class Pool
     {
         Pool& pool;
         Async::IResumeScheduler& resume;
-        Entry acquired {};                   ///< Entry obtained without suspending (idle/fresh).
+        Entry acquired {};                   ///< Idle entry obtained without suspending, if any.
         std::shared_ptr<WaiterNode> node {}; ///< Set only while parked; shared with the pool.
         std::vector<Entry> retired {};       ///< Entries retired while scanning the idle set.
         /// When this acquisition parked, used to attribute its wait latency. Only read when @c node
@@ -1126,7 +1160,6 @@ class Pool
                 if constexpr (Config.growthStrategy == GrowthStrategy::BoundedWait)
                     ++pool._checkedOut;
                 SqlLogger::GetLogger().OnConnectionReuse(acquired.mapper->Connection());
-                LIGHTWEIGHT_STATS_POOL_ACQUIRE(std::chrono::microseconds { 0 }, true, false);
                 LIGHTWEIGHT_STATS_POOL_OCCUPANCY(pool._idleDataMappers.size(), pool._checkedOut);
                 return false; // do not suspend — resume immediately
             }
@@ -1145,46 +1178,49 @@ class Pool
                     return true; // suspend until a mapper is returned
                 }
             }
-            // Below capacity: create a fresh data mapper. As in AcquireReadyLocked, claim the slot
-            // only once the connection actually stands up — MakeEntry() connects and may throw, and a
-            // slot claimed before that would never be released, permanently shrinking a BoundedWait
-            // pool's capacity.
-            auto fresh = pool.MakeEntry();
+            // Below capacity: only reserve the slot. AcquireAsyncImpl() connects for it, without the lock.
             if constexpr (Config.growthStrategy == GrowthStrategy::BoundedWait)
                 ++pool._checkedOut;
-            acquired = std::move(fresh);
-            LIGHTWEIGHT_STATS_POOL_ACQUIRE(std::chrono::microseconds { 0 }, false, false);
             LIGHTWEIGHT_STATS_POOL_OCCUPANCY(pool._idleDataMappers.size(), pool._checkedOut);
             return false;
         }
 
-        Entry await_resume() noexcept
+        /// @return What was acquired. An entry with a null mapper means that the caller holds a slot (of a
+        ///         BoundedWait pool) and has to connect for itself.
+        AsyncAcquisition await_resume() noexcept
         {
-            // If we suspended, Return() placed the entry in the shared node; take it here (on the
-            // resuming thread, with no concurrent access per the destruction contract). That leaves
-            // node->entry empty, so the destructor treats the node as already consumed.
-            if (node)
-            {
-                // This acquisition actually parked the coroutine, so it contributes a wait sample.
-                LIGHTWEIGHT_STATS_POOL_ACQUIRE(
-                    std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - parkedAt),
-                    true,
-                    true);
-                return std::move(node->entry);
-            }
-            return std::move(acquired);
+            if (!node)
+                return { .entry = std::move(acquired) };
+
+            // We suspended, and Return() placed the entry in the shared node: take it here (on the
+            // resuming thread, with no concurrent access per the destruction contract). Dropping the
+            // node tells the destructor that it is consumed. Without that, the destructor would take the
+            // emptied entry for an unused bare slot and release the slot a second time.
+            auto entry = std::move(node->entry);
+            node.reset();
+            return { .entry = std::move(entry),
+                     .waited = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()
+                                                                                     - parkedAt),
+                     .parked = true };
         }
     };
 
     Async::Task<PooledDataMapper> AcquireAsyncImpl(Async::IExecutor* dbWorkers, Async::IResumeScheduler* resume)
     {
-        auto entry = co_await AsyncAcquireAwaitable { *this, *resume };
-        if constexpr (Config.growthStrategy == GrowthStrategy::BoundedWait)
+        auto acquisition = co_await AsyncAcquireAwaitable { *this, *resume };
+        auto entry = std::move(acquisition.entry);
+        [[maybe_unused]] auto const reused = entry.mapper != nullptr;
+        if (!entry.mapper)
         {
-            // Handed a bare slot: the connection returned for this waiter was stale (see ReturnLocked).
-            if (!entry.mapper)
-                entry = ConnectForTransferredSlot();
+            // No idle connection was available, or the one returned for this waiter was stale (see
+            // ReturnLocked): connect here, outside the lock.
+            if constexpr (Config.growthStrategy == GrowthStrategy::BoundedWait)
+                entry = ConnectForReservedSlot();
+            else
+                entry = MakeEntry();
         }
+        // Counted only now that there is a connection to hand out: a failed connect is no acquisition.
+        LIGHTWEIGHT_STATS_POOL_ACQUIRE(acquisition.waited, reused, acquisition.parked);
         // Wrap in the RAII PooledDataMapper BEFORE the throwing EnableAsync call: if EnableAsync
         // throws (e.g. bad_alloc), ~PooledDataMapper returns the mapper to the pool, decrementing
         // _checkedOut and avoiding a permanent BoundedWait capacity leak.

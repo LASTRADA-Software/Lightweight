@@ -551,10 +551,12 @@ class DataMapper
     ///
     /// The record is identified by its primary key(s). The row is removed from the backing table.
     ///
-    /// @tparam Record The record type to delete.
+    /// @tparam Record The record type to delete. It must have a primary key: without one there is no
+    ///                condition to delete by, and the statement would remove every row.
     /// @param record  The record to delete. Its primary key field(s) identify the row to remove.
     /// @return The number of rows deleted (typically 1 if the record was found, 0 otherwise).
     template <typename Record>
+        requires HasPrimaryKey<Record>
     std::size_t Delete(Record const& record);
 
     /// Constructs an SQL query builder for the given table name.
@@ -647,6 +649,7 @@ class DataMapper
 
     /// Asynchronously deletes @p record. @see Delete.
     template <typename Record>
+        requires HasPrimaryKey<Record>
     [[nodiscard]] Async::Task<std::size_t> DeleteAsync(Record const& record);
 
     /// Asynchronously loads @p record's relations. @see LoadRelations.
@@ -760,6 +763,10 @@ class DataMapper
 
     template <typename FieldType>
     std::optional<typename FieldType::ReferencedRecord> LoadBelongsTo(FieldType::ValueType value);
+
+    /// Loads the record of a BelongsTo again. The field is unloaded afterwards when there is no record any more.
+    template <typename FieldType>
+    void ReloadBelongsTo(FieldType& field);
 
     /// Queries the record referenced by a composite foreign key, without touching the relation itself.
     ///
@@ -922,6 +929,15 @@ class DataMapper
         Override,
     };
 
+    /// When a new value is generated for an AutoAssign primary key member.
+    enum class KeyGeneration : std::uint8_t
+    {
+        /// Only when the record holds no key yet.
+        WhenUnset,
+        /// Always, e.g. for a copy, which must not take over the key of its original.
+        Always,
+    };
+
     /// Which auto-maintained timestamp fields (see @ref FieldTimestamp) a write sets to the current time.
     enum class TimestampFill : std::uint8_t
     {
@@ -959,8 +975,13 @@ class DataMapper
     template <typename Record>
     void UpdateBatch(std::span<Record const> records);
 
+    /// Writes the modified fields of @p record, or nothing if none is.
     template <typename Record>
-    std::optional<RecordPrimaryKeyType<Record>> GenerateAutoAssignPrimaryKey(Record const& record);
+    void UpdateModifiedFields(Record const& record);
+
+    template <typename Record>
+    std::optional<RecordPrimaryKeyType<Record>> GenerateAutoAssignPrimaryKey(
+        Record const& record, KeyGeneration generation = KeyGeneration::WhenUnset);
 
     template <PrimaryKeySource UsePkOverride, TimestampFill Fill, typename Record>
     RecordPrimaryKeyType<Record> CreateInternal(
@@ -1043,10 +1064,12 @@ namespace detail
 
         bool result = true;
         EnumerateRecordMembers<Record>([&result]<size_t I, typename Field>() {
-            if constexpr (IsField<Field>)
-                if constexpr (IsGrowableColumnType<typename Field::ValueType>)
-                    // Known types that MAY require growing due to truncation.
-                    result = false;
+            // Known types that MAY require growing due to truncation. Every member that
+            // BindAllOutputColumnsWithOffset() binds counts, not only a Field.
+            if constexpr (IsField<Field> || IsBelongsTo<Field>)
+                result = result && !IsGrowableColumnType<typename Field::ValueType>;
+            else if constexpr (SqlOutputColumnBinder<Field>)
+                result = result && !IsGrowableColumnType<Field>;
         });
         return result;
     }
@@ -1456,7 +1479,15 @@ template <typename Record, typename Derived, DataMapperOptions QueryOptions>
 size_t SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::CountImpl()
 {
     auto stmt = SqlStatement { _dm.Connection() };
-    stmt.Prepare(_formatter.SelectCount(this->_query.distinct,
+    // Like detail::ComposedQuery::ToSql(): DISTINCT has no effect on the one row of COUNT(*).
+    if (this->_query.distinct && this->_query.groupBy.empty())
+        stmt.Prepare(_formatter.SelectCountDistinct(_fields,
+                                                    RecordTableName<Record>,
+                                                    this->_query.searchCondition.tableAlias,
+                                                    this->_query.searchCondition.tableJoins,
+                                                    this->_query.searchCondition.condition));
+    else
+        stmt.Prepare(_formatter.SelectCount(this->_query.distinct,
                                         RecordTableName<Record>,
                                         this->_query.searchCondition.tableAlias,
                                         this->_query.searchCondition.tableJoins,
@@ -1519,6 +1550,54 @@ void SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::RunRelationPr
 
     if constexpr (QueryOptions.eagerLoadDepth > 0)
         _dm.template PreloadAllRelations<Record, QueryOptions.eagerLoadDepth>(batch);
+}
+
+template <typename Record, typename Derived, DataMapperOptions QueryOptions>
+void SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::FinishLoadedRecord(Record& record)
+{
+    if constexpr (DataMapperRecord<Record>)
+    {
+        _dm.template SetModifiedState<DataMapper::ModifiedState::NotModified>(record);
+        if constexpr (QueryOptions.loadRelations)
+            _dm.ConfigureRelationAutoLoading(record);
+    }
+    else
+        // A tuple of records, as a join returns it. Loading the relations of its records on demand is not
+        // supported, see SqlAllFieldsQueryBuilder<std::tuple<...>>.
+        std::apply(
+            [this](auto&... records) {
+                (_dm.template SetModifiedState<DataMapper::ModifiedState::NotModified>(records), ...);
+            },
+            record);
+}
+
+template <typename Record, typename Derived, DataMapperOptions QueryOptions>
+template <auto... SelectedFields>
+std::string SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::OrderForRange() const
+{
+    if (!this->_query.orderBy.empty())
+        return this->_query.orderBy;
+
+    // SQL Server and PostgreSQL only order by what is selected (DISTINCT) or grouped (GROUP BY).
+    if constexpr (sizeof...(SelectedFields) > 0)
+        if (this->_query.distinct || !this->_query.groupBy.empty())
+            return std::format(" ORDER BY {}", detail::FullyQualifiedNamesOf<SelectedFields...>);
+
+    // All key columns: rows that share the value of one of them would have no defined order. Qualified, as
+    // a joined table may have a column of the same name.
+    static_assert(HasPrimaryKey<Record>, "Range() needs a primary key to order by");
+    auto order = std::string {};
+    EnumerateRecordMembers<Record>([&order]<size_t I, typename FieldType>() {
+        if constexpr (IsPrimaryKey<FieldType>)
+        {
+            order += order.empty() ? " ORDER BY " : ", ";
+            SqlQueryFormatter::AppendQuotedIdentifier(order, RecordTableName<Record>);
+            order += '.';
+            SqlQueryFormatter::AppendQuotedIdentifier(order, FieldNameAt<I, Record>);
+            order += " ASC";
+        }
+    });
+    return order;
 }
 
 template <typename Record, typename Derived, DataMapperOptions QueryOptions>
@@ -1592,20 +1671,12 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
                                       this->_query.orderBy,
                                       this->_query.groupBy));
     Derived::ReadResults(stmt.Connection(), stmt.ExecuteWithVariants(_boundInputs), &records);
+    for (auto& record: records)
+        FinishLoadedRecord(record);
+    // This can be called when record type is not plain aggregate type
+    // but more complex tuple, like std::tuple<A, B>
     if constexpr (DataMapperRecord<Record>)
-    {
-        // This can be called when record type is not plain aggregate type
-        // but more complex tuple, like std::tuple<A, B>
-        // for now we do not unwrap this type and just skip auto-loading configuration
-        if constexpr (QueryOptions.loadRelations)
-        {
-            for (auto& record: records)
-            {
-                _dm.ConfigureRelationAutoLoading(record);
-            }
-        }
         RunRelationPreloaders(records);
-    }
     return records;
 }
 
@@ -1692,6 +1763,9 @@ auto SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::AllImpl() -> 
         }
     }
 
+    for (auto& record: records)
+        FinishLoadedRecord(record);
+
     return records;
 }
 
@@ -1711,11 +1785,8 @@ std::optional<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOption
                                         this->_query.groupBy,
                                         1));
     Derived::ReadResult(stmt.Connection(), stmt.ExecuteWithVariants(_boundInputs), &record);
-    if constexpr (QueryOptions.loadRelations)
-    {
-        if (record)
-            _dm.ConfigureRelationAutoLoading(record.value());
-    }
+    if (record)
+        FinishLoadedRecord(record.value());
     if constexpr (DataMapperRecord<Record>)
         if (record)
             RunRelationPreloaders(std::span<Record> { &record.value(), 1 });
@@ -1788,8 +1859,7 @@ auto SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::FirstImpl() -
             detail::GetAllColumns<ElementMask>(reader, record);
         }
 
-        if constexpr (QueryOptions.loadRelations)
-            _dm.ConfigureRelationAutoLoading(record);
+        FinishLoadedRecord(record);
     }
     else
     {
@@ -1805,7 +1875,7 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
     RequireNoGroupByForWholeRecord("First");
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
-    records.reserve(n);
+    records.reserve((std::min) (n, MaxReservedRecords));
     stmt.Prepare(_formatter.SelectFirst(this->_query.distinct,
                                         _fields,
                                         RecordTableName<Record>,
@@ -1817,11 +1887,8 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
                                         n));
     Derived::ReadResults(stmt.Connection(), stmt.ExecuteWithVariants(_boundInputs), &records);
 
-    if constexpr (QueryOptions.loadRelations)
-    {
-        for (auto& record: records)
-            _dm.ConfigureRelationAutoLoading(record);
-    }
+    for (auto& record: records)
+        FinishLoadedRecord(record);
     if constexpr (DataMapperRecord<Record>)
         RunRelationPreloaders(records);
     return records;
@@ -1833,7 +1900,7 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
     RequireNoGroupByForWholeRecord("Range");
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
-    records.reserve(limit);
+    records.reserve((std::min) (limit, MaxReservedRecords));
     stmt.Prepare(_formatter.SelectRange(
         this->_query.distinct,
         _fields,
@@ -1841,19 +1908,13 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
         this->_query.searchCondition.tableAlias,
         this->_query.searchCondition.tableJoins,
         this->_query.searchCondition.condition,
-        !this->_query.orderBy.empty()
-            ? this->_query.orderBy
-            : std::format(" ORDER BY {} ASC",
-                          SqlQueryFormatter::QuoteIdentifier(FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>)),
+        OrderForRange(),
         this->_query.groupBy,
         offset,
         limit));
     Derived::ReadResults(stmt.Connection(), stmt.ExecuteWithVariants(_boundInputs), &records);
-    if constexpr (QueryOptions.loadRelations)
-    {
-        for (auto& record: records)
-            _dm.ConfigureRelationAutoLoading(record);
-    }
+    for (auto& record: records)
+        FinishLoadedRecord(record);
     if constexpr (DataMapperRecord<Record>)
         RunRelationPreloaders(records);
     return records;
@@ -1865,7 +1926,7 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
 {
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
-    records.reserve(limit);
+    records.reserve((std::min) (limit, MaxReservedRecords));
     stmt.Prepare(_formatter.SelectRange(
         this->_query.distinct,
         detail::FullyQualifiedNamesOf<ReferencedFields...>,
@@ -1873,10 +1934,7 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
         this->_query.searchCondition.tableAlias,
         this->_query.searchCondition.tableJoins,
         this->_query.searchCondition.condition,
-        !this->_query.orderBy.empty()
-            ? this->_query.orderBy
-            : std::format(" ORDER BY {} ASC",
-                          SqlQueryFormatter::QuoteIdentifier(FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>)),
+        this->template OrderForRange<ReferencedFields...>(),
         this->_query.groupBy,
         offset,
         limit));
@@ -1904,11 +1962,8 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
         }
     }
 
-    if constexpr (QueryOptions.loadRelations)
-    {
-        for (auto& record: records)
-            _dm.ConfigureRelationAutoLoading(record);
-    }
+    for (auto& record: records)
+        FinishLoadedRecord(record);
 
     return records;
 }
@@ -1919,7 +1974,7 @@ template <auto... ReferencedFields>
 {
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
-    records.reserve(n);
+    records.reserve((std::min) (n, MaxReservedRecords));
     stmt.Prepare(_formatter.SelectFirst(this->_query.distinct,
                                         detail::FullyQualifiedNamesOf<ReferencedFields...>,
                                         RecordTableName<Record>,
@@ -1953,11 +2008,8 @@ template <auto... ReferencedFields>
         }
     }
 
-    if constexpr (QueryOptions.loadRelations)
-    {
-        for (auto& record: records)
-            _dm.ConfigureRelationAutoLoading(record);
-    }
+    for (auto& record: records)
+        FinishLoadedRecord(record);
 
     return records;
 }
@@ -2224,7 +2276,8 @@ std::vector<Record> DataMapper::CopyWithTimestamps(std::span<Record const> recor
 }
 
 template <typename Record>
-std::optional<RecordPrimaryKeyType<Record>> DataMapper::GenerateAutoAssignPrimaryKey(Record const& record)
+std::optional<RecordPrimaryKeyType<Record>> DataMapper::GenerateAutoAssignPrimaryKey(Record const& record,
+                                                                                         KeyGeneration generation)
 {
     // Auto-assignment produces exactly one value, and SetId() writes it into every generated primary
     // key member - so a record with several auto-assigned key members would silently receive the same
@@ -2237,26 +2290,26 @@ std::optional<RecordPrimaryKeyType<Record>> DataMapper::GenerateAutoAssignPrimar
 
     std::optional<RecordPrimaryKeyType<Record>> result;
     EnumerateRecordMembers(
-        record, [this, &result]<size_t PrimaryKeyIndex, typename PrimaryKeyType>(PrimaryKeyType const& primaryKeyField) {
+        record, [this, generation, &result]<size_t PrimaryKeyIndex, typename PrimaryKeyType>(PrimaryKeyType const& primaryKeyField) {
             if constexpr (IsField<PrimaryKeyType> && IsPrimaryKey<PrimaryKeyType>
                           && detail::IsAutoAssignPrimaryKeyField<PrimaryKeyType>::value)
             {
                 using ValueType = PrimaryKeyType::ValueType;
                 if constexpr (std::same_as<ValueType, SqlGuid>)
                 {
-                    if (!primaryKeyField.Value())
+                    if (generation == KeyGeneration::Always || !primaryKeyField.Value())
                         [&](auto& res) {
                             res.emplace(SqlGuid::Create());
                         }(result);
                 }
                 else if constexpr (requires { ValueType {} + 1; })
                 {
-                    if (primaryKeyField.Value() == ValueType {})
+                    if (generation == KeyGeneration::Always || primaryKeyField.Value() == ValueType {})
                     {
                         auto maxId = SqlStatement { _connection }.ExecuteDirectScalar<ValueType>(
                             std::format("SELECT MAX({}) FROM {}",
                                         SqlQueryFormatter::QuoteIdentifier(FieldNameAt<PrimaryKeyIndex, Record>),
-                                        SqlQueryFormatter::QuoteIdentifier(RecordTableName<Record>)));
+                                        _connection.QueryFormatter().QuoteTableReference(RecordTableName<Record>)));
                         result = maxId.value_or(ValueType {}) + 1;
                     }
                 }
@@ -2290,7 +2343,17 @@ RecordPrimaryKeyType<Record> DataMapper::CreateInternal(
     });
 #endif
 
-    _stmt.Prepare(query);
+    // Where the statement itself can return the key that the database generated, it does. Asking afterwards
+    // is wrong when a trigger inserted into another table with generated keys in the meantime.
+    auto insertReturningKey = std::string {};
+    if constexpr (HasAutoIncrementPrimaryKey<Record>)
+        insertReturningKey = _connection.QueryFormatter().InsertReturningKey(
+            query.ToSql(), FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>);
+
+    if (insertReturningKey.empty())
+        _stmt.Prepare(query);
+    else
+        _stmt.Prepare(insertReturningKey);
 
     // The time generated timestamps are inserted with: read once, and alive until the statement has run,
     // as the driver reads the bound parameter on execution.
@@ -2334,12 +2397,18 @@ RecordPrimaryKeyType<Record> DataMapper::CreateInternal(
     [[maybe_unused]] auto cursor = _stmt.Execute();
 
     if constexpr (HasAutoIncrementPrimaryKey<Record>)
+    {
         // LastInsertId() returns size_t; a record whose auto-increment primary key is declared
         // narrower (e.g. int32_t, the common SQL Server `int IDENTITY` mapping) would otherwise hit
         // a narrowing conversion in brace-init, which is ill-formed and fails under warnings-as-errors
         // (MSVC C2397). The narrowing is deliberate here: the caller already chose that column's
         // width when declaring the record.
-        return static_cast<RecordPrimaryKeyType<Record>>(_stmt.LastInsertId(RecordTableName<Record>));
+        if (insertReturningKey.empty())
+            return static_cast<RecordPrimaryKeyType<Record>>(_stmt.LastInsertId(RecordTableName<Record>));
+        if (!cursor.FetchRow())
+            throw std::runtime_error { std::format("Inserting into {} returned no key", RecordTableName<Record>) };
+        return static_cast<RecordPrimaryKeyType<Record>>(cursor.template GetColumn<int64_t>(1));
+    }
     else if constexpr (HasPrimaryKey<Record>)
     {
         if constexpr (UsePkOverride == PrimaryKeySource::Override)
@@ -2475,15 +2544,65 @@ RecordPrimaryKeyType<Record> DataMapper::CreateCopyOf(Record const& originalReco
         "record keyed by PrimaryKey::Manual members only has no key to give the copy - set one on a copy "
         "of your own and call Create() instead.");
 
-    auto generatedKey = GenerateAutoAssignPrimaryKey(originalRecord);
+    auto generatedKey = GenerateAutoAssignPrimaryKey(originalRecord, KeyGeneration::Always);
     if (generatedKey)
         return CreateInternal<PrimaryKeySource::Override, TimestampFill::All>(originalRecord, generatedKey);
 
     if constexpr (HasAutoIncrementPrimaryKey<Record>)
         return CreateInternal<PrimaryKeySource::Record, TimestampFill::All>(originalRecord);
 
-    return CreateInternal<PrimaryKeySource::Override, TimestampFill::All>(originalRecord, RecordPrimaryKeyType<Record> {});
+    throw std::logic_error { std::format(
+        "CreateCopyOf() cannot generate a key for {}: only SqlGuid and number keys can be generated.",
+        RecordTableName<Record>) };
 }
+
+namespace detail
+{
+    /// The values of those fields of a record that DataMapper::Create() and DataMapper::Update() generate:
+    /// the assigned key and the timestamps. They go into the record before the statement runs, so a failed
+    /// statement has to take them out again; a second attempt would otherwise write the old ones.
+    template <typename Record, typename Members = std::make_index_sequence<RecordMemberCount<Record>>>
+    class GeneratedFieldsBackup;
+
+    /// @copydoc GeneratedFieldsBackup
+    template <typename Record, std::size_t... Is>
+    class GeneratedFieldsBackup<Record, std::index_sequence<Is...>>
+    {
+        template <std::size_t I>
+        static constexpr bool IsGenerated = IsAutoAssignPrimaryKeyField<RecordMemberTypeOf<I, Record>>::value
+                                            || IsAutoTimestampField<RecordMemberTypeOf<I, Record>>;
+
+        template <std::size_t I>
+        static auto Save([[maybe_unused]] Record const& record)
+        {
+            if constexpr (IsGenerated<I>)
+                return GetRecordMemberAt<I>(record);
+            else
+                return std::monostate {};
+        }
+
+        std::tuple<decltype(Save<Is>(std::declval<Record const&>()))...> _saved;
+
+      public:
+        /// @param record The record to keep the values of.
+        explicit GeneratedFieldsBackup(Record const& record):
+            _saved { Save<Is>(record)... }
+        {
+        }
+
+        /// Writes the kept values, and whether they were modified, back.
+        /// @param record The record given to the constructor.
+        void Restore(Record& record) const
+        {
+            (
+                [&] {
+                    if constexpr (IsGenerated<Is>)
+                        GetRecordMemberAt<Is>(record) = std::get<Is>(_saved);
+                }(),
+                ...);
+        }
+    };
+} // namespace detail
 
 template <DataMapperOptions QueryOptions, typename Record>
 RecordPrimaryKeyType<Record> DataMapper::Create(Record& record)
@@ -2495,14 +2614,26 @@ RecordPrimaryKeyType<Record> DataMapper::Create(Record& record)
     ZoneTextObject(RecordTableName<Record>);
 
     auto generatedKey = GenerateAutoAssignPrimaryKey(record);
-    if (generatedKey)
-        SetId(record, *generatedKey);
 
-    // Stamp the record itself, so the caller sees the timestamps that were inserted.
-    if constexpr (detail::HasAutoTimestampFields<Record>)
-        StampTimestamps<TimestampFill::Unset>(record, CurrentTimestamp());
+    auto pk = [&] {
+        auto const backup = detail::GeneratedFieldsBackup<Record> { record };
+        try
+        {
+            if (generatedKey)
+                SetId(record, *generatedKey);
 
-    auto pk = CreateInternal<PrimaryKeySource::Record, TimestampFill::None>(record);
+            // Stamp the record itself, so the caller sees the timestamps that were inserted.
+            if constexpr (detail::HasAutoTimestampFields<Record>)
+                StampTimestamps<TimestampFill::Unset>(record, CurrentTimestamp());
+
+            return CreateInternal<PrimaryKeySource::Record, TimestampFill::None>(record);
+        }
+        catch (...)
+        {
+            backup.Restore(record);
+            throw;
+        }
+    }();
 
     if constexpr (HasAutoIncrementPrimaryKey<Record>)
         SetId(record, pk);
@@ -2553,8 +2684,25 @@ void DataMapper::Update(Record& record)
     ZoneScopedN("DataMapper::Update");
     ZoneTextObject(RecordTableName<Record>);
 
-    // Mark the UpdatedAt fields modified with the current time, so the SET clause below writes them.
-    StampTimestampsForUpdate(record);
+    auto const backup = detail::GeneratedFieldsBackup<Record> { record };
+    try
+    {
+        // Mark the UpdatedAt fields modified with the current time, so that UpdateModifiedFields() writes them.
+        StampTimestampsForUpdate(record);
+        UpdateModifiedFields(record);
+    }
+    catch (...)
+    {
+        backup.Restore(record);
+        throw;
+    }
+
+    SetModifiedState<ModifiedState::NotModified>(record);
+}
+
+template <typename Record>
+void DataMapper::UpdateModifiedFields(Record const& record)
+{
 
     auto query = _connection.Query(RecordTableName<Record>).Update();
 
@@ -2650,8 +2798,6 @@ void DataMapper::Update(Record& record)
 #endif
 
     [[maybe_unused]] auto cursor = _stmt.Execute();
-
-    SetModifiedState<ModifiedState::NotModified>(record);
 }
 
 template <std::ranges::range Records>
@@ -2701,6 +2847,7 @@ void DataMapper::UpdateBatch(std::span<Record const> records)
 }
 
 template <typename Record>
+    requires HasPrimaryKey<Record>
 std::size_t DataMapper::Delete(Record const& record)
 {
     static_assert(DataMapperRecord<Record>, "Record must satisfy DataMapperRecord");
@@ -3054,6 +3201,30 @@ void DataMapper::SetModifiedState(Record& record) noexcept
     });
 }
 
+namespace detail
+{
+    /// @brief The member of a referenced record that the foreign key @p BelongsToType holds the value of.
+    ///
+    /// Not simply @ref RecordPrimaryKeyIndex: a record may have several key members, and the foreign key
+    /// names the one it refers to.
+    template <typename BelongsToType>
+    inline constexpr size_t ReferencedKeyIndexOf = MemberIndexOf<BelongsToType::ReferencedField>;
+
+    /// @brief The value by which the records of @p ChildRecord refer to @p owner.
+    ///
+    /// @tparam ChildRecord The record holding the foreign key.
+    /// @tparam ForeignKeyIndex Member index of the BelongsTo in @p ChildRecord that references @p OwnerRecord.
+    /// @param owner The record on the "one" side.
+    /// @return A copy of the key value, so that it stays valid when the record is moved.
+    template <typename ChildRecord, size_t ForeignKeyIndex, typename OwnerRecord>
+    [[nodiscard]] auto ReferencedKeyValueOf(OwnerRecord const& owner)
+    {
+        return GetRecordMemberAt<ReferencedKeyIndexOf<RecordMemberTypeOf<ForeignKeyIndex, ChildRecord>>>(owner).Value();
+    }
+} // namespace detail
+
+/// Calls @p callable with the primary key member of @p record that identifies it for its relations: the
+/// one at @ref RecordPrimaryKeyIndex, exactly once, also when the record has several key members.
 template <typename Record, typename Callable>
 inline LIGHTWEIGHT_FORCE_INLINE void CallOnPrimaryKey(Record& record, Callable const& callable)
 {
@@ -3062,7 +3233,7 @@ inline LIGHTWEIGHT_FORCE_INLINE void CallOnPrimaryKey(Record& record, Callable c
     EnumerateRecordMembers(record, [&]<size_t I, typename FieldType>(FieldType& field) {
         if constexpr (IsField<FieldType>)
         {
-            if constexpr (FieldType::IsPrimaryKey)
+            if constexpr (I == RecordPrimaryKeyIndex<std::remove_const_t<Record>>)
             {
                 return callable.template operator()<I, FieldType>(field);
             }
@@ -3078,7 +3249,7 @@ inline LIGHTWEIGHT_FORCE_INLINE void CallOnPrimaryKey(Callable const& callable)
     EnumerateRecordMembers<Record>([&]<size_t I, typename FieldType>() {
         if constexpr (IsField<FieldType>)
         {
-            if constexpr (FieldType::IsPrimaryKey)
+            if constexpr (I == RecordPrimaryKeyIndex<Record>)
             {
                 return callable.template operator()<I, FieldType>();
             }
@@ -3128,9 +3299,10 @@ void DataMapper::LoadCompositeForeignKey(Record const& record, FieldType& field)
 
     // A missing target row leaves the relation unloaded rather than throwing here: eagerly loading a
     // dangling foreign key is a data-integrity problem to surface at the accessor, which is where the
-    // lazy path reports it too.
+    // lazy path reports it too. A record loaded before is outdated, though, and goes.
     if (!loaded)
     {
+        field.Unload();
         SqlLogger::GetLogger().OnWarning(
             std::format("Loading composite foreign key failed for {}", RecordTableName<ReferencedRecord>));
         return;
@@ -3154,30 +3326,20 @@ std::optional<typename FieldType::ReferencedRecord> DataMapper::LoadBelongsTo(Fi
         if (!value.has_value())
             return record;
 
-#if defined(LIGHTWEIGHT_CXX26_REFLECTION)
-    auto constexpr ctx = std::meta::access_context::current();
-    template for (constexpr auto el: define_static_array(nonstatic_data_members_of(^^ReferencedRecord, ctx)))
+    if constexpr (RecordPrimaryKeyCount<ReferencedRecord> == 1)
+        record = QuerySingle<ReferencedRecord>(value);
+    else
     {
-        using BelongsToFieldType = typename[:std::meta::type_of(el):];
-        if constexpr (IsField<BelongsToFieldType>)
-            if constexpr (BelongsToFieldType::IsPrimaryKey)
-            {
-                if (auto result = QuerySingle<ReferencedRecord>(value); result)
-                    record = std::move(result);
-                else
-                    SqlLogger::GetLogger().OnWarning(
-                        std::format("Loading BelongsTo failed for {}", RecordTableName<ReferencedRecord>));
-            }
+        // The foreign key names one of several key members, so it may match more than one row. None of them
+        // is then known to be the right one.
+        auto selectQuery = BuildRecordSelectQuery<ReferencedRecord>().Where(
+            FieldNameAt<detail::ReferencedKeyIndexOf<FieldType>, ReferencedRecord>, SqlWildcard);
+        if (auto rows = Query<ReferencedRecord>(selectQuery.First(2), value); rows.size() == 1)
+            record = std::move(rows.front());
     }
-#else
-    CallOnPrimaryKey<ReferencedRecord>([&]<size_t PrimaryKeyIndex, typename PrimaryKeyType>() {
-        if (auto result = QuerySingle<ReferencedRecord>(value); result)
-            record = std::move(result);
-        else
-            SqlLogger::GetLogger().OnWarning(
-                std::format("Loading BelongsTo failed for {}", RecordTableName<ReferencedRecord>));
-    });
-#endif
+
+    if (!record)
+        SqlLogger::GetLogger().OnWarning(std::format("Loading BelongsTo failed for {}", RecordTableName<ReferencedRecord>));
     return record;
 }
 
@@ -3190,10 +3352,10 @@ void DataMapper::CallOnHasMany(Record& record, Callable const& callback)
     using FieldType = HasMany<OtherRecord, InverseSelector>;
     using ReferencedRecord = FieldType::ReferencedRecord;
 
-    CallOnPrimaryKey(record, [&]<size_t PrimaryKeyIndex, typename PrimaryKeyType>(PrimaryKeyType const& primaryKeyField) {
-        auto query = BuildHasManySelectQuery<Record, ReferencedRecord, InverseSelector>();
-        callback(query, primaryKeyField);
-    });
+    auto query = BuildHasManySelectQuery<Record, ReferencedRecord, InverseSelector>();
+    callback(query,
+             detail::ReferencedKeyValueOf<ReferencedRecord, InverseBelongsToIndexOf<Record, ReferencedRecord, InverseSelector>>(
+                 record));
 }
 
 template <typename OwnerRecord, typename OtherRecord, auto InverseSelector>
@@ -3214,8 +3376,8 @@ void DataMapper::LoadHasMany(Record& record, HasMany<OtherRecord, InverseSelecto
     ZoneTextObject(RecordTableName<OtherRecord>);
 
     CallOnHasMany<Record, OtherRecord, InverseSelector>(
-        record, [&](SqlSelectQueryBuilder selectQuery, auto& primaryKeyField) {
-            field.Emplace(detail::ToSharedPtrList(Query<OtherRecord>(selectQuery.All(), primaryKeyField.Value())));
+        record, [&](SqlSelectQueryBuilder selectQuery, auto const& ownerKey) {
+            field.Emplace(detail::ToSharedPtrList(Query<OtherRecord>(selectQuery.All(), ownerKey)));
         });
 }
 
@@ -3244,7 +3406,8 @@ SqlSelectQueryBuilder DataMapper::BuildRecordSelectQuery()
 {
     return _connection.Query(RecordTableName<Record>).Select().Build([](auto& query) {
         EnumerateRecordMembers<Record>([&query]<size_t I, typename FieldType>() {
-            if constexpr (FieldWithStorage<FieldType>)
+            // Exactly the members that the read side takes a column for, see detail::GetAllColumns().
+            if constexpr (RecordColumnMember<FieldType>)
                 query.Field(FieldNameAt<I, Record>);
         });
     });
@@ -3376,16 +3539,14 @@ void DataMapper::PreloadBelongsTo(std::span<Record* const> records)
 {
     using FieldType = RecordMemberTypeOf<FieldIndex, Record>;
     using ReferencedRecord = FieldType::ReferencedRecord;
-    using KeyType = RecordPrimaryKeyType<ReferencedRecord>;
-
-    static_assert(HasPrimaryKey<ReferencedRecord>,
-                  "Eager loading a BelongsTo requires the referenced record to have a primary key");
+    using KeyType = FieldType::BaseType;
+    constexpr size_t KeyIndex = detail::ReferencedKeyIndexOf<FieldType>;
 
     ZoneScopedN("DataMapper::PreloadBelongsTo");
     ZoneTextObject(RecordTableName<ReferencedRecord>);
 
-    auto const primaryKeyOf = [](ReferencedRecord const& record) {
-        return GetPrimaryKeyField(record);
+    auto const referencedKeyOf = [](ReferencedRecord const& record) -> KeyType const& {
+        return GetRecordMemberAt<KeyIndex>(record).Value();
     };
 
     // The distinct, non-NULL foreign keys of the batch. Sorted and deduplicated rather than hashed:
@@ -3422,13 +3583,13 @@ void DataMapper::PreloadBelongsTo(std::span<Record* const> records)
                          _connection.QueryFormatter().MaxInPredicateValues(),
                          [&](std::span<KeyType const> chunk) {
                              auto selectQuery = BuildRecordSelectQuery<ReferencedRecord>().WhereIn(
-                                 FieldNameAt<RecordPrimaryKeyIndex<ReferencedRecord>, ReferencedRecord>, chunk);
+                                 FieldNameAt<KeyIndex, ReferencedRecord>, chunk);
                              auto rows = Query<ReferencedRecord>(selectQuery.All());
                              loaded.insert(
                                  loaded.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
                          });
 
-    std::ranges::sort(loaded, {}, primaryKeyOf);
+    std::ranges::sort(loaded, {}, referencedKeyOf);
 
     for (auto* record: records)
     {
@@ -3452,12 +3613,13 @@ void DataMapper::PreloadBelongsTo(std::span<Record* const> records)
                 return value;
         }();
 
-        auto const it = std::ranges::lower_bound(loaded, key, {}, primaryKeyOf);
+        auto const matches = std::ranges::equal_range(loaded, key, {}, referencedKeyOf);
         // A foreign key pointing at a row that is not there is left unloaded rather than adopted as
         // empty: a missing target row is a data-integrity problem for the accessor to surface, which
-        // is also what the on-demand path does.
-        if (it != loaded.end() && primaryKeyOf(*it) == key)
-            field.AdoptFetchedRecord(*it);
+        // is also what the on-demand path does. So is a key that several rows share, which a record with
+        // several key members allows: none of them is known to be the right one.
+        if (std::ranges::size(matches) == 1)
+            field.AdoptFetchedRecord(matches.front());
     }
 }
 
@@ -3467,7 +3629,6 @@ void DataMapper::PreloadHasMany(std::span<Record* const> records)
     using FieldType = RecordMemberTypeOf<FieldIndex, Record>;
     using ReferencedRecord = FieldType::ReferencedRecord;
     using ReferencedRecordList = FieldType::ReferencedRecordList;
-    using KeyType = RecordPrimaryKeyType<Record>;
 
     static_assert(HasPrimaryKey<Record>, "Eager loading a HasMany requires the owning record to have a primary key");
 
@@ -3477,13 +3638,17 @@ void DataMapper::PreloadHasMany(std::span<Record* const> records)
     // Every fetched child carries its owner's key in the BelongsTo that backs this relation; that is
     // what assigns the row to an owner below, without a second query to find out.
     constexpr size_t InverseIndex = InverseBelongsToIndexOf<Record, ReferencedRecord, FieldType::InverseSelector>;
+    using KeyType = RecordMemberTypeOf<InverseIndex, ReferencedRecord>::BaseType;
+    auto const ownerKeyOf = [](Record const& record) {
+        return detail::ReferencedKeyValueOf<ReferencedRecord, InverseIndex>(record);
+    };
 
     auto keys = std::vector<KeyType> {};
     keys.reserve(records.size());
     for (auto* record: records)
         // See PreloadBelongsTo: a list already in memory is not fetched again.
         if (GetRecordMemberAt<FieldIndex>(*record).LoadedRecords() == nullptr)
-            keys.emplace_back(GetPrimaryKeyField(*record));
+            keys.emplace_back(ownerKeyOf(*record));
     std::ranges::sort(keys);
     keys.erase(std::ranges::unique(keys).begin(), keys.end());
     if (keys.empty())
@@ -3493,6 +3658,10 @@ void DataMapper::PreloadHasMany(std::span<Record* const> records)
     // binary search rather than by scanning the batch (which would be quadratic in the row count).
     auto buckets = std::vector<ReferencedRecordList> {};
     buckets.resize(keys.size());
+
+    // Whether a row came back that no owner of the batch has the exact key of. The database found it, so
+    // its owner is here: the two keys are equal for the column's collation, and only for that.
+    bool foundUnassignedChild = false;
 
     detail::ForEachChunk(
         std::span<KeyType const> { keys },
@@ -3514,8 +3683,20 @@ void DataMapper::PreloadHasMany(std::span<Record* const> records)
                 if (it != keys.end() && *it == *ownerKey)
                     buckets[static_cast<size_t>(std::distance(keys.begin(), it))].emplace_back(
                         std::make_shared<ReferencedRecord>(std::move(child)));
+                else
+                    foundUnassignedChild = true;
             }
         });
+
+    // Which list is incomplete is unknown then, so none is stored as loaded. Each is read on first access,
+    // where the database compares the keys.
+    if (foundUnassignedChild)
+    {
+        SqlLogger::GetLogger().OnWarning(
+            std::format("Eager loading of {} found rows whose key matches no owner exactly; loading them on demand",
+                        RecordTableName<ReferencedRecord>));
+        return;
+    }
 
     for (auto* record: records)
     {
@@ -3528,8 +3709,9 @@ void DataMapper::PreloadHasMany(std::span<Record* const> records)
         // Likewise unreachable today: every record that got past the check above contributed its key
         // to `keys` in the collection loop, so the lookup cannot miss. Kept as a guard for a future
         // caller that hands in a batch whose keys were filtered elsewhere.
-        auto const it = std::ranges::lower_bound(keys, GetPrimaryKeyField(*record));
-        if (it == keys.end() || !(*it == GetPrimaryKeyField(*record)))
+        auto const ownerKey = ownerKeyOf(*record);
+        auto const it = std::ranges::lower_bound(keys, ownerKey);
+        if (it == keys.end() || !(*it == ownerKey))
             continue;
 
         // Owners with no children are emplaced empty on purpose: leaving the relation unloaded would
@@ -3558,7 +3740,7 @@ SqlSelectQueryBuilder DataMapper::BuildHasOneThroughSelectQuery()
         .Select()
         .Build([&](auto& query) {
             EnumerateRecordMembers<ReferencedRecord>([&]<size_t ReferencedFieldIndex, typename ReferencedFieldType>() {
-                if constexpr (FieldWithStorage<ReferencedFieldType>)
+                if constexpr (RecordColumnMember<ReferencedFieldType>)
                 {
                     query.Field(SqlQualifiedTableColumnName { RecordTableName<ReferencedRecord>,
                                                               FieldNameAt<ReferencedFieldIndex, ReferencedRecord> });
@@ -3566,7 +3748,8 @@ SqlSelectQueryBuilder DataMapper::BuildHasOneThroughSelectQuery()
             });
         })
         .InnerJoin(RecordTableName<ThroughRecord>,
-                   FieldNameAt<RecordPrimaryKeyIndex<ThroughRecord>, ThroughRecord>,
+                   FieldNameAt<detail::ReferencedKeyIndexOf<RecordMemberTypeOf<ReferencedToThroughIndex, ReferencedRecord>>,
+                               ThroughRecord>,
                    FieldNameAt<ReferencedToThroughIndex, ReferencedRecord>)
         .Where(
             SqlQualifiedTableColumnName {
@@ -3588,12 +3771,13 @@ void DataMapper::LoadHasOneThrough(Record& record,
     ZoneScopedN("DataMapper::LoadHasOneThrough");
     ZoneTextObject(RecordTableName<ReferencedRecord>);
 
-    CallOnPrimaryKey(record, [&]<size_t PrimaryKeyIndex, typename PrimaryKeyType>(PrimaryKeyType const& primaryKeyField) {
-        auto query =
-            BuildHasOneThroughSelectQuery<ReferencedRecord, ThroughRecord, Record, OwnerSelector, ThroughSelector>();
-        if (auto link = QuerySingle<ReferencedRecord>(std::move(query), primaryKeyField.Value()); link)
-            field.EmplaceRecord(std::make_shared<ReferencedRecord>(std::move(*link)));
-    });
+    auto loaded = LoadHasOneThroughByPK<ReferencedRecord, ThroughRecord, Record, OwnerSelector, ThroughSelector>(
+        detail::ReferencedKeyValueOf<ThroughRecord, InverseBelongsToIndexOf<Record, ThroughRecord, OwnerSelector>>(record));
+
+    // Whatever was loaded before is outdated now, also when there is no record any more.
+    field.Unload();
+    if (loaded)
+        field.EmplaceRecord(std::move(loaded));
 }
 
 template <typename ReferencedRecord,
@@ -3630,7 +3814,7 @@ SqlSelectQueryBuilder DataMapper::BuildHasManyThroughSelectQuery()
         .Select()
         .Build([&](auto& query) {
             EnumerateRecordMembers<ReferencedRecord>([&]<size_t ReferencedFieldIndex, typename ReferencedFieldType>() {
-                if constexpr (FieldWithStorage<ReferencedFieldType>)
+                if constexpr (RecordColumnMember<ReferencedFieldType>)
                 {
                     query.Field(SqlQualifiedTableColumnName { RecordTableName<ReferencedRecord>,
                                                               FieldNameAt<ReferencedFieldIndex, ReferencedRecord> });
@@ -3640,7 +3824,10 @@ SqlSelectQueryBuilder DataMapper::BuildHasManyThroughSelectQuery()
         .InnerJoin(RecordTableName<ThroughRecord>,
                    FieldNameAt<ThroughToReferencedIndex, ThroughRecord>,
                    SqlQualifiedTableColumnName { RecordTableName<ReferencedRecord>,
-                                                 FieldNameAt<RecordPrimaryKeyIndex<ReferencedRecord>, ReferencedRecord> })
+                                                 FieldNameAt<detail::ReferencedKeyIndexOf<RecordMemberTypeOf<
+                                                                 ThroughToReferencedIndex,
+                                                                 ThroughRecord>>,
+                                                             ReferencedRecord> })
         .Where(
             SqlQualifiedTableColumnName {
                 RecordTableName<ThroughRecord>,
@@ -3659,11 +3846,9 @@ void DataMapper::CallOnHasManyThrough(Record& record, Callable const& callback)
 {
     static_assert(DataMapperRecord<Record>, "Record must satisfy DataMapperRecord");
 
-    CallOnPrimaryKey(record, [&]<size_t PrimaryKeyIndex, typename PrimaryKeyType>(PrimaryKeyType const& primaryKeyField) {
-        auto query =
-            BuildHasManyThroughSelectQuery<ReferencedRecord, ThroughRecord, Record, OwnerSelector, ReferencedSelector>();
-        callback(query, primaryKeyField);
-    });
+    CallOnHasManyThroughByPK<ReferencedRecord, ThroughRecord, Record, OwnerSelector, ReferencedSelector>(
+        detail::ReferencedKeyValueOf<ThroughRecord, InverseBelongsToIndexOf<Record, ThroughRecord, OwnerSelector>>(record),
+        callback);
 }
 
 template <typename ReferencedRecord,
@@ -3694,9 +3879,17 @@ void DataMapper::LoadHasManyThrough(Record& record,
     ZoneTextObject(RecordTableName<ReferencedRecord>);
 
     CallOnHasManyThrough<ReferencedRecord, ThroughRecord, Record, OwnerSelector, ReferencedSelector>(
-        record, [&](SqlSelectQueryBuilder& selectQuery, auto& primaryKeyField) {
-            field.Emplace(detail::ToSharedPtrList(Query<ReferencedRecord>(selectQuery.All(), primaryKeyField.Value())));
+        record, [&](SqlSelectQueryBuilder& selectQuery, auto const& ownerKey) {
+            field.Emplace(detail::ToSharedPtrList(Query<ReferencedRecord>(selectQuery.All(), ownerKey)));
         });
+}
+
+template <typename FieldType>
+void DataMapper::ReloadBelongsTo(FieldType& field)
+{
+    auto loaded = LoadBelongsTo<FieldType>(field.Value());
+    field.Unload();
+    field.AdoptFetchedRecord(std::move(loaded));
 }
 
 template <typename Record>
@@ -3715,8 +3908,7 @@ void DataMapper::LoadRelations(Record& record)
         using FieldType = typename[:std::meta::type_of(el):];
         if constexpr (IsBelongsTo<FieldType>)
         {
-            auto& field = record.[:el:];
-            field.AdoptFetchedRecord(LoadBelongsTo<FieldType>(field.Value()));
+            ReloadBelongsTo(record.[:el:]);
         }
         else if constexpr (IsCompositeForeignKey<FieldType>)
         {
@@ -3739,7 +3931,7 @@ void DataMapper::LoadRelations(Record& record)
     EnumerateRecordMembers(record, [&]<size_t FieldIndex, typename FieldType>(FieldType& field) {
         if constexpr (IsBelongsTo<FieldType>)
         {
-            field.AdoptFetchedRecord(LoadBelongsTo<FieldType>(field.Value()));
+            ReloadBelongsTo(field);
         }
         else if constexpr (IsCompositeForeignKey<FieldType>)
         {
@@ -3897,21 +4089,30 @@ void DataMapper::StreamRecords(QueryText const& query, Callable const& each, Inp
     _stmt.Prepare(query);
     auto cursor = _stmt.Execute(inputParameters...);
 
-    auto record = detail::MakeUninitialized<Record>();
-    BindOutputColumns(record, cursor);
-    while (cursor.FetchRow())
+    // As for the other readers: a driver that cannot read a bound column again would fail on a value that is
+    // longer than its buffer, so growable columns are read one by one there.
+    bool const outputColumnsBound = detail::CanSafelyBindOutputColumns<Record>(_stmt.Connection().ReadsBoundColumnsAgain());
+
+    for (;;)
     {
+        // A fresh record for every row. A fetch does not necessarily overwrite the whole of a
+        // variable-width buffer: a shorter value leaves the tail of the previous one in place, so a string
+        // column of a reused record can come back as a blend of two rows.
+        auto record = detail::MakeUninitialized<Record>();
+        if (outputColumnsBound)
+            BindOutputColumns(record, cursor);
+
+        if (!cursor.FetchRow())
+            break;
+
+        if (!outputColumnsBound)
+            detail::GetAllColumns(cursor, record);
+
+        SetModifiedState<ModifiedState::NotModified>(record);
         // Installed only now that the row is fetched: the loaders capture the record's key values when
         // installed, and before the fetch those are still default-constructed.
         ConfigureRelationAutoLoading(record);
         each(record);
-
-        // Reset before rebinding for the next row. The same record instance is reused across rows, and a
-        // fetch does not necessarily overwrite the whole of a variable-width buffer: a shorter value
-        // leaves the tail of the previous one in place, so a string column can come back as a blend of
-        // two rows. Assigning a fresh record clears every field's buffer and indicator first.
-        record = detail::MakeUninitialized<Record>();
-        BindOutputColumns(record, cursor);
     }
 }
 
@@ -3931,7 +4132,7 @@ void DataMapper::ConfigureRelationAutoLoading(Record& record)
         {
             using ReferencedRecord = FieldType::ReferencedRecord;
             field.SetAutoLoader(typename FieldType::Loader {
-                .loadReference = [source, value = field.Value()]() -> RelationResult<ReferencedRecord> {
+                .loadReference = [source](FieldType::ValueType const& value) -> RelationResult<ReferencedRecord> {
                     return RunRelationLoad(*source, [&](DataMapper& dm) { return dm.LoadBelongsTo<FieldType>(value); })
                         .and_then([](std::optional<ReferencedRecord> loaded) -> RelationResult<ReferencedRecord> {
                             if (!loaded)
@@ -3974,8 +4175,10 @@ void DataMapper::ConfigureRelationAutoLoading(Record& record)
             {
                 using ReferencedRecord = FieldType::ReferencedRecord;
                 HasMany<ReferencedRecord, FieldType::InverseSelector>& hasMany = field;
-                // Capture the PK value by value to avoid dangling references if the record is moved.
-                auto pkValue = GetPrimaryKeyField(record);
+                // Capture the key value by value to avoid dangling references if the record is moved.
+                auto pkValue = detail::ReferencedKeyValueOf<
+                    ReferencedRecord,
+                    InverseBelongsToIndexOf<Record, ReferencedRecord, FieldType::InverseSelector>>(record);
                 hasMany.SetAutoLoader(typename FieldType::Loader {
                     .count = [source, pkValue]() -> RelationResult<size_t> {
                         return RunRelationLoad(*source, [&](DataMapper& dm) {
@@ -4010,8 +4213,11 @@ void DataMapper::ConfigureRelationAutoLoading(Record& record)
         {
             using ReferencedRecord = FieldType::ReferencedRecord;
             using ThroughRecord = FieldType::ThroughRecord;
-            // Capture the PK value by value to avoid dangling references if the record is moved.
-            auto pkValue = GetPrimaryKeyField(record);
+            // Capture the key value by value to avoid dangling references if the record is moved.
+            auto pkValue =
+                detail::ReferencedKeyValueOf<ThroughRecord,
+                                             InverseBelongsToIndexOf<Record, ThroughRecord, FieldType::OwnerSelector>>(
+                    record);
             field.SetAutoLoader(typename FieldType::Loader {
                 .loadReference = [source, pkValue]() -> RelationResult<std::shared_ptr<ReferencedRecord>> {
                     return RunRelationLoad(*source,
@@ -4030,8 +4236,11 @@ void DataMapper::ConfigureRelationAutoLoading(Record& record)
         {
             using ReferencedRecord = FieldType::ReferencedRecord;
             using ThroughRecord = FieldType::ThroughRecord;
-            // Capture the PK value by value to avoid dangling references if the record is moved.
-            auto pkValue = GetPrimaryKeyField(record);
+            // Capture the key value by value to avoid dangling references if the record is moved.
+            auto pkValue =
+                detail::ReferencedKeyValueOf<ThroughRecord,
+                                             InverseBelongsToIndexOf<Record, ThroughRecord, FieldType::OwnerSelector>>(
+                    record);
             field.SetAutoLoader(typename FieldType::Loader {
                 .count = [source, pkValue]() -> RelationResult<size_t> {
                     return RunRelationLoad(*source, [&](DataMapper& dm) {

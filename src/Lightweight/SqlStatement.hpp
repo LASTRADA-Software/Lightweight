@@ -803,13 +803,32 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// no rows). Mirrors @c Execute() so the batch execute paths tolerate zero-row updates.
     LIGHTWEIGHT_API void RequireExecuteSucceededOrNoData(
         SqlResult result, std::source_location sourceLocation = std::source_location::current()) const;
-    /// Native-batch execute check: tolerates @c SQL_NO_DATA and, on success, verifies the driver
-    /// processed all @p expectedCount parameter sets (guards against silent partial array execution).
+    /// @brief The text of @p query that outlives the prepared query's: @p query itself, or @p storage holding a copy
+    /// when it views the prepared query.
+    [[nodiscard]] LIGHTWEIGHT_API std::string_view DetachedFromPreparedQuery(std::string_view query,
+                                                                             std::string& storage) const;
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    /// @brief What the driver reports about each parameter set of a batch. The values set here are those a driver
+    /// that ignores the pointers to them leaves, so the checks never trip on such a driver.
+    struct ParameterSetOutcome
+    {
+        /// @param rowCount The number of parameter sets of the batch.
+        explicit ParameterSetOutcome(std::size_t rowCount):
+            status(rowCount, Driver::Odbc::ParamStatusUnused),
+            processedCount { rowCount }
+        {
+        }
+
+        std::vector<Driver::Odbc::RowStatus> status;  //!< one status per parameter set
+        Driver::Odbc::ProcessedCount processedCount; //!< the parameter sets the driver processed
+    };
+    /// Native-batch execute check: tolerates @c SQL_NO_DATA, and throws when a parameter set was rejected (a driver
+    /// that goes on after one, as SQL Server's does, reports success) or, on success, when not all were processed.
     LIGHTWEIGHT_API void RequireSuccessfulBatchExecute(
         SqlResult result,
-        std::size_t processedCount,
-        std::size_t expectedCount,
+        ParameterSetOutcome const& outcome,
         std::source_location sourceLocation = std::source_location::current()) const;
+#endif
     /// @brief Re-issues @c SQLPrepare after a reused prepared statement went stale, for one retry.
     ///
     /// @c Prepare() skips @c SQLPrepare when the statement handle already holds exactly this query
@@ -886,6 +905,9 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// @return The PrefetchTarget class of the bound destination type @p T (an optional's value type).
     template <typename T>
     [[nodiscard]] static constexpr PrefetchTarget PrefetchTargetOf() noexcept;
+    /// @brief A step recorded for one output column. It gets the statement when it runs, so a moved statement's
+    /// steps never reach the one they were recorded on.
+    using PrefetchColumnStep = std::function<void(SqlStatement&)>;
     /// @brief Records, for one output column, the per-row scatter closure (copies the current block cell
     /// into the bound destination) and the real bind thunk used if the result set turns out
     /// prefetch-ineligible. Indexed by @p column so re-binding the same column overwrites rather than
@@ -898,8 +920,8 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// @param deferredBind Issues the real bind when the fast path is declined.
     LIGHTWEIGHT_API void RecordPrefetchColumn(SqlColumnIndex column,
                                               PrefetchTarget target,
-                                              std::function<void()> scatter,
-                                              std::function<void()> deferredBind);
+                                              PrefetchColumnStep scatter,
+                                              PrefetchColumnStep deferredBind);
     /// @brief Records only the class of the destination an output column is read into, for a reader that
     /// reads the columns with @c GetColumn instead of binding them (@ref SqlRowIterator): arming then keeps
     /// the per-row path when the column's SQL type is one the per-row path reads differently into it.
@@ -1095,10 +1117,14 @@ class [[nodiscard]] SqlResultCursor
     }
 
     /// Move assignment operator.
-    constexpr SqlResultCursor& operator=(SqlResultCursor&& other) noexcept
+    ///
+    /// The cursor this one held is closed first, as its destructor would, unless both read the same statement.
+    LIGHTWEIGHT_FORCE_INLINE SqlResultCursor& operator=(SqlResultCursor&& other) noexcept
     {
         if (this != &other)
         {
+            if (m_stmt != nullptr && m_stmt != other.m_stmt)
+                m_stmt->CloseCursor();
             m_stmt = other.m_stmt;
             other.m_stmt = nullptr;
         }
@@ -2043,6 +2069,8 @@ SqlResultCursor SqlStatement::ExecuteBatchNative(FirstColumnBatch const& firstCo
     ZoneValue(rowCount);
     if (!((std::size(moreColumnBatches) == rowCount) && ...))
         throw std::invalid_argument { "Uneven number of rows" };
+    if (rowCount == 0)
+        return SqlResultCursor { *this }; // nothing to execute; a driver may take a set size of 0 for 1
     m_parameterRoundBound = true;
 
     size_t rowStart = 0;
@@ -2056,10 +2084,14 @@ SqlResultCursor SqlStatement::ExecuteBatchNative(FirstColumnBatch const& firstCo
         DropInputParameterKeepAlives();
     });
 
+    auto outcome = ParameterSetOutcome { rowCount };
     auto const location = std::source_location::current();
     Driver::VisitRequired(m_handle, "ExecuteBatchNative", [&](Driver::Odbc::Statement& stmt) {
-        Driver::Odbc::SetColumnWiseParameterArray(
-            stmt, rowCount, &rowStart, [&](SqlResult result) { RequireSuccess(result, location); });
+        auto const check = [&](SqlResult result) {
+            RequireSuccess(result, location);
+        };
+        Driver::Odbc::SetColumnWiseParameterArray(stmt, rowCount, &rowStart, check);
+        Driver::Odbc::SetParameterStatusArrays(stmt, outcome.status.data(), &outcome.processedCount, check);
     });
     ClearBatchIndicators();
     // Column-wise parameter arrays and their batch binders are ODBC's.
@@ -2077,7 +2109,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNative(FirstColumnBatch const& firstCo
     {
         LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
         ++m_executeAttempts;
-        RequireSuccess(Driver::Execute(m_handle));
+        RequireSuccessfulBatchExecute(Driver::Execute(m_handle), outcome);
     }
     ProcessPostExecuteCallbacks();
     return SqlResultCursor { *this };
@@ -2100,6 +2132,8 @@ SqlResultCursor SqlStatement::ExecuteBatchNative(FirstColumnBatch const& firstCo
     ZoneValue(rowCount);
     if (!((std::size(moreColumnBatches) == rowCount) && ...))
         throw std::invalid_argument { "Uneven number of rows" };
+    if (rowCount == 0)
+        return SqlResultCursor { *this }; // nothing to execute; a driver may take a set size of 0 for 1
     m_parameterRoundBound = true;
 
     auto const restoreParameterBinding = detail::Finally([this] {
@@ -2143,6 +2177,8 @@ SqlResultCursor SqlStatement::ExecuteBatchSoft(FirstColumnBatch const& firstColu
     ZoneValue(rowCount);
     if (!((std::size(moreColumnBatches) == rowCount) && ...))
         throw std::invalid_argument { "Uneven number of rows" };
+    if (rowCount == 0)
+        return SqlResultCursor { *this }; // nothing to execute; a driver may take a set size of 0 for 1
     m_parameterRoundBound = true;
 
     // Rows execute one by one: a value that cannot be written is refused before the first one is stored.
@@ -2161,7 +2197,7 @@ SqlResultCursor SqlStatement::ExecuteBatchSoft(FirstColumnBatch const& firstColu
                 {
                     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
                     ++m_executeAttempts;
-                    RequireSuccess(Driver::Execute(m_handle));
+                    RequireExecuteSucceededOrNoData(Driver::Execute(m_handle));
                 }
                 ProcessPostExecuteCallbacks();
             },
@@ -2230,7 +2266,19 @@ SqlResultCursor SqlStatement::ExecuteBatch(Rows const& rows, ColumnAccessors con
             (SqlColumnMayStage<std::remove_cvref_t<std::invoke_result_t<ColumnAccessors const&, RowElem const&>>>() || ...);
         bool const bindsInPlace = !anyColumnMayStage || detail::ConvertsNarrowIntegerCTypes(m_connection->ServerType());
 
-        if (m_connection->SupportsNativeRowBatch() && rowStrideOk && narrowColumnsBindInPlace && bindsInPlace)
+        // A SqlNumeric read from another kind of server must be converted before it can be bound.
+        [[maybe_unused]] auto const numericColumnBindsInPlace = [&](auto const& accessor) -> bool {
+            using ValueType = std::remove_cvref_t<decltype(accessor(rowData[0]))>;
+            if constexpr (SqlIsNumericValue<ValueType> && requires { &SqlDataBinder<ValueType>::BindsInPlace; })
+                return std::ranges::all_of(std::span { rowData, rowCount }, [&](RowElem const& row) {
+                    return SqlDataBinder<ValueType>::BindsInPlace(accessor(row), m_connection->ServerType());
+                });
+            else
+                return true;
+        };
+
+        if (m_connection->SupportsNativeRowBatch() && rowStrideOk && narrowColumnsBindInPlace && bindsInPlace
+            && (numericColumnBindsInPlace(accessors) && ...))
             return ExecuteBatchNativeRowWise(rows, accessors...);
     }
 
@@ -2250,9 +2298,8 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
     ZoneValue(rowCount);
     auto const* rowData = std::ranges::data(rows);
 
-    // Optimistic init: a driver that ignores SQL_ATTR_PARAMS_PROCESSED_PTR leaves this == rowCount, so the
-    // post-execute completeness check never false-trips on such a driver.
-    Driver::Odbc::ProcessedCount processedCount = rowCount;
+    // What the driver reports per row: SQL Server goes on after a rejected one and answers with a partial success.
+    auto outcome = ParameterSetOutcome { rowCount };
 
     // Restore single-row binding and release scratch buffers on EVERY exit — success or exception — so a
     // throwing bind/execute can never leave the handle in a stale multi-paramset/row-wise state for a
@@ -2267,8 +2314,11 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
     // Row-wise array binding: the driver strides every bound value and indicator pointer by sizeof(RowElem).
     auto const location = std::source_location::current();
     Driver::VisitRequired(m_handle, "row-wise native batch", [&](Driver::Odbc::Statement& stmt) {
-        Driver::Odbc::SetRowWiseParameterArray(
-            stmt, rowCount, sizeof(RowElem), &processedCount, [&](SqlResult result) { RequireSuccess(result, location); });
+        auto const check = [&](SqlResult result) {
+            RequireSuccess(result, location);
+        };
+        Driver::Odbc::SetRowWiseParameterArray(stmt, rowCount, sizeof(RowElem), &outcome.processedCount, check);
+        Driver::Odbc::SetParameterStatusArrays(stmt, outcome.status.data(), &outcome.processedCount, check);
     });
 
     // Row-wise parameter arrays and their batch binders are ODBC's.
@@ -2291,12 +2341,9 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
     });
 
     SqlLogger::GetLogger().OnExecuteNativeBatch(m_preparedQuery);
-    // Capture the result before reading processedCount: SQLExecute updates it via the bound pointer, and
-    // function-argument evaluation order is unspecified.
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
     ++m_executeAttempts;
-    auto const executeResult = Driver::Execute(m_handle);
-    RequireSuccessfulBatchExecute(executeResult, processedCount, rowCount);
+    RequireSuccessfulBatchExecute(Driver::Execute(m_handle), outcome);
     ProcessPostExecuteCallbacks();
 
     return SqlResultCursor { *this };
@@ -2885,7 +2932,7 @@ namespace detail
             case BoundType::Double:
                 return T { cursor.GetF64(row, column).value_or(0.0) };
             case BoundType::Int64:
-                return T { static_cast<double>(cursor.GetI64(row, column).value_or(0)) };
+                return T::FromInteger(cursor.GetI64(row, column).value_or(0));
             default:
                 ThrowRestrictedPrefetchConversion<T>(cursor, column);
         }
@@ -3160,16 +3207,19 @@ inline T SqlStatement::ConvertCell(RowArrayCursor const& cursor, std::size_t row
 template <SqlOutputColumnBinder T>
 inline void SqlStatement::RecordPrefetchOutputColumn(SqlColumnIndex column, T* arg)
 {
-    auto deferredBind = [this, column, arg] {
-        RequireIndicators();
-        BindOutputColumnNow<T>(column, arg);
+    // Neither step captures the statement: it may be moved between the binding and the next execution.
+    auto deferredBind = [column, arg](SqlStatement& self) {
+        self.RequireIndicators();
+        self.BindOutputColumnNow<T>(column, arg);
     };
     if constexpr (detail::PrefetchConvertible<T>)
     {
         RecordPrefetchColumn(
             column,
             PrefetchTargetOf<T>(),
-            [this, column, arg] { *arg = ConvertCell<T>(PrefetchCursorRef(), PrefetchRowInBlock(), column); },
+            [column, arg](SqlStatement& self) {
+                *arg = self.ConvertCell<T>(self.PrefetchCursorRef(), self.PrefetchRowInBlock(), column);
+            },
             std::move(deferredBind));
     }
     else
@@ -3379,7 +3429,7 @@ inline LIGHTWEIGHT_FORCE_INLINE void SqlStatement::CloseCursor() noexcept
     ResetPrefetchState();
     if (m_handle.IsEmpty())
     {
-        SqlLogger::GetLogger().OnFetchEnd();
+        detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchEnd(); });
         return;
     }
 
@@ -3395,7 +3445,7 @@ inline LIGHTWEIGHT_FORCE_INLINE void SqlStatement::CloseCursor() noexcept
     // SQL_NO_DATA on the first call when nothing is pending, so the cost on
     // single-statement queries is one no-op driver call.
     Driver::DiscardResults(m_handle);
-    SqlLogger::GetLogger().OnFetchEnd();
+    detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchEnd(); });
 }
 
 // }}}

@@ -76,18 +76,19 @@ SqlTransaction::SqlTransaction(SqlConnection& connection,
                                std::source_location location):
     m_connection { &connection },
     m_defaultMode { defaultMode },
+    m_isolationMode { isolationMode },
     m_location { location }
 {
-    // A driver rejecting the isolation level is not reported here, as it never was.
-    if (isolationMode != SqlIsolationMode::DriverDefault)
-        std::ignore = Driver::SetIsolation(connection.MutableDriverHandle(), isolationMode);
-
+    connection.SetTransactionIsolation(isolationMode);
     connection.RequireSuccess(Driver::SetAutoCommit(connection.MutableDriverHandle(), false), m_location);
+    m_open = true;
 }
 
 SqlTransaction::SqlTransaction(SqlTransaction&& other) noexcept:
     m_connection { other.m_connection },
     m_defaultMode { std::exchange(other.m_defaultMode, SqlTransactionMode::NONE) },
+    m_isolationMode { other.m_isolationMode },
+    m_open { std::exchange(other.m_open, false) },
     m_location { other.m_location },
     m_lastError { std::move(other.m_lastError) }
 {
@@ -97,11 +98,23 @@ SqlTransaction& SqlTransaction::operator=(SqlTransaction&& other) noexcept
 {
     if (this == &other)
         return *this;
+    auto const endsOne = m_open && m_defaultMode != SqlTransactionMode::NONE;
     End();
+    auto const sameConnection = m_connection == other.m_connection;
     m_connection = other.m_connection;
     m_defaultMode = std::exchange(other.m_defaultMode, SqlTransactionMode::NONE);
+    m_isolationMode = other.m_isolationMode;
+    m_open = std::exchange(other.m_open, false);
     m_location = other.m_location;
     m_lastError = std::move(other.m_lastError);
+
+    // `tx = SqlTransaction { connection }` starts the new transaction before the old one ends, and ending that one
+    // turned autocommit back on for both: the new one starts again.
+    if (endsOne && sameConnection && m_open)
+    {
+        m_connection->SetTransactionIsolation(m_isolationMode);
+        std::ignore = Check(Driver::SetAutoCommit(m_connection->MutableDriverHandle(), false), m_location);
+    }
     return *this;
 }
 
@@ -133,6 +146,11 @@ bool SqlTransaction::TryRollback() noexcept
 {
     ZoneScopedN("SqlTransaction::TryRollback");
     m_lastError.reset();
+
+    // The caller wants the work discarded: should this rollback fail, the destructor must not commit it.
+    if (m_defaultMode == SqlTransactionMode::COMMIT)
+        m_defaultMode = SqlTransactionMode::ROLLBACK;
+
     auto const rolledBack = Check(Driver::Rollback(m_connection->MutableDriverHandle()), std::source_location::current());
 
     // A failed rollback usually means that the database already ended the transaction on its own
@@ -147,6 +165,7 @@ bool SqlTransaction::TryRollback() noexcept
         return false;
 
     m_defaultMode = SqlTransactionMode::NONE;
+    m_open = false;
     return rolledBack;
 }
 
@@ -168,6 +187,7 @@ bool SqlTransaction::TryCommit() noexcept
         return false;
 
     m_defaultMode = SqlTransactionMode::NONE;
+    m_open = false;
     return true;
 }
 
@@ -186,7 +206,10 @@ bool SqlTransaction::Check(SqlResult result, std::source_location location) noex
 
 bool SqlTransaction::RestoreAutoCommit() noexcept
 {
-    return Check(Driver::SetAutoCommit(m_connection->MutableDriverHandle(), true), std::source_location::current());
+    if (!Check(Driver::SetAutoCommit(m_connection->MutableDriverHandle(), true), std::source_location::current()))
+        return false;
+    m_connection->RestoreIsolation();
+    return true;
 }
 
 bool SqlTransaction::ResyncEndedTransaction() noexcept

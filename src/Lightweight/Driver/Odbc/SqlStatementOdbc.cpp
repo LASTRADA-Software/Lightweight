@@ -40,6 +40,23 @@ void SqlStatement::StartRawBatchRound(std::span<SqlRawColumn const> columns)
     m_parameterRoundBound = true;
 }
 
+void SqlStatement::RequireSuccessfulBatchExecute(SqlResult result,
+                                                 ParameterSetOutcome const& outcome,
+                                                 std::source_location sourceLocation) const
+{
+    RequireExecuteSucceededOrNoData(result, sourceLocation);
+
+    // SQL_SUCCESS_WITH_INFO may hide failed rows: only their status tells. The diagnostics are taken
+    // before anything else runs on the handle, which would clear them.
+    if (std::ranges::contains(outcome.status, Driver::Odbc::ParamStatusError))
+        throw SqlException(LastError(), sourceLocation);
+
+    // Guard against a driver that silently honours fewer parameter sets than requested. One that ignores the
+    // processed-count pointer leaves the initial count, which is the number of sets.
+    if (Succeeded(result) && outcome.processedCount != outcome.status.size())
+        throw SqlException(MakeShortBatchError(outcome.processedCount, outcome.status.size()), sourceLocation);
+}
+
 void SqlStatement::BindRawBatchColumns(std::span<SqlRawColumn const> columns,
                                        std::size_t rowCount,
                                        std::source_location sourceLocation)
@@ -59,31 +76,8 @@ void SqlStatement::BindRawBatchColumns(std::span<SqlRawColumn const> columns,
 
 SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns, size_t rowCount)
 {
-    ZoneScopedN("SqlStatement::ExecuteBatch");
-    ZoneTextObject(m_preparedQuery);
-    RequireCurrentSession();
-    ZoneValue(rowCount);
-    SqlLogger::GetLogger().OnExecute(m_preparedQuery);
-
-    // Refused before the guard below is installed, so a refused batch releases no copy of a parameter bound by hand.
-    StartRawBatchRound(columns);
-
-    // Restore single-row parameter binding on every exit, as the other batches do: a parameter-set size left
-    // on the handle would run the next single-row execute through that many sets of one-row buffers.
-    auto const restoreParameterBinding = detail::Finally([this] {
-        ResetParameterArrayBinding();
-        ClearBatchIndicators();
-        DropInputParameterKeepAlives();
-    });
-    BindRawBatchColumns(columns, rowCount, std::source_location::current());
-
-    {
-        LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
-        ++m_executeAttempts;
-        RequireSuccess(Driver::Execute(m_handle));
-    }
-    ProcessPostExecuteCallbacks();
-    return SqlResultCursor { *this };
+    auto outcome = ParameterSetOutcome { rowCount };
+    return ExecuteBatch(columns, rowCount, outcome.status, outcome.processedCount);
 }
 
 SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns,
@@ -106,6 +100,8 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
 
     // Refused before the guard below is installed, so a refused batch releases no copy of a parameter bound by hand.
     StartRawBatchRound(columns);
+    if (rowCount == 0)
+        return SqlResultCursor { *this }; // nothing to execute; a driver may take a set size of 0 for 1
 
     // Unbind the caller's status and processed storage on EVERY exit, so that a later execution on this
     // handle can never write through them after they went out of scope.
@@ -124,7 +120,7 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
     {
         LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::ExecuteBatch);
         ++m_executeAttempts;
-        RequireSuccess(Driver::Execute(m_handle));
+        RequireExecuteSucceededOrNoData(Driver::Execute(m_handle));
     }
 
     // SQL_SUCCESS_WITH_INFO may hide failed rows: only their status tells. The diagnostics are taken
@@ -138,10 +134,10 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
     return SqlResultCursor { *this };
 }
 
-RowArrayCursor SqlStatement::ExecuteBatchFetch(std::string_view query, std::size_t arrayDepth)
+RowArrayCursor SqlStatement::ExecuteBatchFetch(std::string_view queryText, std::size_t arrayDepth)
 {
     ZoneScopedN("SqlStatement::ExecuteBatchFetch");
-    ZoneTextObject(query);
+    ZoneTextObject(queryText);
     ZoneValue(arrayDepth);
 
     if (arrayDepth == 0)
@@ -149,6 +145,10 @@ RowArrayCursor SqlStatement::ExecuteBatchFetch(std::string_view query, std::size
 
     // A driver without block fetch refuses before anything runs on the handle.
     Driver::VisitRequired(m_handle, "ExecuteBatchFetch", [](Driver::Odbc::Statement const& /*stmt*/) {});
+
+    // The text may be that of the prepared query itself, which is dropped below.
+    auto detachedQuery = std::string {};
+    auto const query = DetachedFromPreparedQuery(queryText, detachedQuery);
 
     auto const leavesPreparedQuery = !m_preparedQuery.empty();
     ReleasePreparedHandleForDirectExecution();
@@ -227,9 +227,13 @@ SqlVariant SqlStatement::MakePrefetchVariantCell(RowArrayCursor const& cursor, s
         case SqlResultColumnType::TinyInt:
             // Unsigned 0..255 on SQL Server; int8_t would wrap 128..255 to negatives. Widen to short,
             // matching the per-row SqlVariant path so a prefetched cell compares equal to a per-row one.
-            return SqlVariant { SqlVariant::InnerType { static_cast<short>(cursor.GetI64(row, column).value_or(0)) } };
-        case SqlResultColumnType::SmallInt:
-            return SqlVariant { SqlVariant::InnerType { static_cast<short>(cursor.GetI64(row, column).value_or(0)) } };
+        case SqlResultColumnType::SmallInt: {
+            // SQLite stores wider integers in these columns too, as the per-row read gives them.
+            auto const value = cursor.GetI64(row, column).value_or(0);
+            if (std::in_range<short>(value))
+                return SqlVariant { SqlVariant::InnerType { static_cast<short>(value) } };
+            return SqlVariant { SqlVariant::InnerType { static_cast<long long>(value) } };
+        }
         case SqlResultColumnType::Integer: {
             // An int when it fits, as the per-row read gives it; SQLite stores wider integers in INTEGER columns.
             auto const value = cursor.GetI64(row, column).value_or(0);

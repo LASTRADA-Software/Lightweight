@@ -283,7 +283,7 @@ namespace SqlAlterTableCommands
 
     struct RenameTable
     {
-        std::string_view newTableName;
+        std::string newTableName;
     };
 
     struct AddColumn
@@ -302,30 +302,37 @@ namespace SqlAlterTableCommands
 
     struct AddIndex
     {
-        std::string_view columnName;
+        std::string columnName;
         bool unique = false;
     };
 
     struct RenameColumn
     {
-        std::string_view oldColumnName;
-        std::string_view newColumnName;
+        std::string oldColumnName;
+        std::string newColumnName;
     };
 
     struct DropColumn
     {
-        std::string_view columnName;
+        std::string columnName;
     };
 
     struct DropIndex
     {
-        std::string_view columnName;
+        std::string columnName;
+        /// The name of the index in the database; empty means the name AddIndex gives it. The migration runner
+        /// fills it in from the catalog, because an index keeps its name when its table or column is renamed.
+        std::string indexName {};
     };
 
     struct AddForeignKey
     {
         std::string columnName;
         SqlForeignKeyReferenceDefinition referencedColumn;
+        /// The name of the constraint; empty means the canonical one, see
+        /// SqlQueryFormatter::BuildForeignKeyConstraintName(). The migration runner picks another one when the
+        /// canonical name already belongs to another key.
+        std::string constraintName {};
     };
 
     struct AddCompositeForeignKey
@@ -340,6 +347,9 @@ namespace SqlAlterTableCommands
     struct DropForeignKey
     {
         std::string columnName;
+        /// The name of the constraint in the database; empty means the canonical one. The migration runner fills
+        /// it in from the catalog, because a constraint keeps its name when its table or column is renamed.
+        std::string constraintName {};
     };
 
     /// Adds a column only if it does not already exist.
@@ -365,6 +375,8 @@ namespace SqlAlterTableCommands
     {
         /// The name of the column whose index to drop.
         std::string columnName;
+        /// The name of the index in the database, see DropIndex::indexName.
+        std::string indexName {};
     };
 
 } // namespace SqlAlterTableCommands
@@ -392,10 +404,10 @@ using SqlAlterTableCommand = std::variant<SqlAlterTableCommands::RenameTable,
 struct SqlAlterTablePlan
 {
     /// The schema name of the table to alter.
-    std::string_view schemaName;
+    std::string schemaName;
 
     /// The name of the table to alter.
-    std::string_view tableName;
+    std::string tableName;
 
     /// The list of commands to execute on the table.
     std::vector<SqlAlterTableCommand> commands;
@@ -407,10 +419,10 @@ struct SqlAlterTablePlan
 struct SqlDropTablePlan
 {
     /// The schema name of the table to drop.
-    std::string_view schemaName;
+    std::string schemaName;
 
     /// The name of the table to drop.
-    std::string_view tableName;
+    std::string tableName;
 
     /// If true, generates DROP TABLE IF EXISTS instead of DROP TABLE.
     bool ifExists { false };
@@ -426,7 +438,7 @@ struct SqlDropTablePlan
 struct SqlRawSqlPlan
 {
     /// The raw SQL to execute.
-    std::string_view sql;
+    std::string sql;
 };
 
 /// @brief Represents a SQL INSERT data plan for migrations.
@@ -708,6 +720,21 @@ struct [[nodiscard]] MigrationRenderContext
 [[nodiscard]] LIGHTWEIGHT_API std::vector<std::string> ToSql(SqlQueryFormatter const& formatter,
                                                              SqlMigrationPlanElement const& element,
                                                              MigrationRenderContext& context);
+
+namespace detail
+{
+    /// @brief The step that `ToSql` renders for @p element under the compat flags of @p context, which may
+    /// give foreign-key columns another text type (see @ref MigrationRenderContext::fkMatchReferencedText).
+    ///
+    /// Rendering the result does not adapt it again, so its commands may be rendered one by one.
+    /// @param formatter The SQL query formatter to use.
+    /// @param context The render context providing the flags and the types of the referenced columns.
+    /// @param element The step.
+    /// @return The adapted step, or @p element when nothing applies.
+    [[nodiscard]] LIGHTWEIGHT_API SqlMigrationPlanElement AdaptMigrationStep(SqlQueryFormatter const& formatter,
+                                                                             MigrationRenderContext& context,
+                                                                             SqlMigrationPlanElement element);
+} // namespace detail
 
 /// @brief A statement whose values are bound as parameters when it runs.
 ///

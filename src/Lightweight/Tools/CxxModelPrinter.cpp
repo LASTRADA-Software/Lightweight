@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "../AsciiCase.hpp"
 #include "CxxModelPrinter.hpp"
 
 #include <Lightweight/DataBinder/SqlNumeric.hpp>
@@ -16,15 +17,6 @@ using namespace std::string_view_literals;
 namespace Lightweight::Tools
 {
 
-static auto ToLower(std::string value) -> std::string
-{
-    // Cast to unsigned char before std::tolower — passing a signed `char` with the
-    // high bit set is undefined behaviour per the standard.
-    std::ranges::transform(
-        value, value.begin(), [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
-    return value;
-}
-
 CxxModelPrinter::CxxModelPrinter(Config config) noexcept:
     _config(std::move(std::move(config)))
 {
@@ -32,7 +24,7 @@ CxxModelPrinter::CxxModelPrinter(Config config) noexcept:
 
 auto CxxModelPrinter::StripSuffix(std::string name) -> std::string
 {
-    std::string const lowerName = ToLower(name);
+    std::string const lowerName = detail::ToAsciiLower(name);
     for (auto const& suffix: _config.stripSuffixes)
     {
         if (lowerName.ends_with(suffix))
@@ -154,12 +146,12 @@ std::string CxxModelPrinter::FormatTableName(std::string_view name)
         }
         if (makeUpper)
         {
-            result += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            result += detail::ToAsciiUpper(c);
             makeUpper = false;
         }
         else
         {
-            result += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            result += detail::ToAsciiLower(c);
         }
     }
 

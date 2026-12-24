@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "AsciiCase.hpp"
 #include "DataBinder/StdStringView.hpp"
 #include "DataBinder/UnicodeConverter.hpp"
 #include "Driver/Dispatch.hpp"
@@ -304,9 +305,7 @@ namespace
     /// @return Whether they are equal, ignoring ASCII letter case.
     [[nodiscard]] bool SameCatalogName(std::string_view a, std::string_view b) noexcept
     {
-        return std::ranges::equal(a, b, [](char x, char y) {
-            return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-        });
+        return Lightweight::detail::EqualsIgnoreAsciiCase(a, b);
     }
 
     /// Reads the user tables of the @c SQLTables result pending on @p stmt.
@@ -877,11 +876,7 @@ namespace
             // Skip indexes whose columns exactly match the table's primary key — those are
             // implicit PK indexes that the cross-engine reader treats separately.
             bool const matchesPk =
-                cols.size() == primaryKeys.size() && std::ranges::equal(cols, primaryKeys, [](auto const& a, auto const& b) {
-                    return std::ranges::equal(a, b, [](char c1, char c2) {
-                        return std::tolower(static_cast<unsigned char>(c1)) == std::tolower(static_cast<unsigned char>(c2));
-                    });
-                });
+                cols.size() == primaryKeys.size() && std::ranges::equal(cols, primaryKeys, SameCatalogName);
             if (matchesPk)
                 continue;
 
@@ -989,13 +984,7 @@ namespace
                 // Filter out primary key indexes by comparing columns
                 // An index matches the PK if it has the same columns in the same order
                 bool isPrimaryKeyIndex = (columns.size() == primaryKeys.size())
-                                         && std::ranges::equal(columns, primaryKeys, [](auto const& a, auto const& b) {
-                                                // Case-insensitive comparison for some databases
-                                                return std::ranges::equal(a, b, [](char c1, char c2) {
-                                                    return std::tolower(static_cast<unsigned char>(c1))
-                                                           == std::tolower(static_cast<unsigned char>(c2));
-                                                });
-                                            });
+                                         && std::ranges::equal(columns, primaryKeys, SameCatalogName);
 
                 if (isPrimaryKeyIndex)
                     continue;
@@ -1372,11 +1361,7 @@ namespace
             auto const pkIt = data.primaryKeysByObject.find(key.first);
             auto const& primaryKeys = pkIt != data.primaryKeysByObject.end() ? pkIt->second : std::vector<std::string> {};
             bool const matchesPk =
-                cols.size() == primaryKeys.size() && std::ranges::equal(cols, primaryKeys, [](auto const& a, auto const& b) {
-                    return std::ranges::equal(a, b, [](char c1, char c2) {
-                        return std::tolower(static_cast<unsigned char>(c1)) == std::tolower(static_cast<unsigned char>(c2));
-                    });
-                });
+                cols.size() == primaryKeys.size() && std::ranges::equal(cols, primaryKeys, SameCatalogName);
             if (matchesPk)
                 continue;
 
@@ -2096,17 +2081,6 @@ namespace detail
         }
     }
 
-    /// Lower-cases an ASCII identifier, for case-insensitive table-name lookup.
-    std::string ToLowerCaseIdentifier(std::string_view text)
-    {
-        auto result = std::string(text);
-        // Cast to unsigned char before std::tolower — passing a signed `char` with the high bit set
-        // is undefined behaviour per the standard.
-        std::ranges::transform(
-            result, result.begin(), [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
-        return result;
-    }
-
     /// Restores the catalog's own spelling of the table names a foreign key references.
     ///
     /// At least the SQLite driver reports referenced table names in lower case, so a constraint read
@@ -2119,7 +2093,7 @@ namespace detail
                                         std::map<std::string, std::string> const& tableNameCaseMap)
     {
         auto const restore = [&](std::string& tableName) {
-            if (auto const entry = tableNameCaseMap.find(ToLowerCaseIdentifier(tableName)); entry != tableNameCaseMap.end())
+            if (auto const entry = tableNameCaseMap.find(Lightweight::detail::ToAsciiLower(tableName)); entry != tableNameCaseMap.end())
                 tableName = entry->second;
         };
 
@@ -2192,11 +2166,11 @@ namespace detail
                                                             FullyQualifiedTableName const& table,
                                                             std::string_view escape)
         {
-            auto const requestedName = ToLowerCaseIdentifier(table.table);
+            auto const requestedName = Lightweight::detail::ToAsciiLower(table.table);
             auto const pick = [&](std::vector<TableWithSchema> const& candidates,
                                   TableResolutionStep step) -> std::optional<ResolvedTable> {
                 auto const entry = std::ranges::find_if(candidates, [&](TableWithSchema const& candidate) {
-                    return ToLowerCaseIdentifier(candidate.name) == requestedName;
+                    return Lightweight::detail::ToAsciiLower(candidate.name) == requestedName;
                 });
                 if (entry == candidates.end())
                     return std::nullopt;
@@ -2251,7 +2225,7 @@ namespace
 
     bool IsSystemSchema(std::string_view schema)
     {
-        auto const lowerCaseSchema = detail::ToLowerCaseIdentifier(schema);
+        auto const lowerCaseSchema = Lightweight::detail::ToAsciiLower(schema);
         return std::ranges::contains(SystemSchemaNames, std::string_view { lowerCaseSchema })
                || std::ranges::any_of(SystemSchemaPrefixes,
                                       [&](std::string_view prefix) { return lowerCaseSchema.starts_with(prefix); });
@@ -2280,12 +2254,12 @@ namespace
         using SpellingKey = std::pair<std::string, std::string>;
         auto spellings = std::map<SpellingKey, std::optional<std::string>> {};
         for (auto const& schema: { std::string(requestedSchema), table.schema })
-            spellings[SpellingKey { schema, detail::ToLowerCaseIdentifier(table.name) }] = table.name;
+            spellings[SpellingKey { schema, Lightweight::detail::ToAsciiLower(table.name) }] = table.name;
 
         auto const restore = [&](FullyQualifiedTableName& reference) {
             auto schema = reference.schema.empty() ? std::string(requestedSchema) : reference.schema;
             auto const [entry, inserted] =
-                spellings.try_emplace(SpellingKey { schema, detail::ToLowerCaseIdentifier(reference.table) });
+                spellings.try_emplace(SpellingKey { schema, Lightweight::detail::ToAsciiLower(reference.table) });
             if (inserted)
                 entry->second = detail::ResolveTableWithEscape(stmt,
                                                                FullyQualifiedTableName { .catalog = std::string(catalog),
@@ -2379,20 +2353,9 @@ TableList ReadAllTables(SqlStatement& stmt,
             // This is necessary because filtered tables may still be referenced by foreign keys,
             // and the FK fixup code needs to resolve their original casing.
             for (auto const& name: tableNames)
-                tableNameCaseMap[ToLowerCaseInline(name)] = name;
+                tableNameCaseMap[Lightweight::detail::ToAsciiLower(name)] = name;
         }
 
-      private:
-        static std::string ToLowerCaseInline(std::string_view str)
-        {
-            std::string result(str);
-            std::ranges::transform(result, result.begin(), [](char c) {
-                return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            });
-            return result;
-        }
-
-      public:
         bool OnTable(std::string_view tableSchema, std::string_view table) override
         {
             ++currentlyProcessedTablesCount;
@@ -2613,6 +2576,16 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
 
     for (auto const& fk: tableDescription.foreignKeys)
     {
+        // A key of one column is declared at its column above; listing it here too would create it twice.
+        auto const declaredAtColumn =
+            fk.foreignKey.columns.size() == 1
+            && std::ranges::any_of(plan.columns, [&](SqlColumnDeclaration const& column) {
+                   return column.name == fk.foreignKey.columns.front() && column.foreignKey
+                          && column.foreignKey->tableName == fk.primaryKey.table.table
+                          && std::ranges::equal(fk.primaryKey.columns, std::array { column.foreignKey->columnName });
+               });
+        if (declaredAtColumn)
+            continue;
         plan.foreignKeys.emplace_back(SqlCompositeForeignKeyConstraint {
             .columns = fk.foreignKey.columns,
             .referencedTableName = fk.primaryKey.table.table,

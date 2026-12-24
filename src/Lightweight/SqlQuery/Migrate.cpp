@@ -9,6 +9,15 @@
 namespace Lightweight
 {
 
+SqlVariant detail::OwningVariant(SqlVariant value)
+{
+    if (auto const* text = std::get_if<std::string_view>(&value.value))
+        return SqlVariant { std::string { *text } };
+    if (auto const* text = std::get_if<std::u16string_view>(&value.value))
+        return SqlVariant { std::u16string { *text } };
+    return value;
+}
+
 SqlMigrationPlan const& SqlMigrationQueryBuilder::GetPlan() const&
 {
     return _migrationPlan;
@@ -22,8 +31,8 @@ SqlMigrationPlan SqlMigrationQueryBuilder::GetPlan() &&
 SqlMigrationQueryBuilder& SqlMigrationQueryBuilder::DropTable(std::string_view tableName)
 {
     _migrationPlan.steps.emplace_back(SqlDropTablePlan {
-        .schemaName = {},
-        .tableName = tableName,
+        .schemaName = _schemaName,
+        .tableName = std::string(tableName),
         .ifExists = false,
     });
     return *this;
@@ -32,8 +41,8 @@ SqlMigrationQueryBuilder& SqlMigrationQueryBuilder::DropTable(std::string_view t
 SqlMigrationQueryBuilder& SqlMigrationQueryBuilder::DropTableIfExists(std::string_view tableName)
 {
     _migrationPlan.steps.emplace_back(SqlDropTablePlan {
-        .schemaName = {},
-        .tableName = tableName,
+        .schemaName = _schemaName,
+        .tableName = std::string(tableName),
         .ifExists = true,
     });
     return *this;
@@ -42,8 +51,8 @@ SqlMigrationQueryBuilder& SqlMigrationQueryBuilder::DropTableIfExists(std::strin
 SqlMigrationQueryBuilder& SqlMigrationQueryBuilder::DropTableCascade(std::string_view tableName)
 {
     _migrationPlan.steps.emplace_back(SqlDropTablePlan {
-        .schemaName = {},
-        .tableName = tableName,
+        .schemaName = _schemaName,
+        .tableName = std::string(tableName),
         .ifExists = true,
         .cascade = true,
     });
@@ -84,7 +93,7 @@ SqlAlterTableQueryBuilder SqlMigrationQueryBuilder::AlterTable(std::string_view 
 {
     _migrationPlan.steps.emplace_back(SqlAlterTablePlan {
         .schemaName = _schemaName,
-        .tableName = tableName,
+        .tableName = std::string(tableName),
         .commands = {},
     });
     return SqlAlterTableQueryBuilder { std::get<SqlAlterTablePlan>(_migrationPlan.steps.back()) };
@@ -93,7 +102,7 @@ SqlAlterTableQueryBuilder SqlMigrationQueryBuilder::AlterTable(std::string_view 
 SqlAlterTableQueryBuilder& SqlAlterTableQueryBuilder::RenameTo(std::string_view newTableName)
 {
     _plan.commands.emplace_back(SqlAlterTableCommands::RenameTable {
-        .newTableName = newTableName,
+        .newTableName = std::string(newTableName),
     });
     return *this;
 }
@@ -135,8 +144,8 @@ SqlAlterTableQueryBuilder& SqlAlterTableQueryBuilder::RenameColumn(std::string_v
                                                                    std::string_view newColumnName)
 {
     _plan.commands.emplace_back(SqlAlterTableCommands::RenameColumn {
-        .oldColumnName = oldColumnName,
-        .newColumnName = newColumnName,
+        .oldColumnName = std::string(oldColumnName),
+        .newColumnName = std::string(newColumnName),
     });
     return *this;
 }
@@ -144,7 +153,7 @@ SqlAlterTableQueryBuilder& SqlAlterTableQueryBuilder::RenameColumn(std::string_v
 SqlAlterTableQueryBuilder& SqlAlterTableQueryBuilder::DropColumn(std::string_view columnName)
 {
     _plan.commands.emplace_back(SqlAlterTableCommands::DropColumn {
-        .columnName = columnName,
+        .columnName = std::string(columnName),
     });
     return *this;
 }
@@ -152,7 +161,7 @@ SqlAlterTableQueryBuilder& SqlAlterTableQueryBuilder::DropColumn(std::string_vie
 SqlAlterTableQueryBuilder& SqlAlterTableQueryBuilder::AddIndex(std::string_view columnName)
 {
     _plan.commands.emplace_back(SqlAlterTableCommands::AddIndex {
-        .columnName = columnName,
+        .columnName = std::string(columnName),
         .unique = false,
     });
     return *this;
@@ -161,7 +170,7 @@ SqlAlterTableQueryBuilder& SqlAlterTableQueryBuilder::AddIndex(std::string_view 
 SqlAlterTableQueryBuilder& SqlAlterTableQueryBuilder::AddUniqueIndex(std::string_view columnName)
 {
     _plan.commands.emplace_back(SqlAlterTableCommands::AddIndex {
-        .columnName = columnName,
+        .columnName = std::string(columnName),
         .unique = true,
     });
     return *this;
@@ -170,7 +179,7 @@ SqlAlterTableQueryBuilder& SqlAlterTableQueryBuilder::AddUniqueIndex(std::string
 SqlAlterTableQueryBuilder& SqlAlterTableQueryBuilder::DropIndex(std::string_view columnName)
 {
     _plan.commands.emplace_back(SqlAlterTableCommands::DropIndex {
-        .columnName = columnName,
+        .columnName = std::string(columnName),
     });
     return *this;
 }
@@ -382,7 +391,7 @@ SqlCreateTableQueryBuilder& SqlCreateTableQueryBuilder::UniqueIndex()
 SqlMigrationQueryBuilder& SqlMigrationQueryBuilder::RawSql(std::string_view sql)
 {
     _migrationPlan.steps.emplace_back(SqlRawSqlPlan {
-        .sql = sql,
+        .sql = std::string(sql),
     });
     return *this;
 }

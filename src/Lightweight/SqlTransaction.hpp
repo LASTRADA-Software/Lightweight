@@ -149,6 +149,9 @@ class SqlTransaction
   private:
     SqlConnection* m_connection {};
     SqlTransactionMode m_defaultMode {};
+    SqlIsolationMode m_isolationMode { SqlIsolationMode::DriverDefault };
+    /// Whether this object started a transaction that it has not ended yet.
+    bool m_open = false;
     std::source_location m_location {};
     /// The diagnostic of the last failed commit or rollback (see LastError()).
     std::optional<SqlErrorInfo> m_lastError {};

@@ -125,6 +125,13 @@ namespace SqliteCatalog
 class SQLiteQueryFormatter: public SqlQueryFormatter
 {
   protected:
+    /// Whether dates and times are stored, and so compared, as text.
+    /// @return @c true for SQLite; a dialect that inherits from it has types for them.
+    [[nodiscard]] virtual bool StoresTemporalValuesAsText() const noexcept
+    {
+        return true;
+    }
+
     /// Formats a table name for use in a FROM clause (see FormatTableReference()).
     /// @param table The table name, plain or already quoted.
     /// @return The table name as it goes into the statement.
@@ -192,9 +199,23 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
     /// @return SQL string returning a single integer column: non-zero iff the column exists.
     [[nodiscard]] static std::string BuildColumnExistsQuery(std::string_view tableName, std::string_view columnName)
     {
-        return std::format("SELECT COUNT(*) FROM pragma_table_info('{}') WHERE name = '{}';",
+        // table_xinfo lists generated columns too; SQLite compares column names without regard to case.
+        return std::format("SELECT COUNT(*) FROM pragma_table_xinfo('{}') WHERE name = '{}' COLLATE NOCASE;",
                            DoubleQuoteCharacter(tableName, '\''),
                            DoubleQuoteCharacter(columnName, '\''));
+    }
+
+    [[nodiscard]] std::string IndexColumnsQuery(std::string_view /*schema*/, std::string_view table) const override
+    {
+        return std::format("SELECT il.name, ii.name FROM pragma_index_list('{}') AS il, pragma_index_info(il.name) AS ii "
+                           "WHERE il.origin = 'c' ORDER BY il.name, ii.seqno",
+                           DoubleQuoteCharacter(table, '\''));
+    }
+
+    [[nodiscard]] std::string ForeignKeyColumnsQuery(std::string_view /*schema*/, std::string_view table) const override
+    {
+        return std::format(R"(SELECT id, "from", "table", "to", 1 FROM pragma_foreign_key_list('{}') ORDER BY id, seq)",
+                           DoubleQuoteCharacter(table, '\''));
     }
 
     [[nodiscard]] std::string Insert(std::string_view intoTable,
@@ -256,6 +277,26 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         if (value == '\'')
             return "''''";
         return std::format("'{}'", value);
+    }
+
+    /// SQLite stores a bound time as the text `HH:MM:SS` and compares it as text, so the literal is that text; a
+    /// dialect with a type for times keeps the fraction.
+    [[nodiscard]] std::string TemporalLiteral(SqlTime const& value) const override
+    {
+        if (!StoresTemporalValuesAsText())
+            return SqlQueryFormatter::TemporalLiteral(value);
+        return std::format("'{:02}:{:02}:{:02}'", value.sqlValue.hour, value.sqlValue.minute, value.sqlValue.second);
+    }
+
+    using SqlQueryFormatter::TemporalLiteral;
+
+    /// SQLite stores a bound timestamp as the text `YYYY-MM-DD HH:MM:SS.fff`, with a space where ISO 8601 has a `T`.
+    [[nodiscard]] std::string TemporalLiteral(SqlDateTime const& value) const override
+    {
+        auto literal = SqlQueryFormatter::TemporalLiteral(value);
+        if (StoresTemporalValuesAsText())
+            std::ranges::replace(literal, 'T', ' ');
+        return literal;
     }
 
     [[nodiscard]] std::string BinaryLiteral(std::span<uint8_t const> data) const override
@@ -350,7 +391,8 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         sqlQueryString << whereCondition;
         sqlQueryString << groupBy;
         sqlQueryString << orderBy;
-        sqlQueryString << " LIMIT " << count;
+        // Formatted, as a number written to a stream follows the global C++ locale (1000 becomes "1,000").
+        sqlQueryString << std::format(" LIMIT {}", count);
         return sqlQueryString.str();
     }
 
@@ -378,7 +420,7 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         sqlQueryString << whereCondition;
         sqlQueryString << groupBy;
         sqlQueryString << orderBy;
-        sqlQueryString << " LIMIT " << limit << " OFFSET " << offset;
+        sqlQueryString << std::format(" LIMIT {} OFFSET {}", limit, offset);
         return sqlQueryString.str();
     }
 
@@ -468,9 +510,46 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         return std::format("'{}'", DoubleQuoteCharacter(text, '\''));
     }
 
-    [[nodiscard]] static std::string BuildForeignKeyConstraint(std::string_view tableName,
+    /// @brief The name of the foreign key of one column: @p constraintName when given, else the canonical one.
+    /// @param constraintName The name, or empty.
+    /// @param tableName The table that has the key.
+    /// @param columnName The column of the key.
+    /// @return The name.
+    [[nodiscard]] static std::string ForeignKeyNameOr(std::string_view constraintName,
+                                                      std::string_view tableName,
+                                                      std::string_view columnName)
+    {
+        if (!constraintName.empty())
+            return std::string { constraintName };
+        return BuildForeignKeyConstraintName(tableName, std::array { columnName });
+    }
+
+    /// @brief The name of the index of one column: @p indexName when given, else the one AddIndex gives it.
+    /// @param indexName The name, or empty.
+    /// @param schemaName The schema of the table; empty for the default one.
+    /// @param tableName The table.
+    /// @param columnName The column.
+    /// @return The name.
+    [[nodiscard]] static std::string IndexNameOr(std::string_view indexName,
+                                                 std::string_view schemaName,
+                                                 std::string_view tableName,
+                                                 std::string_view columnName)
+    {
+        return indexName.empty() ? IndexName(schemaName, tableName, columnName) : std::string { indexName };
+    }
+
+    /// @brief Builds the clause of a foreign key of one column.
+    /// @param schemaName The schema of both tables; empty for the default one.
+    /// @param tableName The table that has the key.
+    /// @param columnName The column of the key.
+    /// @param referencedColumn The table and column it refers to.
+    /// @param constraintName The name of the constraint; empty for the canonical one.
+    /// @return The clause, `CONSTRAINT ... FOREIGN KEY ... REFERENCES ...`.
+    [[nodiscard]] static std::string BuildForeignKeyConstraint(std::string_view schemaName,
+                                                               std::string_view tableName,
                                                                std::string_view columnName,
-                                                               SqlForeignKeyReferenceDefinition const& referencedColumn)
+                                                               SqlForeignKeyReferenceDefinition const& referencedColumn,
+                                                               std::string_view constraintName = {})
     {
         // Double-quote the constraint name so PostgreSQL preserves its case (otherwise
         // PG would fold to lowercase, breaking the matching `DROP CONSTRAINT "FK_<…>"`
@@ -478,9 +557,9 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         // path (`SqliteRebuildAddForeignKey`) via `BuildForeignKeyConstraintName` so
         // CREATE-table and ALTER-table produce identical constraint names.
         return std::format("CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({})",
-                           QuoteIdentifier(BuildForeignKeyConstraintName(tableName, std::array { columnName })),
+                           QuoteIdentifier(ForeignKeyNameOr(constraintName, tableName, columnName)),
                            QuoteIdentifier(columnName),
-                           QuoteIdentifier(referencedColumn.tableName),
+                           FormatTableName(schemaName, referencedColumn.tableName),
                            QuoteIdentifier(referencedColumn.columnName));
     }
 
@@ -493,7 +572,8 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
     {
         auto sqlQueries = StringList {};
         // SQLite has no schemas and ignores it; a dialect that inherits this method (PostgreSQL) names it.
-        auto const qualifiedTableName = FormatTableName(SupportsSchemas() ? schema : std::string_view {}, tableName);
+        auto const usedSchema = SupportsSchemas() ? schema : std::string_view {};
+        auto const qualifiedTableName = FormatTableName(usedSchema, tableName);
 
         // NOLINTNEXTLINE(readability-function-cognitive-complexity)
         sqlQueries.emplace_back([&]() {
@@ -519,7 +599,7 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                 if (column.foreignKey)
                 {
                     foreignKeyConstraints += ",\n    ";
-                    foreignKeyConstraints += BuildForeignKeyConstraint(tableName, column.name, *column.foreignKey);
+                    foreignKeyConstraints += BuildForeignKeyConstraint(usedSchema, tableName, column.name, *column.foreignKey);
                 }
             }
 
@@ -539,7 +619,7 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                     foreignKeyConstraints += QuoteIdentifier(fk.columns[i]);
                 }
                 foreignKeyConstraints += ") REFERENCES ";
-                foreignKeyConstraints += QuoteIdentifier(fk.referencedTableName);
+                foreignKeyConstraints += FormatTableName(usedSchema, fk.referencedTableName);
                 foreignKeyConstraints += " (";
                 for (size_t i = 0; i < fk.referencedColumns.size(); ++i)
                 {
@@ -596,16 +676,12 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
             if (column.index && column.primaryKey == SqlPrimaryKeyType::NONE)
             {
                 // primary keys are always indexed
-                if (column.unique)
-                    sqlQueries.emplace_back(std::format("CREATE UNIQUE INDEX {} ON {} ({});",
-                                                        QuoteIdentifier(std::format("{}_{}_index", tableName, column.name)),
-                                                        qualifiedTableName,
-                                                        QuoteIdentifier(column.name)));
-                else
-                    sqlQueries.emplace_back(std::format("CREATE INDEX {} ON {} ({});",
-                                                        QuoteIdentifier(std::format("{}_{}_index", tableName, column.name)),
-                                                        qualifiedTableName,
-                                                        QuoteIdentifier(column.name)));
+                sqlQueries.emplace_back(std::format("CREATE {}INDEX {}{} ON {} ({});",
+                                                    column.unique ? "UNIQUE " : "",
+                                                    ifNotExists ? "IF NOT EXISTS " : "",
+                                                    QuoteIdentifier(IndexName(usedSchema, tableName, column.name)),
+                                                    qualifiedTableName,
+                                                    QuoteIdentifier(column.name)));
             }
         }
 
@@ -688,8 +764,9 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                                        QuoteIdentifier(actualCommand.columnName));
                 },
                 [tableName](DropIndex const& actualCommand) -> std::string {
-                    return std::format("DROP INDEX {};",
-                                       QuoteIdentifier(std::format("{}_{}_index", tableName, actualCommand.columnName)));
+                    return std::format(
+                        "DROP INDEX {};",
+                        QuoteIdentifier(IndexNameOr(actualCommand.indexName, {}, tableName, actualCommand.columnName)));
                 },
                 [tableName](AddForeignKey const& actualCommand) -> std::string {
                     // SQLite cannot `ALTER TABLE … ADD CONSTRAINT`. The runtime executor
@@ -705,7 +782,8 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                         EscapeSentinelField(actualCommand.referencedColumn.tableName),
                         EscapeSentinelField(actualCommand.referencedColumn.columnName),
                         QuoteIdentifier(tableName),
-                        BuildForeignKeyConstraint(tableName, actualCommand.columnName, actualCommand.referencedColumn));
+                        BuildForeignKeyConstraint(
+                            {}, tableName, actualCommand.columnName, actualCommand.referencedColumn));
                 },
                 [tableName](DropForeignKey const& actualCommand) -> std::string {
                     // SQLite has no `DROP CONSTRAINT`. Executor rebuilds the table without
@@ -785,8 +863,9 @@ ALTER TABLE {2} DROP COLUMN {3};)",
                         QuoteIdentifier(actualCommand.columnName));
                 },
                 [tableName](DropIndexIfExists const& actualCommand) -> std::string {
-                    return std::format("DROP INDEX IF EXISTS {};",
-                                       QuoteIdentifier(std::format("{}_{}_index", tableName, actualCommand.columnName)));
+                    return std::format(
+                        "DROP INDEX IF EXISTS {};",
+                        QuoteIdentifier(IndexNameOr(actualCommand.indexName, {}, tableName, actualCommand.columnName)));
                 },
             },
             command);

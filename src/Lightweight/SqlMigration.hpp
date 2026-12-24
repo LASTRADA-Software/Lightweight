@@ -1150,6 +1150,14 @@ namespace SqlMigration
         /// it.
         void PersistVirtualAppliedMigrations();
 
+        /// Adds the columns of the history table that a table made by an early release lacks.
+        void AddMissingHistoryColumns();
+
+        /// Folds @p migrations, in the order they are applied in, into the schema they produce. The releases of
+        /// the result stay empty.
+        [[nodiscard]] static PlanFoldingResult FoldMigrations(SqlQueryFormatter const& formatter,
+                                                              MigrationList const& migrations);
+
         /// @brief Counts the rows a committed migration's `IfNotExists` inserts skipped and logs
         /// each of @p skippedRows via @ref Log.
         void ReportSkippedRows(std::vector<std::string> const& skippedRows);

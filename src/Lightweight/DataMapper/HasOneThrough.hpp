@@ -148,6 +148,19 @@ class HasOneThrough
     {
         /// Loads the referenced record: @ref RelationError::NotFound when there is none.
         std::function<RelationResult<std::shared_ptr<ReferencedRecord>>()> loadReference {};
+
+        /// Loaders carry no comparable state of their own, so any two are considered equivalent.
+        std::weak_ordering operator<=>(Loader const& /*other*/) const noexcept
+        {
+            return std::weak_ordering::equivalent;
+        }
+
+        /// Loaders carry no comparable state of their own, so any two compare equal. Without this operator
+        /// the defaulted comparison of the enclosing class is deleted.
+        bool operator==(Loader const& /*other*/) const noexcept
+        {
+            return true;
+        }
     };
 
     /// Used internally to configure on-demand loading of the record.

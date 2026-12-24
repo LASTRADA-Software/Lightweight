@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include <Lightweight/AsciiCase.hpp>
 #include <Lightweight/DataMapper/Field.hpp>
 #include <Lightweight/SqlConnectInfo.hpp>
 #include <Lightweight/SqlConnection.hpp>
@@ -145,8 +146,7 @@ void PrintInfo(Configuration const& config)
 
 std::expected<FormatType, std::string> ToFormatType(std::string_view formatType)
 {
-    auto lowerString = std::string(formatType);
-    std::ranges::transform(lowerString, lowerString.begin(), [](unsigned char c) { return std::tolower(c); });
+    auto const lowerString = Lightweight::detail::ToAsciiLower(formatType);
 
     if (lowerString == "none")
         return FormatType::preserve;

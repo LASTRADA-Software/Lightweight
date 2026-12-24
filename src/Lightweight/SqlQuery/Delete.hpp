@@ -40,7 +40,7 @@ class LIGHTWEIGHT_API SqlDeleteQueryBuilder final: public SqlWhereClauseBuilder<
     {
         m_searchCondition.tableName = std::move(table);
         m_searchCondition.tableAlias = std::move(tableAlias);
-        m_searchCondition.inputBindings = inputBindings;
+        m_searchCondition.BindInto(inputBindings);
     }
 
     /// Returns the search condition for the query.

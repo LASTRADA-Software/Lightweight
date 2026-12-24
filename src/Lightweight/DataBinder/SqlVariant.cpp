@@ -39,6 +39,27 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    /// Reads an integer column as 64 bits into the alternative @p Narrow, or `long long` when the value is wider:
+    /// SQLite stores any integer in any column, and its driver cuts a wider one to a narrower C type.
+    template <typename Narrow>
+    SqlResult ReadIntegerOfAnyWidth(Driver::Odbc::Statement& stmt,
+                                    SqlColumnIndex column,
+                                    SqlVariant::InnerType& variant,
+                                    SqlIndicator* indicator,
+                                    SqlDataBinderCallback const& cb)
+    {
+        auto wide = 0LL;
+        auto const returnCode = SqlDataBinder<long long>::GetColumn(stmt, column, &wide, indicator, cb);
+        if (std::in_range<Narrow>(wide))
+            variant = static_cast<Narrow>(wide);
+        else
+            variant = wide;
+        return returnCode;
+    }
+} // namespace
+
 SqlResult SqlDataBinder<SqlVariant>::InputParameter(Driver::Odbc::Statement& stmt,
                                                     SqlColumnIndex column,
                                                     SqlVariant const& variantValue,
@@ -80,25 +101,24 @@ SqlResult SqlDataBinder<SqlVariant>::GetColumn(Driver::Odbc::Statement& stmt,
             // above it makes the driver report 22003 ("numeric value out of range") and fail the whole
             // row. Read into a signed short, which holds the entire unsigned-tinyint range -- the same
             // widening the SMALLINT case below applies for the mirror-image reason.
-            returnCode = SqlDataBinder<short>::GetColumn(stmt, column, &variant.emplace<short>(), indicator, cb);
+            if (cb.ServerType() == SqlServerType::SQLITE)
+                returnCode = ReadIntegerOfAnyWidth<short>(stmt, column, variant, indicator, cb);
+            else
+                returnCode = SqlDataBinder<short>::GetColumn(stmt, column, &variant.emplace<short>(), indicator, cb);
             break;
         case SQL_SMALLINT:
             // SQL_SMALLINT is a signed 16-bit integer. Fetching into `unsigned short` makes the
             // MSSQL ODBC driver report "Numeric value out of range" the first time a negative
             // value is fetched. Use `short` so the full signed range round-trips.
-            returnCode = SqlDataBinder<short>::GetColumn(stmt, column, &variant.emplace<short>(), indicator, cb);
-            break;
-        case SQL_INTEGER: {
-            // Read 64 bits: SQLite stores any integer in an INTEGER column, and its driver cuts a wider one to
-            // the 32-bit C type. A value that fits stays an int, as it always was.
-            auto wide = 0LL;
-            returnCode = SqlDataBinder<long long>::GetColumn(stmt, column, &wide, indicator, cb);
-            if (std::in_range<int>(wide))
-                variant = static_cast<int>(wide);
+            if (cb.ServerType() == SqlServerType::SQLITE)
+                returnCode = ReadIntegerOfAnyWidth<short>(stmt, column, variant, indicator, cb);
             else
-                variant = wide;
+                returnCode = SqlDataBinder<short>::GetColumn(stmt, column, &variant.emplace<short>(), indicator, cb);
             break;
-        }
+        case SQL_INTEGER:
+            // A value that fits stays an int, as it always was.
+            returnCode = ReadIntegerOfAnyWidth<int>(stmt, column, variant, indicator, cb);
+            break;
         case SQL_BIGINT:
         // The SQLite ODBC driver reports `SQL_DESC_CONCISE_TYPE = SQL_C_SBIGINT (-25)` for
         // BIGINT columns instead of `SQL_BIGINT (-5)` — the C type leaks into the SQL type
@@ -588,14 +608,14 @@ std::string SqlVariant::ToString() const
         },
         [&](std::string const& v) { return v; },
         [&](SqlText const& v) { return v.value; },
-        // Renders the bytes rather than a summary: operator== compares two variants by their
-        // ToString(), so a size-only form would make any two equal-length BLOBs compare equal.
+        // Renders the bytes rather than a summary: operator== compares variants of different alternatives by
+        // their ToString(), so a size-only form would lose the comparison of a BLOB with a text.
         // This is byte-for-byte what a binary column produced before it gained its own alternative.
         [&](SqlBinary const& v) { return std::string(reinterpret_cast<char const*>(v.data()), v.size()); },
         [&](SqlDynamicNumeric const& v) { return v.ToString(); },
-        [&](SqlDate const& v) { return std::format("{}-{}-{}", v.sqlValue.year, v.sqlValue.month, v.sqlValue.day); },
-        [&](SqlTime const& v) { return std::format("{}:{}:{}", v.sqlValue.hour, v.sqlValue.minute, v.sqlValue.second); },
-        [&](SqlDateTime const& v) { return std::format("{}-{}-{} {}:{}:{}", v.sqlValue.year, v.sqlValue.month, v.sqlValue.day, v.sqlValue.hour, v.sqlValue.minute, v.sqlValue.second); }
+        [&](SqlDate const& v) { return std::format("{}", v); },
+        [&](SqlTime const& v) { return std::format("{}", v); },
+        [&](SqlDateTime const& v) { return std::format("{}", v); }
         //[&](auto) { return "UNKNOWN"s; }
     }, value);
     // clang-format on

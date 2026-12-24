@@ -203,8 +203,9 @@ struct SqlStatement::Data
     std::unique_ptr<PrefetchCursor> prefetch;
     std::size_t prefetchBlockRows = 0;                        // rows materialized by the last FetchArray()
     std::size_t prefetchRowInBlock = 0;                       // 0-based offset of the current logical row within that block
-    std::vector<std::function<void()>> prefetchScatters;      // copy current block cell -> bound output
-    std::vector<std::function<void()>> prefetchDeferredBinds; // real bind thunks for the fallback
+    // Both take the statement when they run: a move of the statement carries them along.
+    std::vector<PrefetchColumnStep> prefetchScatters;      // copy current block cell -> bound output
+    std::vector<PrefetchColumnStep> prefetchDeferredBinds; // real bind thunks for the fallback
     std::vector<PrefetchTarget> prefetchTargets;              // class of each bound column's destination
     bool prefetchBindingUnsupported = false;                  // a bound output column's target type cannot be served
                                                               // from the block buffer, so the set keeps the per-row path

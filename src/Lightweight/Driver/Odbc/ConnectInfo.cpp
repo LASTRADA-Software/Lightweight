@@ -4,6 +4,7 @@
 // the data-source and encryption-mode helpers. These types describe what the ODBC driver connects from, so their
 // functions are built only with that driver.
 
+#include "../../AsciiCase.hpp"
 #include "../../SqlConnectInfo.hpp"
 #include "../../SqlServerType.hpp"
 
@@ -168,14 +169,6 @@ namespace
         return attributes;
     }
 
-    std::string ToUpperCaseString(std::string_view input)
-    {
-        std::string result { input };
-        std::ranges::transform(
-            result, result.begin(), [](char c) { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
-        return result;
-    }
-
     /// Maps the ODBC `Encrypt=` keyword spellings onto SqlEncryptionMode. The first entry of each mode
     /// is also its canonical rendering, so the table drives both directions.
     constexpr std::array<std::pair<std::string_view, SqlEncryptionMode>, 8> EncryptionModeSpellings { {
@@ -191,20 +184,13 @@ namespace
         { "optional", SqlEncryptionMode::Disabled },
     } };
 
-    constexpr bool EqualsIgnoreCase(std::string_view a, std::string_view b) noexcept
-    {
-        return std::ranges::equal(a, b, [](char x, char y) {
-            return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-        });
-    }
-
 } // end namespace
 
 SqlEncryptionMode ParseEncryptionMode(std::string_view value) noexcept
 {
     auto const trimmed = Trim(value);
     for (auto const& [spelling, mode]: EncryptionModeSpellings)
-        if (EqualsIgnoreCase(spelling, trimmed))
+        if (detail::EqualsIgnoreAsciiCase(spelling, trimmed))
             return mode;
     return SqlEncryptionMode::DriverDefault;
 }
@@ -236,7 +222,7 @@ std::string SqlConnectionString::SanitizePwd(std::string_view input)
     std::size_t cursor = 0;
     for (auto const& attribute: TokenizeConnectionString(input))
     {
-        if (!std::ranges::any_of(SensitiveKeys, [&](std::string_view key) { return EqualsIgnoreCase(key, attribute.key); }))
+        if (!std::ranges::any_of(SensitiveKeys, [&](std::string_view key) { return detail::EqualsIgnoreAsciiCase(key, attribute.key); }))
             continue;
         result.append(input.substr(cursor, attribute.valueBegin - cursor));
         result.append("***");
@@ -250,7 +236,7 @@ SqlConnectionStringMap ParseConnectionString(SqlConnectionString const& connecti
 {
     SqlConnectionStringMap result;
     for (auto& attribute: TokenizeConnectionString(connectionString.value))
-        result.insert_or_assign(ToUpperCaseString(attribute.key), std::move(attribute.value));
+        result.insert_or_assign(detail::ToAsciiUpper(attribute.key), std::move(attribute.value));
     return result;
 }
 

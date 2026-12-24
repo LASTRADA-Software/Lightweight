@@ -93,7 +93,18 @@ Task<void> AsyncSqlTransaction::FinalizeAsync(void (SqlTransaction::*finalize)()
     return RunAsync(_connection->AsyncBackend(), [this, finalize] {
         if (_transaction)
         {
-            ((*_transaction).*finalize)();
+            try
+            {
+                ((*_transaction).*finalize)();
+            }
+            catch (...)
+            {
+                // The database may have ended the transaction on its own (SQLite after an INSERT OR ROLLBACK): there
+                // is nothing left to finalize then, and a later BeginAsync() must find none open.
+                if (!_connection->TransactionActive())
+                    _transaction.reset();
+                throw;
+            }
             _transaction.reset();
         }
     });

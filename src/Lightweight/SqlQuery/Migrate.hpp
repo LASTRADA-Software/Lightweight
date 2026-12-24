@@ -22,6 +22,17 @@ enum class IndexType : std::uint8_t
     Unique     ///< Unique index
 };
 
+namespace detail
+{
+    /// @brief Turns a value that only views its text into one that owns it.
+    ///
+    /// A migration plan is executed after the function that built it has returned, so it must not refer to the
+    /// texts of that function.
+    /// @param value The value.
+    /// @return The value, with a string view replaced by a string.
+    [[nodiscard]] LIGHTWEIGHT_API SqlVariant OwningVariant(SqlVariant value);
+} // namespace detail
+
 /// @brief Optional settings for `SqlMigrationQueryBuilder::CreateIndex`.
 ///
 /// Designed for designated initialisers, so a call only spells out what it needs:
@@ -399,7 +410,7 @@ class [[nodiscard]] SqlMigrationInsertBuilder final
     template <typename T>
     SqlMigrationInsertBuilder& Set(std::string columnName, T const& value)
     {
-        _plan.columns.emplace_back(std::move(columnName), SqlVariant(value));
+        _plan.columns.emplace_back(std::move(columnName), detail::OwningVariant(SqlVariant(value)));
         return *this;
     }
 
@@ -437,7 +448,7 @@ class [[nodiscard]] SqlMigrationUpdateBuilder final
     template <typename T>
     SqlMigrationUpdateBuilder& Set(std::string columnName, T const& value)
     {
-        _plan.setColumns.emplace_back(std::move(columnName), SqlVariant(value));
+        _plan.setColumns.emplace_back(std::move(columnName), detail::OwningVariant(SqlVariant(value)));
         return *this;
     }
 
@@ -460,7 +471,7 @@ class [[nodiscard]] SqlMigrationUpdateBuilder final
     {
         _plan.whereColumn = std::move(columnName);
         _plan.whereOp = std::move(op);
-        _plan.whereValue = SqlVariant(value);
+        _plan.whereValue = detail::OwningVariant(SqlVariant(value));
         return *this;
     }
 
@@ -500,7 +511,7 @@ class [[nodiscard]] SqlMigrationDeleteBuilder final
     {
         _plan.whereColumn = std::move(columnName);
         _plan.whereOp = std::move(op);
-        _plan.whereValue = SqlVariant(value);
+        _plan.whereValue = detail::OwningVariant(SqlVariant(value));
         return *this;
     }
 

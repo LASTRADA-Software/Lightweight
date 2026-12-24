@@ -105,6 +105,10 @@ struct SqlConnection::Data
     SqlPreparedStatementCache preparedStatementCache {
         PreparedStatementCacheCapacityDefault
     }; // Pool of already-prepared statement handles (inactive while its capacity is zero).
+    // What SetStringTruncationMode() chose for this connection, applied again on every Connect(); none for the default.
+    std::optional<SqlStringTruncationMode> chosenStringTruncationMode;
+    // The isolation level the connection had before a transaction chose its own (see SetTransactionIsolation()).
+    std::optional<SqlIsolationMode> isolationToRestore;
     SqliteConnectionSettings sqliteSettings; // Applied on every Connect() to a SQLite database.
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
     // The dialect that chose the driver attributes of the last connect by connection string, and the attributes it

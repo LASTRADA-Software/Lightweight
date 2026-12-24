@@ -2,6 +2,7 @@
 
 #include "../../DataBinder/UnicodeConverter.hpp"
 #include "../../SqlStatement.hpp"
+#include "../../SqlStatistics.hpp"
 #include "../../TracyProfiler.hpp"
 #include "RowArrayCursor.hpp"
 #include "Statement.hpp"
@@ -282,6 +283,8 @@ std::size_t RowArrayCursor::FetchArray()
     // count in m_rowsFetched is still valid. The bounded-column guard in the constructor keeps
     // fixed-stride columns from truncating in practice.
     m_lastFetched = static_cast<std::size_t>(m_rowsFetched);
+    if (m_lastFetched != 0)
+        LIGHTWEIGHT_STATS_ROWS(m_lastFetched, true);
     return m_lastFetched;
 }
 

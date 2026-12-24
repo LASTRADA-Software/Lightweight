@@ -289,6 +289,7 @@ concept SqlDriverConnectionOperations = requires(D::Connection& connection,
     { Commit(connection) } -> std::same_as<SqlResult>;
     { Rollback(connection) } -> std::same_as<SqlResult>;
     { SetIsolation(connection, isolationMode) } -> std::same_as<SqlResult>;
+    { Isolation(constConnection) } -> std::same_as<std::optional<SqlIsolationMode>>;
     { RollbackOpenTransaction(connection) } -> std::same_as<bool>;
     { CheckResult(constConnection, result, location) } -> std::same_as<CallOutcome>;
     { SearchPatternEscape(constConnection) } -> std::same_as<std::expected<std::string, SqlErrorInfo>>;

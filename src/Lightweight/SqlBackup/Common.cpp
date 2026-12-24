@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "../AsciiCase.hpp"
 #include "../SqlQueryFormatter.hpp"
 #include "../SqlStatement.hpp"
 #include "Common.hpp"
@@ -330,11 +331,7 @@ std::string JoinNames(std::vector<std::string> const& names)
 
 std::string ToLowerAscii(std::string_view text)
 {
-    auto lowered = std::string { text };
-    std::ranges::transform(lowered, lowered.begin(), [](char character) {
-        return static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
-    });
-    return lowered;
+    return Lightweight::detail::ToAsciiLower(text);
 }
 
 std::vector<std::string> NormalizeSchemaNames(std::vector<std::string> schemas, bool caseInsensitive)

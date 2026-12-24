@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include <Lightweight/AsciiCase.hpp>
 #include "EnvBackend.hpp"
 
 #include <cctype>
@@ -47,11 +48,10 @@ std::string EnvBackend::EnvVarForProfile(std::string_view profileName)
     result.append("LIGHTWEIGHT_");
     for (char const c: profileName)
     {
-        auto const ch = static_cast<unsigned char>(c);
         if (c == '-' || c == '.' || c == '/' || c == ' ')
             result.push_back('_');
         else
-            result.push_back(static_cast<char>(std::toupper(ch)));
+            result.push_back(detail::ToAsciiUpper(c));
     }
     result.append("_PWD");
     return result;

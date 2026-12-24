@@ -18,6 +18,12 @@ struct SqlNullType
 {
     /// The underlying SQL NULL indicator value.
     SqlIndicator sqlValue = SqlNullData;
+
+    /// Every NULL is the same value to C++ (unlike in SQL, where a comparison with NULL is NULL).
+    [[nodiscard]] constexpr bool operator==(SqlNullType const& /*other*/) const noexcept
+    {
+        return true;
+    }
 };
 
 /// Used to indicate a NULL value in a SQL query.

@@ -6,9 +6,11 @@
 #include "SqlDataBinder.hpp"
 #include "SqlError.hpp"
 
+#include <cstdio>
 #include <functional>
 #include <source_location>
 #include <string_view>
+#include <utility>
 
 namespace Lightweight
 {
@@ -263,5 +265,24 @@ class SqlScopedTimeLogger
   private:
     std::string _tag;
 };
+
+namespace detail
+{
+    /// @brief Reports to the current logger from code that must not throw: the logger is user code free to throw, and
+    /// whatever it throws is dropped, with a trace of that on stderr.
+    /// @param report Called with the current logger.
+    template <typename Report>
+    void ReportToLogger(Report&& report) noexcept
+    {
+        try
+        {
+            std::forward<Report>(report)(SqlLogger::GetLogger());
+        }
+        catch (...)
+        {
+            (void) std::fputs("SqlLogger: the logger threw while an event was reported to it.\n", stderr);
+        }
+    }
+} // namespace detail
 
 } // namespace Lightweight

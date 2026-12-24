@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include <Lightweight/AsciiCase.hpp>
 #include "BackupDiff.hpp"
 #include "BackupRequirementReport.hpp"
 #include "CommandAccess.hpp"
@@ -2742,8 +2743,7 @@ std::expected<std::size_t, std::string> ParseSizeWithSuffix(std::string_view siz
     double const value = *parsed;
 
     // Parse suffix
-    std::string suffix(sizeStr.substr(numEnd));
-    std::ranges::transform(suffix, suffix.begin(), [](unsigned char c) { return std::toupper(c); });
+    auto const suffix = Lightweight::detail::ToAsciiUpper(sizeStr.substr(numEnd));
 
     std::size_t multiplier = 1;
     if (suffix.empty() || suffix == "B")
@@ -2775,8 +2775,7 @@ std::expected<Lightweight::SqlBackup::BackupSettings, std::string> ParseBackupSe
     settings.level = options.compressionLevel;
 
     // Parse compression method string
-    std::string method = options.compressionMethod;
-    std::ranges::transform(method, method.begin(), [](unsigned char c) { return std::tolower(c); });
+    auto const method = Lightweight::detail::ToAsciiLower(options.compressionMethod);
 
     if (method == "none" || method == "store")
         settings.method = CompressionMethod::Store;
@@ -2840,11 +2839,7 @@ std::expected<Lightweight::SqlBackup::BackupSettings, std::string> ParseBackupSe
 std::string FormatConnectionError(std::string_view errorMessage)
 {
     // Check for common connection error patterns and provide helpful suggestions
-    std::string const lowerMsg = [&] {
-        std::string s(errorMessage);
-        std::ranges::transform(s, s.begin(), [](unsigned char c) { return std::tolower(c); });
-        return s;
-    }();
+    auto const lowerMsg = Lightweight::detail::ToAsciiLower(errorMessage);
 
     std::string suggestions;
     if (lowerMsg.contains("login failed") || lowerMsg.contains("authentication"))

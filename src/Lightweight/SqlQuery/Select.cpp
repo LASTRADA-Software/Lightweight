@@ -281,24 +281,26 @@ SqlSelectQueryBuilder const& SqlSelectQueryBuilder::Fields(
     return const_cast<SqlSelectQueryBuilder*>(this)->Fields(fieldNames);
 }
 
+// The const finalizers compose from a copy, so that the builder they are called on stays as it is.
+
 SqlSelectQueryBuilder::ComposedQuery SqlSelectQueryBuilder::Count() const
 {
-    return const_cast<SqlSelectQueryBuilder*>(this)->Count();
+    return SqlSelectQueryBuilder { *this }.Count();
 }
 
 SqlSelectQueryBuilder::ComposedQuery SqlSelectQueryBuilder::All() const
 {
-    return const_cast<SqlSelectQueryBuilder*>(this)->All();
+    return SqlSelectQueryBuilder { *this }.All();
 }
 
 SqlSelectQueryBuilder::ComposedQuery SqlSelectQueryBuilder::First(size_t count) const
 {
-    return const_cast<SqlSelectQueryBuilder*>(this)->First(count);
+    return SqlSelectQueryBuilder { *this }.First(count);
 }
 
 SqlSelectQueryBuilder::ComposedQuery SqlSelectQueryBuilder::Range(std::size_t offset, std::size_t limit) const
 {
-    return const_cast<SqlSelectQueryBuilder*>(this)->Range(offset, limit);
+    return SqlSelectQueryBuilder { *this }.Range(offset, limit);
 }
 
 } // namespace Lightweight

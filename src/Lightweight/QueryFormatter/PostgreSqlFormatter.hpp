@@ -16,6 +16,12 @@ namespace Lightweight
 
 class PostgreSqlFormatter final: public SQLiteQueryFormatter
 {
+  protected:
+    [[nodiscard]] bool StoresTemporalValuesAsText() const noexcept override
+    {
+        return false;
+    }
+
   public:
     using SQLiteQueryFormatter::CreateTable;
 
@@ -129,20 +135,33 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
     [[nodiscard]] std::string BinaryLiteral(std::span<uint8_t const> data) const override
     {
         std::string result;
-        result.reserve((data.size() * 2) + 4);
-        result += "'\\x";
+        result.reserve((data.size() * 2) + 6);
+        // An escape string literal, for the reason StringLiteral() gives.
+        result += "E'\\\\x";
         for (uint8_t byte: data)
             result += std::format("{:02X}", byte);
         result += "'";
         return result;
     }
 
-    [[nodiscard]] std::string QueryLastInsertId(std::string_view /*tableName*/) const override
+    [[nodiscard]] std::string QueryLastInsertId(std::string_view tableName) const override
     {
-        // NB: Find a better way to do this on the given table.
-        // In our case it works, because we're expected to call this right after an insert.
-        // But a race condition may still happen if another client inserts a row at the same time too.
-        return std::format("SELECT lastval();");
+        // Both functions answer for this session only, so other clients do not matter. lastval() is the last
+        // value of any sequence, though, which a trigger may have moved on; currval() asks the table's own.
+        if (tableName.empty())
+            return "SELECT lastval();";
+        auto const table = StringLiteral(QuoteTableReference(tableName));
+        return std::format("SELECT COALESCE((SELECT currval(pg_get_serial_sequence({0}, attname::text)) FROM pg_attribute "
+                           "WHERE attrelid = to_regclass({0}) AND attnum > 0 AND NOT attisdropped "
+                           "AND pg_get_serial_sequence({0}, attname::text) IS NOT NULL ORDER BY attnum LIMIT 1), lastval());",
+                           table);
+    }
+
+    /// @copydoc SqlQueryFormatter::InsertReturningKey
+    [[nodiscard]] std::string InsertReturningKey(std::string_view insertStatement,
+                                                 std::string_view keyColumn) const override
+    {
+        return std::format("{} RETURNING {}", insertStatement, QuoteIdentifier(keyColumn));
     }
 
     [[nodiscard]] std::string_view DateFunction() const noexcept override
@@ -279,6 +298,55 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                           type);
     }
 
+    /// @brief The name of an existing index as `DROP INDEX` takes it: in the schema of its table.
+    /// @param schemaName The schema of the table; empty for the search path.
+    /// @param indexName The index.
+    /// @return The quoted name.
+    [[nodiscard]] static std::string QuoteIndex(std::string_view schemaName, std::string_view indexName)
+    {
+        return FormatTableName(schemaName, indexName);
+    }
+
+    [[nodiscard]] std::string IndexColumnsQuery(std::string_view schema, std::string_view table) const override
+    {
+        return std::format("SELECT c.relname, a.attname FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid "
+                           "CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, position) "
+                           "LEFT JOIN pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = k.attnum "
+                           "WHERE i.indrelid = to_regclass({}) AND k.position <= i.indnkeyatts AND NOT EXISTS "
+                           "(SELECT 1 FROM pg_constraint AS x WHERE x.conindid = i.indexrelid AND x.contype <> 'f') "
+                           "ORDER BY c.relname, k.position",
+                           StringLiteral(FormatTableName(schema, table)));
+    }
+
+    [[nodiscard]] std::string ForeignKeyColumnsQuery(std::string_view schema, std::string_view table) const override
+    {
+        return std::format("SELECT x.conname, a.attname, t.relname, r.attname, "
+                           "CASE WHEN t.relnamespace = s.relnamespace THEN 1 ELSE 0 END FROM pg_constraint AS x "
+                           "CROSS JOIN LATERAL unnest(x.conkey, x.confkey) WITH ORDINALITY AS k(own, referenced, position) "
+                           "JOIN pg_class AS s ON s.oid = x.conrelid JOIN pg_class AS t ON t.oid = x.confrelid "
+                           "JOIN pg_attribute AS a ON a.attrelid = x.conrelid AND a.attnum = k.own "
+                           "JOIN pg_attribute AS r ON r.attrelid = x.confrelid AND r.attnum = k.referenced "
+                           "WHERE x.contype = 'f' AND x.conrelid = to_regclass({}) ORDER BY x.conname, k.position",
+                           StringLiteral(FormatTableName(schema, table)));
+    }
+
+    /// Constraint names are unique within their table.
+    [[nodiscard]] std::string ConstraintNameUseQuery(std::string_view schema,
+                                                     std::string_view table,
+                                                     std::string_view name) const override
+    {
+        return std::format("SELECT COUNT(*) FROM pg_constraint WHERE conname = {} AND conrelid = to_regclass({})",
+                           StringLiteral(name),
+                           StringLiteral(FormatTableName(schema, table)));
+    }
+
+    [[nodiscard]] std::string SchemaOfTableExpression(std::string_view table) const override
+    {
+        return std::format("(SELECT n.nspname FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace "
+                           "WHERE c.oid = to_regclass({}))",
+                           StringLiteral(QuoteIdentifier(table)));
+    }
+
     // NOLINTNEXTLINE(readability-function-cognitive-complexity)
     [[nodiscard]] StringList AlterTable(std::string_view schemaName,
                                         std::string_view tableName,
@@ -337,7 +405,7 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                     },
                     [schemaName, tableName](DropIndex const& actualCommand) -> std::string {
                         return std::format("DROP INDEX {};",
-                                           QuoteIdentifier(IndexName(schemaName, tableName, actualCommand.columnName)));
+                                           QuoteIndex(schemaName, IndexNameOr(actualCommand.indexName, schemaName, tableName, actualCommand.columnName)));
                     },
                     [schemaName, tableName](AddForeignKey const& actualCommand) -> std::string {
                         // Idempotent ADD CONSTRAINT — re-applying a migration must be a no-op.
@@ -346,13 +414,17 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                         return std::format(
                             "DO $$ BEGIN ALTER TABLE {} ADD {}; EXCEPTION WHEN duplicate_object THEN NULL; END $$;",
                             FormatTableName(schemaName, tableName),
-                            BuildForeignKeyConstraint(tableName, actualCommand.columnName, actualCommand.referencedColumn));
+                            BuildForeignKeyConstraint(schemaName,
+                                                      tableName,
+                                                      actualCommand.columnName,
+                                                      actualCommand.referencedColumn,
+                                                      actualCommand.constraintName));
                     },
                     [schemaName, tableName](DropForeignKey const& actualCommand) -> std::string {
                         return std::format("ALTER TABLE {} DROP CONSTRAINT {};",
                                            FormatTableName(schemaName, tableName),
-                                           QuoteIdentifier(BuildForeignKeyConstraintName(
-                                               tableName, std::array { std::string_view { actualCommand.columnName } })));
+                                           QuoteIdentifier(ForeignKeyNameOr(
+                                               actualCommand.constraintName, tableName, actualCommand.columnName)));
                     },
                     [schemaName, tableName](AddCompositeForeignKey const& actualCommand) -> std::string {
                         std::stringstream ss;
@@ -400,7 +472,7 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                     [schemaName, tableName](DropIndexIfExists const& actualCommand) -> std::string {
                         // PostgreSQL has native IF EXISTS support for DROP INDEX
                         return std::format("DROP INDEX IF EXISTS {};",
-                                           QuoteIdentifier(IndexName(schemaName, tableName, actualCommand.columnName)));
+                                           QuoteIndex(schemaName, IndexNameOr(actualCommand.indexName, schemaName, tableName, actualCommand.columnName)));
                     },
                 },
                 command);

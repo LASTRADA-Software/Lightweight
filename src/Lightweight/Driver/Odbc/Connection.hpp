@@ -155,6 +155,11 @@ LIGHTWEIGHT_API void Allocate(Connection& connection) noexcept;
 /// @return The result of @c SQLSetConnectAttr.
 [[nodiscard]] LIGHTWEIGHT_API SqlResult SetIsolation(Connection& connection, SqlIsolationMode mode) noexcept;
 
+/// @brief The transaction isolation level of the connection.
+/// @param connection The connection.
+/// @return The level @c SQL_ATTR_TXN_ISOLATION reports, or none when the driver reports no level of its own.
+[[nodiscard]] LIGHTWEIGHT_API std::optional<SqlIsolationMode> Isolation(Connection const& connection) noexcept;
+
 /// @brief Rolls back the open transaction and switches autocommit back on
 /// (@c RestoreAutoCommitAfterRollback), stopping at the first step that fails.
 /// @param connection The connection, with a transaction open.
