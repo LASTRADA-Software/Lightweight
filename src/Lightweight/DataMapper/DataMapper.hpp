@@ -1488,11 +1488,11 @@ size_t SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::CountImpl()
                                                     this->_query.searchCondition.condition));
     else
         stmt.Prepare(_formatter.SelectCount(this->_query.distinct,
-                                        RecordTableName<Record>,
-                                        this->_query.searchCondition.tableAlias,
-                                        this->_query.searchCondition.tableJoins,
-                                        this->_query.searchCondition.condition,
-                                        this->_query.groupBy));
+                                            RecordTableName<Record>,
+                                            this->_query.searchCondition.tableAlias,
+                                            this->_query.searchCondition.tableJoins,
+                                            this->_query.searchCondition.condition,
+                                            this->_query.groupBy));
     auto reader = stmt.ExecuteWithVariants(_boundInputs);
     if (reader.FetchRow())
         return reader.template GetColumn<size_t>(1);
@@ -1901,17 +1901,16 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
     records.reserve((std::min) (limit, MaxReservedRecords));
-    stmt.Prepare(_formatter.SelectRange(
-        this->_query.distinct,
-        _fields,
-        RecordTableName<Record>,
-        this->_query.searchCondition.tableAlias,
-        this->_query.searchCondition.tableJoins,
-        this->_query.searchCondition.condition,
-        OrderForRange(),
-        this->_query.groupBy,
-        offset,
-        limit));
+    stmt.Prepare(_formatter.SelectRange(this->_query.distinct,
+                                        _fields,
+                                        RecordTableName<Record>,
+                                        this->_query.searchCondition.tableAlias,
+                                        this->_query.searchCondition.tableJoins,
+                                        this->_query.searchCondition.condition,
+                                        OrderForRange(),
+                                        this->_query.groupBy,
+                                        offset,
+                                        limit));
     Derived::ReadResults(stmt.Connection(), stmt.ExecuteWithVariants(_boundInputs), &records);
     for (auto& record: records)
         FinishLoadedRecord(record);
@@ -1927,17 +1926,16 @@ std::vector<Record> SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>
     auto records = std::vector<Record> {};
     auto stmt = SqlStatement { _dm.Connection() };
     records.reserve((std::min) (limit, MaxReservedRecords));
-    stmt.Prepare(_formatter.SelectRange(
-        this->_query.distinct,
-        detail::FullyQualifiedNamesOf<ReferencedFields...>,
-        RecordTableName<Record>,
-        this->_query.searchCondition.tableAlias,
-        this->_query.searchCondition.tableJoins,
-        this->_query.searchCondition.condition,
-        this->template OrderForRange<ReferencedFields...>(),
-        this->_query.groupBy,
-        offset,
-        limit));
+    stmt.Prepare(_formatter.SelectRange(this->_query.distinct,
+                                        detail::FullyQualifiedNamesOf<ReferencedFields...>,
+                                        RecordTableName<Record>,
+                                        this->_query.searchCondition.tableAlias,
+                                        this->_query.searchCondition.tableJoins,
+                                        this->_query.searchCondition.condition,
+                                        this->template OrderForRange<ReferencedFields...>(),
+                                        this->_query.groupBy,
+                                        offset,
+                                        limit));
 
     auto reader = stmt.ExecuteWithVariants(_boundInputs);
     auto const outputColumnsBound = detail::CanSafelyBindOutputColumns<Record>(stmt.Connection().ReadsBoundColumnsAgain());
@@ -2277,7 +2275,7 @@ std::vector<Record> DataMapper::CopyWithTimestamps(std::span<Record const> recor
 
 template <typename Record>
 std::optional<RecordPrimaryKeyType<Record>> DataMapper::GenerateAutoAssignPrimaryKey(Record const& record,
-                                                                                         KeyGeneration generation)
+                                                                                     KeyGeneration generation)
 {
     // Auto-assignment produces exactly one value, and SetId() writes it into every generated primary
     // key member - so a record with several auto-assigned key members would silently receive the same
@@ -2290,7 +2288,8 @@ std::optional<RecordPrimaryKeyType<Record>> DataMapper::GenerateAutoAssignPrimar
 
     std::optional<RecordPrimaryKeyType<Record>> result;
     EnumerateRecordMembers(
-        record, [this, generation, &result]<size_t PrimaryKeyIndex, typename PrimaryKeyType>(PrimaryKeyType const& primaryKeyField) {
+        record,
+        [this, generation, &result]<size_t PrimaryKeyIndex, typename PrimaryKeyType>(PrimaryKeyType const& primaryKeyField) {
             if constexpr (IsField<PrimaryKeyType> && IsPrimaryKey<PrimaryKeyType>
                           && detail::IsAutoAssignPrimaryKeyField<PrimaryKeyType>::value)
             {
@@ -3353,9 +3352,10 @@ void DataMapper::CallOnHasMany(Record& record, Callable const& callback)
     using ReferencedRecord = FieldType::ReferencedRecord;
 
     auto query = BuildHasManySelectQuery<Record, ReferencedRecord, InverseSelector>();
-    callback(query,
-             detail::ReferencedKeyValueOf<ReferencedRecord, InverseBelongsToIndexOf<Record, ReferencedRecord, InverseSelector>>(
-                 record));
+    callback(
+        query,
+        detail::ReferencedKeyValueOf<ReferencedRecord, InverseBelongsToIndexOf<Record, ReferencedRecord, InverseSelector>>(
+            record));
 }
 
 template <typename OwnerRecord, typename OtherRecord, auto InverseSelector>
@@ -3579,15 +3579,15 @@ void DataMapper::PreloadBelongsTo(std::span<Record* const> records)
 
     auto loaded = std::vector<ReferencedRecord> {};
     loaded.reserve(keys.size());
-    detail::ForEachChunk(std::span<KeyType const> { keys },
-                         _connection.QueryFormatter().MaxInPredicateValues(),
-                         [&](std::span<KeyType const> chunk) {
-                             auto selectQuery = BuildRecordSelectQuery<ReferencedRecord>().WhereIn(
-                                 FieldNameAt<KeyIndex, ReferencedRecord>, chunk);
-                             auto rows = Query<ReferencedRecord>(selectQuery.All());
-                             loaded.insert(
-                                 loaded.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
-                         });
+    detail::ForEachChunk(
+        std::span<KeyType const> { keys },
+        _connection.QueryFormatter().MaxInPredicateValues(),
+        [&](std::span<KeyType const> chunk) {
+            auto selectQuery =
+                BuildRecordSelectQuery<ReferencedRecord>().WhereIn(FieldNameAt<KeyIndex, ReferencedRecord>, chunk);
+            auto rows = Query<ReferencedRecord>(selectQuery.All());
+            loaded.insert(loaded.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+        });
 
     std::ranges::sort(loaded, {}, referencedKeyOf);
 
@@ -3823,11 +3823,10 @@ SqlSelectQueryBuilder DataMapper::BuildHasManyThroughSelectQuery()
         })
         .InnerJoin(RecordTableName<ThroughRecord>,
                    FieldNameAt<ThroughToReferencedIndex, ThroughRecord>,
-                   SqlQualifiedTableColumnName { RecordTableName<ReferencedRecord>,
-                                                 FieldNameAt<detail::ReferencedKeyIndexOf<RecordMemberTypeOf<
-                                                                 ThroughToReferencedIndex,
-                                                                 ThroughRecord>>,
-                                                             ReferencedRecord> })
+                   SqlQualifiedTableColumnName {
+                       RecordTableName<ReferencedRecord>,
+                       FieldNameAt<detail::ReferencedKeyIndexOf<RecordMemberTypeOf<ThroughToReferencedIndex, ThroughRecord>>,
+                                   ReferencedRecord> })
         .Where(
             SqlQualifiedTableColumnName {
                 RecordTableName<ThroughRecord>,

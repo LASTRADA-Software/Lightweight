@@ -491,8 +491,8 @@ class Pool
     /// What @ref AcquireReadyLocked found for a caller that has not waited.
     struct ReadyResult
     {
-        Entry entry {};             ///< A usable idle connection; its mapper is null when there is none.
-        bool slotReserved = false;  ///< A slot was reserved: connect for it with @ref ConnectForReservedSlot.
+        Entry entry {};            ///< A usable idle connection; its mapper is null when there is none.
+        bool slotReserved = false; ///< A slot was reserved: connect for it with @ref ConnectForReservedSlot.
     };
 
     /// Produces what a caller can have without waiting: a usable idle data mapper, otherwise a slot to
@@ -656,8 +656,8 @@ class Pool
     }
 
     /// Connects for a slot this acquirer holds without a connection: reserved by
-    /// @ref AcquireReadyLocked, or handed over by @ref ReleaseSlotLocked. The slot is already counted in @c _checkedOut; if the connect fails, it is released again (to the next
-    /// waiter, or freed) so the pool's capacity does not shrink.
+    /// @ref AcquireReadyLocked, or handed over by @ref ReleaseSlotLocked. The slot is already counted in @c _checkedOut; if
+    /// the connect fails, it is released again (to the next waiter, or freed) so the pool's capacity does not shrink.
     ///
     /// @pre @c _mutex is not held by the caller.
     /// @return The fresh entry; its mapper is never null.
@@ -1199,8 +1199,8 @@ class Pool
             auto entry = std::move(node->entry);
             node.reset();
             return { .entry = std::move(entry),
-                     .waited = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()
-                                                                                     - parkedAt),
+                     .waited =
+                         std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - parkedAt),
                      .parked = true };
         }
     };

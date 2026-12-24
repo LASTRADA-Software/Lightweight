@@ -243,7 +243,8 @@ EXEC sp_executesql @sql;)",
         if (tableAlias.empty())
             return SQLiteQueryFormatter::Update(table, tableAlias, setFields, whereCondition);
         auto const alias = QuoteIdentifier(tableAlias);
-        return std::format("UPDATE {0} SET {1} FROM {2} AS {0}{3}", alias, setFields, FormatFromTable(table), whereCondition);
+        return std::format(
+            "UPDATE {0} SET {1} FROM {2} AS {0}{3}", alias, setFields, FormatFromTable(table), whereCondition);
     }
 
     /// SQL Server names the table to delete from ahead of the FROM clause that declares its alias or joins it.
@@ -257,11 +258,8 @@ EXEC sp_executesql @sql;)",
         auto const table = FormatFromTable(fromTable);
         if (fromTableAlias.empty())
             return std::format("DELETE {0} FROM {0}{1}{2}", table, tableJoins, whereCondition);
-        return std::format("DELETE {0} FROM {1} AS {0}{2}{3}",
-                           QuoteIdentifier(fromTableAlias),
-                           table,
-                           tableJoins,
-                           whereCondition);
+        return std::format(
+            "DELETE {0} FROM {1} AS {0}{2}{3}", QuoteIdentifier(fromTableAlias), table, tableJoins, whereCondition);
     }
 
   private:
@@ -742,9 +740,10 @@ EXEC sp_executesql @sql;)",
                 auto const indexName = IndexName(schema, tableName, column.name);
                 auto const condition =
                     ifNotExists
-                        ? std::format("IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = {} AND object_id = OBJECT_ID({}))\n",
-                                      StringLiteral(indexName),
-                                      StringLiteral(FormatTableName(schema, tableName)))
+                        ? std::format(
+                              "IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = {} AND object_id = OBJECT_ID({}))\n",
+                              StringLiteral(indexName),
+                              StringLiteral(FormatTableName(schema, tableName)))
                         : std::string {};
                 result.emplace_back(std::format("{}CREATE {}INDEX {} ON {} ({});",
                                                 condition,
@@ -838,7 +837,8 @@ EXEC sp_executesql @sql;)",
                             "OBJECT_ID({3})) ALTER TABLE {1} ADD {2};",
                             StringLiteral(fkName),
                             FormatTableName(schemaName, tableName),
-                            BuildForeignKeyConstraint(schemaName, tableName, actualCommand.columnName, actualCommand.referencedColumn, fkName),
+                            BuildForeignKeyConstraint(
+                                schemaName, tableName, actualCommand.columnName, actualCommand.referencedColumn, fkName),
                             StringLiteral(FormatTableName(schemaName, tableName)));
                     },
                     [schemaName, tableName](DropForeignKey const& actualCommand) -> std::string {

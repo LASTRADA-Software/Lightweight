@@ -420,8 +420,8 @@ namespace
                         MoveTableColumns(context.columnWidths, step.schemaName, step.tableName, c.newTableName);
                         MoveTableColumns(context.textColumnTypes, step.schemaName, step.tableName, c.newTableName);
                         MoveTableColumns(context.columnNullability, step.schemaName, step.tableName, c.newTableName);
-                        if (context.lookupAttempted.contains(MigrationRenderContext::TableKey {
-                                .schema = step.schemaName, .table = step.tableName }))
+                        if (context.lookupAttempted.contains(
+                                MigrationRenderContext::TableKey { .schema = step.schemaName, .table = step.tableName }))
                             context.lookupAttempted.insert(
                                 MigrationRenderContext::TableKey { .schema = step.schemaName, .table = c.newTableName });
                     },

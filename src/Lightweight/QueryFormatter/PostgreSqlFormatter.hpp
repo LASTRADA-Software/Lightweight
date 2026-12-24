@@ -151,15 +151,15 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         if (tableName.empty())
             return "SELECT lastval();";
         auto const table = StringLiteral(QuoteTableReference(tableName));
-        return std::format("SELECT COALESCE((SELECT currval(pg_get_serial_sequence({0}, attname::text)) FROM pg_attribute "
-                           "WHERE attrelid = to_regclass({0}) AND attnum > 0 AND NOT attisdropped "
-                           "AND pg_get_serial_sequence({0}, attname::text) IS NOT NULL ORDER BY attnum LIMIT 1), lastval());",
-                           table);
+        return std::format(
+            "SELECT COALESCE((SELECT currval(pg_get_serial_sequence({0}, attname::text)) FROM pg_attribute "
+            "WHERE attrelid = to_regclass({0}) AND attnum > 0 AND NOT attisdropped "
+            "AND pg_get_serial_sequence({0}, attname::text) IS NOT NULL ORDER BY attnum LIMIT 1), lastval());",
+            table);
     }
 
     /// @copydoc SqlQueryFormatter::InsertReturningKey
-    [[nodiscard]] std::string InsertReturningKey(std::string_view insertStatement,
-                                                 std::string_view keyColumn) const override
+    [[nodiscard]] std::string InsertReturningKey(std::string_view insertStatement, std::string_view keyColumn) const override
     {
         return std::format("{} RETURNING {}", insertStatement, QuoteIdentifier(keyColumn));
     }
@@ -253,17 +253,17 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         auto const qualifiedTable = FormatTableName(schema, table);
         auto const countsUp = identity.increment >= 0;
         // No row, so no call, for an empty table or when every value lies before the first one the sequence gives.
-        auto statements = StringList { std::format(
-            "SELECT setval(pg_get_serial_sequence({}, {}), {}({})) FROM {} HAVING {}({}) {} {}",
-            StringLiteral(qualifiedTable),
-            StringLiteral(column.name),
-            countsUp ? "MAX" : "MIN",
-            QuoteIdentifier(column.name),
-            qualifiedTable,
-            countsUp ? "MAX" : "MIN",
-            QuoteIdentifier(column.name),
-            countsUp ? ">=" : "<=",
-            identity.start) };
+        auto statements =
+            StringList { std::format("SELECT setval(pg_get_serial_sequence({}, {}), {}({})) FROM {} HAVING {}({}) {} {}",
+                                     StringLiteral(qualifiedTable),
+                                     StringLiteral(column.name),
+                                     countsUp ? "MAX" : "MIN",
+                                     QuoteIdentifier(column.name),
+                                     qualifiedTable,
+                                     countsUp ? "MAX" : "MIN",
+                                     QuoteIdentifier(column.name),
+                                     countsUp ? ">=" : "<=",
+                                     identity.start) };
         if (identity.generatedAlways)
             statements.emplace_back(std::format(
                 "ALTER TABLE {} ALTER COLUMN {} SET GENERATED ALWAYS", qualifiedTable, QuoteIdentifier(column.name)));
@@ -396,16 +396,15 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
     /// `attgenerated` is read through JSON, as PostgreSQL has it since version 12 only.
     [[nodiscard]] std::string ColumnDetailsQuery(std::string_view schema, std::string_view table) const override
     {
-        return std::format(
-            "SELECT a.attname, CASE WHEN COALESCE(to_jsonb(a)->>'attgenerated', '') <> '' THEN 1 ELSE 0 END, "
-            "CASE a.attidentity WHEN 'a' THEN 2 WHEN 'd' THEN 1 ELSE 0 END, s.seqstart, s.seqincrement, "
-            "CASE WHEN a.atttypmod = -1 AND t.typlen = -1 THEN 1 ELSE 0 END, "
-            "CASE WHEN a.atttypmod >= 0 AND t.typname IN ('timestamp', 'timestamptz') THEN a.atttypmod END "
-            "FROM pg_attribute AS a JOIN pg_type AS t ON t.oid = a.atttypid "
-            "LEFT JOIN pg_sequence AS s ON a.attidentity <> '' "
-            "AND s.seqrelid = to_regclass(pg_get_serial_sequence({0}, a.attname::text)) "
-            "WHERE a.attrelid = to_regclass({0}) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
-            StringLiteral(FormatTableName(schema, table)));
+        return std::format("SELECT a.attname, CASE WHEN COALESCE(to_jsonb(a)->>'attgenerated', '') <> '' THEN 1 ELSE 0 END, "
+                           "CASE a.attidentity WHEN 'a' THEN 2 WHEN 'd' THEN 1 ELSE 0 END, s.seqstart, s.seqincrement, "
+                           "CASE WHEN a.atttypmod = -1 AND t.typlen = -1 THEN 1 ELSE 0 END, "
+                           "CASE WHEN a.atttypmod >= 0 AND t.typname IN ('timestamp', 'timestamptz') THEN a.atttypmod END "
+                           "FROM pg_attribute AS a JOIN pg_type AS t ON t.oid = a.atttypid "
+                           "LEFT JOIN pg_sequence AS s ON a.attidentity <> '' "
+                           "AND s.seqrelid = to_regclass(pg_get_serial_sequence({0}, a.attname::text)) "
+                           "WHERE a.attrelid = to_regclass({0}) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+                           StringLiteral(FormatTableName(schema, table)));
     }
 
     /// `DROP TABLE ... CASCADE` drops the views on the table and the views on those.
@@ -518,8 +517,11 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                                            QuoteIdentifier(actualCommand.columnName));
                     },
                     [schemaName, tableName](DropIndex const& actualCommand) -> std::string {
-                        return std::format("DROP INDEX {};",
-                                           QuoteIndex(schemaName, IndexNameOr(actualCommand.indexName, schemaName, tableName, actualCommand.columnName)));
+                        return std::format(
+                            "DROP INDEX {};",
+                            QuoteIndex(
+                                schemaName,
+                                IndexNameOr(actualCommand.indexName, schemaName, tableName, actualCommand.columnName)));
                     },
                     [schemaName, tableName](AddForeignKey const& actualCommand) -> std::string {
                         // Idempotent ADD CONSTRAINT — re-applying a migration must be a no-op.
@@ -587,8 +589,11 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                     },
                     [schemaName, tableName](DropIndexIfExists const& actualCommand) -> std::string {
                         // PostgreSQL has native IF EXISTS support for DROP INDEX
-                        return std::format("DROP INDEX IF EXISTS {};",
-                                           QuoteIndex(schemaName, IndexNameOr(actualCommand.indexName, schemaName, tableName, actualCommand.columnName)));
+                        return std::format(
+                            "DROP INDEX IF EXISTS {};",
+                            QuoteIndex(
+                                schemaName,
+                                IndexNameOr(actualCommand.indexName, schemaName, tableName, actualCommand.columnName)));
                     },
                 },
                 command);

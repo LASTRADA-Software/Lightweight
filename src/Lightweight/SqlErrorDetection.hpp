@@ -221,8 +221,7 @@ namespace Lightweight
 {
     switch (serverType)
     {
-        case SqlServerType::MICROSOFT_SQL:
-        {
+        case SqlServerType::MICROSOFT_SQL: {
             // Native error 547 = The INSERT/UPDATE/DELETE statement conflicted with the FOREIGN KEY, REFERENCE or
             // CHECK constraint "name". The kind stands in front of the name, which may contain any text.
             auto const description = std::string_view { error.message }.substr(0, error.message.find('"'));

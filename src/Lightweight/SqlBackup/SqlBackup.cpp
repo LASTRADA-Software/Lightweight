@@ -385,10 +385,10 @@ namespace
             char const* const name = zip_get_name(source, static_cast<zip_uint64_t>(entry), 0);
             if (!name || tombstones.contains(name))
                 continue;
-                // zip_source_zip_file (and its trailing password argument) was added in
-                // libzip 1.8; older libzip (e.g. Ubuntu 24.04's apt libzip 1.7) only has
-                // the deprecated zip_source_zip with no password parameter. Same guard as
-                // the round-trip merge in the SqlBackup tests.
+            // zip_source_zip_file (and its trailing password argument) was added in
+            // libzip 1.8; older libzip (e.g. Ubuntu 24.04's apt libzip 1.7) only has
+            // the deprecated zip_source_zip with no password parameter. Same guard as
+            // the round-trip merge in the SqlBackup tests.
 #if LIBZIP_VERSION_MAJOR > 1 || (LIBZIP_VERSION_MAJOR == 1 && LIBZIP_VERSION_MINOR >= 8)
             zip_source_t* const entrySource = zip_source_zip_file(
                 destination, source, static_cast<zip_uint64_t>(entry), ZIP_FL_COMPRESSED, 0, -1, nullptr);
@@ -443,7 +443,7 @@ namespace
             auto remaining = std::span { archives };
             while (!remaining.empty())
             {
-                auto const group = remaining.first((std::min)(MaxMergeSources, remaining.size()));
+                auto const group = remaining.first((std::min) (MaxMergeSources, remaining.size()));
                 remaining = remaining.subspan(group.size());
                 auto const path = directory / std::format("merged-{}.zip", mergeCount++);
                 {
@@ -460,8 +460,9 @@ namespace
                             MergeArchive(destination, guard.sources.back(), tombstones);
                         }
                         if (zip_close(destination) < 0)
-                            throw std::runtime_error(std::format(
-                                "Failed to write {}: {}", Zip::ZipPathUtf8(path), zip_error_strerror(zip_get_error(destination))));
+                            throw std::runtime_error(std::format("Failed to write {}: {}",
+                                                                 Zip::ZipPathUtf8(path),
+                                                                 zip_error_strerror(zip_get_error(destination))));
                     }
                     catch (...)
                     {
@@ -1296,13 +1297,12 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
                 col.type = SqlColumnTypeDefinitions::Time {};
             else if (typeStr == "timestamp")
             {
-                auto timestamp =
-                    SqlColumnTypeDefinitions::Timestamp { .fractionDigits = std::nullopt,
-                                                          .withTimeZone = colJson.value("time_zone", false) };
+                auto timestamp = SqlColumnTypeDefinitions::Timestamp { .fractionDigits = std::nullopt,
+                                                                       .withTimeZone = colJson.value("time_zone", false) };
                 constexpr auto MaxFractionDigits = std::uint8_t { 9 };
                 if (colJson.contains("fraction_digits"))
                     timestamp.fractionDigits =
-                        (std::min)(colJson.at("fraction_digits").get<std::uint8_t>(), MaxFractionDigits);
+                        (std::min) (colJson.at("fraction_digits").get<std::uint8_t>(), MaxFractionDigits);
                 col.type = timestamp;
             }
             else if (typeStr == "decimal")
@@ -1976,8 +1976,9 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                               .tableName = key,
                               .currentRows = 0,
                               .totalRows = std::nullopt,
-                              .message = "Not restored: the table failed while it was backed up, so the archive lacks rows of "
-                                         "it; the table in the database is left as it is" });
+                              .message =
+                                  "Not restored: the table failed while it was backed up, so the archive lacks rows of "
+                                  "it; the table in the database is left as it is" });
         }
         for (auto const& key: refusedTables)
             tableMap.erase(key);

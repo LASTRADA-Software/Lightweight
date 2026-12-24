@@ -95,11 +95,11 @@ static std::string_view FirstSortableColumn(std::vector<SqlSchema::Column> const
 
 /// Builds a SELECT query restricted to a primary-key window: WHERE pk >= lo AND pk <= hi, ordered by pk.
 ///
-/// Mirrors the projection logic of BuildSelectQueryWithOffset (AppendColumnProjection()) but expresses the row window as a closed primary-key range rather than OFFSET/FETCH.
-/// A closed (inclusive) range is used so the final window can be clamped exactly to MAX(pk) without
-/// an off-by-one or an unrepresentable exclusive upper bound at INT64_MAX. Identifiers are quoted with
-/// ANSI double quotes on every path (SqlQueryFormatter::QuoteIdentifier(), as FormatTableName() does).
-/// The bounds are plain integers, so no value escaping is required.
+/// Mirrors the projection logic of BuildSelectQueryWithOffset (AppendColumnProjection()) but expresses the row window as a
+/// closed primary-key range rather than OFFSET/FETCH. A closed (inclusive) range is used so the final window can be clamped
+/// exactly to MAX(pk) without an off-by-one or an unrepresentable exclusive upper bound at INT64_MAX. Identifiers are quoted
+/// with ANSI double quotes on every path (SqlQueryFormatter::QuoteIdentifier(), as FormatTableName() does). The bounds are
+/// plain integers, so no value escaping is required.
 ///
 /// @param serverType The server type of the source database.
 /// @param schema The schema name (may be empty).

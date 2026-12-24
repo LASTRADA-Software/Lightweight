@@ -119,8 +119,7 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
     /// @return The arguments, as string literals.
     [[nodiscard]] std::string PragmaArguments(std::string_view schema, std::string_view table) const
     {
-        return schema.empty() ? StringLiteral(table)
-                              : std::format("{}, {}", StringLiteral(table), StringLiteral(schema));
+        return schema.empty() ? StringLiteral(table) : std::format("{}, {}", StringLiteral(table), StringLiteral(schema));
     }
 
   public:
@@ -434,7 +433,7 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         // A row count is a signed 64-bit number; one beyond it asks for all rows. Limit and offset together stay within
         // it as well.
         constexpr auto MaxRowCount = static_cast<std::size_t>((std::numeric_limits<int64_t>::max)());
-        auto const rowCount = limit > MaxRowCount ? MaxRowCount - (std::min)(offset, MaxRowCount) : limit;
+        auto const rowCount = limit > MaxRowCount ? MaxRowCount - (std::min) (offset, MaxRowCount) : limit;
         sqlQueryString << std::format(" LIMIT {} OFFSET {}", rowCount, offset);
         return sqlQueryString.str();
     }
@@ -639,7 +638,8 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                 if (column.foreignKey)
                 {
                     foreignKeyConstraints += ",\n    ";
-                    foreignKeyConstraints += BuildForeignKeyConstraint(usedSchema, tableName, column.name, *column.foreignKey);
+                    foreignKeyConstraints +=
+                        BuildForeignKeyConstraint(usedSchema, tableName, column.name, *column.foreignKey);
                 }
             }
 
@@ -819,8 +819,7 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                         EscapeSentinelField(actualCommand.referencedColumn.tableName),
                         EscapeSentinelField(actualCommand.referencedColumn.columnName),
                         QuoteIdentifier(tableName),
-                        BuildForeignKeyConstraint(
-                            {}, tableName, actualCommand.columnName, actualCommand.referencedColumn));
+                        BuildForeignKeyConstraint({}, tableName, actualCommand.columnName, actualCommand.referencedColumn));
                 },
                 [tableName](DropForeignKey const& actualCommand) -> std::string {
                     // SQLite has no `DROP CONSTRAINT`. Executor rebuilds the table without

@@ -637,7 +637,8 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @param schema The schema of the table; empty for the default one.
     /// @param table The table.
     /// @param column The column.
-    /// @return The statements; empty when the column does not count, or the database already counts on from the largest value.
+    /// @return The statements; empty when the column does not count, or the database already counts on from the largest
+    /// value.
     [[nodiscard]] virtual StringList FinishLoadingIdentityColumn([[maybe_unused]] std::string_view schema,
                                                                  [[maybe_unused]] std::string_view table,
                                                                  [[maybe_unused]] SqlColumnDeclaration const& column) const

@@ -16,6 +16,7 @@
 #include <chrono>
 #include <concepts>
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <optional>
 #include <string>
@@ -129,7 +130,9 @@ TEST_CASE_METHOD(SqlTestFixture, "Records read by a query are unmodified", "[Dat
 }
 
 // Finding 10
-TEST_CASE_METHOD(SqlTestFixture, "A BelongsTo pointed at another key loads that record", "[DataMapper][relations][regression]")
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A BelongsTo pointed at another key loads that record",
+                 "[DataMapper][relations][regression]")
 {
     auto dm = DataMapper {};
     dm.CreateTables<User, Email>();
@@ -170,10 +173,14 @@ TEST_CASE_METHOD(SqlTestFixture, "Each copy of a record gets a key of its own", 
 }
 
 // Findings 17, 103
-TEST_CASE_METHOD(SqlTestFixture, "A HasMany reads the plain members of its records too", "[DataMapper][relations][regression]")
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A HasMany reads the plain members of its records too",
+                 "[DataMapper][relations][regression]")
 {
     auto dm = DataMapper {};
-    dm.CreateTables<RegressionAccount, RegressionOrder>();
+    dm.CreateTable<RegressionAccount>();
+    (void) SqlStatement { dm.Connection() }.ExecuteDirect(
+        R"(CREATE TABLE "RegressionOrders" ("id" INT NOT NULL PRIMARY KEY, "rank" INT NOT NULL, "account_id" INT))");
     auto account = RegressionAccount { .id = 5, .name = "A" };
     dm.Create(account);
     auto order = RegressionOrder { .id = 9, .rank = 77, .account = account };
@@ -222,7 +229,9 @@ TEST_CASE_METHOD(SqlTestFixture, "Range covers every row once", "[DataMapper][re
 }
 
 // Finding 114
-TEST_CASE_METHOD(SqlTestFixture, "All of selected fields prepares the loading of relations", "[DataMapper][relations][regression]")
+TEST_CASE_METHOD(SqlTestFixture,
+                 "All of selected fields prepares the loading of relations",
+                 "[DataMapper][relations][regression]")
 {
     auto dm = DataMapper {};
     dm.CreateTables<User, Email>();
@@ -253,7 +262,9 @@ TEST_CASE_METHOD(SqlTestFixture, "A failed Create leaves the record without a ge
 }
 
 // Finding 93
-TEST_CASE_METHOD(SqlTestFixture, "Create returns the key of its own table when a trigger inserts elsewhere", "[DataMapper][regression]")
+TEST_CASE_METHOD(SqlTestFixture,
+                 "Create returns the key of its own table when a trigger inserts elsewhere",
+                 "[DataMapper][regression]")
 {
     auto dm = DataMapper {};
     dm.CreateTable<RegressionStamped>();
@@ -359,8 +370,9 @@ TEST_CASE("Rejected credentials are no transient error", "[SqlErrorDetection][re
                                          .sqlState = "08001",
                                          .message = R"(FATAL:  password authentication failed for user "app")" };
     CHECK_FALSE(IsTransientError(rejected));
-    auto const refused =
-        SqlErrorInfo { .nativeErrorCode = 101, .sqlState = "08001", .message = "could not connect to server: Connection refused" };
+    auto const refused = SqlErrorInfo { .nativeErrorCode = 101,
+                                        .sqlState = "08001",
+                                        .message = "could not connect to server: Connection refused" };
     CHECK(IsTransientError(refused));
 }
 
@@ -380,6 +392,88 @@ TEST_CASE_METHOD(SqlTestFixture, "A pool whose connection fails gives the slot b
         CHECK_THROWS((void) pool.Acquire(100ms));
     }
     CHECK(pool.Acquire(1000ms).has_value());
+}
+
+struct RegressionTenantOrder;
+
+struct RegressionTenantOwner
+{
+    static constexpr std::string_view TableName = "RegressionTenantOwner";
+
+    Field<int, PrimaryKey::Manual> id {};
+    Field<int, PrimaryKey::Manual> tenant {};
+    HasMany<RegressionTenantOrder> orders {};
+};
+
+struct RegressionTenantOrder
+{
+    static constexpr std::string_view TableName = "RegressionTenantOrder";
+
+    Field<int, PrimaryKey::Manual> id {};
+    BelongsTo<Member(RegressionTenantOwner::id), SqlRealName { "owner_id" }> owner;
+};
+
+// Finding 153
+TEST_CASE_METHOD(SqlTestFixture, "LoadRelations uses the first key member", "[DataMapper][relations][regression]")
+{
+    auto dm = DataMapper {};
+    auto stmt = SqlStatement { dm.Connection() };
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "RegressionTenantOrder" ("id" INT NOT NULL PRIMARY KEY, "owner_id" INT))");
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "RegressionTenantOrder" VALUES (1, 1), (2, 1), (3, 2))");
+    auto owner = RegressionTenantOwner {};
+    owner.id = 1;
+    owner.tenant = 2;
+    dm.LoadRelations(owner);
+    CHECK(owner.orders.Count() == 2);
+}
+
+struct RegressionTextOrder;
+
+struct RegressionTextOwner
+{
+    static constexpr std::string_view TableName = "RegressionTextOwner";
+
+    Field<SqlAnsiString<20>, PrimaryKey::Manual> k {};
+    HasMany<RegressionTextOrder> orders {};
+};
+
+struct RegressionTextOrder
+{
+    static constexpr std::string_view TableName = "RegressionTextOrder";
+
+    Field<int, PrimaryKey::Manual> id {};
+    BelongsTo<Member(RegressionTextOwner::k), SqlRealName { "o" }> owner;
+};
+
+// Finding 130
+TEST_CASE_METHOD(SqlTestFixture,
+                 "Eager loading finds children whose key differs in case",
+                 "[DataMapper][relations][regression]")
+{
+    auto dm = DataMapper {};
+    auto stmt = SqlStatement { dm.Connection() };
+    auto const collation = [&]() -> std::string {
+        switch (dm.Connection().ServerType())
+        {
+            case SqlServerType::SQLITE:
+                return "COLLATE NOCASE";
+            case SqlServerType::MICROSOFT_SQL:
+                return "COLLATE Latin1_General_CI_AS";
+            default:
+                return {};
+        }
+    }();
+    if (collation.empty())
+        SKIP("this database compares keys exactly");
+    (void) stmt.ExecuteDirect(
+        std::format(R"(CREATE TABLE "RegressionTextOwner" ("k" VARCHAR(20) {} NOT NULL PRIMARY KEY))", collation));
+    (void) stmt.ExecuteDirect(
+        std::format(R"(CREATE TABLE "RegressionTextOrder" ("id" INT NOT NULL PRIMARY KEY, "o" VARCHAR(20) {}))", collation));
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "RegressionTextOwner" VALUES ('ABC'))");
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "RegressionTextOrder" VALUES (1, 'abc'))");
+    auto owners = dm.Query<RegressionTextOwner>().With<Member(RegressionTextOwner::orders)>().All();
+    REQUIRE(owners.size() == 1);
+    CHECK(owners.front().orders.Count() == 1);
 }
 
 // NOLINTEND(bugprone-unchecked-optional-access)

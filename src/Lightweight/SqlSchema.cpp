@@ -203,10 +203,32 @@ namespace
 
     /// The PostgreSQL types, as the driver names them, whose columns are described without losing the type.
     constexpr auto DescribedPostgreSqlTypes = std::array {
-        "int2"sv,    "int4"sv,        "int8"sv,        "smallserial"sv, "serial"sv,    "bigserial"sv, "float4"sv,
-        "float8"sv,  "numeric"sv,     "decimal"sv,     "money"sv,       "bool"sv,      "char"sv,      "bpchar"sv,
-        "varchar"sv, "text"sv,        "name"sv,        "bytea"sv,       "uuid"sv,      "date"sv,      "time"sv,
-        "timestamp"sv, "timestamptz"sv, "timestamp without time zone"sv, "timestamp with time zone"sv, "oid"sv,
+        "int2"sv,
+        "int4"sv,
+        "int8"sv,
+        "smallserial"sv,
+        "serial"sv,
+        "bigserial"sv,
+        "float4"sv,
+        "float8"sv,
+        "numeric"sv,
+        "decimal"sv,
+        "money"sv,
+        "bool"sv,
+        "char"sv,
+        "bpchar"sv,
+        "varchar"sv,
+        "text"sv,
+        "name"sv,
+        "bytea"sv,
+        "uuid"sv,
+        "date"sv,
+        "time"sv,
+        "timestamp"sv,
+        "timestamptz"sv,
+        "timestamp without time zone"sv,
+        "timestamp with time zone"sv,
+        "oid"sv,
     };
 
     /// Maps the precision of an MS SQL Server `float(n)` column onto the width it is stored with.
@@ -529,9 +551,8 @@ namespace
                 .onUpdate = SqliteForeignKeyAction(rows.front().onUpdate),
             };
             // `REFERENCES parent` without a column list means the primary key of the parent.
-            auto const primaryKey = rows.front().pkColumn.empty()
-                                        ? AllPrimaryKeys(parentStatement(), fk.primaryKey.table)
-                                        : std::vector<std::string> {};
+            auto const primaryKey = rows.front().pkColumn.empty() ? AllPrimaryKeys(parentStatement(), fk.primaryKey.table)
+                                                                  : std::vector<std::string> {};
             for (auto const index: std::views::iota(std::size_t { 0 }, rows.size()))
             {
                 auto& row = rows[index];
@@ -872,7 +893,8 @@ namespace
         {
             if (_indexes.empty() || _indexes.back().definition.name != key.indexName)
                 _indexes.push_back(CatalogIndex {
-                    .definition = IndexDefinition { .name = std::move(key.indexName), .columns = {}, .isUnique = key.isUnique },
+                    .definition =
+                        IndexDefinition { .name = std::move(key.indexName), .columns = {}, .isUnique = key.isUnique },
                     .isUniqueConstraint = key.isUniqueConstraint,
                 });
             auto& definition = _indexes.back().definition;
@@ -1029,12 +1051,13 @@ namespace
     [[nodiscard]] std::map<std::string, ColumnDetails> MssqlIdentityColumns(SqlStatement& stmt,
                                                                             FullyQualifiedTableName const& table)
     {
-        auto const sql = std::format(R"(SELECT c.name, TRY_CAST(c.seed_value AS bigint), TRY_CAST(c.increment_value AS bigint)
+        auto const sql =
+            std::format(R"(SELECT c.name, TRY_CAST(c.seed_value AS bigint), TRY_CAST(c.increment_value AS bigint)
                                         FROM sys.identity_columns c
                                         INNER JOIN sys.tables t ON c.object_id = t.object_id
                                         INNER JOIN sys.schemas s ON t.schema_id = s.schema_id
                                         WHERE t.name = ? {})",
-                                     table.schema.empty() ? ""sv : "AND s.name = ?"sv);
+                        table.schema.empty() ? ""sv : "AND s.name = ?"sv);
         auto names = std::vector<std::string_view> { table.table };
         if (!table.schema.empty())
             names.emplace_back(table.schema);
@@ -1093,8 +1116,8 @@ namespace
         }
         catch (std::exception const& error)
         {
-            SqlLogger::GetLogger().OnWarning(std::format(
-                "Reading the column details of {} failed; none are reported: {}", table.table, error.what()));
+            SqlLogger::GetLogger().OnWarning(
+                std::format("Reading the column details of {} failed; none are reported: {}", table.table, error.what()));
             return {};
         }
     }
@@ -1232,8 +1255,7 @@ namespace
             auto const start = cursor.GetNullableColumn<int64_t>(12);
             auto const increment = cursor.GetNullableColumn<int64_t>(13);
             if (isIdentity)
-                row.identity =
-                    SqlIdentityDefinition { .start = start.value_or(1), .increment = increment.value_or(1) };
+                row.identity = SqlIdentityDefinition { .start = start.value_or(1), .increment = increment.value_or(1) };
             data.columnsByObject[objectId].push_back(std::move(row));
         }
     }
@@ -1384,7 +1406,8 @@ namespace
         // regardless of driver/collation and avoids matching SQL Server's collation in C++.
     }
 
-    /// Query 4: the indexes, as AllIndexes() reads them for one table, and from them the columns that are unique on their own.
+    /// Query 4: the indexes, as AllIndexes() reads them for one table, and from them the columns that are unique on their
+    /// own.
     void LoadMssqlIndexes(SqlStatement& stmt, std::string_view schema, MssqlSchemaData& data)
     {
         auto const sql = std::format(
@@ -1408,8 +1431,7 @@ namespace
             auto const primaryKeys = data.primaryKeysByObject.find(objectId);
             data.uniqueColumnsByObject[objectId] = UniqueColumnsOf(indexes) | std::ranges::to<std::set<std::string>>();
             data.indexesByObject[objectId] = ReportedIndexes(
-                indexes,
-                primaryKeys != data.primaryKeysByObject.end() ? primaryKeys->second : std::vector<std::string> {});
+                indexes, primaryKeys != data.primaryKeysByObject.end() ? primaryKeys->second : std::vector<std::string> {});
         }
     }
 
@@ -1522,7 +1544,8 @@ namespace
         column.isAutoIncrement = details.identity.has_value();
         if (details.isGenerated)
             column.defaultValue = {}; // The expression, which only a computed column may have.
-        auto const isTemporal = std::holds_alternative<DateTime>(column.type) || std::holds_alternative<Timestamp>(column.type);
+        auto const isTemporal =
+            std::holds_alternative<DateTime>(column.type) || std::holds_alternative<Timestamp>(column.type);
         auto const withTimeZone = column.dialectDependantTypeString == "timestamptz"sv;
         if (isTemporal && (withTimeZone || details.fractionDigits))
             column.type = Timestamp { .fractionDigits = details.fractionDigits, .withTimeZone = withTimeZone };
@@ -1723,9 +1746,10 @@ namespace detail
             {
                 constexpr auto DefaultFractionDigits = 7;
                 return Timestamp {
-                    .fractionDigits = scale == DefaultFractionDigits
-                                          ? std::nullopt
-                                          : std::optional { static_cast<std::uint8_t>(std::clamp(scale, 0, DefaultFractionDigits)) },
+                    .fractionDigits =
+                        scale == DefaultFractionDigits
+                            ? std::nullopt
+                            : std::optional { static_cast<std::uint8_t>(std::clamp(scale, 0, DefaultFractionDigits)) },
                     .withTimeZone = sysTypeName == "datetimeoffset",
                 };
             }
@@ -2190,7 +2214,8 @@ namespace detail
             // Two tables whose names differ only in case are two tables: a name that exists is right as it is.
             if (exists(tableName))
                 return;
-            if (auto const entry = tableNameCaseMap.find(Lightweight::detail::ToAsciiLower(tableName)); entry != tableNameCaseMap.end())
+            if (auto const entry = tableNameCaseMap.find(Lightweight::detail::ToAsciiLower(tableName));
+                entry != tableNameCaseMap.end())
                 tableName = entry->second;
         };
 
@@ -2358,8 +2383,7 @@ namespace
 
         auto const restore = [&](FullyQualifiedTableName& reference) {
             auto schema = reference.schema.empty() ? std::string(requestedSchema) : reference.schema;
-            auto const [entry, inserted] =
-                spellings.try_emplace(SpellingKey { schema, reference.table });
+            auto const [entry, inserted] = spellings.try_emplace(SpellingKey { schema, reference.table });
             if (inserted)
                 entry->second = detail::ResolveTableWithEscape(stmt,
                                                                FullyQualifiedTableName { .catalog = std::string(catalog),
@@ -2690,12 +2714,11 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
     {
         // A key of one column is declared at its column above; listing it here too would create it twice.
         auto const declaredAtColumn =
-            fk.foreignKey.columns.size() == 1
-            && std::ranges::any_of(plan.columns, [&](SqlColumnDeclaration const& column) {
-                   return column.name == fk.foreignKey.columns.front() && column.foreignKey
-                          && column.foreignKey->tableName == fk.primaryKey.table.table
-                          && std::ranges::equal(fk.primaryKey.columns, std::array { column.foreignKey->columnName });
-               });
+            fk.foreignKey.columns.size() == 1 && std::ranges::any_of(plan.columns, [&](SqlColumnDeclaration const& column) {
+                return column.name == fk.foreignKey.columns.front() && column.foreignKey
+                       && column.foreignKey->tableName == fk.primaryKey.table.table
+                       && std::ranges::equal(fk.primaryKey.columns, std::array { column.foreignKey->columnName });
+            });
         if (declaredAtColumn)
             continue;
         plan.foreignKeys.emplace_back(SqlCompositeForeignKeyConstraint {

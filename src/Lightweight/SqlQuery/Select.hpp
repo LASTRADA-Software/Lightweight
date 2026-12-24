@@ -33,7 +33,9 @@ namespace Aggregate
     inline SqlFieldExpression Count(SqlQualifiedTableColumnName const& field)
     {
         if (field.columnName == "*")
-            throw std::invalid_argument { "The rows of one table cannot be counted by its wildcard; count its primary key." };
+            throw std::invalid_argument {
+                "The rows of one table cannot be counted by its wildcard; count its primary key."
+            };
         return SqlFieldExpression { .expression = std::format("COUNT({}.{})",
                                                               SqlQueryFormatter::QuoteIdentifier(field.tableName),
                                                               SqlQueryFormatter::QuoteIdentifier(field.columnName)) };

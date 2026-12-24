@@ -78,14 +78,14 @@ using Lightweight::DifferenceView;
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::EnsureSqliteDatabaseFileExists;
 #endif
-using Lightweight::Field;
 using Lightweight::Description;
-using Lightweight::RecordMemberList;
+using Lightweight::Field;
 using Lightweight::FieldNameAt;
 using Lightweight::FieldNameOf;
 using Lightweight::FieldTimestamp;
 using Lightweight::FieldTimestampOf;
 using Lightweight::FieldWithStorage;
+using Lightweight::RecordMemberList;
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::FormatConnectionStringValue;
 using Lightweight::FormatEncryptionMode;
@@ -233,10 +233,10 @@ using Lightweight::SqlFixedString;
 using Lightweight::SqlFixedStringMode;
 using Lightweight::SqlForeignKeyAction;
 using Lightweight::SqlForeignKeyReferenceDefinition;
-using Lightweight::SqlIdentityDefinition;
 using Lightweight::SqlGetColumnNativeType;
 using Lightweight::SqlGuid;
 using Lightweight::SqlHandleOwnership;
+using Lightweight::SqlIdentityDefinition;
 using Lightweight::SqlIndicator;
 using Lightweight::SqlInputParameterBatchBinder;
 using Lightweight::SqlInputParameterBinder;
@@ -436,6 +436,7 @@ namespace Driver
     using Lightweight::Driver::IsAlive;
     using Lightweight::Driver::IsAllocated;
     using Lightweight::Driver::IsEnabled;
+    using Lightweight::Driver::Isolation;
     using Lightweight::Driver::LastError;
     using Lightweight::Driver::MoreResults;
     using Lightweight::Driver::NameOf;
@@ -455,7 +456,6 @@ namespace Driver
     using Lightweight::Driver::ResetParameters;
     using Lightweight::Driver::ResetRowArrayAttributes;
     using Lightweight::Driver::Rollback;
-    using Lightweight::Driver::Isolation;
     using Lightweight::Driver::RollbackOpenTransaction;
     using Lightweight::Driver::SearchPatternEscape;
     using Lightweight::Driver::ServerName;
@@ -514,6 +514,7 @@ namespace Driver
         using Lightweight::Driver::Odbc::GetFaultSource;
         using Lightweight::Driver::Odbc::IsAlive;
         using Lightweight::Driver::Odbc::IsAllocated;
+        using Lightweight::Driver::Odbc::Isolation;
         using Lightweight::Driver::Odbc::LastError;
         using Lightweight::Driver::Odbc::LogIfFailed;
         using Lightweight::Driver::Odbc::MoreResults;
@@ -539,7 +540,6 @@ namespace Driver
         using Lightweight::Driver::Odbc::ResetRowArrayAttributes;
         using Lightweight::Driver::Odbc::RestoreAutoCommitAfterRollback;
         using Lightweight::Driver::Odbc::Rollback;
-        using Lightweight::Driver::Odbc::Isolation;
         using Lightweight::Driver::Odbc::RollbackOpenTransaction;
         using Lightweight::Driver::Odbc::RowStatus;
         using Lightweight::Driver::Odbc::SearchPatternEscape;
@@ -598,6 +598,7 @@ namespace Driver
         using Lightweight::Driver::Sqlite3::Free;
         using Lightweight::Driver::Sqlite3::IsAlive;
         using Lightweight::Driver::Sqlite3::IsAllocated;
+        using Lightweight::Driver::Sqlite3::Isolation;
         using Lightweight::Driver::Sqlite3::LastError;
         using Lightweight::Driver::Sqlite3::LibraryVersion;
         using Lightweight::Driver::Sqlite3::LibraryVersionNumber;
@@ -625,7 +626,6 @@ namespace Driver
         using Lightweight::Driver::Sqlite3::ResetParameters;
         using Lightweight::Driver::Sqlite3::ResetRowArrayAttributes;
         using Lightweight::Driver::Sqlite3::Rollback;
-        using Lightweight::Driver::Sqlite3::Isolation;
         using Lightweight::Driver::Sqlite3::RollbackOpenTransaction;
         using Lightweight::Driver::Sqlite3::SearchPatternEscape;
         using Lightweight::Driver::Sqlite3::ServerName;

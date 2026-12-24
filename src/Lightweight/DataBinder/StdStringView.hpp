@@ -40,7 +40,8 @@ namespace detail
                                                       SqlDataBinderCallback& cb) noexcept
     {
         auto const sizeInBytes = static_cast<SQLLEN>(text->size() * sizeof(char16_t));
-        auto const sqlType = static_cast<SQLSMALLINT>(text->size() > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR);
+        auto const sqlType =
+            static_cast<SQLSMALLINT>(text->size() > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR);
         SQLLEN* const indicator = cb.ProvideInputIndicator();
         *indicator = sizeInBytes;
         return KeepAliveIfBound(cb,
@@ -78,16 +79,17 @@ struct SqlDataBinder<std::basic_string_view<char>>
 
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = static_cast<SQLLEN>(value.size());
-        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
-                                                       column,
-                                                       SQL_PARAM_INPUT,
-                                                       CType,
-                                                       value.size() > SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR,
-                                                       detail::NonZeroColumnSize(value.size()),
-                                                       0,
-                                                       (SQLPOINTER) detail::NonNullTextData(value),
-                                                       0,
-                                                       indicator));
+        return Driver::Odbc::ToResult(
+            SQLBindParameter(stmt.handle,
+                             column,
+                             SQL_PARAM_INPUT,
+                             CType,
+                             value.size() > SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR,
+                             detail::NonZeroColumnSize(value.size()),
+                             0,
+                             (SQLPOINTER) detail::NonNullTextData(value),
+                             0,
+                             indicator));
     }
 #endif
 
@@ -128,16 +130,17 @@ struct SqlDataBinder<std::basic_string_view<Char16Type>>
         auto const sizeInBytes = static_cast<SQLLEN>(value.size() * sizeof(Char16Type));
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = sizeInBytes;
-        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
-                                                       column,
-                                                       SQL_PARAM_INPUT,
-                                                       CType,
-                                                       value.size() > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR,
-                                                       detail::NonZeroColumnSize(value.size()),
-                                                       0,
-                                                       (SQLPOINTER) detail::NonNullTextData(value),
-                                                       sizeInBytes,
-                                                       indicator));
+        return Driver::Odbc::ToResult(
+            SQLBindParameter(stmt.handle,
+                             column,
+                             SQL_PARAM_INPUT,
+                             CType,
+                             value.size() > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR,
+                             detail::NonZeroColumnSize(value.size()),
+                             0,
+                             (SQLPOINTER) detail::NonNullTextData(value),
+                             sizeInBytes,
+                             indicator));
     }
 #endif
 

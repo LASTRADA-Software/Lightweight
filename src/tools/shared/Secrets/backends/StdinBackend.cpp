@@ -14,8 +14,9 @@
     #ifndef WIN32_LEAN_AND_MEAN
         #define WIN32_LEAN_AND_MEAN
     #endif
-    #include <conio.h>
     #include <cwchar>
+
+    #include <conio.h>
     #include <io.h>
     #include <windows.h>
 #else
@@ -96,7 +97,8 @@ namespace
         }
         auto const size = static_cast<int>(out.size());
         auto utf8 = std::string {};
-        utf8.resize(static_cast<std::size_t>(WideCharToMultiByte(CP_UTF8, 0, out.data(), size, nullptr, 0, nullptr, nullptr)));
+        utf8.resize(
+            static_cast<std::size_t>(WideCharToMultiByte(CP_UTF8, 0, out.data(), size, nullptr, 0, nullptr, nullptr)));
         WideCharToMultiByte(CP_UTF8, 0, out.data(), size, utf8.data(), static_cast<int>(utf8.size()), nullptr, nullptr);
         return utf8;
     }

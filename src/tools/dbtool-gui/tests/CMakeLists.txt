@@ -30,6 +30,7 @@ qt_add_executable(dbtool-gui-tests
     MigrationRunnerPreMigrateTests.cpp
     NoErrorDialogsTests.cpp
     ProgressTaskModelTests.cpp
+    GuiRegressionTests.cpp
     RunnerBusyGuardTests.cpp
     UiWatchdogTests.cpp
     support/UiWatchdog.hpp

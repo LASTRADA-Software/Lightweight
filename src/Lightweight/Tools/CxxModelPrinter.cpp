@@ -596,7 +596,8 @@ namespace
     }
 
     /// Emits the inverse `HasOne`/`HasMany` relation implied by one single-column foreign key, unless it
-    /// does not become a `BelongsTo` (see @ref CxxModelPrinter::ForeignKeysWithoutBelongsTo) or points outside the generated set.
+    /// does not become a `BelongsTo` (see @ref CxxModelPrinter::ForeignKeysWithoutBelongsTo) or points outside the generated
+    /// set.
     ///
     /// @param table The table declaring @p constraint.
     /// @param constraint The candidate foreign key.
@@ -647,8 +648,7 @@ namespace
 
 } // namespace
 
-CxxModelPrinter::ForeignKeyColumns CxxModelPrinter::ForeignKeysWithoutBelongsTo(
-    std::vector<SqlSchema::Table> const& tables)
+CxxModelPrinter::ForeignKeyColumns CxxModelPrinter::ForeignKeysWithoutBelongsTo(std::vector<SqlSchema::Table> const& tables)
 {
     auto tablesByName = std::unordered_map<std::string_view, SqlSchema::Table const*> {};
     for (auto const& table: tables)
@@ -1044,7 +1044,7 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
     // corresponds to the column name in the sql table
     auto const needsRealName = [&](std::string_view name) {
         auto const formatted = FormatName(name, _config.formatType);
-        return _config.makeAliases || SanitizeName(formatted) != formatted;
+        return _config.makeAliases || SanitizeName(formatted) != formatted || SanitizeName(std::string { name }) != name;
     };
     auto aliasName = [&](std::string_view name) {
         if (needsRealName(name))
@@ -1093,7 +1093,8 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
     definition.text << std::format("struct {} final\n", definition.structName);
     definition.text << std::format("{{\n");
     if (_config.makeAliases || definition.structName != table.name)
-        definition.text << std::format("    static constexpr std::string_view TableName = {};\n\n", StringLiteral(table.name));
+        definition.text << std::format("    static constexpr std::string_view TableName = {};\n\n",
+                                       StringLiteral(table.name));
 
     UniqueNameBuilder uniqueMemberNameBuilder;
 
@@ -1238,9 +1239,10 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
         // report its SQL name, so mirror that to keep both enumeration paths interchangeable.
         definition.members.emplace_back(memberName, memberName);
 
-        auto const ownerSelector = relation.ownerSelectorRequired
-                                       ? std::format(", Light::SqlRealName {{ {} }}", StringLiteral(relation.ownerForeignKeyColumn))
-                                       : std::string {};
+        auto const ownerSelector =
+            relation.ownerSelectorRequired
+                ? std::format(", Light::SqlRealName {{ {} }}", StringLiteral(relation.ownerForeignKeyColumn))
+                : std::string {};
 
         switch (relation.kind)
         {
@@ -1312,9 +1314,10 @@ void CxxModelPrinter::PrintReport()
     if (!_warningOnPlainForeignKey.empty() && !_config.suppressWarnings)
     {
         std::println();
-        std::println("Warning: The following {} foreign keys are plain fields without a relation, because they do not refer to a "
-                     "primary key declared before them, or would close a circle of tables that refer to each other.",
-                     _warningOnPlainForeignKey.size());
+        std::println(
+            "Warning: The following {} foreign keys are plain fields without a relation, because they do not refer to a "
+            "primary key declared before them, or would close a circle of tables that refer to each other.",
+            _warningOnPlainForeignKey.size());
         for (auto const& foreignKey: _warningOnPlainForeignKey)
             std::println("  {} -> {}", foreignKey.foreignKey, foreignKey.primaryKey);
     }

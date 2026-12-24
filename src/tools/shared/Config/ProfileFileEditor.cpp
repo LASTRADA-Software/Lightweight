@@ -509,11 +509,9 @@ std::expected<std::string, std::string> SetProfilePasswordText(std::string_view 
         yaml,
         [&](std::string_view body) { return SetProfilePasswordTextImpl(body, edit); },
         [&](YAML::Node& document) {
-            auto const value = std::string { edit.newValue };
-            if (IsLegacyShape(document))
-                document[FindEntry(document, "Password") ? "Password" : "password"] = value;
-            else
-                document["profiles"][std::string { edit.profileName }]["password"] = value;
+            auto profile = IsLegacyShape(document) ? document : document["profiles"][std::string { edit.profileName }];
+            auto const password = FindPassword(profile);
+            profile[password ? password->first.Scalar() : std::string { "password" }] = std::string { edit.newValue };
         });
 }
 

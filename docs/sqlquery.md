@@ -77,6 +77,14 @@ and then function `Insert()` to start construction of `SqlInsertQueryBuilder`
 - `Set(std::string_view columnName, ColumnValue const& value)`
   - Adds a single column to the INSERT query.
 
+## Update and delete elements
+
+`Update()` and `Delete()` honour the joins and the alias of the query (`FromTableAs()`): only the rows that the
+whole condition selects are changed.
+
+Values that are not bound are written as literals of the database in use, for example `DATE`/`TIMESTAMP` text
+that a stored value compares equal to, and `N'...'` on SQL Server for text that is not plain ASCII.
+
 ## Select elements
 
 Table, column and alias names given to the builders are quoted as identifiers, with a double quote they

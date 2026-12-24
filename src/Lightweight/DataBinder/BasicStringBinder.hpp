@@ -966,8 +966,7 @@ struct SqlDataBinder<AnsiStringType>
                             // What is left is the length minus what was delivered, plus the terminator.
                             auto const delivered = bufferSize - 1;
                             writeIndex += delivered;
-                            StringTraits::Resize(result,
-                                                 static_cast<SQLLEN>(writeIndex - delivered) + *indicator + 1);
+                            StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex - delivered) + *indicator + 1);
                         }
                         else
                         {

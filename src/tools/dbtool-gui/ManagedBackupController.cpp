@@ -999,7 +999,7 @@ void ManagedBackupController::RunRestore(QString const& archiveProfile,
         try
         {
             EmittingProgressManager pm(self, archiveName);
-            auto const restoreSchema = 
+            auto const restoreSchema =
                 targetProfile ? ManagedBackup::RestoreSchemaFor(archivePath, cs, schemaStd) : schemaStd;
             auto const report = restoreOperation(archivePath, cs, restoreSchema, pm);
             // Like Backup(), Restore() reports a table it could not

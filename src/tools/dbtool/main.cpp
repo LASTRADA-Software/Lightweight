@@ -593,8 +593,10 @@ struct EnvironmentConnectionString
 /// @return E.g. "/opt/acme/dbtool.yml (executable directory) (root)".
 [[nodiscard]] std::string DescribeLayer(Lightweight::Config::ConfigLayer const& layer)
 {
-    return std::format(
-        "{} ({}){}", Lightweight::Config::Utf8FromPath(layer.path), Lightweight::Config::ToString(layer.source), layer.isRoot ? " (root)" : "");
+    return std::format("{} ({}){}",
+                       Lightweight::Config::Utf8FromPath(layer.path),
+                       Lightweight::Config::ToString(layer.source),
+                       layer.isRoot ? " (root)" : "");
 }
 
 /// Joins the descriptions of all layers with ", ".
@@ -986,14 +988,14 @@ void SetFlag(Options& options)
 /// An option that takes a value, given as `--name value` or `--name=value`.
 struct ValueOption
 {
-    std::string_view name;                                          ///< With its leading dashes.
+    std::string_view name;                                             ///< With its leading dashes.
     OptionResult (*apply)(Options& options, std::string const& value); ///< Takes the value, which is never empty.
 };
 
 /// An option that takes no value.
 struct FlagOption
 {
-    std::string_view name;          ///< With its leading dashes.
+    std::string_view name;           ///< With its leading dashes.
     void (*apply)(Options& options); ///< Sets it.
 };
 
@@ -1136,9 +1138,9 @@ constexpr auto FlagOptions = std::to_array<FlagOption>({
     if (value.empty())
         return std::unexpected { std::format("Error: the argument of {} is empty", name) };
     arguments = arguments.subspan(1);
-    return option->apply(options, value)
-        .transform([] { return true; })
-        .transform_error([&](std::string const& problem) { return std::format("Error: {}: {}", name, problem); });
+    return option->apply(options, value).transform([] { return true; }).transform_error([&](std::string const& problem) {
+        return std::format("Error: {}: {}", name, problem);
+    });
 }
 
 /// Parses the command line.
@@ -1903,7 +1905,9 @@ int Migrate(MigrationManager& manager, CommandProgress const& progress, Options 
     auto const skippedBefore = manager.SkippedExistingRowCount();
     auto phase = MigrationsPhase { manager, progress };
     size_t const count = phase.Run([&] {
-        auto const announce = [&phase](MigrationBase const& m, size_t i, size_t n) { phase.Starting(m, i, n); };
+        auto const announce = [&phase](MigrationBase const& m, size_t i, size_t n) {
+            phase.Starting(m, i, n);
+        };
         return options.upTo ? manager.ApplyPendingMigrationsUpTo(*options.upTo, announce)
                             : manager.ApplyPendingMigrations(announce);
     });
@@ -2414,7 +2418,8 @@ int Releases(MigrationManager& manager)
 /// Applies all pending migrations whose timestamp is `<= highestTimestamp` of the named release.
 ///
 /// Forward-only counterpart of `RollbackToRelease`: if the database is already at or past the
-/// target release and lacks none of its migrations, this is a no-op. To go *back* to an earlier release, use `rollback-to-release`.
+/// target release and lacks none of its migrations, this is a no-op. To go *back* to an earlier release, use
+/// `rollback-to-release`.
 ///
 /// @param manager The migration manager instance.
 /// @param progress The task renderer of the command.
@@ -2988,7 +2993,9 @@ int BackupDryRun(Options const& options,
 
     std::println("");
     if (options.schemaOnly)
-        std::println("Dry run: Would backup schema only for {} tables to {}", tables.size(), Lightweight::Config::Utf8FromPath(outputFile));
+        std::println("Dry run: Would backup schema only for {} tables to {}",
+                     tables.size(),
+                     Lightweight::Config::Utf8FromPath(outputFile));
     else
         std::println("Dry run: Would backup {} tables to {}", tables.size(), Lightweight::Config::Utf8FromPath(outputFile));
     std::println("");
@@ -3453,7 +3460,8 @@ int RestoreDryRun(Options const& options, std::string const& schema)
 {
     if (!std::filesystem::exists(options.inputFile))
     {
-        std::println(std::cerr, "Error: Input file does not exist: {}", Lightweight::Config::Utf8FromPath(options.inputFile));
+        std::println(
+            std::cerr, "Error: Input file does not exist: {}", Lightweight::Config::Utf8FromPath(options.inputFile));
         return EXIT_FAILURE;
     }
 
@@ -3541,10 +3549,13 @@ int RestoreDryRun(Options const& options, std::string const& schema)
     }
 
     if (options.schemaOnly)
-        std::println(
-            "Dry run: Would restore schema only for {} tables from {}", tableMap.size(), Lightweight::Config::Utf8FromPath(options.inputFile));
+        std::println("Dry run: Would restore schema only for {} tables from {}",
+                     tableMap.size(),
+                     Lightweight::Config::Utf8FromPath(options.inputFile));
     else
-        std::println("Dry run: Would restore {} tables from {}", tableMap.size(), Lightweight::Config::Utf8FromPath(options.inputFile));
+        std::println("Dry run: Would restore {} tables from {}",
+                     tableMap.size(),
+                     Lightweight::Config::Utf8FromPath(options.inputFile));
     std::println("");
 
     size_t totalRows = 0;
@@ -3737,9 +3748,11 @@ int BackupDiffCommand(Options const& options)
     if (!result.archivesReadable)
     {
         if (!result.leftReadable)
-            std::println(std::cerr, "Error: Failed to open backup archive: {}", Lightweight::Config::Utf8FromPath(options.leftFile));
+            std::println(
+                std::cerr, "Error: Failed to open backup archive: {}", Lightweight::Config::Utf8FromPath(options.leftFile));
         if (!result.rightReadable)
-            std::println(std::cerr, "Error: Failed to open backup archive: {}", Lightweight::Config::Utf8FromPath(options.rightFile));
+            std::println(
+                std::cerr, "Error: Failed to open backup archive: {}", Lightweight::Config::Utf8FromPath(options.rightFile));
         return EXIT_FAILURE;
     }
     if (!result.ignoreTableError.empty())

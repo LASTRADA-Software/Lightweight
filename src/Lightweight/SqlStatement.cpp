@@ -29,7 +29,6 @@
 namespace Lightweight
 {
 
-
 SqlStatement::Data const SqlStatement::Data::NoData {};
 
 static auto MakeUnexpected(SqlErrorInfo info, std::string_view query, std::source_location location)

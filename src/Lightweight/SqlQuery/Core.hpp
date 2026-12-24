@@ -1796,12 +1796,12 @@ namespace detail
                            || std::is_convertible_v<LiteralType const&, std::u32string_view>
                            || std::is_convertible_v<LiteralType const&, std::wstring_view>)
         {
-            using ViewType = std::conditional_t<
-                std::is_convertible_v<LiteralType const&, std::u16string_view>,
-                std::u16string_view,
-                std::conditional_t<std::is_convertible_v<LiteralType const&, std::u32string_view>,
-                                   std::u32string_view,
-                                   std::wstring_view>>;
+            using ViewType =
+                std::conditional_t<std::is_convertible_v<LiteralType const&, std::u16string_view>,
+                                   std::u16string_view,
+                                   std::conditional_t<std::is_convertible_v<LiteralType const&, std::u32string_view>,
+                                                      std::u32string_view,
+                                                      std::wstring_view>>;
             auto const utf8 = ToUtf8(ViewType { value });
             target += formatter.TextLiteral(std::string_view { reinterpret_cast<char const*>(utf8.data()), utf8.size() });
         }
@@ -1945,15 +1945,14 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Join(Jo
                                                                               std::string_view joinColumnName,
                                                                               std::string_view onMainTableColumn)
 {
-    return Join(
-        joinType,
-        joinTable,
-        joinColumnName,
-        // Once a table has an alias, the statement knows it by that alone.
-        SqlQualifiedTableColumnName { .tableName = DerivedSearchCondition().tableAlias.empty()
-                                                       ? std::string_view { DerivedSearchCondition().tableName }
-                                                       : std::string_view { DerivedSearchCondition().tableAlias },
-                                      .columnName = onMainTableColumn });
+    return Join(joinType,
+                joinTable,
+                joinColumnName,
+                // Once a table has an alias, the statement knows it by that alone.
+                SqlQualifiedTableColumnName { .tableName = DerivedSearchCondition().tableAlias.empty()
+                                                               ? std::string_view { DerivedSearchCondition().tableName }
+                                                               : std::string_view { DerivedSearchCondition().tableAlias },
+                                              .columnName = onMainTableColumn });
 }
 
 /// Constructs a JOIN clause with a custom ON clause builder.

@@ -3098,9 +3098,10 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable foreign keys and IfExists guards SQ
                 .postgres = R"sql(DO $$ BEGIN ALTER TABLE "Orders" ADD CONSTRAINT "FK_Orders_user_id" )sql"
                             R"sql(FOREIGN KEY ("user_id") REFERENCES "Users"("id"); )sql"
                             R"sql(EXCEPTION WHEN duplicate_object THEN NULL; END $$;)sql",
-                .sqlServer = R"sql(IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Orders_user_id' AND parent_object_id = OBJECT_ID(N'"Orders"')) )sql"
-                             R"sql(ALTER TABLE "Orders" ADD CONSTRAINT "FK_Orders_user_id" )sql"
-                             R"sql(FOREIGN KEY ("user_id") REFERENCES "Users"("id");)sql",
+                .sqlServer =
+                    R"sql(IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Orders_user_id' AND parent_object_id = OBJECT_ID(N'"Orders"')) )sql"
+                    R"sql(ALTER TABLE "Orders" ADD CONSTRAINT "FK_Orders_user_id" )sql"
+                    R"sql(FOREIGN KEY ("user_id") REFERENCES "Users"("id");)sql",
             });
     }
 

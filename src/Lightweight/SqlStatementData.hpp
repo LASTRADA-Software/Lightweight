@@ -201,18 +201,18 @@ struct SqlStatement::Data
     // unique_ptr keeps the cursor's address stable: RowArrayCursor is non-movable and binds raw
     // pointers into its own members, so it must never be relocated after construction.
     std::unique_ptr<PrefetchCursor> prefetch;
-    std::size_t prefetchBlockRows = 0;                        // rows materialized by the last FetchArray()
-    std::size_t prefetchRowInBlock = 0;                       // 0-based offset of the current logical row within that block
+    std::size_t prefetchBlockRows = 0;  // rows materialized by the last FetchArray()
+    std::size_t prefetchRowInBlock = 0; // 0-based offset of the current logical row within that block
     // Both take the statement when they run: a move of the statement carries them along.
     std::vector<PrefetchColumnStep> prefetchScatters;      // copy current block cell -> bound output
     std::vector<PrefetchColumnStep> prefetchDeferredBinds; // real bind thunks for the fallback
-    std::vector<PrefetchTarget> prefetchTargets;              // class of each bound column's destination
-    bool prefetchBindingUnsupported = false;                  // a bound output column's target type cannot be served
-                                                              // from the block buffer, so the set keeps the per-row path
-    bool prefetchDeferredBindsIssued = false;                 // the deferred binds are issued for this result set
-    bool outputColumnsBoundDirectly = false;                  // a column is bound with the driver outside the recorded
-                                                              // bindings, so only the per-row path fills it
-    std::chrono::seconds queryTimeout {};                     // what SetQueryTimeout() asked for, to carry across handles
+    std::vector<PrefetchTarget> prefetchTargets;           // class of each bound column's destination
+    bool prefetchBindingUnsupported = false;               // a bound output column's target type cannot be served
+                                                           // from the block buffer, so the set keeps the per-row path
+    bool prefetchDeferredBindsIssued = false;              // the deferred binds are issued for this result set
+    bool outputColumnsBoundDirectly = false;               // a column is bound with the driver outside the recorded
+                                                           // bindings, so only the per-row path fills it
+    std::chrono::seconds queryTimeout {};                  // what SetQueryTimeout() asked for, to carry across handles
 
     /// Builds the block-prefetch cursor over @p stmt's result set. Without ODBC no driver fetches row arrays, so
     /// arming never gets here (SqlStatement::EffectivePrefetchDepth() is 1); were it reached, the refusal makes

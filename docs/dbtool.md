@@ -451,6 +451,15 @@ Use `--dry-run` to preview SQL without executing:
 dbtool migrate --dry-run --connection-string "..."
 ```
 
+Only the SQL and its comments go to stdout; everything else, such as the plugins that are loaded, goes to
+stderr. So `dbtool migrate --dry-run > plan.sql` writes a file that a database shell can run.
+
+Use `--up-to <TIMESTAMP>` to stop after the migration of that timestamp:
+
+```bash
+dbtool migrate --up-to 20260126120000
+```
+
 Plugins may register [pre-migrate steps](#optional-pre-migrate-steps) that run before the first migration.
 
 On success, `migrate` prints a status summary (registered, applied, pending,
@@ -642,7 +651,8 @@ Rollback all migrations applied after the specified timestamp:
 dbtool rollback-to 20260101000000
 ```
 
-The target migration itself is NOT reverted.
+The target migration itself is NOT reverted. A migration that another applied migration depends on is not
+reverted before that one: the command stops with an error when the dependent migration would stay.
 
 ### mark-applied \<TIMESTAMP\>
 
@@ -665,6 +675,9 @@ dbtool rollback-to-release 1.0.0
 ```
 
 The release's own migrations are kept; only what came after is reverted.
+
+`rollback`, `rollback-to`, `rollback-to-release`, `mark-applied`, `apply` and `exec` have no preview, so they
+refuse `--dry-run`.
 
 ### releases
 
@@ -812,6 +825,9 @@ echo "SELECT * FROM Users WHERE id = 1" | dbtool exec -
 dbtool exec < query.sql
 ```
 
+A text with several statements prints every result set and row count, and the command fails when any of
+the statements does.
+
 ### list-profiles
 
 Lists the profiles defined in the configuration file (see [Configuration](#configuration)):
@@ -841,7 +857,7 @@ printf '%s\n' "$DB_PASSWORD" | dbtool add-profile --name ci \
 |---|---|
 | `--name <NAME>` | Profile name (required) |
 | `--connection-string <STR>` / `--dsn <DSN>` | Exactly one is required. A `PWD=` inside the connection string is moved into the encrypted `password` field |
-| `--uid <UID>` | User name for a DSN profile |
+| `--uid <UID>` | User name, also for a connection string that has no `UID` |
 | `--schema <S>`, `--plugins-dir <DIR>`, `--backup-dir <DIR>` | Stored on the profile (`--backup-dir` becomes its `backupDir`). A relative directory is made absolute against the current directory before it is written, since relative values in `dbtool.yml` resolve against that file's directory |
 | `--no-password` | Store the profile without a password |
 | `--set-default` | Make it the `defaultProfile` |
@@ -858,6 +874,11 @@ dbtool resolve-secret env:DB_PASSWORD
 dbtool resolve-secret file:/run/secrets/db_password
 dbtool resolve-secret stdin:
 ```
+
+`file:` followed by an absolute path reads that file, as container platforms mount secrets: its whole content
+without the line break at its end. `file:` followed by anything else looks that name up as a key in the
+per-user credentials file. A user without a home directory has no credentials file; none is read from the
+working directory.
 
 This is a debugging aid for configuration: it lets you confirm that a `env:` / `file:` / `stdin:`
 reference in a profile resolves to what you expect, before a connection failure sends you looking
@@ -949,6 +970,12 @@ never brings back old records or a held lock.
 > different schemas are refused: the backup stops and names them. For a database whose tables span
 > several schemas, use `--all-schemas` or `--schema a,b`.
 
+**A failed backup keeps the archive before it.** The archive is written to `<output>.partial` and gets its
+name only when the backup is done, so a backup that stops early never replaces the good archive of the day
+before. A table whose rows could not all be read is marked in the archive, and `restore` refuses that table.
+
+**A filter that matches nothing is an error**, for `backup` and for `restore`.
+
 ### restore
 
 Restore a database from backup:
@@ -968,6 +995,12 @@ dbtool restore --input backup.zip --schema new_schema
 ```bash
 dbtool restore --input backup.zip --filter-tables=Users,Products
 ```
+
+The foreign keys that other tables have to a restored table are created again after the restore. A view of
+another object that depends on the table does not come back, and the restore warns about it.
+
+**Tables whose backup failed.** An archive marks a table whose rows the backup could not all read. `restore`
+does not touch such a table and exits non-zero. `--restore-failed-tables` restores the rows the archive has.
 
 **Multi-schema archives.** An archive written with several schemas restores every table into the
 schema it comes from:
@@ -1057,7 +1090,7 @@ rows in a different order and split them into different chunks (different pagina
 interleaving), so chunk-level checksums would diverge even when the data is identical. Instead,
 `backup-diff` compares the *multiset of rows* per table:
 
-- Tables present in only one archive are reported as a difference.
+- Tables present in only one archive are reported as a difference, also when they are empty.
 - For each common table, every row is decoded from its `data/<table>/NNNN.msgpack` chunks
   (`data/<schema>/<table>/...` in a multi-schema archive),
   serialized to a canonical, length-prefixed, type-tagged byte encoding (with an explicit NULL
@@ -1077,6 +1110,10 @@ archives of older versions hold it, and two of them differ in it by the record o
 
 ## Command-Line Options Reference
 
+An option takes its value as the next argument or after an equals sign (`--name=value`). dbtool refuses an
+option it does not know, an empty value (`--backup-to ""`), and a number with anything behind it, and runs
+nothing in these cases.
+
 | Option | Description | Default |
 |--------|-------------|---------|
 | `--connection-string <STR>` | ODBC connection string | |
@@ -1095,8 +1132,8 @@ archives of older versions hold it, and two of them differ in it by the record o
 | `--compression-level <N>` | Compression level (0-9) | `6` |
 | `--chunk-size <SIZE>` | Chunk size for backup data | `10M` |
 | `--progress <TYPE>` | Progress output: `unicode`, `ascii`, `logline` | `unicode` |
-| `--quiet`, `-q` | Suppress progress output | |
-| `--dry-run`, `-n` | Preview without executing; `apply` rejects it | |
+| `--quiet`, `-q` | Suppress progress output; errors are still written to stderr | |
+| `--dry-run`, `-n` | Preview without executing. Commands that change the database and have no preview (`apply`, `rollback`, `rollback-to`, `rollback-to-release`, `mark-applied`, `exec`) reject it | |
 | `--no-lock` | Skip migration locking | |
 | `--backup-to <FILE>` | For `migrate`, `apply`, `migrate-to-release`: back up, verify and record the database first (as `backup --output`), under the migration lock. Not with `--schema-only` or `--filter-tables` | |
 | `--without-backup` | For `migrate`, `apply`, `migrate-to-release`: run although a required backup is missing; warns and records a `waived` row. Not with `--backup-to` | |
@@ -1104,10 +1141,11 @@ archives of older versions hold it, and two of them differ in it by the record o
 | `--memory-limit <SIZE>` | Memory limit for restore (accepts the size suffixes below) | |
 | `--max-entry-size <SIZE>` | Largest archive entry `restore`, its `--dry-run` and `backup-diff` read (default `1G`; accepts the size suffixes below; see [the backup format](sql-backup-format.md#36-limits-on-restore)). Raise it for an archive whose chunks hold values of several hundred MiB | |
 | `--batch-size <N>` | Rows per batch for restore | |
+| `--restore-failed-tables` | For restore: also restore the tables whose backup failed, with the rows the archive has | |
 | `--drop-refused-defaults` | For restore: a column default the target database refuses (see [the backup format](sql-backup-format.md#231-column-defaults-on-restore)) is dropped, with a warning, and its table restored without it. Without it, that table is not restored. `--dry-run` lists the defaults a restore into the archive's own database refuses | |
 | `--ignore-table <NAME>` | For `backup-diff`: report differences in this table but do not fail. Repeatable. In a multi-schema archive a table is `<schema>/<table>` or `<schema>.<table>` (dots in names written as `_`); a bare table name also matches when only one schema holds it, and is refused as ambiguous otherwise. A name that matches no table is reported as a warning | |
 | `--profile <NAME>` | Named profile from the configuration file | store default |
-| `--up-to <TIMESTAMP>` | Upper bound for migration commands | no bound |
+| `--up-to <TIMESTAMP>` | For `migrate`: the last migration to apply. Other commands reject it | no bound |
 | `--max-retries <N>` | Maximum retry attempts for transient errors | `3` |
 | `--verbose`, `-v` | Emit extra informational output (e.g. shadowed plugins) | |
 | `--yes`, `-y` | Confirm destructive actions without prompting | |
@@ -1334,6 +1372,15 @@ touched by the release, then re-baseline:
 ```bash
 dbtool rewrite-checksums          # rewrites schema_migrations.checksum to match current code
 ```
+
+The release that fixes the findings of issue #732 changes the SQL of these steps:
+
+- text that is not plain ASCII, date and time literals, and binary values in `Insert`, `Update` and `Delete`;
+- `UPDATE` and `DELETE` with a schema or a table alias, and `WHERE` clauses on them;
+- `CREATE TABLE IF NOT EXISTS`, foreign keys and indexes on SQL Server, where the check for an existing
+  object now looks at the table it belongs to;
+- foreign keys, and `DROP TABLE` and `DROP INDEX`, of migrations with `WithSchema(...)`;
+- dropping and altering columns, foreign keys and indexes, which now looks their names up in the catalog.
 
 **2. A migration really was modified after it was applied.** Then the database schema may genuinely be
 out of sync with the code. Review the change and create a new migration instead of editing the old one;

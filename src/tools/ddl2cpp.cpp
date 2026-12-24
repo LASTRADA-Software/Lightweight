@@ -482,8 +482,9 @@ auto TimedExecution(std::string_view title, auto&& func)
     file << "{\n";
     if (!config.modelNamespace.empty())
         file << std::format("using namespace {};\n\n", config.modelNamespace);
-    file << std::format("Lightweight::SqlConnection::SetDefaultConnectionString(Lightweight::SqlConnectionString {{ {} }});\n",
-                        Lightweight::Tools::CxxModelPrinter::StringLiteral(config.connectionString));
+    file << std::format(
+        "Lightweight::SqlConnection::SetDefaultConnectionString(Lightweight::SqlConnectionString {{ {} }});\n",
+        Lightweight::Tools::CxxModelPrinter::StringLiteral(config.connectionString));
     file << "\n";
     file << "auto dm = Lightweight::DataMapper();\n";
     file << "\n";

@@ -4,12 +4,12 @@
 #include "QueryFormatter/SQLiteFormatter.hpp"
 #include "QueryFormatter/SqlServerFormatter.hpp"
 #include "SqlAdvisoryLock.hpp"
+#include "SqlBackup/Sha256.hpp"
 #include "SqlConnection.hpp"
 #include "SqlErrorDetection.hpp"
 #include "SqlLogger.hpp"
 #include "SqlQueryFormatter.hpp"
 #include "SqlStatement.hpp"
-#include "SqlBackup/Sha256.hpp"
 #include "Utils.hpp"
 
 #include <reflection-cpp/reflection.hpp>
@@ -892,8 +892,8 @@ namespace
             try
             {
                 {
-                    [[maybe_unused]] auto const cursor = stmt.ExecuteDirect(
-                        std::format("PRAGMA busy_timeout = {};", (std::min) (int64_t { busyTimeout.count() }, MaxBusyTimeout)));
+                    [[maybe_unused]] auto const cursor = stmt.ExecuteDirect(std::format(
+                        "PRAGMA busy_timeout = {};", (std::min) (int64_t { busyTimeout.count() }, MaxBusyTimeout)));
                 }
                 {
                     [[maybe_unused]] auto const cursor =
@@ -1187,7 +1187,8 @@ namespace
                     .reason = SqlLockFailureReason::DriverError,
                     .lockName = std::string { lockName },
                     .timeout = {},
-                    .message = std::format("SqlScopedLock: PostgreSQL acquire of '{}' failed: {}", lockName, ex.info().message),
+                    .message =
+                        std::format("SqlScopedLock: PostgreSQL acquire of '{}' failed: {}", lockName, ex.info().message),
                     .info = ex.info(),
                 });
             }

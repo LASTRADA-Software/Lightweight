@@ -327,7 +327,8 @@ namespace
         void OnFetchRow() override
         {
             // An outer statement goes on fetching after one executed inside its loop: it was written out then.
-            if (auto* const trace = Current(); trace && (trace->state == State::Executing || trace->state == State::Fetching))
+            if (auto* const trace = Current();
+                trace && (trace->state == State::Executing || trace->state == State::Fetching))
             {
                 trace->state = State::Fetching;
                 ++trace->fetchRowCount;

@@ -505,7 +505,8 @@ def test_pre_migrate_steps(base_cmd, dbtool, plugins_dir, connection_string):
                      os.path.join(seed_dir, "SeedRowPlugin" + os.path.splitext(seed)[1]))
         seed_cmd = [dbtool, "--plugins-dir", seed_dir, "--connection-string", connection_string]
         try:
-            run_command(seed_cmd + ["hard-reset", "--yes"])
+            # Only the plugins that applied the migrations know which tables a hard reset has to drop.
+            run_command(base_cmd + ["hard-reset", "--yes"])
             run_logged(["migrate"], cmd_prefix=seed_cmd)
             run_command(seed_cmd + ["rollback", "20240301000001"])
             run_command(seed_cmd + ["exec", """INSERT INTO "Categories" ("Id", "Name") VALUES (200, 'pre-existing')"""])
@@ -1119,6 +1120,78 @@ def expect_exit(result, returncode, *fragments):
     if result.returncode != returncode or missing:
         print(f"exit {result.returncode} (expected {returncode}), missing {missing}:\n{text}")
         sys.exit(1)
+
+
+def test_strict_command_line(dbtool, plugins_dir, connection_string):
+    """An option that cannot take effect is refused, instead of running the command without it (#732)."""
+    print("--- 18d. dbtool refuses options it would ignore ---")
+    base_cmd = [dbtool, "--plugins-dir", plugins_dir, "--connection-string", connection_string]
+    table = "l7cli_strict"
+
+    def applied():
+        return run_command(base_cmd + ["list-applied"]).stdout
+
+    run_command(base_cmd + ["exec", f'DROP TABLE IF EXISTS "{table}"'], check=False)
+    run_command(base_cmd + ["hard-reset", "--yes"], check=False)
+    try:
+        # A typing error and an empty value stop the command.
+        expect_exit(run_command(base_cmd + ["migrate", "--dryrun"], check=False), 1, "--dryrun")
+        expect_exit(run_command(base_cmd + ["migrate", "--backup-to", ""], check=False), 1, "--backup-to")
+        expect_exit(run_command(base_cmd + ["apply", "20230101000000x"], check=False), 1)
+        expect_exit(run_command(base_cmd + ["backup", "--output", "x.zip", "--jobs", "-1"], check=False), 1)
+        if "Initial Migration" in applied():
+            print("a refused command line migrated the database")
+            sys.exit(1)
+
+        # The plan on stdout is SQL and comments only.
+        plan = run_command(base_cmd + ["migrate", "--dry-run"]).stdout
+        for line in ("Loading plugin", "fell through"):
+            if line in plan:
+                print(f"migrate --dry-run wrote {line!r} to stdout:\n{plan}")
+                sys.exit(1)
+
+        # --up-to stops at its timestamp.
+        run_command(base_cmd + ["migrate", "--up-to", "20230101000000"])
+        output = applied()
+        if "Initial Migration" not in output or "Add Email Column" in output:
+            print(f"migrate --up-to did not stop at its timestamp:\n{output}")
+            sys.exit(1)
+
+        # A command that changes the database refuses --dry-run.
+        expect_exit(run_command(base_cmd + ["rollback", "20230101000000", "--dry-run"], check=False), 1, "no dry run")
+        expect_exit(run_command(base_cmd + ["exec", "--dry-run", "SELECT 1"], check=False), 1, "no dry run")
+        if "Initial Migration" not in applied():
+            print("rollback --dry-run reverted a migration")
+            sys.exit(1)
+
+        # A release with a gap below its highest migration is completed.
+        run_command(base_cmd + ["migrate"])
+        run_command(base_cmd + ["rollback", "20230102000000"])
+        run_command(base_cmd + ["migrate-to-release", "2.0.0"])
+        if "Add Email Column" not in applied():
+            print("migrate-to-release left an older migration of the release pending")
+            sys.exit(1)
+
+        # exec reports an error of any statement of its text.
+        run_command(base_cmd + ["exec", f'CREATE TABLE "{table}" ("id" INTEGER NOT NULL PRIMARY KEY)'])
+        expect_exit(run_command(base_cmd + ["exec", f'INSERT INTO "{table}" VALUES (1); INSERT INTO "l7cli_missing" VALUES (1)'],
+                                check=False), 1)
+
+        # Quiet mode hides the progress, not the errors.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing = run_command(base_cmd + ["restore", "-q", "--input", os.path.join(tmpdir, "missing.zip")], check=False)
+            expect_exit(missing, 1)
+            if not missing.stderr.strip():
+                print("restore -q failed without an error message")
+                sys.exit(1)
+            unmatched = run_command(base_cmd + ["backup", "--output", os.path.join(tmpdir, "none.zip"),
+                                                "--filter-tables", "l7cli_no_such_table"], check=False)
+            if unmatched.returncode == 0:
+                print("a backup whose filter matches no table succeeded")
+                sys.exit(1)
+    finally:
+        run_command(base_cmd + ["exec", f'DROP TABLE IF EXISTS "{table}"'], check=False)
+        run_command(base_cmd + ["hard-reset", "--yes"], check=False)
 
 
 def test_restore_entry_limit(dbtool, plugins_dir, connection_string):
@@ -1857,9 +1930,9 @@ def main():
         if "shadowed by" not in multi_result.stderr:
             print(f"--verbose did not report shadowed plugin on stderr:\n{multi_result.stderr}")
             sys.exit(1)
-        # The winner must be the newer copy; dbtool prints the load path.
-        if dir_new not in multi_result.stdout:
-            print(f"newer plugin copy was not the one loaded:\n{multi_result.stdout}")
+        # The winner must be the newer copy; dbtool prints the load path to stderr.
+        if dir_new not in multi_result.stderr:
+            print(f"newer plugin copy was not the one loaded:\n{multi_result.stderr}")
             sys.exit(1)
 
     print("--- 12c. layered dbtool.yml discovery ---")
@@ -2104,6 +2177,8 @@ def main():
 
     if is_sqlite:
         test_unwritable_backup_records(args.dbtool, args.plugins_dir, connection_string)
+
+    test_strict_command_line(args.dbtool, args.plugins_dir, connection_string)
 
     test_new_migration(args.dbtool)
 

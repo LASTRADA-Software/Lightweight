@@ -587,102 +587,96 @@ void BackupRunner::Run(Operation operation, QString const& archiveFile, bool rec
     auto const target = _targetLabel;
     auto const recordSchema = _recordSchema;
 
-    _pool.start(new FunctionTask(
-        [runner,
-         operation,
-         archiveFile,
-         operationFn,
-         cs,
-         target,
-         record,
-         recorder = _recorder,
-         recordSchema,
-         schema = _schema] {
-            auto const archive = std::filesystem::path { archiveFile.toStdU16String() };
-            auto const started = std::chrono::steady_clock::now();
-            // A backup's record keeps the migration history as it was before the backup read any data. A backup
-            // not asked to record reads nothing of it either, and is left unrecorded below (no start).
-            auto start = std::optional<Lightweight::Tools::BackupStart> {};
-            auto recordError = QString {};
-            if (operation == Operation::Backup && record)
-            {
-                try
-                {
-                    start = recorder.captureStart(cs, recordSchema);
-                }
-                catch (std::exception const& e)
-                {
-                    recordError = DescribeUnrecorded(
-                        operation,
-                        { .kind = Lightweight::Tools::BackupRecordError::Kind::WriteFailed,
-                          .message = std::string { "could not read the migration history: " } + e.what() });
-                }
-            }
-
-            auto error = QString {};
-            auto report = Lightweight::SqlBackup::RestoreReport {};
-            EmittingProgressManager pm(runner);
+    _pool.start(new FunctionTask([runner,
+                                  operation,
+                                  archiveFile,
+                                  operationFn,
+                                  cs,
+                                  target,
+                                  record,
+                                  recorder = _recorder,
+                                  recordSchema,
+                                  schema = _schema] {
+        auto const archive = std::filesystem::path { archiveFile.toStdU16String() };
+        auto const started = std::chrono::steady_clock::now();
+        // A backup's record keeps the migration history as it was before the backup read any data. A backup
+        // not asked to record reads nothing of it either, and is left unrecorded below (no start).
+        auto start = std::optional<Lightweight::Tools::BackupStart> {};
+        auto recordError = QString {};
+        if (operation == Operation::Backup && record)
+        {
             try
             {
-                report = operationFn(archive, cs, schema, pm);
+                start = recorder.captureStart(cs, recordSchema);
             }
             catch (std::exception const& e)
             {
-                error = QString::fromUtf8(e.what());
+                recordError =
+                    DescribeUnrecorded(operation,
+                                       { .kind = Lightweight::Tools::BackupRecordError::Kind::WriteFailed,
+                                         .message = std::string { "could not read the migration history: " } + e.what() });
             }
-            auto const durationMs =
-                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
-            auto outcome = pm.Summarize(operation, archiveFile, error, static_cast<qint64>(durationMs), report);
-            outcome.result.insert(QStringLiteral("target"), target);
+        }
 
-            // Only a clean run is recorded; a failed one already says why in its summary.
-            auto recorded = false;
-            if (!outcome.ok)
-                recordError.clear();
-            else if (operation == Operation::Restore || start)
-            {
-                recordError = RecordRun(recorder,
-                                        operation,
-                                        archive,
-                                        cs,
-                                        recordSchema,
-                                        start.value_or(Lightweight::Tools::BackupStart {}),
-                                        outcome);
-                recorded = recordError.isEmpty();
-            }
-            else if (auto const failure = VerifyUnrecordedBackup(recorder, archive))
-            {
-                // Recording verifies the archive; a backup left unrecorded is verified all the same, and a bad
-                // archive fails it.
-                auto const message = DescribeUnrecorded(operation, *failure);
-                outcome.ok = false;
-                outcome.summary = message;
-                outcome.result.insert(QStringLiteral("ok"), false);
-                outcome.result.insert(QStringLiteral("summary"), message);
-                recordError.clear();
-            }
-            if (outcome.ok && !recordError.isEmpty())
-                QMetaObject::invokeMethod(runner,
-                                          "logLine",
-                                          Qt::QueuedConnection,
-                                          Q_ARG(QString, recordError),
-                                          Q_ARG(DbtoolGui::LogLevel, LogLevel::Warning));
-            outcome.result.insert(QStringLiteral("recorded"), recorded);
-            outcome.result.insert(QStringLiteral("recordRequested"), operation == Operation::Restore || record);
-            outcome.result.insert(QStringLiteral("recordError"), recordError);
+        auto error = QString {};
+        auto report = Lightweight::SqlBackup::RestoreReport {};
+        EmittingProgressManager pm(runner);
+        try
+        {
+            report = operationFn(archive, cs, schema, pm);
+        }
+        catch (std::exception const& e)
+        {
+            error = QString::fromUtf8(e.what());
+        }
+        auto const durationMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+        auto outcome = pm.Summarize(operation, archiveFile, error, static_cast<qint64>(durationMs), report);
+        outcome.result.insert(QStringLiteral("target"), target);
 
-            QMetaObject::invokeMethod(
-                runner,
-                [runner, outcome = std::move(outcome)]() mutable {
-                    outcome.result.insert(QStringLiteral("finishedAt"), QDateTime::currentDateTime());
-                    runner->_lastResult = std::move(outcome.result);
-                    runner->_phase.store(Phase::Idle, std::memory_order_release);
-                    emit runner->lastResultChanged();
-                    emit runner->phaseChanged();
-                    emit runner->finished(outcome.ok, outcome.summary);
-                },
-                Qt::QueuedConnection);
-        }));
+        // Only a clean run is recorded; a failed one already says why in its summary.
+        auto recorded = false;
+        if (!outcome.ok)
+            recordError.clear();
+        else if (operation == Operation::Restore || start)
+        {
+            recordError = RecordRun(
+                recorder, operation, archive, cs, recordSchema, start.value_or(Lightweight::Tools::BackupStart {}), outcome);
+            recorded = recordError.isEmpty();
+        }
+        else if (auto const failure = VerifyUnrecordedBackup(recorder, archive))
+        {
+            // Recording verifies the archive; a backup left unrecorded is verified all the same, and a bad
+            // archive fails it.
+            auto const message = DescribeUnrecorded(operation, *failure);
+            outcome.ok = false;
+            outcome.summary = message;
+            outcome.result.insert(QStringLiteral("ok"), false);
+            outcome.result.insert(QStringLiteral("summary"), message);
+            recordError.clear();
+        }
+        if (outcome.ok && !recordError.isEmpty())
+            QMetaObject::invokeMethod(runner,
+                                      "logLine",
+                                      Qt::QueuedConnection,
+                                      Q_ARG(QString, recordError),
+                                      Q_ARG(DbtoolGui::LogLevel, LogLevel::Warning));
+        outcome.result.insert(QStringLiteral("recorded"), recorded);
+        outcome.result.insert(QStringLiteral("recordRequested"), operation == Operation::Restore || record);
+        outcome.result.insert(QStringLiteral("recordError"), recordError);
+
+        QMetaObject::invokeMethod(
+            runner,
+            [runner, outcome = std::move(outcome)]() mutable {
+                outcome.result.insert(QStringLiteral("finishedAt"), QDateTime::currentDateTime());
+                runner->_lastResult = std::move(outcome.result);
+                runner->_phase.store(Phase::Idle, std::memory_order_release);
+                emit runner->lastResultChanged();
+                emit runner->phaseChanged();
+                emit runner->finished(outcome.ok, outcome.summary);
+            },
+            Qt::QueuedConnection);
+    }));
 }
 
 } // namespace DbtoolGui

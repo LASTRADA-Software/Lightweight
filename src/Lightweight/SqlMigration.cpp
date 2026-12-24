@@ -1600,8 +1600,7 @@ namespace
     /// @brief Whether @p entry is a table constraint rather than a column definition.
     [[nodiscard]] bool IsTableConstraint(std::span<SqlToken const> tokens) noexcept
     {
-        constexpr auto Keywords =
-            std::array<std::string_view, 5> { "CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN" };
+        constexpr auto Keywords = std::array<std::string_view, 5> { "CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN" };
         return !tokens.empty()
                && std::ranges::any_of(Keywords, [&](std::string_view word) { return IEqualsAscii(tokens[0].word, word); });
     }
@@ -1666,14 +1665,13 @@ namespace
             auto const& entry = entries[index];
             auto const tokens = TokenizeSql(createSql, entry.begin, entry.end);
             auto const nameBefore = [&](size_t at) {
-                return at >= 2 && IEqualsAscii(tokens[at - 2].word, "CONSTRAINT")
-                           ? UnquoteSqlIdentifier(tokens[at - 1].word)
-                           : std::string {};
+                return at >= 2 && IEqualsAscii(tokens[at - 2].word, "CONSTRAINT") ? UnquoteSqlIdentifier(tokens[at - 1].word)
+                                                                                  : std::string {};
             };
             if (IsTableConstraint(tokens))
             {
-                auto const foreign = std::ranges::find_if(
-                    tokens, [](SqlToken const& token) { return IEqualsAscii(token.word, "FOREIGN"); });
+                auto const foreign =
+                    std::ranges::find_if(tokens, [](SqlToken const& token) { return IEqualsAscii(token.word, "FOREIGN"); });
                 if (foreign == tokens.end())
                     continue;
                 auto const at = static_cast<size_t>(foreign - tokens.begin());
@@ -1686,8 +1684,9 @@ namespace
                 if (columns.size() == 1 ? !IEqualsAscii(columns.front(), columnName) : !canonical)
                     continue;
                 // The whole entry goes, actions included, with the comma before it.
-                candidates.push_back(
-                    { .begin = index == 0 ? entry.begin : entry.begin - 1, .end = entry.end, .hasCanonicalName = canonical });
+                candidates.push_back({ .begin = index == 0 ? entry.begin : entry.begin - 1,
+                                       .end = entry.end,
+                                       .hasCanonicalName = canonical });
             }
             else if (!tokens.empty() && IEqualsAscii(UnquoteSqlIdentifier(tokens.front().word), columnName))
             {
@@ -1731,11 +1730,9 @@ namespace
     /// `AUTOINCREMENT` has given out is carried over, so keys of deleted rows are not given out again.
     ///
     /// Foreign-key enforcement is NOT toggled here: SQLite only honours `PRAGMA foreign_keys`
-    /// outside a transaction, and migrations run inside one. The caller must therefore ensure
-    /// `foreign_keys = OFF` before migrating a table that other tables reference — with enforcement
-    /// on, the `DROP TABLE` can fire cascade actions or leave another table's FK dangling. (The
-    /// proper fix is to disable `foreign_keys` at the migration-runner level, before the
-    /// transaction is opened, gated on SQLite.)
+    /// outside a transaction, and migrations run inside one. The migration runner switches enforcement
+    /// off before it opens the transaction: with enforcement on, the `DROP TABLE` can fire cascade
+    /// actions or leave another table's FK dangling.
     void RebuildSqliteTable(SqlConnection& connection, std::string_view tableName, auto&& transformCreateSql)
     {
         auto stmt = SqlStatement { connection };
@@ -2163,13 +2160,14 @@ namespace
                    || std::holds_alternative<DropForeignKey>(command);
         };
         return std::ranges::any_of(plan.steps, [&](SqlMigrationPlanElement const& step) {
-            return std::visit(::Lightweight::detail::overloaded {
-                                  [&](SqlAlterTablePlan const& alter) { return std::ranges::any_of(alter.commands, rebuilds); },
-                                  [](SqlDropTablePlan const& drop) { return drop.cascade; },
-                                  [](SqlRawSqlPlan const& raw) { return TryParseSqliteGuard(raw.sql).has_value(); },
-                                  [](auto const&) { return false; },
-                              },
-                              step);
+            return std::visit(
+                ::Lightweight::detail::overloaded {
+                    [&](SqlAlterTablePlan const& alter) { return std::ranges::any_of(alter.commands, rebuilds); },
+                    [](SqlDropTablePlan const& drop) { return drop.cascade; },
+                    [](SqlRawSqlPlan const& raw) { return TryParseSqliteGuard(raw.sql).has_value(); },
+                    [](auto const&) { return false; },
+                },
+                step);
         });
     }
 
@@ -2402,8 +2400,8 @@ namespace
             if (!drop.constraintName.empty() || _connection.RequiresTableRebuildForSchemaChange())
                 return true;
             auto const keys = Read(_connection.QueryFormatter().ForeignKeyColumnsQuery(schema, table), true);
-            auto const canonical = SqlQueryFormatter::BuildForeignKeyConstraintName(
-                table, std::array { std::string_view { drop.columnName } });
+            auto const canonical =
+                SqlQueryFormatter::BuildForeignKeyConstraintName(table, std::array { std::string_view { drop.columnName } });
             auto const named = std::ranges::find_if(keys, [&](auto const& e) { return SameName(e.name, canonical); });
             // The canonical name may also be that of a key of several columns, "a" and "b" for the column "a_b".
             if (named != keys.end() && (named->columns.size() > 1 || IsKeyOf(*named, drop.columnName)))
@@ -2413,11 +2411,11 @@ namespace
             if (byColumn != keys.end())
                 drop.constraintName = byColumn->name;
             else if (named != keys.end())
-                throw std::runtime_error(
-                    std::format("There is no foreign key on column '{}' of table '{}' to drop: '{}' is one on another column.",
-                                drop.columnName,
-                                table,
-                                canonical));
+                throw std::runtime_error(std::format(
+                    "There is no foreign key on column '{}' of table '{}' to drop: '{}' is one on another column.",
+                    drop.columnName,
+                    table,
+                    canonical));
             return true;
         }
 
@@ -2438,8 +2436,8 @@ namespace
             if (!add.constraintName.empty())
                 return true;
 
-            auto const canonical = SqlQueryFormatter::BuildForeignKeyConstraintName(
-                table, std::array { std::string_view { add.columnName } });
+            auto const canonical =
+                SqlQueryFormatter::BuildForeignKeyConstraintName(table, std::array { std::string_view { add.columnName } });
             auto name = canonical;
             auto number = 2;
             while (IsConstraintNameInUse(schema, table, name))
@@ -2520,7 +2518,8 @@ namespace
                 ::Lightweight::detail::AdaptMigrationStep(connection.QueryFormatter(), context, step));
             for (auto command: adapted.commands)
                 if (resolver.Resolve(adapted.schemaName, adapted.tableName, command))
-                    executeStep(stepIndex, SqlAlterTablePlan { .schemaName = adapted.schemaName,
+                    executeStep(stepIndex,
+                                SqlAlterTablePlan { .schemaName = adapted.schemaName,
                                                     .tableName = adapted.tableName,
                                                     .commands = { std::move(command) } });
         }

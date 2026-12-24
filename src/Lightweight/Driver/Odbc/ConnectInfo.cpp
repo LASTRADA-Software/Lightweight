@@ -222,7 +222,8 @@ std::string SqlConnectionString::SanitizePwd(std::string_view input)
     std::size_t cursor = 0;
     for (auto const& attribute: TokenizeConnectionString(input))
     {
-        if (!std::ranges::any_of(SensitiveKeys, [&](std::string_view key) { return detail::EqualsIgnoreAsciiCase(key, attribute.key); }))
+        if (!std::ranges::any_of(SensitiveKeys,
+                                 [&](std::string_view key) { return detail::EqualsIgnoreAsciiCase(key, attribute.key); }))
             continue;
         result.append(input.substr(cursor, attribute.valueBegin - cursor));
         result.append("***");

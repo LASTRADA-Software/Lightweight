@@ -317,8 +317,9 @@ TEST_CASE("Native: ReadTable checks that its schema exists once", "[Sqlite3Drive
                      delta(SqlStatisticsOperation::Execute),
                      delta(SqlStatisticsOperation::ExecuteDirect)));
     // 9 catalog reads, each prepared with its names bound (more when the schema was asked for again by both foreign-key
-    // reads and for each referenced table), and the formatter's two queries for the indexes and the column details. Natively the primary-key and outgoing foreign-key reads are bound catalog
-    // texts too (Decision 15): with the PRAGMA texts they ran as two direct executions instead.
+    // reads and for each referenced table), and the formatter's two queries for the indexes and the column details. Natively
+    // the primary-key and outgoing foreign-key reads are bound catalog texts too (Decision 15): with the PRAGMA texts they
+    // ran as two direct executions instead.
     CHECK(delta(SqlStatisticsOperation::Prepare) == 9);
     CHECK(delta(SqlStatisticsOperation::ExecuteDirect) == 2);
     CHECK(delta(SqlStatisticsOperation::Execute) == 0);

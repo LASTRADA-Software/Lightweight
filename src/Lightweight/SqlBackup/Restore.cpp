@@ -404,10 +404,9 @@ namespace
         // switch it on for the next one (SQL Server allows it for one table at a time).
         std::optional<IdentityInsertScope> identityInsert;
         if (workerConn.ServerType() == SqlServerType::MICROSOFT_SQL
-            && std::ranges::any_of(tableInfo.columns,
-                                   [](auto const& col) {
-                                       return col.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT || col.identity.has_value();
-                                   }))
+            && std::ranges::any_of(tableInfo.columns, [](auto const& col) {
+                   return col.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT || col.identity.has_value();
+               }))
             identityInsert.emplace(workerConn, FormatTableName(targetSchema, targetTableName));
 
         // SingleTransaction: rolled back on every exit but the commit at the end.
@@ -976,22 +975,21 @@ void RestoreIndexes(SqlConnectionString const& connectionString,
 
     // The index names given so far, by schema, for a database where two tables of a schema cannot share one.
     auto usedNames = std::set<std::pair<std::string, std::string>> {};
-    auto const uniqueName = [&](std::string const& targetSchema,
-                                std::string const& targetTableName,
-                                SqlSchema::IndexDefinition const& index) {
-        auto name = RestoredIndexName(targetTableName, index);
-        if (conn.QueryFormatter().IndexNamesAreTableScoped())
+    auto const uniqueName =
+        [&](std::string const& targetSchema, std::string const& targetTableName, SqlSchema::IndexDefinition const& index) {
+            auto name = RestoredIndexName(targetTableName, index);
+            if (conn.QueryFormatter().IndexNamesAreTableScoped())
+                return name;
+            auto const take = [&](std::string const& candidate) {
+                return usedNames.emplace(targetSchema, ToLowerAscii(candidate)).second;
+            };
+            if (!take(name))
+            {
+                name = std::format("{}_{}", targetTableName, name);
+                (void) take(name);
+            }
             return name;
-        auto const take = [&](std::string const& candidate) {
-            return usedNames.emplace(targetSchema, ToLowerAscii(candidate)).second;
         };
-        if (!take(name))
-        {
-            name = std::format("{}_{}", targetTableName, name);
-            (void) take(name);
-        }
-        return name;
-    };
 
     for (auto const& [tableName, info]: tableMap)
     {
@@ -1047,7 +1045,8 @@ namespace
         auto usesOfColumns = std::map<std::vector<std::string>, int> {};
         for (auto const& [foreignKey, primaryKey, onDelete, onUpdate, name]: foreignKeys)
         {
-            if (!seen.emplace(foreignKey.columns, primaryKey.table.schema, primaryKey.table.table, primaryKey.columns).second)
+            if (!seen.emplace(foreignKey.columns, primaryKey.table.schema, primaryKey.table.table, primaryKey.columns)
+                     .second)
                 continue;
             auto constraintName = SqlQueryFormatter::BuildForeignKeyConstraintName(targetTableName, foreignKey.columns);
             if (auto const use = ++usesOfColumns[foreignKey.columns]; use > 1)
@@ -1127,15 +1126,15 @@ void ReapplyForeignKeys(SqlConnectionString const& connectionString,
         }
         catch (std::exception const& e)
         {
-            progress.Update(
-                { .state = Progress::State::Error,
-                  .tableName = table.table,
-                  .currentRows = 0,
-                  .totalRows = std::nullopt,
-                  .message = std::format("The foreign key {} on the restored table {} was dropped and cannot be added again: {}",
-                                         QuotedName(foreignKey.name),
-                                         QuotedName(referenced.table),
-                                         EscapedName(e.what())) });
+            progress.Update({ .state = Progress::State::Error,
+                              .tableName = table.table,
+                              .currentRows = 0,
+                              .totalRows = std::nullopt,
+                              .message = std::format(
+                                  "The foreign key {} on the restored table {} was dropped and cannot be added again: {}",
+                                  QuotedName(foreignKey.name),
+                                  QuotedName(referenced.table),
+                                  EscapedName(e.what())) });
         }
     }
 }
@@ -1357,12 +1356,13 @@ static void WarnAboutDependentViews(SqlConnection& conn,
     auto stmt = SqlStatement { conn };
     auto cursor = stmt.ExecuteDirect(query);
     while (cursor.FetchRow())
-        progress.Update({ .state = Progress::State::Warning,
-                          .tableName = tableName,
-                          .currentRows = 0,
-                          .totalRows = std::nullopt,
-                          .message = std::format("The view {} reads this table and is dropped with it; it must be created again",
-                                                 QuotedName(cursor.GetColumn<std::string>(1))) });
+        progress.Update(
+            { .state = Progress::State::Warning,
+              .tableName = tableName,
+              .currentRows = 0,
+              .totalRows = std::nullopt,
+              .message = std::format("The view {} reads this table and is dropped with it; it must be created again",
+                                     QuotedName(cursor.GetColumn<std::string>(1))) });
 }
 
 /// Reads the foreign keys that tables outside a restore have on the tables of it.
@@ -1371,9 +1371,8 @@ static void WarnAboutDependentViews(SqlConnection& conn,
 /// @param schema The schema name.
 /// @param tableMap The tables of the restore.
 /// @return The foreign keys.
-static std::vector<SqlSchema::ForeignKeyConstraint> ForeignKeysOfOtherTables(SqlConnection& conn,
-                                                                             std::string const& schema,
-                                                                             std::map<std::string, TableInfo> const& tableMap)
+static std::vector<SqlSchema::ForeignKeyConstraint> ForeignKeysOfOtherTables(
+    SqlConnection& conn, std::string const& schema, std::map<std::string, TableInfo> const& tableMap)
 {
     auto restored = std::set<std::pair<std::string, std::string>> {};
     for (auto const& [tableName, info]: tableMap)
@@ -1395,7 +1394,7 @@ static std::vector<SqlSchema::ForeignKeyConstraint> ForeignKeysOfOtherTables(Sql
     return result;
 }
 
-/// Creates tables from the backup metadata in the specified order./// Creates tables from the backup metadata in the specified order.
+/// Creates tables from the backup metadata in the specified order.
 ///
 /// @param conn The database connection.
 /// @param schema The schema name.

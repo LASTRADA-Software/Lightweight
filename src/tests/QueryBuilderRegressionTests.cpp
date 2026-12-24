@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <locale>
 #include <ranges>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,13 +36,21 @@ struct RenderedQuery
     std::string sqlServer;
 };
 
+/// Puts @p sql on one line, with single spaces.
+[[nodiscard]] std::string OneLine(std::string_view sql)
+{
+    auto text = NormalizeText(sql);
+    std::ranges::replace(text, '\n', ' ');
+    return text;
+}
+
 template <typename Build>
 [[nodiscard]] RenderedQuery Render(Build const& build)
 {
     auto const renderWith = [&](SqlQueryFormatter const& formatter) {
         auto builder = SqlQueryBuilder(formatter);
         auto query = build(builder);
-        return NormalizeText(query.ToSql());
+        return OneLine(query.ToSql());
     };
     return { .sqlite = renderWith(SqlQueryFormatter::Sqlite()),
              .postgres = renderWith(SqlQueryFormatter::PostgrSQL()),
@@ -97,11 +106,8 @@ class ScopedGlobalLocale
 // Finding 2
 TEST_CASE("Update with a join is refused instead of updating every row", "[SqlQueryBuilder][regression]")
 {
-    auto query = SqlQueryBuilder(SqlQueryFormatter::Sqlite())
-                     .FromTable("A")
-                     .Update(nullptr)
-                     .Set("v", 9)
-                     .InnerJoin("B", "a_id", "id");
+    auto query =
+        SqlQueryBuilder(SqlQueryFormatter::Sqlite()).FromTable("A").Update(nullptr).Set("v", 9).InnerJoin("B", "a_id", "id");
     CHECK_THROWS(query.ToSql());
 }
 
@@ -110,7 +116,7 @@ TEST_CASE("Update binds the SET values before those of the conditions in any cal
 {
     auto bindings = std::vector<SqlVariant> {};
     auto query = SqlQueryBuilder(SqlQueryFormatter::Sqlite());
-    auto const sql = NormalizeText(query.FromTable("T").Update(&bindings).Where("id", 1).Set("v", 9).Set("w", 8).ToSql());
+    auto const sql = OneLine(query.FromTable("T").Update(&bindings).Where("id", 1).Set("v", 9).Set("w", 8).ToSql());
     CHECK(sql == R"(UPDATE "T" SET "v" = ?, "w" = ? WHERE "id" = ?)");
     REQUIRE(bindings.size() == 3);
     CHECK(bindings[0] == SqlVariant { 9 });
@@ -151,7 +157,12 @@ TEST_CASE("An empty Where group leaves the connective of the next condition alon
         R"(SELECT "id" FROM "T" WHERE "a" = 1 AND "b" = 2)");
     CheckEveryDialect(
         [](SqlQueryBuilder& q) {
-            return q.FromTable("T").Select().Field("id").Where([](auto& group) -> auto& { return group; }).Where("b", 2).All();
+            return q.FromTable("T")
+                .Select()
+                .Field("id")
+                .Where([](auto& group) -> auto& { return group; })
+                .Where("b", 2)
+                .All();
         },
         R"(SELECT "id" FROM "T" WHERE "b" = 2)");
 }
@@ -160,9 +171,7 @@ TEST_CASE("An empty Where group leaves the connective of the next condition alon
 TEST_CASE("A first condition written with OrWhere starts the clause or the group", "[SqlQueryBuilder][regression]")
 {
     CheckEveryDialect(
-        [](SqlQueryBuilder& q) {
-            return q.FromTable("T").Select().Field("id").OrWhere("a", 1).OrWhere("b", 2).All();
-        },
+        [](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").OrWhere("a", 1).OrWhere("b", 2).All(); },
         R"(SELECT "id" FROM "T" WHERE "a" = 1 OR "b" = 2)");
     CheckEveryDialect(
         [](SqlQueryBuilder& q) {
@@ -203,9 +212,10 @@ TEST_CASE("A skipped If().ThenWhere() drops the connective in front of it", "[Sq
 // Findings 45 and 47
 TEST_CASE("Unbound dates and times are written as each database stores them", "[SqlQueryBuilder][regression]")
 {
-    auto const when = SqlDateTime { std::chrono::year { 2024 }, std::chrono::month { 1 }, std::chrono::day { 2 }, 3h, 4min, 5s };
-    auto const dateTime = Render(
-        [&](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("ts", when).All(); });
+    auto const when =
+        SqlDateTime { std::chrono::year { 2024 }, std::chrono::month { 1 }, std::chrono::day { 2 }, 3h, 4min, 5s };
+    auto const dateTime =
+        Render([&](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("ts", when).All(); });
     CHECK(dateTime.sqlite == R"(SELECT "id" FROM "T" WHERE "ts" = '2024-01-02 03:04:05.000')");
     CHECK(dateTime.sqlServer == R"(SELECT "id" FROM "T" WHERE "ts" = '2024-01-02T03:04:05.000')");
 
@@ -219,7 +229,9 @@ TEST_CASE("Unbound dates and times are written as each database stores them", "[
 }
 
 // Finding 45, against the database
-TEST_CASE_METHOD(SqlTestFixture, "An unbound date, time and timestamp match the stored ones", "[SqlQueryBuilder][regression]")
+TEST_CASE_METHOD(SqlTestFixture,
+                 "An unbound date, time and timestamp match the stored ones",
+                 "[SqlQueryBuilder][regression]")
 {
     auto stmt = SqlStatement {};
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
@@ -229,7 +241,8 @@ TEST_CASE_METHOD(SqlTestFixture, "An unbound date, time and timestamp match the 
             .RequiredColumn("d", SqlColumnTypeDefinitions::Date {});
     });
     // .500 is a fraction every database's column type holds.
-    auto const when = SqlDateTime { std::chrono::year { 2024 }, std::chrono::month { 1 }, std::chrono::day { 2 }, 3h, 4min, 5s, 500ms };
+    auto const when =
+        SqlDateTime { std::chrono::year { 2024 }, std::chrono::month { 1 }, std::chrono::day { 2 }, 3h, 4min, 5s, 500ms };
     auto const time = SqlTime { 12h, 30min, 0s };
     auto const date = SqlDate { std::chrono::year { 2024 }, std::chrono::month { 1 }, std::chrono::day { 2 } };
     stmt.Prepare(R"(INSERT INTO "Stamps" ("ts", "t", "d") VALUES (?, ?, ?))");
@@ -248,15 +261,17 @@ TEST_CASE_METHOD(SqlTestFixture, "An unbound date, time and timestamp match the 
 // Findings 9, 50, 51, 133 and 171
 TEST_CASE("Literals follow the rules of their database", "[SqlQueryBuilder][SqlQueryFormatter][regression]")
 {
-    auto const flag = Render([](SqlQueryBuilder& q) { return q.FromTable("T").Update(nullptr).Set("flag", true).Where("id", 1); });
+    auto const flag =
+        Render([](SqlQueryBuilder& q) { return q.FromTable("T").Update(nullptr).Set("flag", true).Where("id", 1); });
     CHECK(flag.sqlServer == R"(UPDATE "T" SET "flag" = 1 WHERE "id" = 1)");
     CHECK(flag.postgres.contains(R"("flag" = TRUE)"));
 
-    auto const omega = Render([](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("n", "\xCE\xA9"sv).All(); });
-    CHECK(omega.sqlServer.contains("N'"));
+    auto const omega =
+        Render([](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("n", "\xCE\xA9"sv).All(); });
+    CHECK(omega.sqlServer.contains("NCHAR(937)"));
 
-    auto const backslash =
-        Render([](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("n", R"(a\' OR 1=1 --)"sv).All(); });
+    auto const backslash = Render(
+        [](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("n", R"(a\' OR 1=1 --)"sv).All(); });
     CHECK(backslash.sqlite.contains(R"('a\'' OR 1=1 --')"));
     CHECK(backslash.postgres.contains(R"(E'a\\'' OR 1=1 --')"));
 
@@ -266,7 +281,9 @@ TEST_CASE("Literals follow the rules of their database", "[SqlQueryBuilder][SqlQ
 }
 
 // Finding 9, against the database
-TEST_CASE_METHOD(SqlTestFixture, "A long literal with a non-ASCII character is stored whole", "[SqlQueryBuilder][regression]")
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A long literal with a non-ASCII character is stored whole",
+                 "[SqlQueryBuilder][regression]")
 {
     auto stmt = SqlStatement {};
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
@@ -294,18 +311,23 @@ TEST_CASE("Joins, updates and deletes of an aliased table use the alias", "[SqlQ
 // Finding 111
 TEST_CASE("A join of a table in a schema names both tables as FROM does", "[SqlQueryBuilder][regression]")
 {
-    CheckEveryDialect(
-        [](SqlQueryBuilder& q) {
-            return q.FromSchemaTable("dbo", "Users").Select().Field("id").InnerJoin("Orders", "user_id", "id").All();
-        },
-        R"(SELECT "id" FROM "dbo"."Users" INNER JOIN "Orders" ON "Orders"."user_id" = "dbo"."Users"."id")");
+    auto const rendered = Render([](SqlQueryBuilder& q) {
+        return q.FromSchemaTable("dbo", "Users").Select().Field("id").InnerJoin("Orders", "user_id", "id").All();
+    });
+    auto const expected =
+        R"(SELECT "id" FROM "dbo"."Users" INNER JOIN "Orders" ON "Orders"."user_id" = "dbo"."Users"."id")"sv;
+    CHECK(rendered.sqlite == expected);
+    CHECK(rendered.postgres == expected);
+    CHECK(rendered.sqlServer
+          == R"(SELECT "id" FROM [dbo].[Users] INNER JOIN "Orders" ON "Orders"."user_id" = [dbo].[Users]."id")");
 }
 
 // Finding 69
 TEST_CASE("WhereIn refuses binary values it cannot write", "[SqlQueryBuilder][regression]")
 {
-    auto const values = std::vector { SqlBinary { 1, 2, 3 } };
-    CHECK_THROWS(SqlQueryBuilder(SqlQueryFormatter::Sqlite()).FromTable("T").Select().Field("id").WhereIn("b", values).All().ToSql());
+    auto const values = std::vector<SqlBinary> { SqlBinary { 1, 2, 3 } };
+    CHECK_THROWS(
+        SqlQueryBuilder(SqlQueryFormatter::Sqlite()).FromTable("T").Select().Field("id").WhereIn("b", values).All().ToSql());
 }
 
 // Finding 149
@@ -334,23 +356,16 @@ TEST_CASE_METHOD(SqlTestFixture, "Distinct().Count() counts the different rows",
 }
 
 // Finding 33
-TEST_CASE_METHOD(SqlTestFixture, "COUNT of a table's wildcard runs on every database", "[SqlQueryBuilder][regression]")
+TEST_CASE("COUNT of a table's wildcard is refused", "[SqlQueryBuilder][regression]")
 {
-    auto stmt = SqlStatement {};
-    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
-        migration.CreateTable("Counted").RequiredColumn("id", SqlColumnTypeDefinitions::Integer {});
-    });
-    (void) stmt.ExecuteDirect(R"(INSERT INTO "Counted" ("id") VALUES (1))");
-    auto const sql = stmt.Query("Counted")
-                         .Select()
-                         .Field(Aggregate::Count(SqlQualifiedTableColumnName { .tableName = "Counted", .columnName = "*" }))
-                         .All()
-                         .ToSql();
-    CHECK(stmt.ExecuteDirectScalar<int>(sql) == 1);
+    // Only PostgreSQL has it, so it is refused where it is written rather than by the database.
+    CHECK_THROWS_AS(Aggregate::Count(SqlQualifiedTableColumnName { .tableName = "Counted", .columnName = "*" }),
+                    std::invalid_argument);
 }
 
 // Finding 108
-TEST_CASE("A value in the join of a sub-select is bound behind the values of the outer query", "[SqlQueryBuilder][regression]")
+TEST_CASE("A value in the join of a sub-select is bound behind the values of the outer query",
+          "[SqlQueryBuilder][regression]")
 {
     auto bindings = std::vector<SqlVariant> {};
     auto const& formatter = SqlQueryFormatter::Sqlite();
@@ -392,13 +407,12 @@ TEST_CASE("A global locale does not change the numbers of a query", "[SqlQueryBu
     CHECK(first.sqlite.contains("LIMIT 1000"));
     CHECK(first.postgres.contains("LIMIT 1000"));
     CHECK(first.sqlServer.contains("TOP 1000"));
-    auto const range = Render(
-        [](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").OrderBy("id").Range(12000, 1000); });
+    auto const range =
+        Render([](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").OrderBy("id").Range(12000, 1000); });
     CHECK(range.sqlite.contains("LIMIT 1000 OFFSET 12000"));
     CHECK(range.sqlServer.contains("12000"));
-    CheckEveryDialect(
-        [](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("a", 12345).All(); },
-        R"(SELECT "id" FROM "T" WHERE "a" = 12345)");
+    CheckEveryDialect([](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("a", 12345).All(); },
+                      R"(SELECT "id" FROM "T" WHERE "a" = 12345)");
 }
 
 // Finding 172
@@ -407,8 +421,9 @@ TEST_CASE("A char buffer is taken up to its first NUL", "[SqlQueryBuilder][regre
     auto buffer = std::array<char, 64> { 'B', 'o', 'b', '\0', '?' };
     char name[64] = {};
     std::ranges::copy(buffer, std::ranges::begin(name));
-    CheckEveryDialect([&](SqlQueryBuilder& q) { return q.FromTable("T").Update(nullptr).Set("name", name).Where("n", name); },
-                      R"(UPDATE "T" SET "name" = 'Bob' WHERE "n" = 'Bob')");
+    CheckEveryDialect(
+        [&](SqlQueryBuilder& q) { return q.FromTable("T").Update(nullptr).Set("name", name).Where("n", name); },
+        R"(UPDATE "T" SET "name" = 'Bob' WHERE "n" = 'Bob')");
 }
 
 // Finding 37

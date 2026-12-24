@@ -608,9 +608,11 @@ namespace
             if (result.stopped)
             {
                 PostLogLine(runner, QStringLiteral("-- Cancelled."), LogLevel::Warning);
-                return { .ok = false,
-                         .summary = QStringLiteral("Rollback cancelled after %1 migration(s).")
-                                        .arg(result.revertedTimestamps.size()) };
+                return {
+                    .ok = false,
+                    .summary =
+                        QStringLiteral("Rollback cancelled after %1 migration(s).").arg(result.revertedTimestamps.size())
+                };
             }
 
             if (!result.failedAt.has_value())
@@ -706,7 +708,7 @@ void MigrationRunner::dryRunUpTo(QString const& targetTimestamp)
         {
             PostLogLine(runner,
                         !targetTs ? QStringLiteral("No pending migrations to dry-run.")
-                                      : QStringLiteral("No pending migrations up to %1.").arg(targetLabel),
+                                  : QStringLiteral("No pending migrations up to %1.").arg(targetLabel),
                         LogLevel::Warning);
             PostFinished(runner, true, QStringLiteral("Dry-run produced 0 migrations."));
             return;
@@ -767,7 +769,7 @@ void MigrationRunner::applyUpTo(QString const& targetTimestamp)
             {
                 PostLogLine(runner,
                             !targetTs ? QStringLiteral("No pending migrations to apply.")
-                                          : QStringLiteral("No pending migrations up to %1.").arg(targetLabel),
+                                      : QStringLiteral("No pending migrations up to %1.").arg(targetLabel),
                             LogLevel::Warning);
                 return ApplyOutcome { .ok = true, .summary = QStringLiteral("Applied 0 migrations.") };
             }

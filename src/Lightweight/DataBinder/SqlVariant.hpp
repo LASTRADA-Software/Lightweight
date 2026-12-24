@@ -113,7 +113,7 @@ struct SqlVariant
     template <typename Char, std::size_t TextSize>
     [[nodiscard]] static constexpr std::size_t LengthOfArray(Char const (&text)[TextSize]) noexcept
     {
-        return (std::min)(std::basic_string_view<Char> { text, TextSize }.find(Char {}), TextSize);
+        return (std::min) (std::basic_string_view<Char> { text, TextSize }.find(Char {}), TextSize);
     }
 
     /// @brief Construct a new SqlVariant from a SqlFixedString.

@@ -837,7 +837,7 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
         {
         }
 
-        std::vector<Driver::Odbc::RowStatus> status;  //!< one status per parameter set
+        std::vector<Driver::Odbc::RowStatus> status; //!< one status per parameter set
         Driver::Odbc::ProcessedCount processedCount; //!< the parameter sets the driver processed
     };
     /// Native-batch execute check: tolerates @c SQL_NO_DATA, and throws when a parameter set was rejected (a driver
