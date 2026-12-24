@@ -187,15 +187,15 @@ TEST_CASE_METHOD(SqlTestFixture,
     dm.Create(order);
 
     auto loaded = dm.QuerySingle<RegressionAccount>(5).value();
-    REQUIRE(loaded.orders.Count() == 1);
+    REQUIRE(loaded.orders.Count().value() == 1);
     CHECK(loaded.orders.At(0).rank == 77);
     CHECK(loaded.orders.At(0).account.Value() == 5);
 
     dm.LoadRelations(loaded);
-    REQUIRE(loaded.orders.Count() == 1);
+    REQUIRE(loaded.orders.Count().value() == 1);
     dm.Delete(order);
     dm.LoadRelations(loaded);
-    CHECK(loaded.orders.Count() == 0);
+    CHECK(loaded.orders.Count().value() == 0);
 }
 
 // Finding 27
@@ -424,7 +424,7 @@ TEST_CASE_METHOD(SqlTestFixture, "LoadRelations uses the first key member", "[Da
     owner.id = 1;
     owner.tenant = 2;
     dm.LoadRelations(owner);
-    CHECK(owner.orders.Count() == 2);
+    CHECK(owner.orders.Count().value() == 2);
 }
 
 struct RegressionTextOrder;
@@ -473,7 +473,7 @@ TEST_CASE_METHOD(SqlTestFixture,
     (void) stmt.ExecuteDirect(R"(INSERT INTO "RegressionTextOrder" VALUES (1, 'abc'))");
     auto owners = dm.Query<RegressionTextOwner>().With<Member(RegressionTextOwner::orders)>().All();
     REQUIRE(owners.size() == 1);
-    CHECK(owners.front().orders.Count() == 1);
+    CHECK(owners.front().orders.Count().value() == 1);
 }
 
 // NOLINTEND(bugprone-unchecked-optional-access)

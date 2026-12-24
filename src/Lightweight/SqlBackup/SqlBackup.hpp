@@ -352,11 +352,13 @@ class ErrorTrackingProgressManager: public ProgressManager
         _errorCount.store(other.ErrorCount(), std::memory_order_relaxed);
         return *this;
     }
+    /// Takes the count over.
     ErrorTrackingProgressManager(ErrorTrackingProgressManager&& other) noexcept:
         ProgressManager(static_cast<ProgressManager&&>(other)),
         _errorCount { other._errorCount.load(std::memory_order_relaxed) }
     {
     }
+    /// Takes the count over.
     ErrorTrackingProgressManager& operator=(ErrorTrackingProgressManager&& other) noexcept
     {
         return *this = std::as_const(other);
