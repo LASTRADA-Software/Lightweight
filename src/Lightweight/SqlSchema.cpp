@@ -2807,6 +2807,22 @@ std::vector<ForeignKeyConstraint> AllForeignKeysFrom(SqlStatement& stmt, FullyQu
     return AllForeignKeys(stmt, FullyQualifiedTableName {}, table);
 }
 
+namespace
+{
+    /// @param key A foreign key of a table.
+    /// @param columns The columns of the plan for that table.
+    /// @return Whether one of them declares the key.
+    bool IsDeclaredAtColumn(ForeignKeyConstraint const& key, std::vector<SqlColumnDeclaration> const& columns)
+    {
+        return key.foreignKey.columns.size() == 1 && std::ranges::any_of(columns, [&](SqlColumnDeclaration const& column) {
+                   return column.name == key.foreignKey.columns.front() && column.foreignKey
+                          && column.foreignKey->tableName == key.primaryKey.table.table
+                          && column.foreignKey->schemaName == key.primaryKey.table.schema
+                          && std::ranges::equal(key.primaryKey.columns, std::array { column.foreignKey->columnName });
+               });
+    }
+} // namespace
+
 SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
 {
     auto plan = SqlCreateTablePlan {};
@@ -2871,14 +2887,7 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
     for (auto const& fk: tableDescription.foreignKeys)
     {
         // A key of one column is declared at its column above; listing it here too would create it twice.
-        auto const declaredAtColumn =
-            fk.foreignKey.columns.size() == 1 && std::ranges::any_of(plan.columns, [&](SqlColumnDeclaration const& column) {
-                return column.name == fk.foreignKey.columns.front() && column.foreignKey
-                       && column.foreignKey->tableName == fk.primaryKey.table.table
-                       && column.foreignKey->schemaName == fk.primaryKey.table.schema
-                       && std::ranges::equal(fk.primaryKey.columns, std::array { column.foreignKey->columnName });
-            });
-        if (declaredAtColumn)
+        if (IsDeclaredAtColumn(fk, plan.columns))
             continue;
         plan.foreignKeys.emplace_back(SqlCompositeForeignKeyConstraint {
             .columns = fk.foreignKey.columns,

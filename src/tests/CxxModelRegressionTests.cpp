@@ -182,8 +182,8 @@ TEST_CASE("A decimal of any precision is a type that compiles", "[CxxModelPrinte
     CHECK(typeOf({ .precision = 19, .scale = 4 }) == "Light::SqlNumeric<19, 4>");
     CHECK(typeOf({ .precision = 20, .scale = 4 }) == "Light::SqlDynamicNumeric");
     CHECK(typeOf({ .precision = 0, .scale = 0 }) == "Light::SqlDynamicNumeric");
-    STATIC_CHECK(Lightweight::FieldElementType<Lightweight::SqlDynamicNumeric>);
-    STATIC_CHECK(Lightweight::FieldElementType<Lightweight::SqlTrimmedWideFixedString<1>>); // finding 36
+    STATIC_CHECK(Lightweight::detail::FieldElementType<Lightweight::SqlDynamicNumeric>);
+    STATIC_CHECK(Lightweight::detail::FieldElementType<Lightweight::SqlTrimmedWideFixedString<1>>); // finding 36
     CHECK(CxxModelPrinter::MakeDecimalPrecisionNote({ .name = "x", .type = Decimal {}, .isNullable = false })
               .contains("DECIMAL without a precision"));
 }

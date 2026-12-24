@@ -6070,11 +6070,11 @@ std::vector<TypedSeedColumn> TypedSeedColumns()
         { .name = "Moment",
           .type = Time {},
           .value = SqlVariant { SqlTime { 13h, 45min, 30s, 123456us } },
-          .sqliteRepresentation = "text:'13:45:30.123456'" },
+          .sqliteRepresentation = "text:'13:45:30'" },
         { .name = "Stamp",
           .type = DateTime {},
           .value = SqlVariant { SqlDateTime { 2024y, February, 29d, 13h, 45min, 30s, 123456700ns } },
-          .sqliteRepresentation = "text:'2024-02-29T13:45:30.123'" },
+          .sqliteRepresentation = "text:'2024-02-29 13:45:30.123'" },
         { .name = "Price",
           .type = Decimal { .precision = 10, .scale = 4 },
           .value = SqlVariant { SqlDynamicNumeric { .unscaledValue = -403399, .precision = 10, .scale = 4 } },
@@ -6225,8 +6225,8 @@ TEST_CASE("ToBoundSql binds a GUID, date, time and timestamp as their literal te
     };
     CHECK(boundText(0) == u"0F8FAD5B-D9CB-469F-A165-70867728950E");
     CHECK(boundText(1) == u"2024-02-29");
-    CHECK(boundText(2) == u"13:45:30.123456");
-    CHECK(boundText(3) == u"2024-02-29T13:45:30.123");
+    CHECK(boundText(2) == u"13:45:30");
+    CHECK(boundText(3) == u"2024-02-29 13:45:30.123");
     CHECK(boundText(8) == u"0F8FAD5B-D9CB-469F-A165-70867728950E");
 
     // Exact decimals, binary values and bool keep their native binding.

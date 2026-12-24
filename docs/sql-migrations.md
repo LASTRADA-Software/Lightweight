@@ -394,7 +394,7 @@ plan.RawSql("ALTER TABLE users ADD CONSTRAINT check_age CHECK (age >= 0)");
 | `NChar(n)` | NCHAR(n) | Fixed-length Unicode string |
 | `NVarchar(n)` | NVARCHAR(n) | Variable-length Unicode string |
 | `Text()` | TEXT | Large text |
-| `DateTime()` | DATETIME (SQLite), DATETIME2 (SQL Server), TIMESTAMP (PostgreSQL) | Date and time |
+| `DateTime()` | DATETIME (SQLite, SQL Server), TIMESTAMP (PostgreSQL) | Date and time |
 | `Timestamp { .fractionDigits, .withTimeZone }` | DATETIME2/DATETIMEOFFSET, TIMESTAMP/TIMESTAMPTZ | Date and time with the given digits of a second, optionally with a UTC offset |
 | `Date()` | DATE | Date only |
 | `Time()` | TIME | Time only |
@@ -420,10 +420,11 @@ plan.CreateTable("example")
     .Column("created_at", DateTime());
 ```
 
-> **`DATETIME` columns on SQL Server.** `DateTime()` and a `SqlDateTime` field made a `DATETIME` column before the
-> fixes for issue #734. Such a column rounds to 1/300 of a second, so a value compared with it (`Where(..., "=", at)`,
-> or a key of `Update()` and `Delete()`) usually matches no row. Existing columns are left as they are; change them
-> with `.AlterColumn("created_at", DateTime(), SqlNullable::Null)` in a new migration.
+> **`DATETIME` columns on SQL Server.** `DateTime()` makes a `DATETIME` column, which rounds to 1/300 of a second, so a
+> `SqlDateTime` compared with it (`Where(..., "=", at)`, or a key of `Update()` and `Delete()`) usually matches no row.
+> Use `Timestamp {}` for such columns. A `SqlDateTime` field makes one since the fixes for issue #734 and made a
+> `DATETIME` column before. Existing columns are left as they are; change them with
+> `.AlterColumn("created_at", Timestamp {}, SqlNullable::Null)` in a new migration.
 
 ## Migration Manager API
 

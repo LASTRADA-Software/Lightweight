@@ -511,9 +511,11 @@ TEST_CASE("MakeColumnTypeFromMssqlSysType maps identifier and temporal types", "
     CHECK(std::holds_alternative<Timestamp>(Map("datetime2", 8)));
     CHECK(Map("smalldatetime", 4) == SqlColumnTypeDefinition { DateTime {} });
     CHECK(std::get<Timestamp>(Map("datetimeoffset", 10)).withTimeZone);
-    // timestamp/rowversion are 8-byte binary stamps.
-    CHECK(Map("timestamp", 8) == SqlColumnTypeDefinition { VarBinary { .size = 8 } });
-    CHECK(Map("rowversion", 8) == SqlColumnTypeDefinition { VarBinary { .size = 8 } });
+    // timestamp/rowversion are 8-byte binary stamps, which the server writes itself.
+    auto rowVersion = VarBinary { .size = 8 };
+    rowVersion.rowVersion = true;
+    CHECK(Map("timestamp", 8) == SqlColumnTypeDefinition { rowVersion });
+    CHECK(Map("rowversion", 8) == SqlColumnTypeDefinition { rowVersion });
 }
 
 // ================================================================================================
@@ -1341,4 +1343,39 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlSchema reads a SQLite column default as the
     CHECK(defaultOf("stamp") == "datetime('now')");
     CHECK(defaultOf("none").empty());
     (void) stmt.ExecuteDirect(R"(DROP TABLE "SnDefaults")");
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlSchema: ReadAllTables and ReadTable describe the size of a column alike (#734.46)",
+                 "[SqlSchema]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](auto& migration) {
+        migration.CreateTable("SizedColumns")
+            .PrimaryKey("id", SqlColumnTypeDefinitions::Integer {})
+            .RequiredColumn("name", SqlColumnTypeDefinitions::Varchar { .size = 37 })
+            .RequiredColumn("price", SqlColumnTypeDefinitions::Decimal { .precision = 12, .scale = 3 });
+    });
+
+    auto const tables = SqlSchema::ReadAllTables(stmt, stmt.Connection().DatabaseName(), "");
+    auto const batched = std::ranges::find(tables, std::string { "SizedColumns" }, &SqlSchema::Table::name);
+    REQUIRE(batched != tables.end());
+    REQUIRE(batched->columns.size() == 3);
+    CHECK(batched->columns[1].size == 37);
+    // The SQLite ODBC driver tells the two numbers in the other order.
+    if (stmt.Connection().ServerType() != SqlServerType::SQLITE)
+    {
+        CHECK(batched->columns[2].size == 12);
+        CHECK(batched->columns[2].decimalDigits == 3);
+    }
+
+    auto const single = SqlSchema::ReadTable(stmt, { .catalog = {}, .schema = {}, .table = "SizedColumns" });
+    REQUIRE(single.has_value());
+    REQUIRE(single->columns.size() == batched->columns.size());
+    for (auto const& [one, other]: std::views::zip(single->columns, batched->columns))
+    {
+        CAPTURE(one.name);
+        CHECK(one.size == other.size);
+        CHECK(one.decimalDigits == other.decimalDigits);
+    }
 }

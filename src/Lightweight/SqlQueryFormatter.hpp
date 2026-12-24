@@ -892,13 +892,14 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
         return false;
     }
 
-    /// @brief Returns a query for the number of open transactions of the session.
+    /// @brief Returns a query that tells whether the server rolled the whole transaction back because of an error.
     ///
-    /// Asked after a statement failed inside a transaction, on a server that may then have rolled the whole
-    /// transaction back while the driver still believes it open.
+    /// Asked after a statement failed inside a transaction. The driver may not know: that of SQL Server begins the
+    /// next transaction by itself, so that the connection looks as if nothing had happened.
     ///
-    /// @return The query; empty for a server that never ends a transaction without telling the driver.
-    [[nodiscard]] virtual std::string_view OpenTransactionCountQuery() const noexcept
+    /// @param error The error of the statement.
+    /// @return A query for one integer, which is not 0 if the transaction is lost; empty where @p error never ends one.
+    [[nodiscard]] virtual std::string_view LostTransactionQuery(SqlErrorInfo const& /*error*/) const noexcept
     {
         return {};
     }

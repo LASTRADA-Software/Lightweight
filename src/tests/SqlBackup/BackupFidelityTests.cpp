@@ -123,7 +123,8 @@ TEST_CASE("The default of a column is written the way the target database does",
     CHECK(TranslateColumnDefault(sqlite, Varchar { 10 }, "'x'::character varying") == "'x'");
     CHECK(TranslateColumnDefault(sqlServer, Varchar { 10 }, "'it''s :: (x)'::character varying") == "'it''s :: (x)'");
     CHECK(TranslateColumnDefault(sqlServer, NVarchar { 10 }, "'ä'::text") == "N'ä'");
-    CHECK(TranslateColumnDefault(postgres, NVarchar { 10 }, "(N'ä')") == "'ä'");
+    CHECK(TranslateColumnDefault(postgres, NVarchar { 10 }, "(N'ä')") == "N'ä'"); // standard SQL, which it reads
+    CHECK(TranslateColumnDefault(sqlite, NVarchar { 10 }, "(N'ä')") == "'ä'");
     CHECK(TranslateColumnDefault(postgres, Integer {}, "((5))") == "5");
     CHECK(TranslateColumnDefault(postgres, Integer {}, "(-1)") == "-1");
 
@@ -191,9 +192,9 @@ TEST_CASE("Tables of the PostgreSQL schema public go into dbo of SQL Server", "[
     auto tables = std::map<std::string, SqlBackup::TableInfo> { { "public.a", table("public", "a") },
                                                                 { "sales.a", table("sales", "a") } };
     tables.at("sales.a").foreignKeys.push_back(SqlSchema::ForeignKeyConstraint {
-        .name = "fk",
         .foreignKey = { .table = { .catalog = {}, .schema = "sales", .table = "a" }, .columns = { "x" } },
-        .primaryKey = { .table = { .catalog = {}, .schema = "public", .table = "a" }, .columns = { "id" } } });
+        .primaryKey = { .table = { .catalog = {}, .schema = "public", .table = "a" }, .columns = { "id" } },
+        .name = "fk" });
     REQUIRE(
         SqlBackup::detail::AdaptTablesToTarget(tables, SqlServerType::POSTGRESQL, SqlQueryFormatter::SqlServer(), progress)
             .has_value());

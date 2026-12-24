@@ -117,12 +117,14 @@ bool detail::IsValidUtf8(std::string_view text) noexcept
         Sequence { .firstLead = 0xF1, .lastLead = 0xF3, .secondMin = 0x80, .secondMax = 0xBF, .length = 4 },
         Sequence { .firstLead = 0xF4, .lastLead = 0xF4, .secondMin = 0x80, .secondMax = 0x8F, .length = 4 },
     };
+    // The iterator of a std::array is a pointer in some standard libraries only.
+    auto const sequences = std::span { Sequences };
     while (!text.empty())
     {
         auto const lead = static_cast<unsigned char>(text.front());
         auto const sequence =
-            std::ranges::find_if(Sequences, [lead](Sequence const& s) { return s.firstLead <= lead && lead <= s.lastLead; });
-        if (sequence == Sequences.end() || text.size() < sequence->length)
+            std::ranges::find_if(sequences, [lead](Sequence const& s) { return s.firstLead <= lead && lead <= s.lastLead; });
+        if (sequence == sequences.end() || text.size() < sequence->length)
             return false;
         if (sequence->length > 1)
         {

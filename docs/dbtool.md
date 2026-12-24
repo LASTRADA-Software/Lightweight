@@ -1403,7 +1403,7 @@ The release that fixes the findings of issue #732 changes the SQL of these steps
 The release that fixes the findings of issue #734 changes the SQL of these steps:
 
 - on SQL Server, dropping and altering columns, which now takes the default and the indexes of the column off
-  first and puts them back; `DateTime()` columns, which are `DATETIME2` now; `VARCHAR(4001)` to `VARCHAR(8000)`,
+  first and puts them back; columns made from `SqlDateTime` fields, which are `DATETIME2` now; `VARCHAR(4001)` to `VARCHAR(8000)`,
   which was `VARCHAR(MAX)`; and text that is not plain ASCII;
 - on PostgreSQL, altering the type of a column, which now converts text to numbers;
 - on SQLite, dropping a column, and date and time literals in `Insert`, `Update` and `Delete`;

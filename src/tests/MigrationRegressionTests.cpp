@@ -594,8 +594,8 @@ TEST_CASE_METHOD(MigrationRegressionFixture, "SQL Server puts back an index as i
     if (Server() != SqlServerType::MICROSOFT_SQL)
         SKIP("the other databases keep the index of a column whose type changes");
     Execute("CREATE TABLE ix (id INT NOT NULL PRIMARY KEY, a VARCHAR(10), b INT, CONSTRAINT uq_a UNIQUE (a, id))");
-    Execute(
-        "CREATE UNIQUE INDEX ix_a ON ix (a DESC, id) INCLUDE (b) WHERE b > 0 WITH (IGNORE_DUP_KEY = ON, FILLFACTOR = 70)");
+    Execute("CREATE UNIQUE INDEX ix_a ON ix (a DESC, id) INCLUDE (b) WITH (IGNORE_DUP_KEY = ON, FILLFACTOR = 70)");
+    Execute("CREATE INDEX ix_filtered ON ix (a) WHERE b > 0");
     Execute("CREATE INDEX ix_off ON ix (a)");
     Execute("ALTER INDEX ix_off ON ix DISABLE");
     auto const alter = Migration<20260101000001>("alter", [](SqlMigrationQueryBuilder& plan) {
@@ -603,7 +603,10 @@ TEST_CASE_METHOD(MigrationRegressionFixture, "SQL Server puts back an index as i
     });
     REQUIRE(Manager().ApplyPendingMigrations() == 1);
     CHECK(Scalar("SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('ix') AND name = 'ix_a' AND is_unique = 1 "
-                 "AND ignore_dup_key = 1 AND fill_factor = 70 AND filter_definition = '([b]>(0))'")
+                 "AND ignore_dup_key = 1 AND fill_factor = 70")
+          == 1);
+    CHECK(Scalar("SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('ix') AND name = 'ix_filtered' "
+                 "AND filter_definition = '([b]>(0))'")
           == 1);
     CHECK(Scalar("SELECT COUNT(*) FROM sys.index_columns AS c JOIN sys.indexes AS i ON i.object_id = c.object_id "
                  "AND i.index_id = c.index_id WHERE i.object_id = OBJECT_ID('ix') AND i.name = 'ix_a' "
@@ -705,7 +708,7 @@ TEST_CASE_METHOD(MigrationRegressionFixture,
 {
     using namespace std::chrono;
     using namespace std::chrono_literals;
-    auto const at = SqlDateTime { 2024y / February / 29d, SqlTime { 1h, 2min, 3s, 120ms } };
+    auto const at = SqlDateTime { 2024y / February / 29d, hh_mm_ss<nanoseconds> { 1h + 2min + 3s + 120ms } };
     auto const time = SqlTime { 1h, 2min, 3s };
     auto const migration = Migration<20260101000001>("seed", [&](SqlMigrationQueryBuilder& plan) {
         plan.CreateTable("Seeded")
@@ -775,9 +778,9 @@ TEST_CASE("A plan made from a table keeps its schema and that of its keys", "[Sq
                       SqlSchema::Column { .name = "c", .type = Integer {} } };
     table.primaryKeys = { "id" };
     table.foreignKeys = { SqlSchema::ForeignKeyConstraint {
-        .name = "fk",
         .foreignKey = { .table = { .catalog = {}, .schema = "Sales", .table = "Orders" }, .columns = { "c" } },
-        .primaryKey = { .table = { .catalog = {}, .schema = "Core", .table = "Customer" }, .columns = { "id" } } } };
+        .primaryKey = { .table = { .catalog = {}, .schema = "Core", .table = "Customer" }, .columns = { "id" } },
+        .name = "fk" } };
     auto const sql = Joined(ToSql(SqlQueryFormatter::PostgrSQL(), SqlMigrationPlanElement { MakeCreateTablePlan(table) }));
     CAPTURE(sql);
     CHECK(sql.contains(R"("Sales"."Orders")"));

@@ -775,21 +775,15 @@ void SqlConnection::NoteFailedStatement(SqlErrorInfo const& error) noexcept
         return;
     // Not QueryFormatter(): a server type without a formatter (MySQL, an unrecognised one) has none.
     auto const* const formatter = SqlQueryFormatter::Get(m_serverType);
-    auto const query = formatter ? formatter->OpenTransactionCountQuery() : std::string_view {};
+    auto const query = formatter ? formatter->LostTransactionQuery(error) : std::string_view {};
     if (query.empty() || !TransactionActive())
         return;
 
     try
     {
-        // The victim of a deadlock has lost its transaction, whatever can be asked of the connection.
-        auto lost = error.sqlState == "40001";
-        if (!lost)
-        {
-            // Not while asking: a failure of this query is no reason to ask again.
-            m_data->transactionHasWork = false;
-            lost = SqlStatement { *this }.ExecuteDirectScalar<int>(query) == 0;
-        }
-        if (lost)
+        // Not while asking: a failure of this query is no reason to ask again.
+        m_data->transactionHasWork = false;
+        if (SqlStatement { *this }.ExecuteDirectScalar<int>(query).value_or(0) != 0)
             m_data->transactionLostBy = error;
     }
     catch (std::exception const& failure)

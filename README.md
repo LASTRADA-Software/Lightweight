@@ -449,8 +449,8 @@ cmake --build build && ./build/src/examples/example
 A few properties of the generated records follow from the schema:
 
 - A single-column primary key that the database counts up is `PrimaryKey::ServerSideAutoIncrement`. Another integer or
-  GUID key is `PrimaryKey::AutoAssign`, and any other key `PrimaryKey::Manual`. The `PrimaryKeyAssignment` setting
-  overrides that.
+  GUID key is `PrimaryKey::AutoAssign`, and any other key `PrimaryKey::Manual`. Setting `PrimaryKeyAssignment` to
+  `ClientSide` or `Manual` overrides that.
 - Of tables with the same name in several schemas, the one in the connection's default schema keeps the name. The
   records of the others are called `<schema>_<table>`, and the report lists them. A record for a table outside the
   default schema names the schema in its `TableName`.

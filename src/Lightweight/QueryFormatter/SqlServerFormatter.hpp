@@ -9,6 +9,7 @@
 #include <reflection-cpp/reflection.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <format>
 #include <ranges>
@@ -126,7 +127,7 @@ class SqlServerQueryFormatter final: public SQLiteQueryFormatter
                "UNION ALL SELECT i.object_id, CONCAT('the index \"', i.name, '\" is archived without its INCLUDE columns') "
                "FROM sys.indexes AS i WHERE i.type IN (1, 2) AND EXISTS (SELECT 1 FROM sys.index_columns AS ic "
                "WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1) "
-               "UNION ALL SELECT object_id, CONCAT('the ', LOWER(type_desc), ' index \"', name, "
+               "UNION ALL SELECT object_id, CONCAT('the ', LOWER(type_desc) COLLATE DATABASE_DEFAULT, ' index \"', name, "
                "'\" is not archived as such') FROM sys.indexes WHERE type NOT IN (0, 1, 2) "
                "UNION ALL SELECT object_id, CONCAT('the column \"', name, '\" has the type time(', scale, "
                "'), which is archived without its precision') FROM sys.columns "
@@ -553,10 +554,25 @@ END;)",
         return QuoteBracketIdentifiers(schema, table);
     }
 
-    /// SQL Server rolls a transaction back by itself, e.g. after an error with @c XACT_ABORT @c ON.
-    [[nodiscard]] std::string_view OpenTransactionCountQuery() const noexcept override
+    /// SQL Server rolls a transaction back by itself: that of a deadlock victim, after a text that is no number, date
+    /// or GUID, and with @c XACT_ABORT @c ON after any error. `@@TRANCOUNT` does not tell, as the driver has begun the
+    /// next transaction by the time it is asked.
+    [[nodiscard]] std::string_view LostTransactionQuery(SqlErrorInfo const& error) const noexcept override
     {
-        return "SELECT @@TRANCOUNT;";
+        // Conversions to a date, a number and a GUID, a deadlock, and a conflict of snapshots.
+        constexpr auto AlwaysLost = std::array { 241, 245, 1205, 3960, 8169 };
+        // Raised by the procedures of the system and of the user, which end no transaction.
+        constexpr auto FirstProcedureError = 15000;
+        constexpr auto LastProcedureError = 15999;
+        constexpr auto FirstUserError = 50000;
+
+        auto const code = error.nativeErrorCode;
+        if (std::ranges::contains(AlwaysLost, code))
+            return "SELECT 1;";
+        // The driver's own errors never reached the server.
+        if (code == 0 || code >= FirstUserError || (code >= FirstProcedureError && code <= LastProcedureError))
+            return {};
+        return "SELECT @@OPTIONS & 16384;"; // XACT_ABORT
     }
 
     [[nodiscard]] std::string QueryLastInsertId(std::string_view /*tableName*/) const override
@@ -1032,8 +1048,8 @@ SELECT @drop{0} += N'ALTER TABLE ' + @table{0} + N' DROP CONSTRAINT ' + QUOTENAM
        @create{0} += N'ALTER TABLE ' + @table{0} + N' ADD CONSTRAINT ' + QUOTENAME(d.name) + N' DEFAULT ' + d.definition + N' FOR ' + QUOTENAME(c.name) + N';'
 FROM sys.default_constraints AS d JOIN sys.columns AS c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id
 WHERE c.object_id = OBJECT_ID(@table{0}) AND c.name = @column{0}{3};
-SELECT @drop{0} += ISNULL(STRING_AGG(x.dropping, N'') WITHIN GROUP (ORDER BY x.type DESC), N''),
-       @create{0} += ISNULL(STRING_AGG(x.creating, N'') WITHIN GROUP (ORDER BY x.type), N'')
+SELECT @drop{0} += ISNULL(STRING_AGG(CASE x.type WHEN 2 THEN x.dropping END, N''), N'') + ISNULL(MAX(CASE x.type WHEN 1 THEN x.dropping END), N''),
+       @create{0} += ISNULL(MAX(CASE x.type WHEN 1 THEN x.creating END), N'') + ISNULL(STRING_AGG(CASE x.type WHEN 2 THEN x.creating END, N''), N'')
 FROM (SELECT i.type,
              CASE i.is_unique_constraint WHEN 1 THEN N'ALTER TABLE ' + @table{0} + N' DROP CONSTRAINT ' + QUOTENAME(i.name)
                   ELSE N'DROP INDEX ' + QUOTENAME(i.name) + N' ON ' + @table{0} END + N';' AS dropping,

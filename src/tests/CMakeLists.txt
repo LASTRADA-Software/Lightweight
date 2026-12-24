@@ -487,6 +487,14 @@ add_test(NAME DbToolIntegrationTest
         ${LIGHTWEIGHT_TEST_ARGS_LIST}
 )
 
+# An output directory that cannot be created, here one below a file, is an error message and no crash.
+add_test(NAME Ddl2CppUncreatableOutputDirectoryTest
+    COMMAND ddl2cpp --connection-string "DRIVER=${SQLITE_DRIVER_NAME};Database=:memory:"
+        --output "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt/generated"
+)
+set_tests_properties(Ddl2CppUncreatableOutputDirectoryTest PROPERTIES
+    PASS_REGULAR_EXPRESSION "Cannot create the output directory")
+
 # Script-mode tests for the dbtool master key ring resolution (cmake/DbtoolKeyRing.cmake).
 add_test(NAME DbtoolKeyRingConfigTest
     COMMAND ${CMAKE_COMMAND} -P ${PROJECT_SOURCE_DIR}/cmake/tests/DbtoolKeyRingTest.cmake

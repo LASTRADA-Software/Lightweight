@@ -2244,6 +2244,37 @@ SqlResultCursor SqlStatement::ExecuteBatchSoft(FirstColumnBatch const& firstColu
     return SqlResultCursor { *this };
 }
 
+namespace detail
+{
+    /// Tells whether the values of a column of rows can be bound where they are. Narrow text the server needs as UTF-16
+    /// cannot.
+    /// @param rows The rows.
+    /// @param accessor Returns the value of the column in a row.
+    /// @param serverType The server.
+    /// @return Whether they can.
+    template <typename Row, typename Accessor>
+    [[nodiscard]] bool NarrowTextColumnBindsInPlace(std::span<Row const> rows,
+                                                    Accessor const& accessor,
+                                                    SqlServerType serverType)
+    {
+        using ValueType = std::remove_cvref_t<std::invoke_result_t<Accessor const&, Row const&>>;
+        if constexpr (SqlIsNarrowFixedStringColumn<ValueType>)
+        {
+            if (!NeedsWideBindingUnlessAscii(serverType))
+                return true;
+            return std::ranges::all_of(rows, [&](Row const& row) {
+                auto const& value = accessor(row);
+                if constexpr (IsSpecializationOf<std::optional, ValueType>)
+                    return !value || SqlDataBinder<typename ValueType::value_type>::BindsInPlace(*value, serverType);
+                else
+                    return SqlDataBinder<ValueType>::BindsInPlace(value, serverType);
+            });
+        }
+        else
+            return true;
+    }
+} // namespace detail
+
 template <std::ranges::contiguous_range Rows, typename... ColumnAccessors>
     requires(sizeof...(ColumnAccessors) >= 1
              && (std::invocable<ColumnAccessors const&, std::ranges::range_value_t<Rows> const&> && ...))
@@ -2312,28 +2343,10 @@ SqlResultCursor SqlStatement::ExecuteBatch(Rows const& rows, ColumnAccessors con
                 return true;
         };
 
-        // Neither can narrow text that the server needs as UTF-16.
-        [[maybe_unused]] auto const narrowTextBindsInPlace = [&](auto const& accessor) -> bool {
-            using ValueType = std::remove_cvref_t<decltype(accessor(rowData[0]))>;
-            if constexpr (SqlIsNarrowFixedStringColumn<ValueType>)
-            {
-                auto const serverType = m_connection->ServerType();
-                if (!detail::NeedsWideBindingUnlessAscii(serverType))
-                    return true;
-                return std::ranges::all_of(std::span { rowData, rowCount }, [&](RowElem const& row) {
-                    auto const& value = accessor(row);
-                    if constexpr (IsSpecializationOf<std::optional, ValueType>)
-                        return !value || SqlDataBinder<typename ValueType::value_type>::BindsInPlace(*value, serverType);
-                    else
-                        return SqlDataBinder<ValueType>::BindsInPlace(value, serverType);
-                });
-            }
-            else
-                return true;
-        };
-
         if (m_connection->SupportsNativeRowBatch() && rowStrideOk && narrowColumnsBindInPlace && bindsInPlace
-            && (numericColumnBindsInPlace(accessors) && ...) && (narrowTextBindsInPlace(accessors) && ...))
+            && (numericColumnBindsInPlace(accessors) && ...)
+            && (detail::NarrowTextColumnBindsInPlace(std::span { rowData, rowCount }, accessors, m_connection->ServerType())
+                && ...))
             return ExecuteBatchNativeRowWise(rows, accessors...);
     }
 

@@ -7,6 +7,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace Lightweight::Tools
 {
@@ -40,10 +41,12 @@ namespace
 
     [[nodiscard]] int ColumnsOf(std::uint32_t character)
     {
-        auto const range = std::ranges::find_if(CharacterWidths, [character](CharacterWidth const& candidate) {
+        // The iterator of a std::array is a pointer in some standard libraries only.
+        auto const widths = std::span { CharacterWidths };
+        auto const range = std::ranges::find_if(widths, [character](CharacterWidth const& candidate) {
             return candidate.first <= character && character <= candidate.last;
         });
-        return range != CharacterWidths.end() ? range->columns : 1;
+        return range != widths.end() ? range->columns : 1;
     }
 } // namespace
 

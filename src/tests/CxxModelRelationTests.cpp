@@ -489,7 +489,7 @@ TEST_CASE("CxxModelPrinter: emits HasMany with a forward declaration, not an inc
     // The child keeps its BelongsTo and does include the parent, as before.
     auto const bookHeader = printer.HeaderFileForTheTable("Models", "book");
     INFO("book.hpp:\n" << bookHeader);
-    CHECK(bookHeader.contains("Light::BelongsTo<&author::id"));
+    CHECK(bookHeader.contains("Light::BelongsTo<&::Models::author::id")); // qualified, as the member is called alike
     CHECK(bookHeader.contains("#include \"author.hpp\""));
 }
 
@@ -594,7 +594,7 @@ TEST_CASE("CxxModelPrinter: relation members do not collide with column members"
     INFO("author.hpp:\n" << header);
 
     // Both members exist, under different names.
-    CHECK(header.contains("Light::HasMany<book>"));
+    CHECK(header.contains("Light::HasMany<::Models::book>")); // qualified, as the column hides the record
 
     // Count the declarations of the colliding identifier: the column takes `book`, so the relation
     // must have been renamed.

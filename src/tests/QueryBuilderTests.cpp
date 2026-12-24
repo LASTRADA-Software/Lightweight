@@ -2419,7 +2419,7 @@ TEST_CASE_METHOD(SqlTestFixture, "CreateTable complex demo", "[SqlQueryBuilder][
                     CREATE TABLE "Test" (
                         "a" BIGINT NOT NULL IDENTITY(1,1) PRIMARY KEY,
                         "b" VARCHAR(32) NOT NULL UNIQUE,
-                        "c" DATETIME2,
+                        "c" DATETIME,
                         "d" VARCHAR(255)
                     );
                     CREATE INDEX "Test_c_index" ON "Test" ("c");
@@ -2993,7 +2993,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlQueryFormatter.ColumnType per dialect", "[S
         ColumnTypeExpectation { .type = Char { 10 }, .sqlite = "CHAR(10)", .postgres = "CHAR(10)", .sqlServer = "CHAR(10)" },
         ColumnTypeExpectation { .type = Date {}, .sqlite = "DATE", .postgres = "DATE", .sqlServer = "DATE" },
         ColumnTypeExpectation {
-            .type = DateTime {}, .sqlite = "DATETIME", .postgres = "TIMESTAMP", .sqlServer = "DATETIME2" },
+            .type = DateTime {}, .sqlite = "DATETIME", .postgres = "TIMESTAMP", .sqlServer = "DATETIME" },
         ColumnTypeExpectation { .type = Decimal { .precision = 10, .scale = 2 },
                                 .sqlite = "DECIMAL(10, 2)",
                                 .postgres = "DECIMAL(10, 2)",

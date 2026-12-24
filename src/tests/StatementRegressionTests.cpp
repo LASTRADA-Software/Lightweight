@@ -492,7 +492,8 @@ TEST_CASE_METHOD(SqlTestFixture, "A date-time finds the row it was stored in", "
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("Moments").Column("at", detail::SqlColumnTypeDefinitionOf<SqlDateTime>::value);
     });
-    auto const at = SqlDateTime { std::chrono::year { 2024 } / 2 / 29, SqlTime { 1h, 2min, 3s, 123ms } };
+    auto const at = SqlDateTime { std::chrono::year { 2024 } / 2 / 29,
+                                  std::chrono::hh_mm_ss<std::chrono::nanoseconds> { 1h + 2min + 3s + 123ms } };
     stmt.Prepare(R"(INSERT INTO "Moments" ("at") VALUES (?))");
     (void) stmt.Execute(at);
     stmt.Prepare(R"(SELECT COUNT(*) FROM "Moments" WHERE "at" = ?)");
@@ -521,9 +522,9 @@ TEST_CASE_METHOD(SqlTestFixture, "Bound text keeps its characters and compares",
     }
     // A variant that was read can be written back.
     auto const read = stmt.ExecuteDirectScalar<SqlVariant>(R"(SELECT "v" FROM "Wide" WHERE "id" = 1)");
-    REQUIRE(read.has_value());
+    REQUIRE_FALSE(read.IsNull());
     stmt.Prepare(R"(UPDATE "Wide" SET "v" = ? WHERE "id" = 3)");
-    (void) stmt.Execute(read.value_or(SqlVariant {}));
+    (void) stmt.Execute(read);
     CHECK(stmt.ExecuteDirectScalar<std::string>(R"(SELECT "v" FROM "Wide" WHERE "id" = 3)") == text);
 
     auto const longText = std::string(9000, 'x');
@@ -608,6 +609,8 @@ TEST_CASE_METHOD(SqlTestFixture, "A cached SELECT * sees a column that was added
     }
     CHECK(select() == 2);
     (void) SqlStatement { connection }.ExecuteDirect(R"(ALTER TABLE "Growing" ADD "c" INTEGER)");
+    // The SQLite ODBC driver answers from the old statement once more, and refused to run it from then on.
+    (void) select();
     CHECK(select() == 3);
 }
 
@@ -636,6 +639,23 @@ TEST_CASE_METHOD(SqlTestFixture, "A commit of a transaction the server ended fai
         CHECK(transaction.TryCommit());
     }
     CHECK(CountOf(stmt) == 1);
+
+    // A text that is no number ends the transaction, too, whatever the setting; a duplicate key then does not.
+    (void) worker.ExecuteDirect("SET XACT_ABORT OFF");
+    {
+        auto transaction = SqlTransaction { connection, SqlTransactionMode::ROLLBACK };
+        (void) worker.ExecuteDirect(R"(INSERT INTO "Numbers" ("id", "v") VALUES (3, 0))");
+        CHECK_THROWS(worker.ExecuteDirect(R"(INSERT INTO "Numbers" ("id", "v") VALUES (4, 'x'))"));
+        CHECK_FALSE(transaction.TryCommit());
+    }
+    CHECK(CountOf(stmt) == 1);
+    {
+        auto transaction = SqlTransaction { connection, SqlTransactionMode::ROLLBACK };
+        (void) worker.ExecuteDirect(R"(INSERT INTO "Numbers" ("id", "v") VALUES (3, 0))");
+        CHECK_THROWS(worker.ExecuteDirect(R"(INSERT INTO "Numbers" ("id", "v") VALUES (3, 0))"));
+        CHECK(transaction.TryCommit());
+    }
+    CHECK(CountOf(stmt) == 2);
 }
 
 // Finding 64 of #734

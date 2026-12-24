@@ -678,7 +678,7 @@ std::optional<std::size_t> SqlQueryFormatter::CountSelectedColumns(std::string_v
 {
     auto count = std::size_t { 1 };
     auto depth = std::size_t { 0 };
-    auto last = char { ',' };
+    auto last = ',';
     auto position = std::size_t { 0 };
     while (position < fields.size())
     {

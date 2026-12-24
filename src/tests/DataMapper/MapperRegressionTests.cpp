@@ -558,6 +558,7 @@ struct RegressionBasket
     static constexpr std::string_view TableName = "RegressionBasket";
 
     Field<uint64_t, PrimaryKey::ServerSideAutoIncrement> id {};
+    Field<int> number;
     HasMany<RegressionLine> lines {};
 };
 
@@ -575,7 +576,7 @@ TEST_CASE_METHOD(SqlTestFixture, "The callback of HasMany::Each can write", "[Da
 {
     auto dm = DataMapper {};
     dm.CreateTables<RegressionBasket, RegressionLine>();
-    auto basket = RegressionBasket {};
+    auto basket = RegressionBasket { .number = 1 };
     dm.Create(basket);
     for (auto const amount: { 1, 2, 3 })
     {

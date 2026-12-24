@@ -825,7 +825,7 @@ class SqlConnection final
     LIGHTWEIGHT_API void NoteExecutedStatement() noexcept;
 
     /// Takes note of a statement that failed, and asks the server whether the transaction it ran in still exists,
-    /// where the server ends a transaction by itself (see SqlQueryFormatter::OpenTransactionCountQuery).
+    /// where the server ends a transaction by itself (see SqlQueryFormatter::LostTransactionQuery).
     /// @param error The failure.
     LIGHTWEIGHT_API void NoteFailedStatement(SqlErrorInfo const& error) noexcept;
 

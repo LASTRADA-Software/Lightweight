@@ -559,9 +559,9 @@ int main(int argc, char const* argv[])
         .suppressWarnings = config.suppressWarnings,
         .sqlFixedStringMaxSize = config.sqlFixedStringMaxSize,
         .generateInstantiations = config.generateInstantiations,
+        .integerPrimaryKeyCountsUp = formatter.IntegerPrimaryKeyCountsUp(),
         .instantiationTargetName = config.instantiationTargetName,
         .defaultSchema = defaultSchema,
-        .integerPrimaryKeyCountsUp = formatter.IntegerPrimaryKeyCountsUp(),
     } };
 
     TimedExecution("Resolving Order and print tables", [&] { cxxModelPrinter.ResolveOrderAndPrintTable(tables); });

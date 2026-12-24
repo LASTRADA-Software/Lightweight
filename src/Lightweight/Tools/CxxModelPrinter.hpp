@@ -43,14 +43,14 @@ class CxxModelPrinter
         /// Consuming translation units then link that library instead of re-instantiating the
         /// (expensive) DataMapper relation machinery for every record.
         bool generateInstantiations = false;
+        /// Whether the database counts an INTEGER primary key up that is not declared so; see
+        /// SqlQueryFormatter::IntegerPrimaryKeyCountsUp().
+        bool integerPrimaryKeyCountsUp = false;
         /// Name of the CMake library target emitted alongside the instantiation sources.
         std::string instantiationTargetName = "LightweightEntities";
         /// The schema that a table name without one stands for. The records of tables in another one name it. Empty when
         /// it is not known.
         std::string defaultSchema {};
-        /// Whether the database counts an INTEGER primary key up that is not declared so; see
-        /// SqlQueryFormatter::IntegerPrimaryKeyCountsUp().
-        bool integerPrimaryKeyCountsUp = false;
     };
 
     explicit CxxModelPrinter(Config config) noexcept;

@@ -1150,7 +1150,7 @@ TEST_CASE_METHOD(SqlTestFixture, "HasManyThrough", "[DataMapper][relations]")
         REQUIRE(NormalizeText(dm.CreateTableString<Appointment>(dm.Connection().ServerType()))
                 == NormalizeText(R"(CREATE TABLE "Appointment" (
                                     "id" GUID NOT NULL,
-                                    "date" DATETIME NOT NULL,
+                                    "date" TIMESTAMP NOT NULL,
                                     "comment" VARCHAR(80) NOT NULL,
                                     "physician_id" GUID,
                                     "patient_id" GUID,
