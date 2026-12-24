@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "../AsciiCase.hpp"
+#include "../DataBinder/SqlDynamicNumeric.hpp"
+#include "../DataBinder/UnicodeConverter.hpp"
 #include "../SqlColumnText.hpp"
 #include "../SqlError.hpp"
 #include "../Utils.hpp"
@@ -40,13 +42,6 @@ std::string SourceTableReference(SqlQueryFormatter const& formatter, SqlSchema::
 
 namespace
 {
-    bool IsText(SqlColumnTypeDefinition const& type)
-    {
-        return std::holds_alternative<Varchar>(type) || std::holds_alternative<NVarchar>(type)
-               || std::holds_alternative<Char>(type) || std::holds_alternative<NChar>(type)
-               || std::holds_alternative<Text>(type);
-    }
-
     void Warn(ProgressManager& progress, std::string tableName, std::string message)
     {
         progress.Update({ .state = Progress::State::Warning,
@@ -247,7 +242,7 @@ void FindForeignValues(SqlStatement& stmt, SqlSchema::TableList& tables, Progres
                              EscapedName(error.what())));
         }
         for (auto const* column: candidates)
-            if (column->holdsForeignValues && IsText(column->type))
+            if (column->holdsForeignValues && SqlQueryFormatter::IsCharacterType(column->type))
                 Warn(progress,
                      table.name,
                      std::format("The column {} holds binary values, which are archived as text", QuotedName(column->name)));
@@ -256,15 +251,6 @@ void FindForeignValues(SqlStatement& stmt, SqlSchema::TableList& tables, Progres
 
 namespace
 {
-    std::string_view Trimmed(std::string_view text)
-    {
-        constexpr auto Spaces = std::string_view { " \t\r\n" };
-        auto const first = text.find_first_not_of(Spaces);
-        if (first == std::string_view::npos)
-            return {};
-        return text.substr(first, text.find_last_not_of(Spaces) - first + 1);
-    }
-
     /// Finds where a character outside of quotes and parentheses satisfies a condition.
     /// @param text The SQL text.
     /// @param matches Called with the rest of the text from each such character on.
@@ -301,7 +287,7 @@ namespace
         while (true)
         {
             auto const before = expression;
-            expression = Trimmed(expression);
+            expression = Lightweight::detail::TrimAsciiWhitespace(expression);
             if (expression.starts_with('('))
             {
                 auto const close = FindOutermost(expression, [](std::string_view rest) { return rest.starts_with(')'); });
@@ -409,8 +395,7 @@ namespace
                                 && std::string_view { "NnBb" }.contains(literal.front());
         if (isPrefixed && target.ColumnDefaultProblem(literal))
             literal.erase(0, 1);
-        auto const isAscii = std::ranges::all_of(literal, [](char c) { return static_cast<unsigned char>(c) < 0x80; });
-        if (literal.starts_with('\'') && !isAscii && target.DistinguishesNarrowAndWideText())
+        if (literal.starts_with('\'') && !Lightweight::detail::IsAscii(literal) && target.DistinguishesNarrowAndWideText())
             literal.insert(literal.begin(), 'N');
         return literal;
     }
@@ -498,6 +483,15 @@ std::expected<void, std::string> AdaptTablesToTarget(std::map<std::string, Table
     {
         for (auto& column: info.columns)
         {
+            // An older archive holds the default of a PostgreSQL SERIAL column.
+            if (source != nullptr && source->DefaultDrawsFromSequence(column.defaultValue))
+            {
+                column.defaultValue.clear();
+                if (column.primaryKey != SqlPrimaryKeyType::NONE)
+                    column.primaryKey = SqlPrimaryKeyType::AUTO_INCREMENT;
+                else if (!column.identity)
+                    column.identity = SqlIdentityDefinition {};
+            }
             if (widensText)
                 column.type = WideTextType(column.type);
             if (auto* const binary = std::get_if<VarBinary>(&column.type); binary != nullptr && !isSameDialect)

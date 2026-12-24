@@ -1414,13 +1414,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Where(C
     constexpr auto IsNullLiteral = detail::OneOf<T, SqlNullType, std::nullopt_t>;
     if constexpr (IsNullLiteral || IsSpecializationOf<std::optional, T> || std::same_as<T, SqlVariant>)
     {
-        auto const isNull = [&] {
-            if constexpr (IsNullLiteral)
-                return true;
-            else
-                return detail::IsNullAtRuntime(value);
-        }();
-        if (isNull)
+        if (IsNullLiteral || detail::IsNullAtRuntime(value))
         {
             if (binaryOp == "=")
                 return Where(columnName, "IS", detail::RawSqlCondition { "NULL" });

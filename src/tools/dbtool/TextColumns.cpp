@@ -2,12 +2,14 @@
 
 #include "TextColumns.hpp"
 
+#include <Lightweight/DataBinder/UnicodeConverter.hpp>
+
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace Lightweight::Tools
 {
@@ -39,7 +41,7 @@ namespace
         { .first = 0x20000, .last = 0x3FFFD, .columns = 2 }, // CJK extensions
     });
 
-    [[nodiscard]] int ColumnsOf(std::uint32_t character)
+    [[nodiscard]] int ColumnsOf(char32_t character)
     {
         // The iterator of a std::array is a pointer in some standard libraries only.
         auto const widths = std::span { CharacterWidths };
@@ -52,27 +54,16 @@ namespace
 
 std::string_view CutToColumns(std::string_view line, int columns)
 {
-    auto position = std::size_t { 0 };
-    while (position < line.size())
+    auto rest = std::u8string_view { reinterpret_cast<char8_t const*>(line.data()), line.size() };
+    while (!rest.empty())
     {
-        auto const lead = static_cast<unsigned char>(line[position]);
-        // The leading ones of a first byte count the bytes; a byte that is none stands for itself.
-        auto const leadingOnes = static_cast<std::size_t>(std::countl_one(lead));
-        auto const isSequence = leadingOnes >= 2 && leadingOnes <= 4 && line.size() - position >= leadingOnes;
-        auto const length = isSequence ? leadingOnes : std::size_t { 1 };
-        auto character = std::uint32_t { lead };
-        if (isSequence)
-        {
-            character = lead & (0x7FU >> leadingOnes);
-            for (auto const next: line.substr(position + 1, length - 1))
-                character = (character << 6U) | (static_cast<unsigned char>(next) & 0x3FU);
-        }
+        auto const [character, length] = Lightweight::detail::Utf32Converter::Decode(rest);
         columns -= ColumnsOf(character);
         if (columns < 0)
             break;
-        position += length;
+        rest.remove_prefix(length);
     }
-    return line.substr(0, position);
+    return line.substr(0, line.size() - rest.size());
 }
 
 } // namespace Lightweight::Tools

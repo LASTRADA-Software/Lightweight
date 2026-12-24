@@ -65,15 +65,7 @@ struct std::formatter<Lightweight::SqlBinary>: std::formatter<std::string>
     /// @return The end of what is written.
     auto format(Lightweight::SqlBinary const& value, format_context& ctx) const
     {
-        auto text = std::string {};
-        for (auto const byte: value)
-        {
-            if (byte >= 0x20 && byte <= 0x7E)
-                text += static_cast<char>(byte);
-            else
-                text += std::format("\\x{:02X}", byte);
-        }
-        return std::formatter<std::string>::format(text, ctx);
+        return std::formatter<std::string>::format(Lightweight::detail::PrintableBytes({ value.data(), value.size() }), ctx);
     }
 };
 

@@ -1273,16 +1273,6 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
             col.collation = colJson.value("collation", "");
             info.isVerbatimColumn.push_back(colJson.value("verbatim_values", false));
 
-            // An older archive holds the default of a PostgreSQL SERIAL column.
-            if (col.defaultValue.contains("nextval("))
-            {
-                col.defaultValue.clear();
-                if (isPk)
-                    col.primaryKey = SqlPrimaryKeyType::AUTO_INCREMENT;
-                else if (!col.identity)
-                    col.identity = SqlIdentityDefinition {};
-            }
-
             auto const typeStr = colJson.at("type").get<std::string>();
 
             if (typeStr == "integer")

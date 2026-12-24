@@ -1260,7 +1260,7 @@ struct StringBatchColumn: BatchColumn
     {
         // psqlODBC converts narrow text with the locale of the process, which may know ASCII only.
         auto const isAscii = [](std::string const& value) {
-            return std::ranges::all_of(value, [](char c) { return static_cast<unsigned char>(c) < 0x80U; });
+            return Lightweight::detail::IsAscii(value);
         };
         if (narrowTextBinding == NarrowTextBinding::WideFromProcessCodePage
             || (narrowTextBinding == NarrowTextBinding::WideFromUtf8 && !std::ranges::all_of(values, isAscii)))

@@ -26,6 +26,8 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <span>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <typeinfo>
@@ -559,6 +561,22 @@ namespace detail
     /// headers can use it without reaching up to the higher-level Utils.hpp.
     template <typename T, typename... Us>
     concept IsAnyOf = (std::same_as<T, Us> || ...);
+
+    /// @brief Writes bytes for a person to read: printable ASCII characters as they are, others as `\xHH`.
+    /// @param bytes The bytes.
+    /// @return The text.
+    [[nodiscard]] inline std::string PrintableBytes(std::span<std::uint8_t const> bytes)
+    {
+        auto text = std::string {};
+        for (auto const byte: bytes)
+        {
+            if (byte >= 0x20 && byte <= 0x7E)
+                text += static_cast<char>(byte);
+            else
+                text += std::format("\\x{:02X}", byte);
+        }
+        return text;
+    }
 
     /// @brief Buffer operations of a contiguous container exposing @c data(), @c size() and
     /// @c resize() (e.g. @c SqlBinary), shaped like the @c SqlBasicStringOperations traits.

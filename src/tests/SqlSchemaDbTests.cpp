@@ -1379,3 +1379,24 @@ TEST_CASE_METHOD(SqlTestFixture,
         CHECK(one.decimalDigits == other.decimalDigits);
     }
 }
+
+TEST_CASE_METHOD(SqlTestFixture, "SqlSchema: money keeps its decimals", "[SqlSchema]")
+{
+    auto stmt = SqlStatement {};
+    auto const serverType = stmt.Connection().ServerType();
+    if (serverType == SqlServerType::SQLITE)
+        SKIP("SQLite has no type money");
+    (void) stmt.ExecuteDirect(R"(CREATE TABLE "Prices" ("id" INTEGER NOT NULL PRIMARY KEY, "price" MONEY))");
+
+    auto const expected = SqlColumnTypeDefinitions::Decimal {
+        .precision = 19,
+        .scale = std::size_t { serverType == SqlServerType::MICROSOFT_SQL ? 4U : 2U },
+    };
+    auto const single = SqlSchema::ReadTable(stmt, { .catalog = {}, .schema = {}, .table = "Prices" });
+    REQUIRE(single.has_value());
+    CHECK(single->columns.at(1).type == SqlColumnTypeDefinition { expected });
+    auto const tables = SqlSchema::ReadAllTables(stmt, stmt.Connection().DatabaseName(), "");
+    auto const batched = std::ranges::find(tables, std::string { "Prices" }, &SqlSchema::Table::name);
+    REQUIRE(batched != tables.end());
+    CHECK(batched->columns.at(1).type == SqlColumnTypeDefinition { expected });
+}

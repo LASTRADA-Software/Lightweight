@@ -1136,10 +1136,24 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @return The unquoted index name.
     [[nodiscard]] static std::string IndexName(std::string_view schema, std::string_view table, std::string_view column);
 
-  protected:
     /// Formats a table name with optional schema prefix.
+    /// @param schema The schema, or empty.
+    /// @param table The table.
+    /// @return The quoted name.
     static std::string FormatTableName(std::string_view schema, std::string_view table);
 
+    /// @brief Whether @p type is one for text.
+    /// @param type The column type.
+    /// @return True for CHAR, NCHAR, VARCHAR, NVARCHAR and TEXT.
+    [[nodiscard]] static constexpr bool IsCharacterType(SqlColumnTypeDefinition const& type) noexcept
+    {
+        using namespace SqlColumnTypeDefinitions;
+        return std::holds_alternative<Char>(type) || std::holds_alternative<NChar>(type)
+               || std::holds_alternative<Varchar>(type) || std::holds_alternative<NVarchar>(type)
+               || std::holds_alternative<Text>(type);
+    }
+
+  protected:
     /// Formats a table name for a FROM, INSERT, UPDATE or DELETE clause.
     ///
     /// A name that is already a complete quoted identifier, or a dot-separated chain of them (what
@@ -1168,17 +1182,6 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @param fields The select list as SQL text.
     /// @return The number of columns, or nothing when a `*` stands for an unknown number of them.
     [[nodiscard]] static std::optional<std::size_t> CountSelectedColumns(std::string_view fields) noexcept;
-
-    /// @brief Whether @p type is one for text.
-    /// @param type The column type.
-    /// @return True for CHAR, NCHAR, VARCHAR, NVARCHAR and TEXT.
-    [[nodiscard]] static constexpr bool IsCharacterType(SqlColumnTypeDefinition const& type) noexcept
-    {
-        using namespace SqlColumnTypeDefinitions;
-        return std::holds_alternative<Char>(type) || std::holds_alternative<NChar>(type)
-               || std::holds_alternative<Varchar>(type) || std::holds_alternative<NVarchar>(type)
-               || std::holds_alternative<Text>(type);
-    }
 
     /// Quotes @p name as a SQL Server identifier: between brackets, with every closing bracket it holds doubled.
     /// @param name The identifier.

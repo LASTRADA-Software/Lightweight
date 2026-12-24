@@ -360,15 +360,6 @@ namespace
     /// Stands before the name of a record in the text of another one, until the namespace of both is known.
     constexpr auto RecordNameMark = '\x01';
 
-    /// @param schema The schema of a table; empty for the default one.
-    /// @param name The name of the table.
-    /// @return Its quoted name, with the schema.
-    std::string QuotedTableName(std::string_view schema, std::string_view name)
-    {
-        auto const quotedName = SqlQueryFormatter::QuoteIdentifier(name);
-        return schema.empty() ? quotedName : std::format("{}.{}", SqlQueryFormatter::QuoteIdentifier(schema), quotedName);
-    }
-
     /// @param structName The name of a record.
     /// @return The name with the mark in front.
     std::string MarkedRecordName(std::string_view structName)
@@ -1029,10 +1020,6 @@ std::vector<SqlSchema::Table> CxxModelPrinter::WithDistinctNames(std::vector<Sql
         return schema.empty() || _config.defaultSchema.empty() || schema == _config.defaultSchema;
     };
 
-    auto usesOfName = std::map<std::string, std::size_t> {};
-    for (auto const& table: tables)
-        ++usesOfName[table.name];
-
     // The table of the default schema, or else the first one, keeps its name.
     auto keepsName = std::map<std::string, SqlSchema::Table const*> {};
     for (auto const& table: tables)
@@ -1044,7 +1031,7 @@ std::vector<SqlSchema::Table> CxxModelPrinter::WithDistinctNames(std::vector<Sql
 
     auto newNames = std::map<TableKey, std::string> {};
     auto usedNames = std::set<std::string> {};
-    for (auto const& [name, uses]: usesOfName)
+    for (auto const& [name, table]: keepsName)
         usedNames.insert(name);
     for (auto const& table: tables)
     {
@@ -1061,7 +1048,7 @@ std::vector<SqlSchema::Table> CxxModelPrinter::WithDistinctNames(std::vector<Sql
             _databaseTables.insert_or_assign(name,
                                              DatabaseTable {
                                                  .name = table.name,
-                                                 .reference = QuotedTableName(table.schema, table.name),
+                                                 .reference = SqlQueryFormatter::FormatTableName(table.schema, table.name),
                                              });
     }
 
@@ -1493,7 +1480,7 @@ std::string CxxModelPrinter::Example(SqlSchema::Table const& table) const
     std::stringstream exampleEntries;
 
     // The record may have another name than the table; see WithDistinctNames().
-    auto const reference = QuotedTableName(table.schema, table.name);
+    auto const reference = SqlQueryFormatter::FormatTableName(table.schema, table.name);
     auto const renamed = std::ranges::find_if(
         _databaseTables, [&](auto const& databaseTable) { return databaseTable.second.reference == reference; });
     auto const tableName = AliasTableName(renamed != _databaseTables.end() ? renamed->first : table.name);

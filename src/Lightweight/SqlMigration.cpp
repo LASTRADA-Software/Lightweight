@@ -3333,10 +3333,7 @@ namespace
     /// @param newName Its replacement, unquoted.
     void RenameInExpression(std::string& expression, std::string_view oldName, std::string_view newName)
     {
-        auto const isSelect = [](char a, char b) {
-            return std::toupper(static_cast<unsigned char>(a)) == b;
-        };
-        if (!std::ranges::search(expression, std::string_view { "SELECT" }, isSelect).empty())
+        if (::Lightweight::detail::ToAsciiUpper(expression).contains("SELECT"))
             return;
 
         auto const oldQuoted = SqlQueryFormatter::QuoteIdentifier(oldName);

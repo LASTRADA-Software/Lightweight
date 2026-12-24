@@ -1071,8 +1071,10 @@ namespace
         bool isUnlimited = false;
         /// The declared digits after the second of a timestamp.
         std::optional<std::uint8_t> fractionDigits {};
-        /// The type as the declaration spells it, where the driver describes another one.
+        /// The type as the declaration spells it.
         std::string declaredType {};
+        /// The type, where the driver describes another one.
+        std::optional<SqlColumnTypeDefinition> correctedType {};
         /// Whether its default draws from a sequence that belongs to the column, as that of a PostgreSQL SERIAL does.
         bool countsWithOwnSequence = false;
         /// Its collation, where that is not the one of the database.
@@ -1126,6 +1128,38 @@ namespace
         return columns;
     }
 
+    /// The size SQL Server's ODBC driver reports for `ntext` and `nvarchar(max)`.
+    constexpr std::size_t LobSizeUnicode = 1073741823;
+
+    /// The type of a column that holds text of any length: what `nvarchar(max)` is on SQL Server.
+    constexpr auto UnlimitedText = SqlColumnTypeDefinitions::NVarchar { .size = LobSizeUnicode };
+
+    /// The type of a PostgreSQL column whose driver describes another one: psqlODBC reports @c money as a float, an
+    /// @c oid as a signed 32-bit integer, and a bit string with a length made up from its values.
+    /// @param declaredType The type, as @c format_type spells it.
+    /// @return The type; nothing where the driver's description holds.
+    [[nodiscard]] std::optional<SqlColumnTypeDefinition> MisreportedPostgreSqlType(std::string_view declaredType)
+    {
+        using namespace SqlColumnTypeDefinitions;
+        constexpr auto MoneyType = Decimal { .precision = 19, .scale = 2 };
+        if (declaredType == "money")
+            return MoneyType;
+        if (declaredType == "oid")
+            return Bigint {};
+        if (declaredType == "bit varying")
+            return UnlimitedText;
+        for (auto const prefix: { "bit("sv, "bit varying("sv })
+        {
+            if (!declaredType.starts_with(prefix))
+                continue;
+            auto const digits = declaredType.substr(prefix.size());
+            auto length = std::size_t {};
+            if (std::from_chars(digits.data(), digits.data() + digits.size(), length).ec == std::errc {})
+                return Varchar { .size = length };
+        }
+        return std::nullopt;
+    }
+
     /// Reads what the driver's column catalog does not tell about the columns of a table.
     /// @param stmt The statement whose connection reads it (on a statement of its own).
     /// @param table The table.
@@ -1162,6 +1196,7 @@ namespace
                                                                .increment = increment.value_or(1),
                                                                .generatedAlways = counting == 2 };
                 details.declaredType = GetNullableTextColumn(cursor, 8).value_or("");
+                details.correctedType = MisreportedPostgreSqlType(details.declaredType);
                 details.countsWithOwnSequence = cursor.GetNullableColumn<int>(9).value_or(0) != 0;
                 columns.emplace(std::move(name), std::move(details));
             }
@@ -1184,23 +1219,6 @@ namespace
     // EventHandler virtuals in the SAME order as the legacy loop, so downstream Table construction
     // is identical by construction.
     // ============================================================================================
-
-    /// The Unicode literal of @p value for a sys.* query; a plain one loses what the code page of the database lacks.
-    /// @param value The value, as UTF-8.
-    /// @return The literal, with its quotes.
-    [[nodiscard]] std::string MssqlLiteral(std::string_view value)
-    {
-        auto result = std::string { "N'" };
-        result.reserve(value.size() + 3);
-        for (auto const ch: value)
-        {
-            if (ch == '\'')
-                result.push_back('\'');
-            result.push_back(ch);
-        }
-        result.push_back('\'');
-        return result;
-    }
 
     /// One column as read from sys.columns + sys.types (+ default constraint).
     struct MssqlColumnRow
@@ -1242,7 +1260,9 @@ namespace
     /// Reads (schema, name) -> object_id for all user tables, scoped to @p schema if non-empty.
     void LoadMssqlTableObjectIds(SqlStatement& stmt, std::string_view schema, MssqlSchemaData& data)
     {
-        auto const schemaFilter = !schema.empty() ? std::format("WHERE s.name = {}", MssqlLiteral(schema)) : std::string {};
+        auto const schemaFilter =
+            !schema.empty() ? std::format("WHERE s.name = {}", SqlQueryFormatter::SqlServer().StringLiteral(schema))
+                            : std::string {};
         auto const sql = std::format(R"(SELECT t.object_id, s.name, t.name
                                         FROM sys.tables t
                                         INNER JOIN sys.schemas s ON t.schema_id = s.schema_id
@@ -1261,8 +1281,9 @@ namespace
     /// Query 1: columns + types + identity + default constraints, ordered by (object_id, column_id).
     void LoadMssqlColumns(SqlStatement& stmt, std::string_view schema, MssqlSchemaData& data)
     {
-        auto const schemaFilter =
-            !schema.empty() ? std::format("WHERE SCHEMA_NAME(t.schema_id) = {}", MssqlLiteral(schema)) : std::string {};
+        auto const schemaFilter = !schema.empty() ? std::format("WHERE SCHEMA_NAME(t.schema_id) = {}",
+                                                                SqlQueryFormatter::SqlServer().StringLiteral(schema))
+                                                  : std::string {};
         // COALESCE(baseType.name, userType.name): alias types (`CREATE TYPE ... FROM nvarchar(50)`,
         // and the built-in `sysname`) have a user_type_id of their own but carry the type
         // information of their base system type. Resolving them here keeps a column declared with
@@ -1327,8 +1348,9 @@ namespace
     /// Query 2: primary-key columns, ordered by (object_id, key_ordinal).
     void LoadMssqlPrimaryKeys(SqlStatement& stmt, std::string_view schema, MssqlSchemaData& data)
     {
-        auto const schemaFilter =
-            !schema.empty() ? std::format("AND SCHEMA_NAME(t.schema_id) = {}", MssqlLiteral(schema)) : std::string {};
+        auto const schemaFilter = !schema.empty() ? std::format("AND SCHEMA_NAME(t.schema_id) = {}",
+                                                                SqlQueryFormatter::SqlServer().StringLiteral(schema))
+                                                  : std::string {};
         auto const sql = std::format(R"(SELECT i.object_id, c.name, ic.key_ordinal
                                         FROM sys.indexes i
                                         INNER JOIN sys.tables t ON i.object_id = t.object_id
@@ -1353,8 +1375,9 @@ namespace
     /// table and an OnExternalForeignKey entry for the referenced (primary) table.
     void LoadMssqlForeignKeys(SqlStatement& stmt, std::string_view database, std::string_view schema, MssqlSchemaData& data)
     {
-        auto const schemaFilter =
-            !schema.empty() ? std::format("WHERE SCHEMA_NAME(pt.schema_id) = {}", MssqlLiteral(schema)) : std::string {};
+        auto const schemaFilter = !schema.empty() ? std::format("WHERE SCHEMA_NAME(pt.schema_id) = {}",
+                                                                SqlQueryFormatter::SqlServer().StringLiteral(schema))
+                                                  : std::string {};
         // One row per (constraint, column position). Composite keys span multiple rows; group by
         // fk.object_id and order by constraint_column_id to reconstruct column order.
         auto const sql = std::format(R"(SELECT fk.object_id,
@@ -1473,11 +1496,12 @@ namespace
     /// own.
     void LoadMssqlIndexes(SqlStatement& stmt, std::string_view schema, MssqlSchemaData& data)
     {
-        auto const sql = std::format(
-            "SELECT t.object_id, {} {} {} ORDER BY t.object_id, i.name, ic.key_ordinal",
-            MssqlIndexColumns,
-            MssqlIndexSource,
-            schema.empty() ? std::string {} : std::format("AND SCHEMA_NAME(t.schema_id) = {}", MssqlLiteral(schema)));
+        auto const sql = std::format("SELECT t.object_id, {} {} {} ORDER BY t.object_id, i.name, ic.key_ordinal",
+                                     MssqlIndexColumns,
+                                     MssqlIndexSource,
+                                     schema.empty() ? std::string {}
+                                                    : std::format("AND SCHEMA_NAME(t.schema_id) = {}",
+                                                                  SqlQueryFormatter::SqlServer().StringLiteral(schema)));
         auto cursor = stmt.ExecuteDirect(sql);
 
         // Index names are NOT unique across tables, so each table collects its own.
@@ -1595,38 +1619,6 @@ namespace
         }
     }
 
-    /// The size SQL Server's ODBC driver reports for `ntext` and `nvarchar(max)`.
-    constexpr std::size_t LobSizeUnicode = 1073741823;
-
-    /// The type of a column that holds text of any length: what `nvarchar(max)` is on SQL Server.
-    constexpr auto UnlimitedText = SqlColumnTypeDefinitions::NVarchar { .size = LobSizeUnicode };
-
-    /// The type of a PostgreSQL column whose driver describes another one: psqlODBC reports @c money as a float, an
-    /// @c oid as a signed 32-bit integer, and a bit string with a length made up from its values.
-    /// @param declaredType The type, as @c format_type spells it.
-    /// @return The type; nothing where the driver's description holds.
-    [[nodiscard]] std::optional<SqlColumnTypeDefinition> MisreportedPostgreSqlType(std::string_view declaredType)
-    {
-        using namespace SqlColumnTypeDefinitions;
-        constexpr auto MoneyType = Decimal { .precision = 19, .scale = 2 };
-        if (declaredType == "money")
-            return MoneyType;
-        if (declaredType == "oid")
-            return Bigint {};
-        if (declaredType == "bit varying")
-            return UnlimitedText;
-        for (auto const prefix: { "bit("sv, "bit varying("sv })
-        {
-            if (!declaredType.starts_with(prefix))
-                continue;
-            auto const digits = declaredType.substr(prefix.size());
-            auto length = std::size_t {};
-            if (std::from_chars(digits.data(), digits.data() + digits.size(), length).ec == std::errc {})
-                return Varchar { .size = length };
-        }
-        return std::nullopt;
-    }
-
     /// Corrects @p column by what the driver's column catalog does not tell.
     /// @param column The column to correct in place.
     /// @param details The details of the column.
@@ -1639,7 +1631,7 @@ namespace
         column.systemPeriod = details.systemPeriod;
         if (details.isGenerated)
             column.defaultValue = {}; // The expression, which only a computed column may have.
-        if (auto const type = MisreportedPostgreSqlType(details.declaredType))
+        if (auto const& type = details.correctedType)
         {
             column.type = *type;
             column.size = std::visit(

@@ -503,6 +503,35 @@ TEST_CASE_METHOD(SqlTestFixture, "Update writes a changed key of a record", "[Da
     CHECK(dm.QuerySingle<RegressionManual>(4).has_value());
 }
 
+// Finding 26 of #734
+TEST_CASE_METHOD(SqlTestFixture, "Delete and UpdateAll find a record whose key was changed", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<RegressionManual>();
+    for (auto const id: { 1, 2, 3 })
+    {
+        auto created = RegressionManual { .id = id, .amount = id };
+        dm.Create(created);
+    }
+
+    // Each record takes the key of another row, which must stay as it is.
+    auto records = dm.Query<RegressionManual>().Where(FieldNameOf<Member(RegressionManual::id)>, "<", 3).All();
+    REQUIRE(records.size() == 2);
+    for (auto& record: records)
+    {
+        record.amount = record.id.Value() * 10;
+        record.id = 3;
+    }
+    dm.UpdateAll(records);
+    CHECK(dm.QuerySingle<RegressionManual>(1).value().amount.Value() == 10);
+    CHECK(dm.QuerySingle<RegressionManual>(2).value().amount.Value() == 20);
+    CHECK(dm.QuerySingle<RegressionManual>(3).value().amount.Value() == 3);
+
+    CHECK(dm.Delete(records.front()) == 1);
+    CHECK(dm.QuerySingle<RegressionManual>(3).has_value());
+    CHECK(dm.Query<RegressionManual>().Count() == 2);
+}
+
 struct RegressionSupplier;
 struct RegressionSupplierAccount;
 struct RegressionSupplierHistory;

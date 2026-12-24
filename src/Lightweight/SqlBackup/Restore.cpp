@@ -421,7 +421,10 @@ namespace
         for (auto const index: std::views::iota(std::size_t { 0 }, columns.size()))
         {
             auto const* const texts = std::get_if<std::vector<std::string>>(&batch.columns[index]);
-            if (texts == nullptr || !std::holds_alternative<SqlColumnTypeDefinitions::Decimal>(columns[index].type))
+            auto const* const decimal = std::get_if<SqlColumnTypeDefinitions::Decimal>(&columns[index].type);
+            // A `double` holds every decimal of up to 15 digits; a precision of 0 is one without a limit.
+            constexpr auto SafePrecision = 15;
+            if (texts == nullptr || decimal == nullptr || (decimal->precision != 0 && decimal->precision <= SafePrecision))
                 continue;
             auto const rounded =
                 std::ranges::find_if_not(*texts, [](std::string const& text) { return SurvivesAsDouble(text); });

@@ -85,6 +85,19 @@ namespace
                            Join(rows));
     }
 
+    /// Tells whether a row of the catalog, which lists the columns of an object one by one, begins another object.
+    /// @param objects The objects read so far.
+    /// @param schema The schema of the row's object.
+    /// @param table Its table.
+    /// @param name Its name.
+    /// @return Whether it is none of the last one.
+    template <typename T>
+    bool BeginsAnother(std::vector<T> const& objects, std::string_view schema, std::string_view table, std::string_view name)
+    {
+        return objects.empty() || objects.back().name != name || objects.back().table != table
+               || objects.back().schema != schema;
+    }
+
     /// Reads column `index` as UTF-8 text (empty when NULL).
     std::string Text(SqlResultCursor& cursor, SqlColumnIndex index)
     {
@@ -179,7 +192,7 @@ namespace
             auto const notTrusted = Flag(cursor, 10);
             auto const disabled = Flag(cursor, 11);
             auto const notForReplication = Flag(cursor, 12);
-            if (keys.empty() || keys.back().name != name || keys.back().table != table || keys.back().schema != schema)
+            if (BeginsAnother(keys, schema, table, name))
                 keys.push_back(ForeignKey { .name = std::move(name),
                                             .schema = std::move(schema),
                                             .table = std::move(table),
@@ -256,7 +269,7 @@ namespace
             auto const descending = Flag(cursor, 7);
             auto const disabled = Flag(cursor, 8);
             auto options = Text(cursor, 9);
-            if (keys.empty() || keys.back().name != name || keys.back().table != table || keys.back().schema != schema)
+            if (BeginsAnother(keys, schema, table, name))
                 keys.push_back(KeyOrIndex { .name = std::move(name),
                                             .schema = std::move(schema),
                                             .table = std::move(table),
@@ -306,8 +319,7 @@ namespace
             auto const included = Flag(cursor, 9);
             auto const disabled = Flag(cursor, 10);
             auto options = Text(cursor, 11);
-            if (indexes.empty() || indexes.back().name != name || indexes.back().table != table
-                || indexes.back().schema != schema)
+            if (BeginsAnother(indexes, schema, table, name))
                 indexes.push_back(KeyOrIndex { .name = std::move(name),
                                                .schema = std::move(schema),
                                                .table = std::move(table),
@@ -414,7 +426,7 @@ namespace
             auto table = Text(cursor, 3);
             auto const column = Text(cursor, 4);
             auto const userCreated = Flag(cursor, 5);
-            if (stats.empty() || stats.back().name != name || stats.back().table != table || stats.back().schema != schema)
+            if (BeginsAnother(stats, schema, table, name))
                 stats.push_back(Statistics { .name = std::move(name),
                                              .schema = std::move(schema),
                                              .table = std::move(table),
