@@ -386,7 +386,7 @@ namespace detail
         if (exponent == 0)
             return value;
 
-        auto const negative = value < Integer { 0 };
+        auto const negative = value < Integer {};
         auto magnitude = negative ? -value : value;
         auto droppedDigit = 0;
         for (; exponent < 0; ++exponent)
