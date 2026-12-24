@@ -329,9 +329,15 @@ TEST_CASE("Different numerics do not compare equal", "[SqlNumeric][regression]")
 TEST_CASE_METHOD(SqlTestFixture, "A numeric keeps its value when the result has another scale", "[SqlNumeric][regression]")
 {
     auto stmt = SqlStatement {};
-    CHECK(stmt.ExecuteDirectScalar<SqlNumeric<10, 2>>("SELECT CAST(5 AS DECIMAL(10, 0))")->ToString() == "5.00");
-    CHECK(stmt.ExecuteDirectScalar<SqlNumeric<10, 2>>("SELECT 5")->ToString() == "5.00");
-    CHECK(stmt.ExecuteDirectScalar<SqlNumeric<10, 4>>("SELECT CAST(1.25 AS DECIMAL(10, 2))")->ToString() == "1.2500");
+    CHECK(stmt.ExecuteDirectScalar<SqlNumeric<10, 2>>("SELECT CAST(5 AS DECIMAL(10, 0))")
+              .value_or(SqlNumeric<10, 2> {})
+              .ToString()
+          == "5.00");
+    CHECK(stmt.ExecuteDirectScalar<SqlNumeric<10, 2>>("SELECT 5").value_or(SqlNumeric<10, 2> {}).ToString() == "5.00");
+    CHECK(stmt.ExecuteDirectScalar<SqlNumeric<10, 4>>("SELECT CAST(1.25 AS DECIMAL(10, 2))")
+              .value_or(SqlNumeric<10, 4> {})
+              .ToString()
+          == "1.2500");
 }
 
 // Finding 119
@@ -345,7 +351,9 @@ TEST_CASE_METHOD(SqlTestFixture, "A large BIGINT read as a numeric keeps its dig
         CAPTURE(depth);
         stmt.Connection().SetDefaultPrefetchDepth(depth);
         auto reader = SqlStatement { stmt.Connection() };
-        CHECK(reader.ExecuteDirectScalar<SqlNumeric<18, 0>>("SELECT CAST(9007199254740993 AS BIGINT)")->ToString()
+        CHECK(reader.ExecuteDirectScalar<SqlNumeric<18, 0>>("SELECT CAST(9007199254740993 AS BIGINT)")
+                  .value_or(SqlNumeric<18, 0> {})
+                  .ToString()
               == "9007199254740993");
     }
 }
@@ -438,7 +446,10 @@ TEST_CASE_METHOD(SqlTestFixture, "Views and arrays are bound with their whole te
 TEST_CASE_METHOD(SqlTestFixture, "A trimmed wide string is trimmed however it is read", "[SqlDataBinder][regression]")
 {
     auto stmt = SqlStatement {};
-    CHECK(stmt.ExecuteDirectScalar<SqlTrimmedWideFixedString<10>>("SELECT 'ab   '")->size() == 2);
+    CHECK(stmt.ExecuteDirectScalar<SqlTrimmedWideFixedString<10>>("SELECT 'ab   '")
+              .value_or(SqlTrimmedWideFixedString<10> {})
+              .size()
+          == 2);
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "Long text of a code page is read whole, row by row", "[SqlDataBinder][regression]")

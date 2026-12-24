@@ -382,7 +382,7 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
             if (NativeNumericSupportIsBroken(cb.ServerType()))
                 converted.nativeValue = boundValue.ToDouble();
             source = std::construct_at(
-                static_cast<ValueType*>(static_cast<void*>(cb.ProvideBatchStagingBuffer(sizeof(ValueType)))), converted);
+                reinterpret_cast<ValueType*>(cb.ProvideBatchStagingBuffer(sizeof(ValueType))), converted);
         }
         auto const& value = *source;
 

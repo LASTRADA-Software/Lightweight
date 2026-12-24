@@ -353,7 +353,7 @@ class ErrorTrackingProgressManager: public ProgressManager
         return *this;
     }
     ErrorTrackingProgressManager(ErrorTrackingProgressManager&& other) noexcept:
-        ProgressManager(std::move(other)),
+        ProgressManager(static_cast<ProgressManager&&>(other)),
         _errorCount { other._errorCount.load(std::memory_order_relaxed) }
     {
     }
