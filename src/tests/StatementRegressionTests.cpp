@@ -459,7 +459,14 @@ TEST_CASE_METHOD(SqlTestFixture, "Long text of a code page is read whole, row by
     if (stmt.Connection().ServerType() != SqlServerType::MICROSOFT_SQL)
         SKIP("this is about text that the server keeps in a code page");
 
-    auto const umlaut = std::string { "\xC3\xA4" };
+    // Narrow text is in the code page of the process: UTF-8 elsewhere, but often another one on Windows. So a short
+    // text, which is never read in parts, says how the character arrives.
+    auto const umlaut = stmt.ExecuteDirectScalar<std::string>("SELECT CHAR(228)").value_or("");
+#if defined(_WIN32)
+    REQUIRE(!umlaut.empty());
+#else
+    REQUIRE(umlaut == "\xC3\xA4");
+#endif
     auto umlauts = std::string {};
     for ([[maybe_unused]] auto const i: std::views::iota(0, 9000))
         umlauts += umlaut;
