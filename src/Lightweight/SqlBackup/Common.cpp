@@ -362,6 +362,18 @@ std::vector<std::string> NormalizeSchemaNames(std::vector<std::string> schemas, 
     return schemas;
 }
 
+bool SelectsTable(TableFilter const& filter, TableInfo const& table, std::string_view targetSchema)
+{
+    auto const schema = table.schema.empty() ? targetSchema : std::string_view { table.schema };
+    return filter.Matches(schema, table.name)
+           || (!table.sourceSchema.empty() && filter.Matches(table.sourceSchema, table.name));
+}
+
+std::string DescribeUnmatchedFilter(std::string_view tableFilter)
+{
+    return std::format("the table filter \"{}\" matches no table", tableFilter);
+}
+
 std::string DescribeTableNameCollisions(SqlSchema::TableList const& tables, bool multiSchema)
 {
     auto const displayName = [](SqlSchema::Table const& table) {

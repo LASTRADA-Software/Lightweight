@@ -79,6 +79,8 @@ using Lightweight::DifferenceView;
 using Lightweight::EnsureSqliteDatabaseFileExists;
 #endif
 using Lightweight::Field;
+using Lightweight::Description;
+using Lightweight::RecordMemberList;
 using Lightweight::FieldNameAt;
 using Lightweight::FieldNameOf;
 using Lightweight::FieldTimestamp;

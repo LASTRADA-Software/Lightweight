@@ -7,6 +7,7 @@
 #include "../SqlError.hpp"
 #include "../SqlRetryPolicy.hpp"
 #include "SqlBackup.hpp"
+#include "TableFilter.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -333,6 +334,24 @@ LIGHTWEIGHT_API std::string ToLowerAscii(std::string_view text);
 /// @param caseInsensitive Whether names that differ only in case are one schema.
 /// @return The schemas a backup covers.
 LIGHTWEIGHT_API std::vector<std::string> NormalizeSchemaNames(std::vector<std::string> schemas, bool caseInsensitive);
+
+/// Whether a table of an archive is one that @p filter names: by the schema it is restored into, or by the one it was
+/// backed up from. An archive of the connection's default schema is restored without a schema name, and `dbo.Users`
+/// must find its table all the same.
+///
+/// @param filter The table filter.
+/// @param table The table.
+/// @param targetSchema The schema a single-schema archive is restored into; may be empty.
+/// @return Whether the table is selected.
+[[nodiscard]] LIGHTWEIGHT_API bool SelectsTable(TableFilter const& filter,
+                                                TableInfo const& table,
+                                                std::string_view targetSchema);
+
+/// The message for a table filter that names no table, which must not look like a successful run.
+///
+/// @param tableFilter The text of the filter.
+/// @return The message.
+[[nodiscard]] LIGHTWEIGHT_API std::string DescribeUnmatchedFilter(std::string_view tableFilter);
 
 /// Describes why @p tables cannot go into one archive, because two of them would share an archive
 /// key or chunk folder.

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "../Config/Environment.hpp"
+#include "../Config/Utf8Path.hpp"
 #include "SecretResolver.hpp"
 #include "backends/EnvBackend.hpp"
 #include "backends/FileBackend.hpp"
 #include "backends/StdinBackend.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 
@@ -33,36 +34,20 @@ namespace
         return { .prefix = secretRef.substr(0, colon), .key = secretRef.substr(colon + 1) };
     }
 
-    /// MSVC treats `std::getenv` as deprecated in favour of `_dupenv_s`; we wrap
-    /// it once here so the suppression is centralised rather than scattered at
-    /// every call site. The one-read-at-start-up use is safe enough — we never
-    /// interleave reads with `putenv` on the same variable.
-    char const* SafeGetenv(char const* name) noexcept
-    {
-#ifdef _WIN32
-    #pragma warning(push)
-    #pragma warning(disable : 4996)
-#endif
-        return std::getenv(name);
-#ifdef _WIN32
-    #pragma warning(pop)
-#endif
-    }
-
-    /// Resolves `~` / `$HOME` in the default credentials path, matching the
-    /// behaviour users expect from shells and pg_hba.conf-style configs.
+    /// The per-user credentials file.
+    /// @return Its path; empty when the user has no home directory. Never a relative path, which would read
+    ///         a file that somebody else put into the working directory.
     std::filesystem::path DefaultCredentialsPath()
     {
+        auto const absoluteOrEmpty = [](std::filesystem::path path) {
+            return path.is_absolute() ? std::move(path) : std::filesystem::path {};
+        };
 #ifdef _WIN32
-        if (char const* appData = SafeGetenv("APPDATA"); appData && *appData)
-            return std::filesystem::path(appData) / "dbtool" / "credentials";
-        return "dbtool-credentials";
+        return absoluteOrEmpty(Config::PathFromUtf8(Config::EnvironmentValue("APPDATA")) / "dbtool" / "credentials");
 #else
-        if (char const* xdg = SafeGetenv("XDG_CONFIG_HOME"); xdg && *xdg)
-            return std::filesystem::path(xdg) / "Lightweight" / "credentials";
-        if (char const* home = SafeGetenv("HOME"); home && *home)
-            return std::filesystem::path(home) / ".config" / "Lightweight" / "credentials";
-        return "Lightweight-credentials";
+        if (auto const xdg = Config::EnvironmentValue("XDG_CONFIG_HOME"); !xdg.empty())
+            return absoluteOrEmpty(std::filesystem::path(xdg) / "Lightweight" / "credentials");
+        return absoluteOrEmpty(Config::HomeDirectory() / ".config" / "Lightweight" / "credentials");
 #endif
     }
 

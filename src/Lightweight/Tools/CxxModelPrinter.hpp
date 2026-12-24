@@ -51,12 +51,19 @@ class CxxModelPrinter
 
     [[nodiscard]] std::string TableIncludes() const;
 
+    /// @param name The name of a table in the database.
+    /// @return The name of its record, which is also the name of its header.
     [[nodiscard]] std::string AliasTableName(std::string_view name) const;
 
     [[nodiscard]] std::expected<void, std::string> PrintCumulativeHeaderFile(
         std::filesystem::path const& outputDirectory, std::filesystem::path const& cumulativeHeaderFile);
 
-    void PrintToFiles(std::string_view modelNamespace, std::string_view outputDirectory);
+    /// Writes one header per record, and with Config::generateInstantiations their instantiation sources.
+    /// @param modelNamespace The namespace of the records; may be empty.
+    /// @param outputDirectory The directory to write to; it must exist.
+    /// @return Nothing, or which files could not be written. The other files are written all the same.
+    [[nodiscard]] std::expected<void, std::string> PrintToFiles(std::string_view modelNamespace,
+                                                                std::string_view outputDirectory);
 
     std::string HeaderFileForTheTable(std::string_view modelNamespace, std::string const& tableName);
 
@@ -64,7 +71,16 @@ class CxxModelPrinter
 
     auto StripSuffix(std::string name) -> std::string;
 
+    /// Turns a name into a C++ identifier: a character that cannot stand in one becomes `_`, a leading digit gets a `_`
+    /// before it, and a keyword one behind it. Letters outside ASCII stay, as C++ allows them.
+    /// @param name The name of a table or column, or one made from it.
+    /// @return The identifier.
     static auto SanitizeName(std::string name) -> std::string;
+
+    /// Writes text as a C++ string literal.
+    /// @param text The text.
+    /// @return The literal with its quotes.
+    [[nodiscard]] static std::string StringLiteral(std::string_view text);
 
     static auto FormatTableName(std::string_view name) -> std::string;
 
@@ -147,6 +163,19 @@ class CxxModelPrinter
     /// @brief Relations to emit, keyed by the table they belong on.
     using RelationPlan = std::map<std::string, std::vector<PlannedRelation>>;
 
+    /// @brief Foreign key columns, each named by its table and itself.
+    using ForeignKeyColumns = std::set<std::pair<std::string, std::string>>;
+
+    /// @brief Finds the single-column foreign keys that must be plain fields, because a `BelongsTo` would not compile.
+    ///
+    /// These are the keys that are part of a primary key, that point to a column which is not a primary key, that point
+    /// back into their own table before the column is declared, and the ones that close a circle of tables: a record can
+    /// only refer to a member of a record that is complete.
+    ///
+    /// @param tables The whole schema. Of two tables that refer to each other, the first one keeps its `BelongsTo`.
+    /// @return The columns of these foreign keys.
+    [[nodiscard]] static ForeignKeyColumns ForeignKeysWithoutBelongsTo(std::vector<SqlSchema::Table> const& tables);
+
     /// @brief Works out every inverse and through relation implied by a schema.
     ///
     /// Applies the rules documented in `docs/ddl2cpp-relation-generation.md`: a join table (exactly
@@ -170,8 +199,8 @@ class CxxModelPrinter
     void PrintReport();
 
   private:
-    // Writes the CMakeLists.txt that builds the per-record instantiation sources into a library.
-    void WriteInstantiationCMakeLists(std::string_view outputDirectory, std::vector<std::string> instantiationSources) const;
+    // The CMakeLists.txt that builds the per-record instantiation sources into a library.
+    [[nodiscard]] std::string InstantiationCMakeLists(std::vector<std::string> instantiationSources) const;
 
     struct TableInfo
     {
@@ -206,9 +235,14 @@ class CxxModelPrinter
                                                             std::string const& headerFileName,
                                                             TableInfo const& info);
 
+    // The name of the member that was, or will be, generated for a column of a referenced table.
+    [[nodiscard]] std::string ReferencedMemberName(std::string const& table, std::string const& column) const;
+
     std::map<std::string, TableInfo> _definitions;
+    ForeignKeyColumns _plainForeignKeys; // Of the schema being printed; see ForeignKeysWithoutBelongsTo().
     Config _config;
     std::map<SqlSchema::FullyQualifiedTableName, SqlSchema::ForeignKeyConstraint> _warningOnUnsupportedMultiKeyForeignKey;
+    std::vector<SqlSchema::ForeignKeyConstraint> _warningOnPlainForeignKey;
     size_t _numberOfColumnsListed = 0;
     size_t _numberOfForeignKeysListed = 0;
     size_t _numberOfRelationsListed = 0;

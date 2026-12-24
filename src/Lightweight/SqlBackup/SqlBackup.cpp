@@ -547,6 +547,8 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
         t["name"] = table.name;
         if (multiSchema)
             t["schema"] = table.schema;
+        else if (!table.schema.empty())
+            t["source_schema"] = table.schema;
         if (failedTables.contains(&table))
             t["failed"] = true;
 
@@ -926,8 +928,9 @@ void BackupSchemas(std::filesystem::path const& outputFile,
             ZoneScopedN("Backup::Phase::SchemaScan");
             // Skips reading the schema of tables the filter rejects, and of the bookkeeping tables.
             SqlSchema::TableFilterPredicate const tableFilterPredicate =
-                [&filter, &scannedSchema](std::string_view /*schemaName*/, std::string_view tableName) {
-                    return !IsBookkeepingTable(tableName) && filter.Matches(scannedSchema, tableName);
+                [&filter, &scannedSchema](std::string_view catalogSchema, std::string_view tableName) {
+                    return !IsBookkeepingTable(tableName)
+                           && filter.Matches(catalogSchema.empty() ? scannedSchema : catalogSchema, tableName);
                 };
             SqlSchema::ReadAllTables(
                 stmt, mainConn.DatabaseName(), scannedSchema, schemaCallback, tableReadyCallback, tableFilterPredicate);
@@ -938,6 +941,17 @@ void BackupSchemas(std::filesystem::path const& outputFile,
                           .currentRows = completedTables.size(),
                           .totalRows = completedTables.size(),
                           .message = "" });
+
+        // An archive without tables is what the caller asked for only when there are none.
+        if (completedTables.empty() && !filter.MatchesAll())
+        {
+            progress.Update({ .state = Progress::State::Error,
+                              .tableName = "",
+                              .currentRows = 0,
+                              .totalRows = 0,
+                              .message = detail::DescribeUnmatchedFilter(tableFilter) });
+            return;
+        }
 
         if (auto const collisions = detail::DescribeTableNameCollisions(completedTables, multiSchema); !collisions.empty())
         {
@@ -1204,6 +1218,7 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
         TableInfo info;
         info.name = tableName;
         info.schema = tableJson.value("schema", "");
+        info.sourceSchema = info.schema.empty() ? tableJson.value("source_schema", "") : info.schema;
         info.rowCount = tableJson.value<size_t>("rows", 0);
         info.backupFailed = tableJson.value("failed", false);
         bool first = true;
@@ -1935,10 +1950,17 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     auto const filter = TableFilter::Parse(tableFilter);
     if (!filter.MatchesAll())
     {
-        std::erase_if(tableMap, [&](auto const& pair) {
-            auto const& [key, info] = pair;
-            return !filter.Matches(info.schema.empty() ? effectiveSchema : info.schema, info.name.empty() ? key : info.name);
-        });
+        std::erase_if(tableMap,
+                      [&](auto const& pair) { return !detail::SelectsTable(filter, pair.second, effectiveSchema); });
+        if (tableMap.empty())
+        {
+            progress.Update({ .state = Progress::State::Error,
+                              .tableName = "",
+                              .currentRows = 0,
+                              .totalRows = std::nullopt,
+                              .message = detail::DescribeUnmatchedFilter(tableFilter) });
+            return {};
+        }
     }
 
     // A table whose rows are not all in the archive would replace a complete one.

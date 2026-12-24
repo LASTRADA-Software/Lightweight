@@ -2841,7 +2841,7 @@ size_t MigrationManager::ApplyPendingMigrations(ExecuteCallback const& feedbackC
     {
 #endif
         if (feedbackCallback)
-            feedbackCallback(*migration, static_cast<size_t>(index), _migrations.size());
+            feedbackCallback(*migration, static_cast<size_t>(index), pendingMigrations.size());
         ApplySingleMigration(*migration, context);
     }
 

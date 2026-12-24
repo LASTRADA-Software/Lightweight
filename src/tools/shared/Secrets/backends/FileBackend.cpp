@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "../../Config/Utf8Path.hpp"
 #include "FileBackend.hpp"
 
 #include <algorithm>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <vector>
 
@@ -88,6 +90,27 @@ namespace
         return entries;
     }
 
+    /// Reads a file that holds one secret and nothing else, as container platforms mount them. The line break
+    /// an editor puts at its end is not part of the secret. Its mode is not checked: such mounts are often
+    /// readable by everyone inside the container, and the file is not ours to protect.
+    /// @param path The file.
+    /// @return Its content, or nothing when there is no such file.
+    std::optional<std::string> ReadSecretFile(std::filesystem::path const& path)
+    {
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec))
+            return std::nullopt;
+        std::ifstream in(path, std::ios::binary);
+        auto secret = std::string { std::istreambuf_iterator<char> { in }, std::istreambuf_iterator<char> {} };
+        if (!in.is_open() || in.bad() || std::filesystem::is_directory(path, ec))
+            throw std::runtime_error(std::format("cannot read the secret file {}", Config::Utf8FromPath(path)));
+        if (secret.ends_with('\n'))
+            secret.pop_back();
+        if (secret.ends_with('\r'))
+            secret.pop_back();
+        return secret;
+    }
+
     /// Writes `entries` to `path` atomically: write-then-rename on top of a
     /// `*.tmp` sibling. On POSIX the temp file gets mode 0600 so the rename
     /// preserves it.
@@ -125,6 +148,9 @@ FileBackend::FileBackend(std::filesystem::path path):
 
 std::optional<std::string> FileBackend::Read(std::string_view key)
 {
+    if (auto const secretFile = Config::PathFromUtf8(key); secretFile.is_absolute())
+        return ReadSecretFile(secretFile);
+
     auto const entries = LoadEntries(_path);
     auto const it = std::ranges::find_if(entries, [&](Entry const& e) { return e.profile == key; });
     if (it == entries.end())
@@ -134,6 +160,9 @@ std::optional<std::string> FileBackend::Read(std::string_view key)
 
 void FileBackend::Write(std::string_view key, std::string_view value)
 {
+    if (_path.empty())
+        throw std::runtime_error("there is no credentials file to write to: the user has no home directory");
+
     auto entries = LoadEntries(_path);
     auto it = std::ranges::find_if(entries, [&](Entry const& e) { return e.profile == key; });
     if (it == entries.end())

@@ -8,8 +8,16 @@
 #include <string>
 
 #ifdef _WIN32
+    #ifndef NOMINMAX
+        #define NOMINMAX
+    #endif
+    #ifndef WIN32_LEAN_AND_MEAN
+        #define WIN32_LEAN_AND_MEAN
+    #endif
     #include <conio.h>
+    #include <cwchar>
     #include <io.h>
+    #include <windows.h>
 #else
     #include <termios.h>
     #include <unistd.h>
@@ -68,14 +76,15 @@ namespace
 
 #ifdef _WIN32
     /// Reads a password from a Windows console character-by-character with echo
-    /// suppression via `_getch`.
+    /// suppression via `_getwch`, which is not bound to the console's code page.
+    /// @return The password in UTF-8.
     std::string ReadPasswordFromWindowsConsole()
     {
-        std::string out;
-        int ch = 0;
-        while ((ch = _getch()) != '\r' && ch != '\n' && ch != EOF)
+        std::wstring out;
+        wint_t ch = 0;
+        while ((ch = _getwch()) != L'\r' && ch != L'\n' && ch != WEOF)
         {
-            if (ch == '\b') // backspace
+            if (ch == L'\b') // backspace
             {
                 if (!out.empty())
                     out.pop_back();
@@ -83,9 +92,13 @@ namespace
             }
             if (ch == 3) // ctrl-c
                 throw std::runtime_error("stdin: password prompt cancelled");
-            out.push_back(static_cast<char>(ch));
+            out.push_back(static_cast<wchar_t>(ch));
         }
-        return out;
+        auto const size = static_cast<int>(out.size());
+        auto utf8 = std::string {};
+        utf8.resize(static_cast<std::size_t>(WideCharToMultiByte(CP_UTF8, 0, out.data(), size, nullptr, 0, nullptr, nullptr)));
+        WideCharToMultiByte(CP_UTF8, 0, out.data(), size, utf8.data(), static_cast<int>(utf8.size()), nullptr, nullptr);
+        return utf8;
     }
 #endif
 

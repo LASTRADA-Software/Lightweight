@@ -220,6 +220,10 @@ struct TableInfo
     /// whose tables all go into the schema the restore targets.
     std::string schema;
 
+    /// The schema the table was in when it was backed up, as the catalog names it; empty for an archive that does
+    /// not say, and for a database without schemas. Only a table filter looks at it.
+    std::string sourceSchema;
+
     /// Whether the table failed while it was backed up, so that the archive lacks rows of it.
     bool backupFailed = false;
 };

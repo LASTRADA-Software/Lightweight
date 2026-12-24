@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "ProfileAdd.hpp"
+#include "Utf8Path.hpp"
 
 #include <Lightweight/SqlConnectInfo.hpp>
 
@@ -20,9 +21,9 @@ namespace
         if (directory.empty())
             return {};
         std::error_code ec;
-        auto const given = std::filesystem::path { directory };
+        auto const given = PathFromUtf8(directory);
         auto const absolute = std::filesystem::absolute(given, ec);
-        return (ec ? given : absolute).lexically_normal().string();
+        return Utf8FromPath((ec ? given : absolute).lexically_normal());
     }
 } // namespace
 
@@ -30,12 +31,18 @@ InlinePasswordSplit SplitInlinePassword(std::string const& connectionString)
 {
     auto attributes = ParseConnectionString(SqlConnectionString { connectionString });
     auto password = std::string {};
+    auto removed = false;
+    // Both keys go, an empty one too: the reader refuses a file whose profile has a `password` beside either.
     for (auto const* key: { "PWD", "PASSWORD" })
     {
-        if (auto const node = attributes.extract(key); !node.empty())
+        auto const node = attributes.extract(key);
+        if (node.empty())
+            continue;
+        removed = true;
+        if (password.empty())
             password = node.mapped();
     }
-    if (password.empty())
+    if (!removed)
         return { .connectionString = connectionString, .password = {} };
     return { .connectionString = BuildConnectionString(attributes).value, .password = std::move(password) };
 }

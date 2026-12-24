@@ -295,7 +295,9 @@ bool EnsureSqliteDatabaseFileExists(SqlConnectionString const& connectionString)
         || (database.starts_with("file:") && database.contains("mode=memory")))
         return true;
 
-    std::filesystem::path const dbPath { database };
+    // The connection string is UTF-8; a path made from a plain `std::string` would be read in the ANSI code
+    // page on Windows, and an empty file would appear under a garbled name.
+    std::filesystem::path const dbPath { std::u8string { database.begin(), database.end() } };
     std::error_code ec;
 
     if (auto const parent = dbPath.parent_path(); !parent.empty() && !std::filesystem::exists(parent, ec))

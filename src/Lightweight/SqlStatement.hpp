@@ -487,6 +487,24 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// Retrieves the last insert ID of the given table.
     [[nodiscard]] LIGHTWEIGHT_API size_t LastInsertId(std::string_view tableName);
 
+    /// @brief Fetches the next row of the current result like FetchRow(), but leaves the results after it
+    /// pending when the rows end, for NextResult(). FetchRow() closes the cursor there, which discards them
+    /// and the errors they report. Only for results read with GetColumn(): bound output columns are not filled.
+    ///
+    /// @param location The caller's source location, reported with the error.
+    /// @return Whether there is a row.
+    /// @throws SqlException The row cannot be fetched; 08003 when the statement's connection session ended.
+    [[nodiscard]] LIGHTWEIGHT_API bool FetchRowOfResult(std::source_location location = std::source_location::current());
+
+    /// @brief Goes on to the next result of a batch of several statements. A statement without a result set
+    /// can be a result of its own, for which NumColumnsAffected() is 0.
+    ///
+    /// @param location The caller's source location, reported with the error.
+    /// @return Whether there is another result.
+    /// @throws SqlException The statement behind the next result failed; 08003 when the statement's connection
+    ///         session ended.
+    [[nodiscard]] LIGHTWEIGHT_API bool NextResult(std::source_location location = std::source_location::current());
+
     /// @brief Steps through every result the last execution still has pending and throws for the
     /// first one that failed.
     ///
@@ -1166,6 +1184,19 @@ class [[nodiscard]] SqlResultCursor
     ///         error (`07009` for a column the result set does not have) if the column cannot be described.
     [[nodiscard]] LIGHTWEIGHT_API std::expected<SqlResultColumnType, SqlErrorInfo> ColumnSqlType(
         SqlColumnIndex column) const;
+
+    /// @copydoc SqlStatement::FetchRowOfResult
+    [[nodiscard]] LIGHTWEIGHT_FORCE_INLINE bool FetchRowOfResult(
+        std::source_location location = std::source_location::current())
+    {
+        return m_stmt->FetchRowOfResult(location);
+    }
+
+    /// @copydoc SqlStatement::NextResult
+    [[nodiscard]] LIGHTWEIGHT_FORCE_INLINE bool NextResult(std::source_location location = std::source_location::current())
+    {
+        return m_stmt->NextResult(location);
+    }
 
     /// @copydoc SqlStatement::ConsumePendingResults
     LIGHTWEIGHT_FORCE_INLINE void ConsumePendingResults(std::source_location location = std::source_location::current())

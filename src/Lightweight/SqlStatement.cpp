@@ -1619,6 +1619,34 @@ std::expected<bool, SqlErrorInfo> SqlStatement::TryFetchRow(std::source_location
     }
 }
 
+bool SqlStatement::FetchRowOfResult(std::source_location location)
+{
+    RequireCurrentSession();
+    auto const result = Driver::Fetch(m_handle);
+    if (result == SqlResult::NoData)
+    {
+        detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchEnd(); });
+        return false;
+    }
+    RequireSuccess(result, location);
+    detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchRow(); });
+    LIGHTWEIGHT_STATS_ROWS(1, false);
+    return true;
+}
+
+bool SqlStatement::NextResult(std::source_location location)
+{
+    RequireCurrentSession();
+    m_data->ForgetResultColumnDescriptions(); // the next result set's columns may differ
+    m_numColumns.reset();
+    auto const result = Driver::MoreResults(m_handle);
+    if (result == SqlResult::NoData)
+        return false;
+    RequireSuccess(result, location);
+    RequireIndicators();
+    return true;
+}
+
 void SqlStatement::ConsumePendingResults(std::source_location location)
 {
     // A cursor kept across its connection's Close() must not drain a freed handle: 08003 instead.

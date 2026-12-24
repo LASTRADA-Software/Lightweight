@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "ProfileFileEditor.hpp"
+#include "Utf8Path.hpp"
 
 #include <algorithm>
 #include <array>
@@ -27,6 +28,9 @@
         #define WIN32_LEAN_AND_MEAN
     #endif
     #include <windows.h>
+#else
+    #include <fcntl.h>
+    #include <unistd.h>
 #endif
 
 namespace Lightweight::Config
@@ -313,6 +317,24 @@ std::string QuoteYamlScalar(std::string_view value)
 namespace
 {
 
+    /// The entry the reader takes the password from: the first spelling with a value, else the first one
+    /// that can hold a value at all.
+    std::optional<std::pair<YAML::Node, YAML::Node>> FindPassword(YAML::Node const& profile)
+    {
+        auto fallback = std::optional<std::pair<YAML::Node, YAML::Node>> {};
+        for (auto const* const key: { "password", "Password" })
+        {
+            auto const entry = FindEntry(profile, key);
+            if (!entry || !entry->second.IsScalar())
+                continue;
+            if (!entry->second.Scalar().empty())
+                return entry;
+            if (!fallback)
+                fallback = entry;
+        }
+        return fallback;
+    }
+
     /// Unverified password splice; see SetProfilePasswordText.
     std::expected<std::string, std::string> SetProfilePasswordTextImpl(std::string_view yaml, PasswordEdit const& edit)
     {
@@ -324,8 +346,8 @@ namespace
         auto const replacement = QuoteYamlScalar(newValue);
         if (IsLegacyShape(*root))
         {
-            auto const password = FindEntry(*root, "Password").or_else([&] { return FindEntry(*root, "password"); });
-            if (!password || !password->second.IsScalar())
+            auto const password = FindPassword(*root);
+            if (!password)
                 return std::unexpected(std::format("profile '{}' has no password to replace", profileName));
             return ReplaceScalar(yaml, password->second, root->Style() == YAML::EmitterStyle::Flow, replacement);
         }
@@ -335,8 +357,8 @@ namespace
         if (!profile || !profile->second.IsMap())
             return std::unexpected(std::format("profile '{}' not found in the configuration file", profileName));
 
-        auto const password = FindEntry(profile->second, "password");
-        if (!password || !password->second.IsScalar())
+        auto const password = FindPassword(profile->second);
+        if (!password)
             return std::unexpected(std::format("profile '{}' has no password to replace", profileName));
 
         return ReplaceScalar(yaml, password->second, profile->second.Style() == YAML::EmitterStyle::Flow, replacement)
@@ -522,13 +544,6 @@ std::expected<std::string, std::string> SetDefaultProfileText(std::string_view y
 namespace
 {
 
-    /// The UTF-8 spelling of `path`, for messages.
-    std::string Utf8FromPath(std::filesystem::path const& path)
-    {
-        auto const text = path.u8string();
-        return std::string { text.begin(), text.end() };
-    }
-
     /// How a write treats an existing target.
     enum class WriteMode : std::uint8_t
     {
@@ -582,20 +597,50 @@ namespace
         return {};
     }
 #else
-    /// Writes `bytes` into `path`; the failing open's errno is read right after the open.
+    /// Closes a file descriptor.
+    struct DescriptorCloser
+    {
+        int descriptor;
+
+        explicit DescriptorCloser(int fd) noexcept:
+            descriptor { fd }
+        {
+        }
+        ~DescriptorCloser()
+        {
+            ::close(descriptor);
+        }
+        DescriptorCloser(DescriptorCloser const&) = delete;
+        DescriptorCloser(DescriptorCloser&&) = delete;
+        DescriptorCloser& operator=(DescriptorCloser const&) = delete;
+        DescriptorCloser& operator=(DescriptorCloser&&) = delete;
+    };
+
+    /// Writes `bytes` into `path`. A new file is created readable by its owner only, because it can hold
+    /// passwords from its first byte on.
     std::expected<void, ConfigWriteError> WriteFileBytes(std::filesystem::path const& path,
                                                          std::string_view bytes,
-                                                         WriteMode /*mode*/)
+                                                         WriteMode mode)
     {
-        auto out = std::ofstream(path, std::ios::binary | std::ios::trunc);
-        if (!out)
-            return std::unexpected(
-                ConfigWriteError { .failure = WriteFailure::NotOpened,
-                                   .code = std::error_code(errno != 0 ? errno : EIO, std::generic_category()) });
-        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        if (!out.flush())
-            return std::unexpected(ConfigWriteError { .failure = WriteFailure::PartiallyWritten,
-                                                      .code = std::make_error_code(std::errc::io_error) });
+        auto const failure = [](WriteFailure kind) {
+            return std::unexpected(ConfigWriteError {
+                .failure = kind, .code = std::error_code(errno != 0 ? errno : EIO, std::generic_category()) });
+        };
+        auto const disposition = mode == WriteMode::CreateNew ? O_CREAT | O_EXCL : O_TRUNC;
+        auto const descriptor = ::open(path.c_str(), O_WRONLY | O_CLOEXEC | disposition, S_IRUSR | S_IWUSR);
+        if (descriptor < 0)
+            return failure(WriteFailure::NotOpened);
+        auto const owner = DescriptorCloser { descriptor };
+
+        while (!bytes.empty())
+        {
+            auto const written = ::write(descriptor, bytes.data(), bytes.size());
+            if (written < 0 && errno == EINTR)
+                continue;
+            if (written <= 0)
+                return failure(WriteFailure::PartiallyWritten);
+            bytes.remove_prefix(static_cast<std::size_t>(written));
+        }
         return {};
     }
 #endif

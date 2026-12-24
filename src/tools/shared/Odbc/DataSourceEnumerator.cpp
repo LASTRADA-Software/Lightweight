@@ -12,9 +12,9 @@
     #include <Windows.h> // NOLINT(llvm-include-order) — must precede sqlext.h on Windows.
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
-#include <cstring>
 #include <span>
 #include <string_view>
 
@@ -76,6 +76,17 @@ namespace
         SQLHENV _hEnv = SQL_NULL_HANDLE;
     };
 
+    /// The part of `buffer` the driver manager wrote. It reports the full length of a text also when it had
+    /// to cut it, so the length is limited to what fits before the terminating null.
+    /// @param buffer The buffer passed to the driver manager.
+    /// @param reportedLength The length it returned.
+    /// @return The written text without its terminator.
+    [[nodiscard]] std::span<SQLCHAR const> WrittenPart(std::span<SQLCHAR const> buffer, SQLSMALLINT reportedLength) noexcept
+    {
+        auto const length = static_cast<size_t>(std::max<SQLSMALLINT>(reportedLength, 0));
+        return buffer.first(std::min(length, buffer.size() - 1));
+    }
+
     /// Trims trailing NULs / whitespace that some driver managers include when
     /// reporting fixed-width DSN fields.
     [[nodiscard]] std::string NormalizeBuffer(std::span<SQLCHAR const> buffer) noexcept
@@ -102,7 +113,8 @@ namespace
 
         while (cursor < end && *cursor != '\0')
         {
-            std::string_view const entry { cursor, std::strlen(cursor) };
+            // A list that was cut ends without a terminator, so the end of the buffer ends its last entry.
+            std::string_view const entry { cursor, std::ranges::find(cursor, end, '\0') };
             if (auto const eq = entry.find('='); eq != std::string_view::npos)
                 attributes.emplace_back(std::string { entry.substr(0, eq) }, std::string { entry.substr(eq + 1) });
             else
@@ -140,8 +152,8 @@ namespace
         while (rc == SQL_SUCCESS || rc == SQL_SUCCESS_WITH_INFO)
         {
             out.push_back(DataSourceInfo {
-                .name = NormalizeBuffer(std::span<SQLCHAR const> { nameBuf.data(), static_cast<size_t>(nameLen) }),
-                .description = NormalizeBuffer(std::span<SQLCHAR const> { descBuf.data(), static_cast<size_t>(descLen) }),
+                .name = NormalizeBuffer(WrittenPart(nameBuf, nameLen)),
+                .description = NormalizeBuffer(WrittenPart(descBuf, descLen)),
                 .scope = scope,
             });
 
@@ -202,8 +214,8 @@ std::vector<DriverInfo> EnumerateDrivers()
     while (rc == SQL_SUCCESS || rc == SQL_SUCCESS_WITH_INFO)
     {
         result.push_back(DriverInfo {
-            .name = NormalizeBuffer(std::span<SQLCHAR const> { descBuf.data(), static_cast<size_t>(descLen) }),
-            .attributes = ParseDriverAttributes(std::span<SQLCHAR const> { attrBuf.data(), static_cast<size_t>(attrLen) }),
+            .name = NormalizeBuffer(WrittenPart(descBuf, descLen)),
+            .attributes = ParseDriverAttributes(WrittenPart(attrBuf, attrLen)),
         });
 
         rc = SQLDrivers(env.Handle(),

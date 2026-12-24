@@ -3,6 +3,7 @@
 #include "ConfigDiscovery.hpp"
 #include "Environment.hpp"
 #include "ProfileStore.hpp"
+#include "Utf8Path.hpp"
 
 #include <algorithm>
 #include <array>
@@ -61,8 +62,8 @@ namespace
         if (value.empty())
             return {};
         std::error_code ec;
-        auto absolute = std::filesystem::absolute(std::filesystem::path { value }, ec);
-        return ec ? std::filesystem::path { value } : absolute;
+        auto absolute = std::filesystem::absolute(PathFromUtf8(value), ec);
+        return ec ? PathFromUtf8(value) : absolute;
     }
 
 } // namespace
