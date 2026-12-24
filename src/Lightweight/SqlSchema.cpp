@@ -201,6 +201,14 @@ namespace
     /// spelled -4 by psqlodbc 18.0.6 and 2147483647 by 18.0.8.
     constexpr auto UnsizedTypeNames = std::array { "bytea"sv };
 
+    /// The PostgreSQL types, as the driver names them, whose columns are described without losing the type.
+    constexpr auto DescribedPostgreSqlTypes = std::array {
+        "int2"sv,    "int4"sv,        "int8"sv,        "smallserial"sv, "serial"sv,    "bigserial"sv, "float4"sv,
+        "float8"sv,  "numeric"sv,     "decimal"sv,     "money"sv,       "bool"sv,      "char"sv,      "bpchar"sv,
+        "varchar"sv, "text"sv,        "name"sv,        "bytea"sv,       "uuid"sv,      "date"sv,      "time"sv,
+        "timestamp"sv, "timestamptz"sv, "timestamp without time zone"sv, "timestamp with time zone"sv, "oid"sv,
+    };
+
     /// Maps the precision of an MS SQL Server `float(n)` column onto the width it is stored with.
     ///
     /// @param declaredPrecision The precision `n`, as reported by `sys.columns` or `SQLColumns`.
@@ -390,6 +398,47 @@ namespace
         return DriverSearchPatternEscape(stmt);
     }
 
+    std::vector<std::string> AllPrimaryKeys(SqlStatement& stmt, FullyQualifiedTableName const& table);
+
+    /// The action SQLite's @c foreign_key_list names.
+    /// @param action The name, such as @c "SET NULL".
+    /// @return The action.
+    [[nodiscard]] SqlForeignKeyAction SqliteForeignKeyAction(std::string_view action) noexcept
+    {
+        using enum SqlForeignKeyAction;
+        constexpr auto Actions = std::array {
+            std::pair { "CASCADE"sv, Cascade },
+            std::pair { "RESTRICT"sv, Restrict },
+            std::pair { "SET NULL"sv, SetNull },
+            std::pair { "SET DEFAULT"sv, SetDefault },
+        };
+        for (auto const& [name, value]: Actions)
+            if (name == action)
+                return value;
+        return NoAction;
+    }
+
+    /// The action a rule of @c SQLForeignKeys stands for.
+    /// @param rule The value of @c UPDATE_RULE or @c DELETE_RULE.
+    /// @return The action.
+    [[nodiscard]] constexpr SqlForeignKeyAction CatalogForeignKeyAction(int rule) noexcept
+    {
+        using enum SqlForeignKeyAction;
+        // SQL_CASCADE, SQL_RESTRICT, SQL_SET_NULL, SQL_NO_ACTION, SQL_SET_DEFAULT
+        constexpr auto Actions = std::array { Cascade, Restrict, SetNull, NoAction, SetDefault };
+        return rule >= 0 && std::cmp_less(rule, Actions.size()) ? Actions[static_cast<std::size_t>(rule)] : NoAction;
+    }
+
+    /// The action a rule of @c sys.foreign_keys stands for.
+    /// @param rule The value of @c delete_referential_action or @c update_referential_action.
+    /// @return The action.
+    [[nodiscard]] constexpr SqlForeignKeyAction MssqlForeignKeyAction(int rule) noexcept
+    {
+        using enum SqlForeignKeyAction;
+        constexpr auto Actions = std::array { NoAction, Cascade, SetNull, SetDefault };
+        return rule >= 0 && std::cmp_less(rule, Actions.size()) ? Actions[static_cast<std::size_t>(rule)] : NoAction;
+    }
+
     /// SQLite-specific path: the SQLite ODBC driver does not populate FK_NAME (column 12 of
     /// SQLForeignKeys), so two distinct FK constraints between the same pair of tables
     /// collapse into one entry — see the FK_NAME-keyed grouping below. PRAGMA
@@ -431,6 +480,8 @@ namespace
             std::string fkColumn;
             std::string pkColumn;
             std::string targetTable;
+            std::string onUpdate;
+            std::string onDelete;
         };
         auto byId = std::map<int, std::vector<Row>> {};
         auto idOrder = std::vector<int> {};
@@ -438,16 +489,25 @@ namespace
         {
             // 0 id, 1 seq, 2 table, 3 from, 4 to, 5 on_update, 6 on_delete, 7 match
             auto const id = cursor.GetColumn<int>(1);
-            auto row = Row {
-                .seq = cursor.GetColumn<int>(2),
-                .fkColumn = GetTextColumn(cursor, 4),
-                .pkColumn = GetTextColumn(cursor, 5),
-                .targetTable = GetTextColumn(cursor, 3),
-            };
+            auto row = Row {};
+            row.seq = cursor.GetColumn<int>(2);
+            row.targetTable = GetTextColumn(cursor, 3);
+            row.fkColumn = GetTextColumn(cursor, 4);
+            row.pkColumn = GetNullableTextColumn(cursor, 5).value_or("");
+            row.onUpdate = GetNullableTextColumn(cursor, 6).value_or("");
+            row.onDelete = GetNullableTextColumn(cursor, 7).value_or("");
             if (!byId.contains(id))
                 idOrder.push_back(id);
             byId[id].push_back(std::move(row));
         }
+
+        // A statement of its own: the cursor above may still be open on @p stmt.
+        auto parentStmt = std::optional<SqlStatement> {};
+        auto const parentStatement = [&]() -> SqlStatement& {
+            if (!parentStmt)
+                parentStmt.emplace(stmt.Connection());
+            return *parentStmt;
+        };
 
         auto result = std::vector<ForeignKeyConstraint> {};
         result.reserve(idOrder.size());
@@ -465,11 +525,18 @@ namespace
                     },
                     .columns = {},
                 },
+                .onDelete = SqliteForeignKeyAction(rows.front().onDelete),
+                .onUpdate = SqliteForeignKeyAction(rows.front().onUpdate),
             };
-            for (auto& row: rows)
+            // `REFERENCES parent` without a column list means the primary key of the parent.
+            auto const primaryKey = rows.front().pkColumn.empty()
+                                        ? AllPrimaryKeys(parentStatement(), fk.primaryKey.table)
+                                        : std::vector<std::string> {};
+            for (auto const index: std::views::iota(std::size_t { 0 }, rows.size()))
             {
+                auto& row = rows[index];
                 fk.foreignKey.columns.push_back(std::move(row.fkColumn));
-                fk.primaryKey.columns.push_back(std::move(row.pkColumn));
+                fk.primaryKey.columns.push_back(index < primaryKey.size() ? primaryKey[index] : std::move(row.pkColumn));
             }
             result.push_back(std::move(fk));
         }
@@ -544,6 +611,7 @@ namespace
             }
         };
         using ColumnList = std::vector<std::pair<std::string /*fk*/, std::string /*pk*/>>;
+        auto actions = std::map<ConstraintKey, std::pair<SqlForeignKeyAction /*update*/, SqlForeignKeyAction /*delete*/>> {};
         auto constraints = std::map<ConstraintKey, ColumnList> {};
         // Track insertion order so the result preserves the driver-reported order rather than
         // the lexical order of constraint names.
@@ -564,6 +632,11 @@ namespace
             };
             auto foreignKeyColumn = GetNullableTextColumn(cursor, 8).value_or("");
             auto const sequenceNumber = static_cast<size_t>(cursor.GetNullableColumn<int16_t>(9).value_or(1));
+            constexpr auto NoActionRule = int16_t { 3 }; // SQL_NO_ACTION
+            auto const updateRule =
+                numColumns >= 11 ? cursor.GetNullableColumn<int16_t>(10).value_or(NoActionRule) : NoActionRule;
+            auto const deleteRule =
+                numColumns >= 11 ? cursor.GetNullableColumn<int16_t>(11).value_or(NoActionRule) : NoActionRule;
             // FK_NAME is column 12 in the ODBC spec; some drivers may not expose it.
             auto fkName = numColumns >= 12 ? GetNullableTextColumn(cursor, 12).value_or("") : std::string {};
             auto key = ConstraintKey {
@@ -573,6 +646,7 @@ namespace
             };
             if (seen.insert(key).second)
                 constraintOrder.push_back(key);
+            actions[key] = { CatalogForeignKeyAction(updateRule), CatalogForeignKeyAction(deleteRule) };
             ColumnList& keyColumns = constraints[key];
             if (sequenceNumber > keyColumns.size())
                 keyColumns.resize(sequenceNumber);
@@ -585,6 +659,7 @@ namespace
         {
             auto const& columns = constraints.at(key);
             auto const [fromColumns, toColumns] = Unzip(columns);
+            auto const& [onUpdate, onDelete] = actions.at(key);
             result.emplace_back(ForeignKeyConstraint {
                 .foreignKey = {
                     .table = key.fkTable,
@@ -594,6 +669,10 @@ namespace
                     .table = key.pkTable,
                     .columns = toColumns,
                 },
+                .onDelete = onDelete,
+                .onUpdate = onUpdate,
+                // The SQL catalog has no names; it numbers the keys of a table.
+                .name = catalog ? std::string {} : key.fkName,
             });
         }
         return result;
@@ -710,55 +789,6 @@ namespace
         return sortedKeys;
     }
 
-    std::vector<std::string> AllUniqueColumns(SqlStatement& stmt, FullyQualifiedTableName const& table)
-    {
-        auto const* catalog = SqlCatalogOf(stmt);
-        auto const sqlResult =
-            catalog ? OpenSqlCatalog(stmt, catalog->uniqueStatistics, { table.table, CatalogSchema(*catalog, table.schema) })
-                    : Driver::OpenCatalog(stmt.DriverHandle(),
-                                          { .kind = Driver::SqlCatalogRequest::Kind::Statistics,
-                                            .catalog = table.catalog,
-                                            .schema = table.schema,
-                                            .table = table.table,
-                                            .foreignCatalog = {},
-                                            .foreignSchema = {},
-                                            .foreignTable = {},
-                                            .uniqueOnly = true,
-                                            .wideText = stmt.Connection().AcceptsWideQueryText() });
-
-        if (!Succeeded(sqlResult))
-            return {}; // Ignore errors or throw? Safest to ignore for now as some drivers might not support it fully.
-
-        // ODBC SQLStatistics should return at least 13 columns per the spec.
-        // However, some drivers (e.g., MS SQL ODBC Driver 18 in certain environments) may
-        // return fewer columns. We need at least 9 columns (COLUMN_NAME) to process unique columns.
-        auto cursor = SqlResultCursor(stmt);
-        constexpr size_t MinRequiredColumns = 9;
-        auto const numColumns = cursor.NumColumnsAffected();
-        if (numColumns < MinRequiredColumns)
-            return {}; // Driver didn't return expected columns, return empty result
-
-        std::map<std::string, std::vector<std::string>> uniqueIndices;
-
-        while (cursor.FetchRow())
-        {
-            // Col 6: INDEX_NAME
-            // Col 9: COLUMN_NAME
-            auto indexName = GetNullableTextColumn(cursor, 6).value_or("");
-            auto columnName = GetNullableTextColumn(cursor, 9).value_or("");
-            if (!indexName.empty() && !columnName.empty())
-                uniqueIndices[indexName].push_back(columnName);
-        }
-
-        std::vector<std::string> uniqueColumns;
-        for (auto const& [name, cols]: uniqueIndices)
-        {
-            if (cols.size() == 1)
-                uniqueColumns.push_back(cols[0]);
-        }
-        return uniqueColumns;
-    }
-
     /// Executes @p query on @p stmt with @p names bound, in order, as @c NVARCHAR(128) parameters.
     ///
     /// Bound rather than inlined, and at the full width of @c sysname rather than at each name's
@@ -806,240 +836,267 @@ namespace
         return SqlResultCursor(stmt);
     }
 
-    /// Retrieves all non-primary key indexes for a table using ODBC SQLStatistics.
-    ///
-    /// @param stmt The SQL statement to use for reading.
-    /// @param table The fully qualified table name.
-    /// @param primaryKeys The list of primary key columns (used to filter out PK indexes).
-    /// @return A vector of index definitions, excluding primary key indexes.
-    /// MSSQL-specific path: SQLStatistics on the Microsoft ODBC driver returns no index
-    /// rows for non-clustered, non-unique indexes in our environment, even with
-    /// SQL_INDEX_ALL — leaving the schema reader thinking MSSQL has none. Query
-    /// `sys.indexes` directly so the introspection lines up with what migrations created.
-    [[nodiscard]] std::vector<IndexDefinition> AllIndexesMssql(SqlStatement& stmt,
-                                                               FullyQualifiedTableName const& table,
-                                                               std::vector<std::string> const& primaryKeys)
+    /// An index as the catalog describes it, the ones of keys and constraints included.
+    struct CatalogIndex
     {
-        auto const schemaFilter = !table.schema.empty() ? "AND SCHEMA_NAME(t.schema_id) = ?"sv : ""sv;
-        auto const sql = std::format(R"(SELECT i.name AS index_name,
-                                    i.is_unique AS is_unique,
-                                    c.name AS column_name,
-                                    ic.key_ordinal AS key_ordinal
-                             FROM sys.indexes i
-                             INNER JOIN sys.tables t ON i.object_id = t.object_id
-                             INNER JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-                             INNER JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-                             WHERE t.name = ? {}
-                               AND i.is_primary_key = 0
-                               AND i.is_unique_constraint = 0
-                               AND i.type > 0
-                               AND ic.is_included_column = 0
-                             ORDER BY i.name, ic.key_ordinal)",
-                                     schemaFilter);
+        /// The index. Its columns are complete unless it is partial.
+        IndexDefinition definition;
+        /// Whether it is the index of a UNIQUE constraint, where the catalog tells them apart (SQL Server).
+        bool isUniqueConstraint = false;
+    };
 
-        auto names = std::vector<std::string_view> { table.table };
-        if (!table.schema.empty())
-            names.emplace_back(table.schema);
-        auto indexStmt = SqlStatement { stmt.Connection() };
-        auto cursor = ExecuteWithSysnameParameters(indexStmt, sql, names);
-        struct Info
+    /// Adds key columns, which arrive in the order of index and position, to the indexes of one table.
+    class CatalogIndexCollector
+    {
+      public:
+        /// One key column of an index.
+        struct KeyColumn
         {
+            /// The name of the index.
+            std::string indexName;
+            /// Whether the index is unique.
             bool isUnique = false;
-            std::vector<std::pair<int, std::string>> columns;
+            /// The column; empty for an expression.
+            std::string columnName;
+            /// Whether the column is in descending order.
+            bool isDescending = false;
+            /// Whether the index has a filter.
+            bool hasFilter = false;
+            /// Whether the index belongs to a UNIQUE constraint.
+            bool isUniqueConstraint = false;
         };
-        auto byName = std::map<std::string, Info> {};
-        auto order = std::vector<std::string> {};
-        while (cursor.FetchRow())
+
+        /// Adds the next key column.
+        /// @param key The key column.
+        void Add(KeyColumn key)
         {
-            auto name = GetTextColumn(cursor, 1);
-            auto isUnique = cursor.GetColumn<bool>(2);
-            auto column = GetTextColumn(cursor, 3);
-            auto ordinal = cursor.GetColumn<int>(4);
-            if (!byName.contains(name))
-                order.push_back(name);
-            auto& info = byName[name];
-            info.isUnique = isUnique;
-            info.columns.emplace_back(ordinal, std::move(column));
+            if (_indexes.empty() || _indexes.back().definition.name != key.indexName)
+                _indexes.push_back(CatalogIndex {
+                    .definition = IndexDefinition { .name = std::move(key.indexName), .columns = {}, .isUnique = key.isUnique },
+                    .isUniqueConstraint = key.isUniqueConstraint,
+                });
+            auto& definition = _indexes.back().definition;
+            definition.isPartial = definition.isPartial || key.hasFilter || key.columnName.empty();
+            if (key.columnName.empty())
+                return;
+            if (key.isDescending)
+                definition.descendingColumns.push_back(key.columnName);
+            definition.columns.push_back(std::move(key.columnName));
         }
 
-        auto result = std::vector<IndexDefinition> {};
-        result.reserve(order.size());
-        for (auto const& name: order)
+        /// @return The indexes.
+        [[nodiscard]] std::vector<CatalogIndex> Take()
         {
-            auto info = std::move(byName.at(name));
-            std::ranges::sort(info.columns, [](auto const& a, auto const& b) { return a.first < b.first; });
-            auto cols = std::vector<std::string> {};
-            cols.reserve(info.columns.size());
-            for (auto& [_, col]: info.columns)
-                cols.push_back(std::move(col));
+            return std::exchange(_indexes, {});
+        }
 
-            // Skip indexes whose columns exactly match the table's primary key — those are
-            // implicit PK indexes that the cross-engine reader treats separately.
-            bool const matchesPk =
-                cols.size() == primaryKeys.size() && std::ranges::equal(cols, primaryKeys, SameCatalogName);
-            if (matchesPk)
+      private:
+        std::vector<CatalogIndex> _indexes;
+    };
+
+    /// The columns that are unique on their own: those of unique indexes on one column, without a filter.
+    /// @param indexes The indexes of a table.
+    /// @return The columns.
+    [[nodiscard]] std::vector<std::string> UniqueColumnsOf(std::vector<CatalogIndex> const& indexes)
+    {
+        auto columns = std::vector<std::string> {};
+        for (auto const& [definition, _]: indexes)
+            if (definition.isUnique && !definition.isPartial && definition.columns.size() == 1)
+                columns.push_back(definition.columns.front());
+        return columns;
+    }
+
+    /// The indexes to report for a table: all but the one of the primary key, and but those of UNIQUE constraints on one
+    /// column, which the column carries.
+    /// @param indexes The indexes of the table.
+    /// @param primaryKeys The primary-key columns.
+    /// @return The indexes, in order.
+    [[nodiscard]] std::vector<IndexDefinition> ReportedIndexes(std::vector<CatalogIndex> const& indexes,
+                                                               std::vector<std::string> const& primaryKeys)
+    {
+        auto result = std::vector<IndexDefinition> {};
+        for (auto const& [definition, isUniqueConstraint]: indexes)
+        {
+            auto const isKeyIndex = !definition.isPartial && definition.columns.size() == primaryKeys.size()
+                                    && std::ranges::equal(definition.columns, primaryKeys, SameCatalogName);
+            if (isKeyIndex || (isUniqueConstraint && definition.columns.size() == 1))
                 continue;
-
-            result.push_back(IndexDefinition {
-                .name = name,
-                .columns = std::move(cols),
-                .isUnique = info.isUnique,
-            });
+            result.push_back(definition);
         }
         return result;
     }
 
-    std::vector<IndexDefinition> AllIndexes(SqlStatement& stmt,
-                                            FullyQualifiedTableName const& table,
-                                            std::vector<std::string> const& primaryKeys)
-    {
-        if (stmt.Connection().ServerType() == SqlServerType::MICROSOFT_SQL)
-            return AllIndexesMssql(stmt, table, primaryKeys);
+    /// The part all queries for SQL Server's indexes share. A column with @c key_ordinal 0 is no key column: an included
+    /// one, or the partitioning column that the server adds to an index of a partitioned table.
+    constexpr auto MssqlIndexSource = R"(FROM sys.indexes i
+                             INNER JOIN sys.tables t ON i.object_id = t.object_id
+                             INNER JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+                             INNER JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                             WHERE i.type > 0 AND ic.key_ordinal > 0)"sv;
 
+    /// The columns those queries read for a CatalogIndexCollector::KeyColumn.
+    constexpr auto MssqlIndexColumns = R"(i.name,
+                                    CAST(i.is_unique AS int),
+                                    c.name,
+                                    CAST(ic.is_descending_key AS int),
+                                    CAST(i.has_filter AS int),
+                                    CAST(i.is_unique_constraint AS int))"sv;
+
+    /// Reads a CatalogIndexCollector::KeyColumn from the current row.
+    /// @param cursor The rows.
+    /// @param first The position of the index name; the other columns follow it.
+    /// @param last The position of the last column there is; the members beyond keep their defaults.
+    /// @return The key column.
+    [[nodiscard]] CatalogIndexCollector::KeyColumn ReadIndexKeyColumn(SqlResultCursor& cursor,
+                                                                      SqlColumnIndex first,
+                                                                      SqlColumnIndex last)
+    {
+        auto const flag = [&](int offset) {
+            auto const column = static_cast<SqlColumnIndex>(first + offset);
+            return column <= last && cursor.GetNullableColumn<int>(column).value_or(0) != 0;
+        };
+        auto key = CatalogIndexCollector::KeyColumn {};
+        // One statement each: the driver wants the columns read in ascending order.
+        key.indexName = GetNullableTextColumn(cursor, first).value_or("");
+        key.isUnique = flag(1);
+        key.columnName = GetNullableTextColumn(cursor, static_cast<SqlColumnIndex>(first + 2)).value_or("");
+        key.isDescending = flag(3);
+        key.hasFilter = flag(4);
+        key.isUniqueConstraint = flag(5);
+        return key;
+    }
+
+    /// Reads the indexes of one table.
+    /// @param stmt The statement whose connection reads them (on a statement of its own).
+    /// @param table The table.
+    /// @return The indexes, ordered by name; none when the catalog cannot be read, which is logged.
+    [[nodiscard]] std::vector<CatalogIndex> AllIndexes(SqlStatement& stmt, FullyQualifiedTableName const& table)
+    {
         try
         {
-            // Use a separate statement to avoid issues with pending cursors from previous operations
             auto indexStmt = SqlStatement { stmt.Connection() };
+            auto collector = CatalogIndexCollector {};
+            if (stmt.Connection().ServerType() == SqlServerType::MICROSOFT_SQL)
+            {
+                auto const sql = std::format("SELECT {} {} AND t.name = ? {} ORDER BY i.name, ic.key_ordinal",
+                                             MssqlIndexColumns,
+                                             MssqlIndexSource,
+                                             table.schema.empty() ? ""sv : "AND SCHEMA_NAME(t.schema_id) = ?"sv);
+                auto names = std::vector<std::string_view> { table.table };
+                if (!table.schema.empty())
+                    names.emplace_back(table.schema);
+                auto cursor = ExecuteWithSysnameParameters(indexStmt, sql, names);
+                while (cursor.FetchRow())
+                    collector.Add(ReadIndexKeyColumn(cursor, 1, 6));
+                return collector.Take();
+            }
 
-            // Use SQL_INDEX_ALL to retrieve all index types
             auto const* catalog = SqlCatalogOf(indexStmt);
-            auto const sqlResult =
-                catalog
-                    ? OpenSqlCatalog(indexStmt, catalog->statistics, { table.table, CatalogSchema(*catalog, table.schema) })
-                    : Driver::OpenCatalog(indexStmt.DriverHandle(),
-                                          { .kind = Driver::SqlCatalogRequest::Kind::Statistics,
-                                            .catalog = table.catalog,
-                                            .schema = table.schema,
-                                            .table = table.table,
-                                            .foreignCatalog = {},
-                                            .foreignSchema = {},
-                                            .foreignTable = {},
-                                            .uniqueOnly = false,
-                                            .wideText = indexStmt.Connection().AcceptsWideQueryText() });
-
-            if (!Succeeded(sqlResult))
+            auto const schema = catalog ? CatalogSchema(*catalog, table.schema) : std::string_view { table.schema };
+            auto const query = stmt.Connection().QueryFormatter().IndexDefinitionsQuery(schema, table.table);
+            if (query.empty())
                 return {};
-
-            // ODBC SQLStatistics should return at least 13 columns per the spec.
-            // However, some drivers (e.g., MS SQL ODBC Driver 18 in certain environments) may
-            // return fewer columns. We need at least 9 columns (COLUMN_NAME) to process indexes.
-            auto indexCursor = SqlResultCursor(indexStmt);
-            constexpr size_t MinRequiredColumns = 9;
-            auto const numColumns = indexCursor.NumColumnsAffected();
-            if (numColumns < MinRequiredColumns)
-                return {}; // Driver didn't return expected columns, return empty result
-
-            // Map: index_name -> (columns sorted by ordinal_position, isUnique)
-            struct IndexInfo
-            {
-                std::vector<std::pair<int16_t, std::string>> columnsWithOrdinal; // (ordinal, column_name)
-                bool isUnique = false;
-            };
-            std::map<std::string, IndexInfo> indexMap;
-
-            while (indexCursor.FetchRow())
-            {
-                // Column mappings from SQLStatistics result set:
-                //   4: NON_UNIQUE (0 = unique, 1 = not unique, NULL for statistics rows)
-                //   6: INDEX_NAME
-                //   7: TYPE (SQL_TABLE_STAT=0, SQL_INDEX_CLUSTERED=1, SQL_INDEX_HASHED=2, SQL_INDEX_OTHER=3)
-                //   8: ORDINAL_POSITION (column position in index)
-                //   9: COLUMN_NAME
-
-                // Skip statistics rows (TYPE == 0)
-                auto typeOpt = indexCursor.GetNullableColumn<int16_t>(7);
-                if (!typeOpt || *typeOpt == 0)
-                    continue;
-
-                auto indexNameOpt = GetNullableTextColumn(indexCursor, 6);
-                auto columnNameOpt = GetNullableTextColumn(indexCursor, 9);
-
-                if (!indexNameOpt || indexNameOpt->empty() || !columnNameOpt || columnNameOpt->empty())
-                    continue;
-
-                auto ordinalOpt = indexCursor.GetNullableColumn<int16_t>(8);
-                auto nonUniqueOpt = indexCursor.GetNullableColumn<int16_t>(4);
-
-                IndexInfo& info = indexMap[*indexNameOpt];
-                info.columnsWithOrdinal.emplace_back(ordinalOpt.value_or(1), *columnNameOpt);
-                // NON_UNIQUE: 0 means unique, 1 means not unique
-                info.isUnique = (nonUniqueOpt.value_or(1) == 0);
-            }
-
-            // Convert map to vector, sorting columns by ordinal position
-            std::vector<IndexDefinition> result;
-            result.reserve(indexMap.size());
-
-            for (auto& [indexName, info]: indexMap)
-            {
-                // Sort columns by ordinal position
-                std::ranges::sort(info.columnsWithOrdinal, [](auto const& a, auto const& b) { return a.first < b.first; });
-
-                // Extract column names
-                std::vector<std::string> columns;
-                columns.reserve(info.columnsWithOrdinal.size());
-                for (auto const& [ordinal, col]: info.columnsWithOrdinal)
-                    columns.push_back(col);
-
-                // Filter out primary key indexes by comparing columns
-                // An index matches the PK if it has the same columns in the same order
-                bool isPrimaryKeyIndex = (columns.size() == primaryKeys.size())
-                                         && std::ranges::equal(columns, primaryKeys, SameCatalogName);
-
-                if (isPrimaryKeyIndex)
-                    continue;
-
-                result.push_back(IndexDefinition {
-                    .name = indexName,
-                    .columns = std::move(columns),
-                    .isUnique = info.isUnique,
-                });
-            }
-
-            return result;
+            auto cursor = indexStmt.ExecuteDirect(query);
+            while (cursor.FetchRow())
+                collector.Add(ReadIndexKeyColumn(cursor, 1, 5));
+            return collector.Take();
         }
-        catch (std::exception const&)
+        catch (std::exception const& error)
         {
-            // Index retrieval is optional - if it fails, return empty list
+            SqlLogger::GetLogger().OnWarning(
+                std::format("Reading the indexes of {} failed; none are reported: {}", table.table, error.what()));
             return {};
         }
     }
 
-    std::vector<std::string> AllIdentityColumns(SqlStatement& stmt, FullyQualifiedTableName const& table)
+    /// What the driver's column catalog does not tell about a column (see SqlQueryFormatter::ColumnDetailsQuery()).
+    struct ColumnDetails
     {
-        if (stmt.Connection().ServerType() == SqlServerType::MICROSOFT_SQL)
-        {
-            auto const schemaPart = !table.schema.empty() ? "AND s.name = ?"sv : ""sv;
-            auto const sql = std::format(R"(SELECT c.name
-                                            FROM sys.identity_columns c
-                                            INNER JOIN sys.tables t ON c.object_id = t.object_id
-                                            INNER JOIN sys.schemas s ON t.schema_id = s.schema_id
-                                            WHERE t.name = ? {}
-                                         )",
-                                         schemaPart);
+        /// Whether the column is computed from others.
+        bool isGenerated = false;
+        /// How the column counts itself up, if it does.
+        std::optional<SqlIdentityDefinition> identity;
+        /// Whether its type has a length or a precision that the declaration leaves out.
+        bool isUnlimited = false;
+        /// The declared digits after the second of a timestamp.
+        std::optional<std::uint8_t> fractionDigits;
+    };
 
-            try
-            {
-                auto names = std::vector<std::string_view> { table.table };
-                if (!table.schema.empty())
-                    names.emplace_back(table.schema);
-                auto identityStmt = SqlStatement { stmt.Connection() };
-                auto identityCursor = ExecuteWithSysnameParameters(identityStmt, sql, names);
-                std::vector<std::string> identityCols;
-                while (identityCursor.FetchRow())
-                {
-                    identityCols.push_back(GetTextColumn(identityCursor, 1));
-                }
-                return identityCols;
-            }
-            catch (std::exception const& error)
-            {
-                SqlLogger::GetLogger().OnWarning(std::format(
-                    "Reading the identity columns of {} failed; none are reported: {}", table.table, error.what()));
-                return {};
-            }
+    /// Reads the identity columns of a SQL Server table.
+    /// @param stmt The statement whose connection reads them (on a statement of its own).
+    /// @param table The table.
+    /// @return The columns by name.
+    [[nodiscard]] std::map<std::string, ColumnDetails> MssqlIdentityColumns(SqlStatement& stmt,
+                                                                            FullyQualifiedTableName const& table)
+    {
+        auto const sql = std::format(R"(SELECT c.name, TRY_CAST(c.seed_value AS bigint), TRY_CAST(c.increment_value AS bigint)
+                                        FROM sys.identity_columns c
+                                        INNER JOIN sys.tables t ON c.object_id = t.object_id
+                                        INNER JOIN sys.schemas s ON t.schema_id = s.schema_id
+                                        WHERE t.name = ? {})",
+                                     table.schema.empty() ? ""sv : "AND s.name = ?"sv);
+        auto names = std::vector<std::string_view> { table.table };
+        if (!table.schema.empty())
+            names.emplace_back(table.schema);
+        auto identityStmt = SqlStatement { stmt.Connection() };
+        auto cursor = ExecuteWithSysnameParameters(identityStmt, sql, names);
+        auto columns = std::map<std::string, ColumnDetails> {};
+        while (cursor.FetchRow())
+        {
+            auto name = GetTextColumn(cursor, 1);
+            auto identity = SqlIdentityDefinition {};
+            identity.start = cursor.GetNullableColumn<int64_t>(2).value_or(1);
+            identity.increment = cursor.GetNullableColumn<int64_t>(3).value_or(1);
+            columns.emplace(std::move(name), ColumnDetails { .identity = identity });
         }
-        return {};
+        return columns;
+    }
+
+    /// Reads what the driver's column catalog does not tell about the columns of a table.
+    /// @param stmt The statement whose connection reads it (on a statement of its own).
+    /// @param table The table.
+    /// @return The details by column name; none when they cannot be read, which is logged.
+    [[nodiscard]] std::map<std::string, ColumnDetails> AllColumnDetails(SqlStatement& stmt,
+                                                                        FullyQualifiedTableName const& table)
+    {
+        try
+        {
+            if (stmt.Connection().ServerType() == SqlServerType::MICROSOFT_SQL)
+                return MssqlIdentityColumns(stmt, table);
+
+            auto const* catalog = SqlCatalogOf(stmt);
+            auto const schema = catalog ? CatalogSchema(*catalog, table.schema) : std::string_view { table.schema };
+            auto const query = stmt.Connection().QueryFormatter().ColumnDetailsQuery(schema, table.table);
+            auto columns = std::map<std::string, ColumnDetails> {};
+            if (query.empty())
+                return columns;
+            auto detailsStmt = SqlStatement { stmt.Connection() };
+            auto cursor = detailsStmt.ExecuteDirect(query);
+            while (cursor.FetchRow())
+            {
+                auto name = GetTextColumn(cursor, 1);
+                auto details = ColumnDetails {};
+                details.isGenerated = cursor.GetColumn<int>(2) != 0;
+                auto const counting = cursor.GetColumn<int>(3);
+                auto const start = cursor.GetNullableColumn<int64_t>(4);
+                auto const increment = cursor.GetNullableColumn<int64_t>(5);
+                details.isUnlimited = cursor.GetColumn<int>(6) != 0;
+                if (auto const digits = cursor.GetNullableColumn<int>(7))
+                    details.fractionDigits = static_cast<std::uint8_t>(*digits);
+                if (counting != 0)
+                    details.identity = SqlIdentityDefinition { .start = start.value_or(1),
+                                                               .increment = increment.value_or(1),
+                                                               .generatedAlways = counting == 2 };
+                columns.emplace(std::move(name), details);
+            }
+            return columns;
+        }
+        catch (std::exception const& error)
+        {
+            SqlLogger::GetLogger().OnWarning(std::format(
+                "Reading the column details of {} failed; none are reported: {}", table.table, error.what()));
+            return {};
+        }
     }
 
     // ============================================================================================
@@ -1079,8 +1136,11 @@ namespace
         int precision = 0;
         int scale = 0;
         bool isNullable = true;
-        bool isIdentity = false;
         std::string defaultValue;
+        /// Whether the column is computed from others.
+        bool isComputed = false;
+        /// How the column counts itself up, if it does.
+        std::optional<SqlIdentityDefinition> identity;
     };
 
     /// All batched schema data, keyed by sys.objects.object_id.
@@ -1138,7 +1198,10 @@ namespace
                                                CAST(c.scale AS int),
                                                CAST(c.is_nullable AS int),
                                                CAST(c.is_identity AS int),
-                                               dc.definition
+                                               dc.definition,
+                                               CAST(c.is_computed AS int),
+                                               TRY_CAST(ident.seed_value AS bigint),
+                                               TRY_CAST(ident.increment_value AS bigint)
                                         FROM sys.columns c
                                         INNER JOIN sys.tables t ON c.object_id = t.object_id
                                         INNER JOIN sys.types ty ON c.user_type_id = ty.user_type_id
@@ -1146,6 +1209,9 @@ namespace
                                         LEFT JOIN sys.default_constraints dc
                                                ON dc.parent_object_id = c.object_id
                                               AND dc.parent_column_id = c.column_id
+                                        LEFT JOIN sys.identity_columns ident
+                                               ON ident.object_id = c.object_id
+                                              AND ident.column_id = c.column_id
                                         {}
                                         ORDER BY c.object_id, c.column_id)",
                                      schemaFilter);
@@ -1153,16 +1219,21 @@ namespace
         while (cursor.FetchRow())
         {
             auto const objectId = static_cast<int64_t>(cursor.GetColumn<int>(1));
-            auto row = MssqlColumnRow {
-                .name = GetNullableTextColumn(cursor, 3).value_or(""),
-                .sysTypeName = GetNullableTextColumn(cursor, 4).value_or(""),
-                .maxLength = cursor.GetNullableColumn<int>(5).value_or(0),
-                .precision = cursor.GetNullableColumn<int>(6).value_or(0),
-                .scale = cursor.GetNullableColumn<int>(7).value_or(0),
-                .isNullable = cursor.GetNullableColumn<int>(8).value_or(1) != 0,
-                .isIdentity = cursor.GetNullableColumn<int>(9).value_or(0) != 0,
-                .defaultValue = GetNullableTextColumn(cursor, 10).value_or(""),
-            };
+            auto row = MssqlColumnRow {};
+            row.name = GetNullableTextColumn(cursor, 3).value_or("");
+            row.sysTypeName = GetNullableTextColumn(cursor, 4).value_or("");
+            row.maxLength = cursor.GetNullableColumn<int>(5).value_or(0);
+            row.precision = cursor.GetNullableColumn<int>(6).value_or(0);
+            row.scale = cursor.GetNullableColumn<int>(7).value_or(0);
+            row.isNullable = cursor.GetNullableColumn<int>(8).value_or(1) != 0;
+            auto const isIdentity = cursor.GetNullableColumn<int>(9).value_or(0) != 0;
+            row.defaultValue = GetNullableTextColumn(cursor, 10).value_or("");
+            row.isComputed = cursor.GetNullableColumn<int>(11).value_or(0) != 0;
+            auto const start = cursor.GetNullableColumn<int64_t>(12);
+            auto const increment = cursor.GetNullableColumn<int64_t>(13);
+            if (isIdentity)
+                row.identity =
+                    SqlIdentityDefinition { .start = start.value_or(1), .increment = increment.value_or(1) };
             data.columnsByObject[objectId].push_back(std::move(row));
         }
     }
@@ -1210,7 +1281,10 @@ namespace
                                                SCHEMA_NAME(rt.schema_id),
                                                rt.name,
                                                rc.name,
-                                               fkc.constraint_column_id
+                                               fkc.constraint_column_id,
+                                               fk.name,
+                                               CAST(fk.delete_referential_action AS int),
+                                               CAST(fk.update_referential_action AS int)
                                         FROM sys.foreign_keys fk
                                         INNER JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
                                         INNER JOIN sys.tables pt ON fk.parent_object_id = pt.object_id
@@ -1234,6 +1308,9 @@ namespace
             FullyQualifiedTableName referencedTable;
             std::vector<std::string> parentColumns;
             std::vector<std::string> referencedColumns;
+            std::string name;
+            SqlForeignKeyAction onDelete { SqlForeignKeyAction::NoAction };
+            SqlForeignKeyAction onUpdate { SqlForeignKeyAction::NoAction };
         };
         // Keyed by the FK constraint's own object_id (unique per constraint). Insertion order is
         // tracked so emission follows fk.object_id / constraint_column_id order, matching the
@@ -1255,12 +1332,18 @@ namespace
             auto referencedSchema = GetNullableTextColumn(cursor, 7).value_or("");
             auto referencedTableName = GetNullableTextColumn(cursor, 8).value_or("");
             auto referencedColumn = GetNullableTextColumn(cursor, 9).value_or("");
+            auto constraintName = GetNullableTextColumn(cursor, 11).value_or("");
+            auto const onDelete = MssqlForeignKeyAction(cursor.GetNullableColumn<int>(12).value_or(0));
+            auto const onUpdate = MssqlForeignKeyAction(cursor.GetNullableColumn<int>(13).value_or(0));
 
             if (!byConstraint.contains(fkObjectId))
             {
                 constraintOrder.push_back(fkObjectId);
                 auto& acc = byConstraint[fkObjectId];
                 acc.parentObjectId = parentObjectId;
+                acc.name = std::move(constraintName);
+                acc.onDelete = onDelete;
+                acc.onUpdate = onUpdate;
                 acc.parentTable = FullyQualifiedTableName {
                     .catalog = std::string(database),
                     .schema = std::move(parentSchema),
@@ -1284,6 +1367,9 @@ namespace
             auto constraint = ForeignKeyConstraint {
                 .foreignKey = { .table = acc.parentTable, .columns = acc.parentColumns },
                 .primaryKey = { .table = acc.referencedTable, .columns = acc.referencedColumns },
+                .onDelete = acc.onDelete,
+                .onUpdate = acc.onUpdate,
+                .name = acc.name,
             };
             // OnForeignKey is emitted on the parent (child) table; OnExternalForeignKey on the
             // referenced (primary) table.
@@ -1298,120 +1384,32 @@ namespace
         // regardless of driver/collation and avoids matching SQL Server's collation in C++.
     }
 
-    /// Query 4: non-PK indexes. Mirrors AllIndexesMssql but whole-DB: the per-table `WHERE t.name`
-    /// filter is removed and t.object_id added so rows can be grouped by (object_id, index_name).
+    /// Query 4: the indexes, as AllIndexes() reads them for one table, and from them the columns that are unique on their own.
     void LoadMssqlIndexes(SqlStatement& stmt, std::string_view schema, MssqlSchemaData& data)
     {
-        auto const schemaFilter =
-            !schema.empty() ? std::format("AND SCHEMA_NAME(t.schema_id) = '{}'", EscapeSqlLiteral(schema)) : std::string {};
-        auto const sql = std::format(R"(SELECT t.object_id,
-                                               i.name AS index_name,
-                                               CAST(i.is_unique AS int) AS is_unique,
-                                               c.name AS column_name,
-                                               CAST(ic.key_ordinal AS int) AS key_ordinal
-                                        FROM sys.indexes i
-                                        INNER JOIN sys.tables t ON i.object_id = t.object_id
-                                        INNER JOIN sys.index_columns ic
-                                               ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-                                        INNER JOIN sys.columns c
-                                               ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-                                        WHERE i.is_primary_key = 0
-                                          AND i.is_unique_constraint = 0
-                                          AND i.type > 0
-                                          AND ic.is_included_column = 0
-                                          {}
-                                        ORDER BY t.object_id, i.name, ic.key_ordinal)",
-                                     schemaFilter);
+        auto const sql = std::format(
+            "SELECT t.object_id, {} {} {} ORDER BY t.object_id, i.name, ic.key_ordinal",
+            MssqlIndexColumns,
+            MssqlIndexSource,
+            schema.empty() ? std::string {} : std::format("AND SCHEMA_NAME(t.schema_id) = '{}'", EscapeSqlLiteral(schema)));
         auto cursor = stmt.ExecuteDirect(sql);
 
-        struct IndexInfo
-        {
-            bool isUnique = false;
-            std::vector<std::pair<int, std::string>> columns; // (key_ordinal, column_name)
-        };
-        // Index names are NOT unique across tables, so key by (object_id, index_name).
-        auto byKey = std::map<std::pair<int64_t, std::string>, IndexInfo> {};
-        auto order = std::vector<std::pair<int64_t, std::string>> {};
+        // Index names are NOT unique across tables, so each table collects its own.
+        auto collectors = std::map<int64_t, CatalogIndexCollector> {};
         while (cursor.FetchRow())
         {
             auto const objectId = static_cast<int64_t>(cursor.GetColumn<int>(1));
-            auto name = GetNullableTextColumn(cursor, 2).value_or("");
-            auto const isUnique = cursor.GetNullableColumn<int>(3).value_or(0) != 0;
-            auto column = GetNullableTextColumn(cursor, 4).value_or("");
-            auto const ordinal = cursor.GetNullableColumn<int>(5).value_or(0);
-            auto const key = std::pair<int64_t, std::string> { objectId, name };
-            if (!byKey.contains(key))
-                order.push_back(key);
-            auto& info = byKey[key];
-            info.isUnique = isUnique;
-            info.columns.emplace_back(ordinal, std::move(column));
+            collectors[objectId].Add(ReadIndexKeyColumn(cursor, 2, 7));
         }
 
-        for (auto const& key: order)
+        for (auto& [objectId, collector]: collectors)
         {
-            auto info = std::move(byKey.at(key));
-            std::ranges::sort(info.columns, [](auto const& a, auto const& b) { return a.first < b.first; });
-            auto cols = std::vector<std::string> {};
-            cols.reserve(info.columns.size());
-            for (auto& [_, col]: info.columns)
-                cols.push_back(std::move(col));
-
-            // Skip indexes whose column set exactly matches the table's primary key (case-insensitive,
-            // same count) — those are implicit PK indexes the cross-engine reader treats separately.
-            auto const pkIt = data.primaryKeysByObject.find(key.first);
-            auto const& primaryKeys = pkIt != data.primaryKeysByObject.end() ? pkIt->second : std::vector<std::string> {};
-            bool const matchesPk =
-                cols.size() == primaryKeys.size() && std::ranges::equal(cols, primaryKeys, SameCatalogName);
-            if (matchesPk)
-                continue;
-
-            data.indexesByObject[key.first].push_back(IndexDefinition {
-                .name = key.second,
-                .columns = std::move(cols),
-                .isUnique = info.isUnique,
-            });
-        }
-    }
-
-    /// Query 5: single-column unique indexes -> per-column isUnique membership. Matches the legacy
-    /// AllUniqueColumns rule (only single-column unique indexes contribute).
-    void LoadMssqlUniqueColumns(SqlStatement& stmt, std::string_view schema, MssqlSchemaData& data)
-    {
-        auto const schemaFilter =
-            !schema.empty() ? std::format("AND SCHEMA_NAME(t.schema_id) = '{}'", EscapeSqlLiteral(schema)) : std::string {};
-        auto const sql = std::format(R"(SELECT t.object_id, i.index_id, c.name
-                                        FROM sys.indexes i
-                                        INNER JOIN sys.tables t ON i.object_id = t.object_id
-                                        INNER JOIN sys.index_columns ic
-                                               ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-                                        INNER JOIN sys.columns c
-                                               ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-                                        WHERE i.is_unique = 1 {}
-                                        ORDER BY t.object_id, i.index_id)",
-                                     schemaFilter);
-        auto cursor = stmt.ExecuteDirect(sql);
-
-        // Collect columns per (object_id, index_id); keep only single-column unique indexes.
-        struct UniqueIndexAccumulator
-        {
-            int64_t objectId = 0;
-            std::vector<std::string> columns;
-        };
-        auto byIndex = std::map<std::pair<int64_t, int>, UniqueIndexAccumulator> {};
-        while (cursor.FetchRow())
-        {
-            auto const objectId = static_cast<int64_t>(cursor.GetColumn<int>(1));
-            auto const indexId = cursor.GetNullableColumn<int>(2).value_or(0);
-            auto column = GetNullableTextColumn(cursor, 3).value_or("");
-            auto& acc = byIndex[{ objectId, indexId }];
-            acc.objectId = objectId;
-            if (!column.empty())
-                acc.columns.push_back(std::move(column));
-        }
-        for (auto const& [_, acc]: byIndex)
-        {
-            if (acc.columns.size() == 1)
-                data.uniqueColumnsByObject[acc.objectId].insert(acc.columns.front());
+            auto const indexes = collector.Take();
+            auto const primaryKeys = data.primaryKeysByObject.find(objectId);
+            data.uniqueColumnsByObject[objectId] = UniqueColumnsOf(indexes) | std::ranges::to<std::set<std::string>>();
+            data.indexesByObject[objectId] = ReportedIndexes(
+                indexes,
+                primaryKeys != data.primaryKeysByObject.end() ? primaryKeys->second : std::vector<std::string> {});
         }
     }
 
@@ -1422,8 +1420,8 @@ namespace
         std::span<std::string const> primaryKeys;
         /// The columns that are unique on their own.
         std::span<std::string const> uniqueColumns;
-        /// The identity (auto-increment) columns.
-        std::span<std::string const> identityColumns;
+        /// What the driver's column catalog does not tell, by column name.
+        std::map<std::string, ColumnDetails> const& details;
         /// The table's outgoing foreign keys.
         std::span<ForeignKeyConstraint const> foreignKeys;
     };
@@ -1511,6 +1509,40 @@ namespace
         }
     }
 
+    /// The type of a column that holds text of any length: what `nvarchar(max)` is on SQL Server.
+    constexpr auto UnlimitedText = SqlColumnTypeDefinitions::NVarchar { .size = 1'073'741'823 };
+
+    /// Corrects @p column by what the driver's column catalog does not tell.
+    /// @param column The column to correct in place.
+    /// @param details The details of the column.
+    void ApplyColumnDetails(Column& column, ColumnDetails const& details)
+    {
+        using namespace SqlColumnTypeDefinitions;
+        column.identity = details.identity;
+        column.isAutoIncrement = details.identity.has_value();
+        if (details.isGenerated)
+            column.defaultValue = {}; // The expression, which only a computed column may have.
+        auto const isTemporal = std::holds_alternative<DateTime>(column.type) || std::holds_alternative<Timestamp>(column.type);
+        auto const withTimeZone = column.dialectDependantTypeString == "timestamptz"sv;
+        if (isTemporal && (withTimeZone || details.fractionDigits))
+            column.type = Timestamp { .fractionDigits = details.fractionDigits, .withTimeZone = withTimeZone };
+        if (!details.isUnlimited)
+            return;
+        // The driver reports a made-up size, which a table created from this description would enforce.
+        if (std::holds_alternative<Decimal>(column.type))
+        {
+            column.type = Decimal { .precision = 0, .scale = 0 };
+            column.size = 0;
+            column.decimalDigits = 0;
+        }
+        else if (std::holds_alternative<Varchar>(column.type) || std::holds_alternative<NVarchar>(column.type)
+                 || std::holds_alternative<Char>(column.type) || std::holds_alternative<NChar>(column.type))
+        {
+            column.type = UnlimitedText;
+            column.size = UnlimitedText.size;
+        }
+    }
+
     /// Sets the properties of @p column that the table's keys give: primary key, unique, auto-increment, foreign key.
     /// @param column The column to mark in place.
     /// @param keys The table's keys.
@@ -1518,7 +1550,8 @@ namespace
     {
         column.isPrimaryKey = std::ranges::contains(keys.primaryKeys, column.name);
         column.isUnique = std::ranges::contains(keys.uniqueColumns, column.name);
-        column.isAutoIncrement = std::ranges::contains(keys.identityColumns, column.name);
+        if (auto const details = keys.details.find(column.name); details != keys.details.end())
+            ApplyColumnDetails(column, details->second);
         auto const referencesColumn = [&column](ForeignKeyConstraint const& fk) {
             return std::ranges::contains(fk.foreignKey.columns, column.name);
         };
@@ -1673,7 +1706,9 @@ namespace detail
         }
 
         // Identifiers / temporal.
-        std::optional<SqlColumnTypeDefinition> MssqlIdentifierOrTemporalType(std::string_view sysTypeName, int maxLength)
+        std::optional<SqlColumnTypeDefinition> MssqlIdentifierOrTemporalType(std::string_view sysTypeName,
+                                                                             int maxLength,
+                                                                             int scale)
         {
             using namespace SqlColumnTypeDefinitions;
             if (sysTypeName == "uniqueidentifier")
@@ -1682,9 +1717,18 @@ namespace detail
                 return Date {};
             if (sysTypeName == "time")
                 return Time {};
-            if (sysTypeName == "datetime" || sysTypeName == "datetime2" || sysTypeName == "smalldatetime"
-                || sysTypeName == "datetimeoffset")
+            if (sysTypeName == "datetime" || sysTypeName == "smalldatetime")
                 return DateTime {};
+            if (sysTypeName == "datetime2" || sysTypeName == "datetimeoffset")
+            {
+                constexpr auto DefaultFractionDigits = 7;
+                return Timestamp {
+                    .fractionDigits = scale == DefaultFractionDigits
+                                          ? std::nullopt
+                                          : std::optional { static_cast<std::uint8_t>(std::clamp(scale, 0, DefaultFractionDigits)) },
+                    .withTimeZone = sysTypeName == "datetimeoffset",
+                };
+            }
             // rowversion is the modern alias for timestamp; both are 8-byte binary stamps.
             if (sysTypeName == "timestamp" || sysTypeName == "rowversion")
                 return VarBinary { .size = MssqlByteSize(maxLength) };
@@ -1699,23 +1743,47 @@ namespace detail
         return static_cast<std::size_t>(reportedSize);
     }
 
+    namespace
+    {
+        /// The type a SQL Server system type is described as without losing anything.
+        /// @param sysTypeName The name of the system type.
+        /// @param metrics The size of the column.
+        /// @return The type; nothing for a type that has no counterpart.
+        std::optional<SqlColumnTypeDefinition> ExactMssqlType(std::string_view sysTypeName, MssqlColumnMetrics metrics)
+        {
+            if (auto type = MssqlIntegralType(sysTypeName))
+                return type;
+            if (auto type = MssqlNumericType(sysTypeName, metrics))
+                return type;
+            if (auto type = MssqlCharacterType(sysTypeName, metrics.maxLength))
+                return type;
+            if (auto type = MssqlBinaryType(sysTypeName, metrics.maxLength))
+                return type;
+            return MssqlIdentifierOrTemporalType(sysTypeName, metrics.maxLength, metrics.scale);
+        }
+
+        /// The sentence that tells that a column is described as computed no more.
+        std::string DescribeComputedColumn(std::string_view column)
+        {
+            return std::format("the column \"{}\" is computed from others", column);
+        }
+
+        /// The sentence that tells that a column is described with another type.
+        std::string DescribeReplacedType(std::string_view column, std::string_view typeName)
+        {
+            return std::format("the column \"{}\" has the type {}, which is described as text", column, typeName);
+        }
+    } // namespace
+
     SqlColumnTypeDefinition MakeColumnTypeFromMssqlSysType(std::string_view sysTypeName, MssqlColumnMetrics metrics)
     {
-        using namespace SqlColumnTypeDefinitions;
-
-        if (auto type = MssqlIntegralType(sysTypeName))
+        if (auto type = ExactMssqlType(sysTypeName, metrics))
             return *type;
-        if (auto type = MssqlNumericType(sysTypeName, metrics))
-            return *type;
-        if (auto type = MssqlCharacterType(sysTypeName, metrics.maxLength))
-            return *type;
-        if (auto type = MssqlBinaryType(sysTypeName, metrics.maxLength))
-            return *type;
-        if (auto type = MssqlIdentifierOrTemporalType(sysTypeName, metrics.maxLength))
-            return *type;
-
+        // XML and JSON hold Unicode text of any length.
+        if (sysTypeName == "xml" || sysTypeName == "json")
+            return SqlColumnTypeDefinitions::NVarchar { .size = LobSizeUnicode };
         // Unknown / unmapped: fall back to a sized Varchar so callers still get a usable type.
-        return Varchar { .size = MssqlByteSize(metrics.maxLength) };
+        return SqlColumnTypeDefinitions::Varchar { .size = MssqlByteSize(metrics.maxLength) };
     }
 
     namespace
@@ -1740,14 +1808,22 @@ namespace detail
                 auto column = Column {};
                 column.name = columnRow.name;
                 column.dialectDependantTypeString = columnRow.sysTypeName;
-                column.type = MakeColumnTypeFromMssqlSysType(
-                    columnRow.sysTypeName,
-                    { .maxLength = columnRow.maxLength, .precision = columnRow.precision, .scale = columnRow.scale });
+                auto const metrics = MssqlColumnMetrics {
+                    .maxLength = columnRow.maxLength,
+                    .precision = columnRow.precision,
+                    .scale = columnRow.scale,
+                };
+                column.type = MakeColumnTypeFromMssqlSysType(columnRow.sysTypeName, metrics);
+                if (!ExactMssqlType(columnRow.sysTypeName, metrics))
+                    eventHandler.OnUndescribed(DescribeReplacedType(column.name, columnRow.sysTypeName));
+                if (columnRow.isComputed)
+                    eventHandler.OnUndescribed(DescribeComputedColumn(column.name));
                 column.isNullable = columnRow.isNullable;
                 column.defaultValue = columnRow.defaultValue;
                 column.isPrimaryKey = std::ranges::contains(primaryKeys, column.name);
                 column.isUnique = uniqueColumns.contains(column.name);
-                column.isAutoIncrement = columnRow.isIdentity;
+                column.isAutoIncrement = columnRow.identity.has_value();
+                column.identity = columnRow.identity;
                 column.isForeignKey = std::ranges::any_of(foreignKeys, matchesColumn(column));
                 if (auto const p = std::ranges::find_if(foreignKeys, matchesColumn(column)); p != foreignKeys.end())
                     column.foreignKeyConstraint = *p;
@@ -1833,7 +1909,6 @@ namespace detail
         LoadMssqlPrimaryKeys(stmt, schema, data);
         LoadMssqlForeignKeys(stmt, database, schema, data);
         LoadMssqlIndexes(stmt, schema, data);
-        LoadMssqlUniqueColumns(stmt, schema, data);
 
         for (auto const& tableEntry: tablesWithSchema)
             EmitMssqlTable(data, tableEntry, schema, eventHandler);
@@ -1870,8 +1945,12 @@ namespace detail
         auto const primaryKeys = AllPrimaryKeys(stmt, fullyQualifiedTableName);
         eventHandler.OnPrimaryKeys(tableName, primaryKeys);
 
-        auto const uniqueColumns = AllUniqueColumns(stmt, fullyQualifiedTableName);
-        auto const identityColumns = AllIdentityColumns(stmt, fullyQualifiedTableName);
+        auto const indexes = AllIndexes(stmt, fullyQualifiedTableName);
+        auto const uniqueColumns = UniqueColumnsOf(indexes);
+        auto const columnDetails = AllColumnDetails(stmt, fullyQualifiedTableName);
+        for (auto const& [columnName, details]: columnDetails)
+            if (details.isGenerated)
+                eventHandler.OnUndescribed(DescribeComputedColumn(columnName));
 
         // Declared outside the scope check: the column loop below marks foreign-key columns from it.
         std::vector<ForeignKeyConstraint> foreignKeys;
@@ -1888,14 +1967,13 @@ namespace detail
             for (auto const& foreignKey: incomingForeignKeys)
                 eventHandler.OnExternalForeignKey(foreignKey);
 
-            auto const indexes = AllIndexes(stmt, fullyQualifiedTableName, primaryKeys);
-            eventHandler.OnIndexes(indexes);
+            eventHandler.OnIndexes(ReportedIndexes(indexes, primaryKeys));
         }
 
         auto const keys = KeyContext {
             .primaryKeys = primaryKeys,
             .uniqueColumns = uniqueColumns,
-            .identityColumns = identityColumns,
+            .details = columnDetails,
             .foreignKeys = foreignKeys,
         };
         if (auto const* catalog = SqlCatalogOf(stmt))
@@ -2013,11 +2091,11 @@ namespace detail
 
             // The catalog's DATA_TYPE code, mapped by the driver (CatalogColumnType), then onto the definition: for the
             // ODBC driver the same definitions MakeColumnTypeFromNative() gives each code, which its Statement.cpp pins.
-            if (auto cType = ColumnTypeDefinitionOf(
-                    Driver::CatalogColumnType(columnStmt.DriverHandle(), type), column.size, column.decimalDigits);
-                cType.has_value())
+            auto const cType = ColumnTypeDefinitionOf(
+                Driver::CatalogColumnType(columnStmt.DriverHandle(), type), column.size, column.decimalDigits);
+            if (cType.has_value())
                 column.type = *cType;
-            else
+            else if (serverType != SqlServerType::MICROSOFT_SQL)
             {
                 SqlLogger::GetLogger().OnError(SqlError::UNSUPPORTED_TYPE);
                 throw std::runtime_error(std::format("Unsupported data type: {}", type));
@@ -2027,6 +2105,14 @@ namespace detail
                 && IsMssqlLegacyLobColumn(Driver::CatalogColumnType(columnStmt.DriverHandle(), type),
                                           column.dialectDependantTypeString))
                 MarkAsLegacyLob(column.type);
+
+            // SQL Server's own types, which ODBC has no code for or describes as a plain DATETIME.
+            constexpr auto MssqlOwnTypes = std::array { "datetime2"sv, "datetimeoffset"sv };
+            if (serverType == SqlServerType::MICROSOFT_SQL
+                && (!cType || std::ranges::contains(MssqlOwnTypes, std::string_view { column.dialectDependantTypeString })))
+                column.type = MakeColumnTypeFromMssqlSysType(
+                    column.dialectDependantTypeString,
+                    { .maxLength = -1, .precision = static_cast<int>(column.size), .scale = column.decimalDigits });
 
             // MS SQL Server reports a float's precision in COLUMN_SIZE, not in DECIMAL_DIGITS.
             if (serverType == SqlServerType::MICROSOFT_SQL
@@ -2038,6 +2124,9 @@ namespace detail
                 ApplyTypeNameFixups(column);
 
             ApplyKeyProperties(column, keys);
+            if (serverType == SqlServerType::POSTGRESQL
+                && !std::ranges::contains(DescribedPostgreSqlTypes, std::string_view { column.dialectDependantTypeString }))
+                eventHandler.OnUndescribed(DescribeReplacedType(column.name, column.dialectDependantTypeString));
 
             eventHandler.OnColumn(column);
         }
@@ -2088,11 +2177,19 @@ namespace detail
     /// @ref ReadTable route through here so the two cannot drift apart.
     ///
     /// @param foreignKeys Constraints to rewrite in place.
+    /// @param tableNames The names of all tables, as the catalog spells them.
     /// @param tableNameCaseMap Lower-cased table name to the catalog's spelling.
     void ApplyForeignKeyTableNameCasing(std::vector<ForeignKeyConstraint>& foreignKeys,
+                                        std::set<std::string> const& tableNames,
                                         std::map<std::string, std::string> const& tableNameCaseMap)
     {
+        auto const exists = [&](std::string const& tableName) {
+            return tableNames.contains(tableName);
+        };
         auto const restore = [&](std::string& tableName) {
+            // Two tables whose names differ only in case are two tables: a name that exists is right as it is.
+            if (exists(tableName))
+                return;
             if (auto const entry = tableNameCaseMap.find(Lightweight::detail::ToAsciiLower(tableName)); entry != tableNameCaseMap.end())
                 tableName = entry->second;
         };
@@ -2169,9 +2266,12 @@ namespace detail
             auto const requestedName = Lightweight::detail::ToAsciiLower(table.table);
             auto const pick = [&](std::vector<TableWithSchema> const& candidates,
                                   TableResolutionStep step) -> std::optional<ResolvedTable> {
-                auto const entry = std::ranges::find_if(candidates, [&](TableWithSchema const& candidate) {
-                    return Lightweight::detail::ToAsciiLower(candidate.name) == requestedName;
-                });
+                // The table of exactly this name, where another one differs from it in case only.
+                auto entry = std::ranges::find(candidates, table.table, &TableWithSchema::name);
+                if (entry == candidates.end())
+                    entry = std::ranges::find_if(candidates, [&](TableWithSchema const& candidate) {
+                        return Lightweight::detail::ToAsciiLower(candidate.name) == requestedName;
+                    });
                 if (entry == candidates.end())
                     return std::nullopt;
                 return ResolvedTable { .table = *entry, .step = step };
@@ -2250,16 +2350,16 @@ namespace
                                       std::string_view escape,
                                       Table& table)
     {
-        // (schema, lower-cased name) -> the catalog's spelling, or nullopt if the catalog has none.
+        // (schema, name as the key spells it) -> the catalog's spelling, or nullopt if the catalog has none.
         using SpellingKey = std::pair<std::string, std::string>;
         auto spellings = std::map<SpellingKey, std::optional<std::string>> {};
         for (auto const& schema: { std::string(requestedSchema), table.schema })
-            spellings[SpellingKey { schema, Lightweight::detail::ToAsciiLower(table.name) }] = table.name;
+            spellings[SpellingKey { schema, table.name }] = table.name;
 
         auto const restore = [&](FullyQualifiedTableName& reference) {
             auto schema = reference.schema.empty() ? std::string(requestedSchema) : reference.schema;
             auto const [entry, inserted] =
-                spellings.try_emplace(SpellingKey { schema, Lightweight::detail::ToAsciiLower(reference.table) });
+                spellings.try_emplace(SpellingKey { schema, reference.table });
             if (inserted)
                 entry->second = detail::ResolveTableWithEscape(stmt,
                                                                FullyQualifiedTableName { .catalog = std::string(catalog),
@@ -2329,6 +2429,7 @@ TableList ReadAllTables(SqlStatement& stmt,
         std::string_view schema;
         size_t currentlyProcessedTablesCount = 0;
         size_t totalTableCount = 0;
+        std::set<std::string> allTableNames {};
 
         StreamingEventHandler(TableList& tables,
                               std::map<std::string, std::string>& caseMap,
@@ -2354,6 +2455,7 @@ TableList ReadAllTables(SqlStatement& stmt,
             // and the FK fixup code needs to resolve their original casing.
             for (auto const& name: tableNames)
                 tableNameCaseMap[Lightweight::detail::ToAsciiLower(name)] = name;
+            allTableNames.insert(tableNames.begin(), tableNames.end());
         }
 
         bool OnTable(std::string_view tableSchema, std::string_view table) override
@@ -2416,6 +2518,11 @@ TableList ReadAllTables(SqlStatement& stmt,
         {
             tables.back().indexes = indexes;
         }
+
+        void OnUndescribed(std::string const& description) override
+        {
+            tables.back().undescribed.push_back(description);
+        }
     } eventHandler { tables, tableNameCaseMap, std::move(callback), std::move(tableReadyCallback), std::move(tableFilter),
                      schema };
     ReadAllTables(stmt, database, schema, eventHandler);
@@ -2424,8 +2531,8 @@ TableList ReadAllTables(SqlStatement& stmt,
     // (Because at least Sqlite returns them in lowercase)
     for (auto& table: tables)
     {
-        detail::ApplyForeignKeyTableNameCasing(table.foreignKeys, tableNameCaseMap);
-        detail::ApplyForeignKeyTableNameCasing(table.externalForeignKeys, tableNameCaseMap);
+        detail::ApplyForeignKeyTableNameCasing(table.foreignKeys, eventHandler.allTableNames, tableNameCaseMap);
+        detail::ApplyForeignKeyTableNameCasing(table.externalForeignKeys, eventHandler.allTableNames, tableNameCaseMap);
     }
 
     return tables;
@@ -2465,6 +2572,10 @@ std::optional<Table> ReadTable(SqlStatement& stmt, FullyQualifiedTableName const
         void OnIndexes(std::vector<IndexDefinition> const& indexes) override
         {
             table.indexes = indexes;
+        }
+        void OnUndescribed(std::string const& description) override
+        {
+            table.undescribed.push_back(description);
         }
         void OnTableEnd() override
         {
@@ -2540,6 +2651,8 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
                 return SqlForeignKeyReferenceDefinition {
                     .tableName = fkConstraint.primaryKey.table.table,
                     .columnName = fkConstraint.primaryKey.columns.front(),
+                    .onDelete = fkConstraint.onDelete,
+                    .onUpdate = fkConstraint.onUpdate,
                 };
             }
             return std::nullopt;
@@ -2550,11 +2663,9 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
             .type = columnDescription.type,
             .primaryKey =
                 [&] {
-                    if (columnDescription.isAutoIncrement)
-                        return SqlPrimaryKeyType::AUTO_INCREMENT;
-
                     if (columnDescription.isPrimaryKey)
-                        return SqlPrimaryKeyType::MANUAL;
+                        return columnDescription.isAutoIncrement ? SqlPrimaryKeyType::AUTO_INCREMENT
+                                                                 : SqlPrimaryKeyType::MANUAL;
 
                     return SqlPrimaryKeyType::NONE;
                 }(),
@@ -2569,6 +2680,7 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
                     return static_cast<uint16_t>(std::distance(tableDescription.primaryKeys.begin(), it) + 1);
                 return 0;
             }(),
+            .identity = columnDescription.identity,
         };
 
         plan.columns.emplace_back(std::move(columnDecl));
@@ -2590,6 +2702,8 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
             .columns = fk.foreignKey.columns,
             .referencedTableName = fk.primaryKey.table.table,
             .referencedColumns = fk.primaryKey.columns,
+            .onDelete = fk.onDelete,
+            .onUpdate = fk.onUpdate,
         });
     }
 

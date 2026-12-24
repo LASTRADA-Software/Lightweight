@@ -84,6 +84,10 @@ struct Chunk
 using PkBoundsFunction =
     std::function<std::optional<std::pair<int64_t, int64_t>>(SqlSchema::Table const& table, std::string const& pkColumn)>;
 
+/// Tells at plan time whether a row of @p table has no value in its primary key @p pkColumn. Injected as
+/// PkBoundsFunction is.
+using HasNullKeyFunction = std::function<bool(SqlSchema::Table const& table, std::string const& pkColumn)>;
+
 /// The planned chunk work-list plus the per-table shared state the chunks point into.
 struct ChunkPlan
 {
@@ -108,11 +112,14 @@ struct ChunkPlan
 /// @param pkBounds Plan-time MIN/MAX query for a table's primary-key column.
 /// @param serverType The DBMS being backed up (gates per-DBMS array-fetch admissions, see
 ///                   TableIsArrayFetchable).
+/// @param hasNullKey Plan-time check for rows without a key, which no key window holds: such a table is read with an
+///                   OFFSET chunk. Without it, every table is taken to have none.
 /// @return The chunk plan (work-list + per-table states + empty-table list).
 [[nodiscard]] LIGHTWEIGHT_API ChunkPlan PlanChunks(std::vector<SqlSchema::Table> const& tables,
                                                    size_t rowsPerChunk,
                                                    PkBoundsFunction const& pkBounds,
-                                                   SqlServerType serverType);
+                                                   SqlServerType serverType,
+                                                   HasNullKeyFunction const& hasNullKey = {});
 
 /// Returns true if @p table has a column whose type cannot be fixed-stride array-bound
 /// (varchar(max)/text/nvarchar(max)/binary/varbinary/image LOBs). Such tables use the

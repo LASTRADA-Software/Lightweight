@@ -275,7 +275,9 @@ namespace
               "CAST(ic.is_descending_key AS INT), CAST(ic.is_included_column AS INT) "
               "FROM sys.indexes i "
               "JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id "
-              "WHERE i.type IN (1, 2) AND i.is_primary_key = 0 AND i.is_unique_constraint = 0 "
+              // Neither a key nor an included column: the partitioning column the server adds by itself.
+              "WHERE (ic.key_ordinal > 0 OR ic.is_included_column = 1) "
+              "AND i.type IN (1, 2) AND i.is_primary_key = 0 AND i.is_unique_constraint = 0 "
               "AND OBJECTPROPERTY(i.object_id, 'IsUserTable') = 1 "
               "AND EXISTS (SELECT 1 FROM sys.index_columns x JOIN affected a ON a.object_id = x.object_id "
               "AND a.column_id = x.column_id WHERE x.object_id = i.object_id AND x.index_id = i.index_id) "

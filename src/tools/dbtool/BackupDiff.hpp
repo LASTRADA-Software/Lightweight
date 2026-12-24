@@ -64,9 +64,9 @@ class BackupDiffObserver
 /// Aggregate outcome of comparing two backup archives.
 struct BackupDiffResult
 {
-    bool archivesReadable = true;       ///< False if either archive could not be opened (no comparison ran).
-    bool leftReadable = true;           ///< False if the left archive could not be opened.
-    bool rightReadable = true;          ///< False if the right archive could not be opened.
+    bool archivesReadable = true;       ///< False if either archive could not be opened or read (no comparison ran).
+    bool leftReadable = true;           ///< False if the left archive or its metadata could not be read.
+    bool rightReadable = true;          ///< False if the right archive or its metadata could not be read.
     bool differenceFound = false;       ///< True if any non-ignored difference (or read error) was detected.
     std::size_t comparedTables = 0;     ///< Common tables whose row multisets were compared.
     std::size_t identicalTables = 0;    ///< Common tables that compared identical.

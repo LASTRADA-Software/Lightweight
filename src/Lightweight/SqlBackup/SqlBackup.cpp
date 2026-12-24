@@ -310,6 +310,177 @@ namespace
             zip, static_cast<zip_uint64_t>(index), static_cast<zip_int32_t>(backupSettings.method), backupSettings.level);
     }
 
+    /// The names foreign-key actions have in the metadata; an absent one is NoAction.
+    constexpr auto ForeignKeyActionNames = std::array {
+        std::pair { SqlForeignKeyAction::NoAction, std::string_view { "no_action" } },
+        std::pair { SqlForeignKeyAction::Restrict, std::string_view { "restrict" } },
+        std::pair { SqlForeignKeyAction::Cascade, std::string_view { "cascade" } },
+        std::pair { SqlForeignKeyAction::SetNull, std::string_view { "set_null" } },
+        std::pair { SqlForeignKeyAction::SetDefault, std::string_view { "set_default" } },
+    };
+
+    /// @param action The action.
+    /// @return Its name in the metadata.
+    [[nodiscard]] std::string_view ForeignKeyActionName(SqlForeignKeyAction action)
+    {
+        return std::ranges::find(ForeignKeyActionNames, action, &std::pair<SqlForeignKeyAction, std::string_view>::first)
+            ->second;
+    }
+
+    /// @param foreignKey A foreign key of the metadata.
+    /// @param key The key of the action, `on_delete` or `on_update`.
+    /// @return The action.
+    /// @throws std::invalid_argument for a name of no action: without it the key would behave differently.
+    [[nodiscard]] SqlForeignKeyAction ParseForeignKeyAction(nlohmann::json const& foreignKey, std::string const& key)
+    {
+        auto const name = foreignKey.value(key, std::string { ForeignKeyActionName(SqlForeignKeyAction::NoAction) });
+        for (auto const& [action, actionName]: ForeignKeyActionNames)
+            if (actionName == name)
+                return action;
+        throw std::invalid_argument(std::format("the {} action {} of a foreign key is unknown", key, name));
+    }
+
+    /// Warns about what the metadata of @p table cannot hold, so that a restore will not bring it back.
+    /// @param table The table.
+    /// @param progress Receives the warnings.
+    void WarnAboutUndescribed(SqlSchema::Table const& table, ProgressManager& progress)
+    {
+        auto const warn = [&](std::string const& what) {
+            progress.Update({ .state = Progress::State::Warning,
+                              .tableName = table.name,
+                              .currentRows = 0,
+                              .totalRows = std::nullopt,
+                              .message = std::format("Not in the archive as it is in the database: {}", what) });
+        };
+        for (auto const& description: table.undescribed)
+            warn(description);
+        for (auto const& index: table.indexes)
+            if (index.isPartial)
+                warn(std::format("the index \"{}\" has a filter or an expression and is left out", index.name));
+    }
+
+    /// Opens @p path for reading, as a source of zip entries.
+    /// @param path The archive.
+    /// @return The archive; the caller closes it.
+    /// @throws std::runtime_error if it cannot be opened.
+    [[nodiscard]] zip_t* OpenMergeSource(std::filesystem::path const& path)
+    {
+        int error = 0;
+        zip_t* const source = zip_open(Zip::ZipPathUtf8(path).c_str(), ZIP_RDONLY, &error);
+        if (!source)
+            throw std::runtime_error("Failed to open worker chunk archive for merge: " + Zip::ZipPathUtf8(path));
+        return source;
+    }
+
+    /// Adds every entry of @p source to @p destination, compressed as it is. An entry of the same name is replaced.
+    /// libzip reads the bytes when @p destination is closed, so @p source must stay open until then.
+    /// @param destination The archive to add to.
+    /// @param source The archive to add.
+    /// @param tombstones The names of entries to leave out.
+    /// @throws std::runtime_error if an entry cannot be added.
+    void MergeArchive(zip_t* destination, zip_t* source, std::set<std::string> const& tombstones)
+    {
+        for (auto const entry: std::views::iota(zip_int64_t { 0 }, zip_get_num_entries(source, 0)))
+        {
+            char const* const name = zip_get_name(source, static_cast<zip_uint64_t>(entry), 0);
+            if (!name || tombstones.contains(name))
+                continue;
+                // zip_source_zip_file (and its trailing password argument) was added in
+                // libzip 1.8; older libzip (e.g. Ubuntu 24.04's apt libzip 1.7) only has
+                // the deprecated zip_source_zip with no password parameter. Same guard as
+                // the round-trip merge in the SqlBackup tests.
+#if LIBZIP_VERSION_MAJOR > 1 || (LIBZIP_VERSION_MAJOR == 1 && LIBZIP_VERSION_MINOR >= 8)
+            zip_source_t* const entrySource = zip_source_zip_file(
+                destination, source, static_cast<zip_uint64_t>(entry), ZIP_FL_COMPRESSED, 0, -1, nullptr);
+#else
+            // NOLINTNEXTLINE(clang-diagnostic-deprecated-declarations)
+            zip_source_t* const entrySource =
+                zip_source_zip(destination, source, static_cast<zip_uint64_t>(entry), ZIP_FL_COMPRESSED, 0, -1);
+#endif
+            if (!entrySource)
+                throw std::runtime_error(std::format("Failed to create merge source for {}", name));
+            if (zip_file_add(destination, name, entrySource, ZIP_FL_OVERWRITE | ZIP_FL_ENC_UTF_8) < 0)
+            {
+                zip_source_free(entrySource);
+                throw std::runtime_error(std::format("Failed to merge {} into the backup archive", name));
+            }
+        }
+    }
+
+    /// Closes archives opened as merge sources when it goes out of scope.
+    struct MergeSourcesGuard
+    {
+        std::vector<zip_t*> sources;
+        MergeSourcesGuard() = default;
+        MergeSourcesGuard(MergeSourcesGuard const&) = delete;
+        MergeSourcesGuard& operator=(MergeSourcesGuard const&) = delete;
+        MergeSourcesGuard(MergeSourcesGuard&&) = delete;
+        MergeSourcesGuard& operator=(MergeSourcesGuard&&) = delete;
+        ~MergeSourcesGuard()
+        {
+            for (auto* source: sources)
+                zip_close(source);
+        }
+    };
+
+    /// The most archives one merge has open. A process may often open 256 files only.
+    constexpr auto MaxMergeSources = std::size_t { 64 };
+
+    /// Merges @p archives into fewer ones until one more merge can take them all.
+    /// @param archives The archives; where two hold an entry of the same name, that of the later one counts. Merged ones are
+    ///                 deleted.
+    /// @param tombstones The names of entries to leave out.
+    /// @param directory Where to write the merged archives.
+    /// @return At most MaxMergeSources archives, in the same order.
+    [[nodiscard]] std::vector<std::filesystem::path> ReduceMergeSources(std::vector<std::filesystem::path> archives,
+                                                                        std::set<std::string> const& tombstones,
+                                                                        std::filesystem::path const& directory)
+    {
+        auto mergeCount = std::size_t { 0 };
+        while (archives.size() > MaxMergeSources)
+        {
+            auto merged = std::vector<std::filesystem::path> {};
+            auto remaining = std::span { archives };
+            while (!remaining.empty())
+            {
+                auto const group = remaining.first((std::min)(MaxMergeSources, remaining.size()));
+                remaining = remaining.subspan(group.size());
+                auto const path = directory / std::format("merged-{}.zip", mergeCount++);
+                {
+                    auto guard = MergeSourcesGuard {};
+                    int error = 0;
+                    zip_t* const destination = zip_open(Zip::ZipPathUtf8(path).c_str(), ZIP_CREATE | ZIP_TRUNCATE, &error);
+                    if (!destination)
+                        throw std::runtime_error("Failed to create merged chunk archive: " + Zip::ZipPathUtf8(path));
+                    try
+                    {
+                        for (auto const& archive: group)
+                        {
+                            guard.sources.push_back(OpenMergeSource(archive));
+                            MergeArchive(destination, guard.sources.back(), tombstones);
+                        }
+                        if (zip_close(destination) < 0)
+                            throw std::runtime_error(std::format(
+                                "Failed to write {}: {}", Zip::ZipPathUtf8(path), zip_error_strerror(zip_get_error(destination))));
+                    }
+                    catch (...)
+                    {
+                        zip_discard(destination);
+                        throw;
+                    }
+                }
+                // Their bytes are in the merged archive, so the disk space is freed at once.
+                for (auto const& archive: group)
+                    std::filesystem::remove(archive);
+                // libzip writes no file for an archive without entries.
+                if (std::filesystem::exists(path))
+                    merged.push_back(path);
+            }
+            archives = std::move(merged);
+        }
+        return archives;
+    }
+
     /// Builds checksums.json from the SHA-256 (lowercase hex) of each listed entry.
     std::string CreateChecksumsJson(std::map<std::string, std::string> const& checksums)
     {
@@ -320,13 +491,15 @@ namespace
     }
 } // namespace
 
-/// Builds metadata.json; @p schemaNames with two or more entries makes it a multi-schema archive.
+/// Builds metadata.json; @p schemaNames with two or more entries makes it a multi-schema archive, and @p failedTables are
+/// those of @p tables whose rows are not all in it.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 static std::string CreateArchiveMetadata(SqlConnectionString const& connectionString,
                                          SqlSchema::TableList const& tables,
                                          std::string const& schema,
                                          std::vector<std::string> const& schemaNames,
-                                         ArchiveCompleteness completeness)
+                                         ArchiveCompleteness completeness,
+                                         std::set<SqlSchema::Table const*> const& failedTables = {})
 {
     bool const multiSchema = schemaNames.size() > 1;
     nlohmann::json metadata;
@@ -374,6 +547,8 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
         t["name"] = table.name;
         if (multiSchema)
             t["schema"] = table.schema;
+        if (failedTables.contains(&table))
+            t["failed"] = true;
 
         try
         {
@@ -397,6 +572,10 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
             c["is_auto_increment"] = col.isAutoIncrement;
             c["is_nullable"] = col.isNullable;
             c["is_unique"] = col.isUnique;
+            if (col.identity)
+                c["identity"] = { { "start", col.identity->start },
+                                  { "increment", col.identity->increment },
+                                  { "always", col.identity->generatedAlways } };
             if (!col.defaultValue.empty())
                 c["default_value"] = col.defaultValue;
             auto const& type = col.type;
@@ -463,7 +642,14 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
             else if (std::holds_alternative<SqlColumnTypeDefinitions::Time>(type))
                 c["type"] = "time";
             else if (std::holds_alternative<SqlColumnTypeDefinitions::Timestamp>(type))
+            {
+                auto const& timestamp = std::get<SqlColumnTypeDefinitions::Timestamp>(type);
                 c["type"] = "timestamp";
+                if (timestamp.fractionDigits)
+                    c["fraction_digits"] = *timestamp.fractionDigits;
+                if (timestamp.withTimeZone)
+                    c["time_zone"] = true;
+            }
             else if (std::holds_alternative<SqlColumnTypeDefinitions::Guid>(type))
                 c["type"] = "guid";
             else if (std::holds_alternative<SqlColumnTypeDefinitions::Decimal>(type))
@@ -483,10 +669,12 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
         for (auto const& fk: table.foreignKeys)
         {
             nlohmann::json f;
-            f["name"] = ""; // FK name not always available/relevant? SqlSchema doesn't seem to have name.
+            f["name"] = fk.name;
             f["columns"] = fk.foreignKey.columns;
             f["referenced_table"] = fk.primaryKey.table.table;
             f["referenced_columns"] = fk.primaryKey.columns;
+            f["on_delete"] = ForeignKeyActionName(fk.onDelete);
+            f["on_update"] = ForeignKeyActionName(fk.onUpdate);
             if (multiSchema)
                 f["referenced_schema"] = fk.primaryKey.table.schema.empty() ? table.schema : fk.primaryKey.table.schema;
             t["foreign_keys"].push_back(f);
@@ -495,10 +683,15 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
         t["indexes"] = nlohmann::json::array();
         for (auto const& idx: table.indexes)
         {
+            // Its filter or expression is SQL text, which a restore would have to run as it stands in the archive.
+            if (idx.isPartial)
+                continue;
             nlohmann::json indexJson;
             indexJson["name"] = idx.name;
             indexJson["columns"] = idx.columns;
             indexJson["is_unique"] = idx.isUnique;
+            if (!idx.descendingColumns.empty())
+                indexJson["descending_columns"] = idx.descendingColumns;
             t["indexes"].push_back(indexJson);
         }
 
@@ -588,9 +781,12 @@ void BackupSchemas(std::filesystem::path const& outputFile,
     // backup-diff; broader stress validation is ongoing. Re-introduce a clamp if a real race surfaces.)
     concurrency = std::max(1U, concurrency);
 
-    // Create ZIP archive early so workers can write to it
+    // Create ZIP archive early so workers can write to it. It gets its name once it is written, so that
+    // a run that fails does not cost the archive of an earlier one.
+    auto partialFile = outputFile;
+    partialFile += ".partial";
     int err = 0;
-    zip_t* zip = zip_open(Zip::ZipPathUtf8(outputFile).c_str(), ZIP_CREATE | ZIP_TRUNCATE, &err);
+    zip_t* zip = zip_open(Zip::ZipPathUtf8(partialFile).c_str(), ZIP_CREATE | ZIP_TRUNCATE, &err);
     if (!zip)
     {
         zip_error_t zerr;
@@ -660,20 +856,6 @@ void BackupSchemas(std::filesystem::path const& outputFile,
         // The merge keeps the workers' sealed archives open as raw-copy sources until the final
         // zip_close has streamed their bytes; this guard closes them afterwards (and on error
         // paths). Declared after tempDirGuard so the handles are closed before the files vanish.
-        struct MergeSourcesGuard
-        {
-            std::vector<zip_t*> sources;
-            MergeSourcesGuard() = default;
-            MergeSourcesGuard(MergeSourcesGuard const&) = delete;
-            MergeSourcesGuard& operator=(MergeSourcesGuard const&) = delete;
-            MergeSourcesGuard(MergeSourcesGuard&&) = delete;
-            MergeSourcesGuard& operator=(MergeSourcesGuard&&) = delete;
-            ~MergeSourcesGuard()
-            {
-                for (auto* source: sources)
-                    zip_close(source);
-            }
-        };
         auto mergeSources = MergeSourcesGuard {};
 
         std::mutex zipMutex;
@@ -682,6 +864,9 @@ void BackupSchemas(std::filesystem::path const& outputFile,
 
         // Thread-safe queue for streaming chunks of work to the backup workers.
         ThreadSafeQueue<detail::Chunk> chunkQueue;
+
+        // The tables that failed, whose rows are not all in the archive.
+        auto failedTables = std::set<SqlSchema::Table const*> {};
 
         // Storage for completed tables (for metadata creation after workers finish)
         std::vector<SqlSchema::Table> completedTables;
@@ -766,6 +951,9 @@ void BackupSchemas(std::filesystem::path const& outputFile,
 
         progress.SetMaxTableNameLength(maxTableNameLength.load());
 
+        for (auto const& table: completedTables)
+            WarnAboutUndescribed(table, progress);
+
         // The schema scan above enumerated every table that will be backed up,
         // so the denominator for a "n / total tables" readout is known here —
         // before any data export emits its first per-table Update(). Publishing
@@ -793,7 +981,10 @@ void BackupSchemas(std::filesystem::path const& outputFile,
                 [&planStmt](SqlSchema::Table const& table, std::string const& pkColumn) {
                     return detail::QueryPkBounds(planStmt, table, pkColumn);
                 },
-                mainConn.ServerType());
+                mainConn.ServerType(),
+                [&planStmt](SqlSchema::Table const& table, std::string const& pkColumn) {
+                    return detail::HasNullKey(planStmt, table, pkColumn);
+                });
 
             // Plan-time progress: PK-range totals are known now (estimate = key span; their state
             // carries it). OFFSET tables have totalRows == 0 here and report their exact total
@@ -843,6 +1034,11 @@ void BackupSchemas(std::filesystem::path const& outputFile,
             for (auto& t: workers)
                 t.join();
 
+            // A chunk no worker took is missing just as one that failed.
+            for (auto const& chunk: plan.chunks)
+                if (chunk.state->failed.load() || chunk.state->remainingChunks.load() > 0)
+                    failedTables.insert(chunk.table);
+
             // Raw-merge the workers' sealed archives into the final zip: every entry is copied
             // COMPRESSED (zipmerge-style, ZIP_FL_COMPRESSED carries the source's compression
             // method), so the final zip_close below only streams already-compressed bytes instead
@@ -855,43 +1051,15 @@ void BackupSchemas(std::filesystem::path const& outputFile,
                 for (auto const& archive: workerArchives)
                     tombstones.insert(archive.Tombstones().begin(), archive.Tombstones().end());
 
+                auto archivePaths = std::vector<std::filesystem::path> {};
                 for (auto const& archive: workerArchives)
-                    for (auto const& archivePath: archive.SealedArchives())
-                    {
-                        int mergeErr = 0;
-                        zip_t* src = zip_open(Zip::ZipPathUtf8(archivePath).c_str(), ZIP_RDONLY, &mergeErr);
-                        if (!src)
-                            throw std::runtime_error("Failed to open worker chunk archive for merge: "
-                                                     + Zip::ZipPathUtf8(archivePath));
-                        mergeSources.sources.push_back(src);
+                    std::ranges::copy(archive.SealedArchives(), std::back_inserter(archivePaths));
 
-                        auto const numEntries = zip_get_num_entries(src, 0);
-                        for (zip_int64_t entry = 0; entry < numEntries; ++entry)
-                        {
-                            char const* name = zip_get_name(src, static_cast<zip_uint64_t>(entry), 0);
-                            if (!name || tombstones.contains(name))
-                                continue;
-                        // zip_source_zip_file (and its trailing password argument) was added in
-                        // libzip 1.8; older libzip (e.g. Ubuntu 24.04's apt libzip 1.7) only has
-                        // the deprecated zip_source_zip with no password parameter. Same guard as
-                        // the round-trip merge in the SqlBackup tests.
-#if LIBZIP_VERSION_MAJOR > 1 || (LIBZIP_VERSION_MAJOR == 1 && LIBZIP_VERSION_MINOR >= 8)
-                            zip_source_t* source = zip_source_zip_file(
-                                zip, src, static_cast<zip_uint64_t>(entry), ZIP_FL_COMPRESSED, 0, -1, nullptr);
-#else
-                            // NOLINTNEXTLINE(clang-diagnostic-deprecated-declarations)
-                            zip_source_t* source =
-                                zip_source_zip(zip, src, static_cast<zip_uint64_t>(entry), ZIP_FL_COMPRESSED, 0, -1);
-#endif
-                            if (!source)
-                                throw std::runtime_error(std::format("Failed to create merge source for {}", name));
-                            if (zip_file_add(zip, name, source, ZIP_FL_OVERWRITE | ZIP_FL_ENC_UTF_8) < 0)
-                            {
-                                zip_source_free(source);
-                                throw std::runtime_error(std::format("Failed to merge {} into the backup archive", name));
-                            }
-                        }
-                    }
+                for (auto const& path: ReduceMergeSources(std::move(archivePaths), tombstones, tempDirGuard.dir))
+                {
+                    mergeSources.sources.push_back(OpenMergeSource(path));
+                    MergeArchive(zip, mergeSources.sources.back(), tombstones);
+                }
             }
         }
         else
@@ -914,7 +1082,7 @@ void BackupSchemas(std::filesystem::path const& outputFile,
                                       : ArchiveCompleteness::Partial;
         // The buffers added below (metadata, checksums, attachments) stay alive until zip_close reads them.
         auto const metadataJson =
-            CreateArchiveMetadata(connectionString, completedTables, schema, schemaNames, completeness);
+            CreateArchiveMetadata(connectionString, completedTables, schema, schemaNames, completeness, failedTables);
         AddBufferEntry(zip, "metadata.json", std::as_bytes(std::span { metadataJson }), backupSettings);
 
         for (auto const& attachment: backupSettings.attachments)
@@ -941,6 +1109,18 @@ void BackupSchemas(std::filesystem::path const& outputFile,
             throw std::runtime_error(std::format("Failed to close zip: {}", zip_error_strerror(zerr)));
         }
         zipGuard.zip = nullptr; // zip_close succeeded and consumed the handle
+
+        if (progress.ReportedErrors() == 0 || !std::filesystem::exists(outputFile))
+            std::filesystem::rename(partialFile, outputFile);
+        else
+            progress.Update({ .state = Progress::State::Warning,
+                              .tableName = "",
+                              .currentRows = 0,
+                              .totalRows = std::nullopt,
+                              .message = std::format("The backup has errors, so the archive {} of an earlier run is kept; "
+                                                     "what was backed up now is in {}",
+                                                     Zip::ZipPathUtf8(outputFile),
+                                                     Zip::ZipPathUtf8(partialFile)) });
         progress.AllDone();
     }
     // LCOV_EXCL_START - Exception handlers for backup failures
@@ -1025,6 +1205,7 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
         info.name = tableName;
         info.schema = tableJson.value("schema", "");
         info.rowCount = tableJson.value<size_t>("rows", 0);
+        info.backupFailed = tableJson.value("failed", false);
         bool first = true;
 
         for (auto const& colJson: tableJson.at("columns"))
@@ -1040,6 +1221,16 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
                 col.primaryKey = SqlPrimaryKeyType::MANUAL;
             else
                 col.primaryKey = SqlPrimaryKeyType::NONE;
+
+            if (colJson.contains("identity"))
+            {
+                auto const& identityJson = colJson.at("identity");
+                col.identity = SqlIdentityDefinition { .start = identityJson.value("start", std::int64_t { 1 }),
+                                                       .increment = identityJson.value("increment", std::int64_t { 1 }),
+                                                       .generatedAlways = identityJson.value("always", false) };
+            }
+            else if (isAuto && !isPk)
+                col.identity = SqlIdentityDefinition {}; // an older archive, which does not tell more
 
             col.required = !colJson.value("is_nullable", true);
             col.unique = colJson.value("is_unique", false);
@@ -1089,7 +1280,16 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
             else if (typeStr == "time")
                 col.type = SqlColumnTypeDefinitions::Time {};
             else if (typeStr == "timestamp")
-                col.type = SqlColumnTypeDefinitions::Timestamp {};
+            {
+                auto timestamp =
+                    SqlColumnTypeDefinitions::Timestamp { .fractionDigits = std::nullopt,
+                                                          .withTimeZone = colJson.value("time_zone", false) };
+                constexpr auto MaxFractionDigits = std::uint8_t { 9 };
+                if (colJson.contains("fraction_digits"))
+                    timestamp.fractionDigits =
+                        (std::min)(colJson.at("fraction_digits").get<std::uint8_t>(), MaxFractionDigits);
+                col.type = timestamp;
+            }
             else if (typeStr == "decimal")
             {
                 col.type = SqlColumnTypeDefinitions::Decimal { .precision = colJson.value<size_t>("precision", 18),
@@ -1138,6 +1338,9 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
                 fk.primaryKey.table.schema = fkJson.value("referenced_schema", "");
                 fk.primaryKey.table.table = fkJson.at("referenced_table").get<std::string>();
                 fk.primaryKey.columns = fkJson.at("referenced_columns").get<std::vector<std::string>>();
+                fk.name = fkJson.value("name", "");
+                fk.onDelete = ParseForeignKeyAction(fkJson, "on_delete");
+                fk.onUpdate = ParseForeignKeyAction(fkJson, "on_update");
 
                 info.foreignKeys.push_back(fk);
             }
@@ -1152,6 +1355,7 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
                 idx.name = indexJson.at("name").get<std::string>();
                 idx.columns = indexJson.at("columns").get<std::vector<std::string>>();
                 idx.isUnique = indexJson.value("is_unique", false);
+                idx.descendingColumns = indexJson.value("descending_columns", std::vector<std::string> {});
                 info.indexes.push_back(idx);
             }
         }
@@ -1737,6 +1941,36 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         });
     }
 
+    // A table whose rows are not all in the archive would replace a complete one.
+    auto refusedTables = std::vector<std::string> {};
+    if (!restoreSettings.restoreFailedTables && !restoreSettings.schemaOnly)
+    {
+        for (auto const& [key, info]: tableMap)
+        {
+            if (!info.backupFailed)
+                continue;
+            refusedTables.push_back(key);
+            progress.Update({ .state = Progress::State::Error,
+                              .tableName = key,
+                              .currentRows = 0,
+                              .totalRows = std::nullopt,
+                              .message = "Not restored: the table failed while it was backed up, so the archive lacks rows of "
+                                         "it; the table in the database is left as it is" });
+        }
+        for (auto const& key: refusedTables)
+            tableMap.erase(key);
+    }
+    auto const refusedReport = [&refusedTables] {
+        auto report = RestoreReport {};
+        report.incompleteTables = refusedTables;
+        return report;
+    };
+    if (tableMap.empty() && !refusedTables.empty())
+    {
+        progress.AllDone();
+        return refusedReport();
+    }
+
     // The archive folder of each table's chunks -> its key in tableMap.
     std::map<std::string, std::string> chunkTables;
     for (auto const& [key, info]: tableMap)
@@ -1774,8 +2008,13 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         }
     }
 
+    // The foreign keys of tables outside this restore go with the tables they refer to, and come back afterwards.
+    auto otherForeignKeys = std::vector<SqlSchema::ForeignKeyConstraint> {};
     std::set<std::string> const createdTables = detail::RecreateDatabaseSchema(
-        connectionString, effectiveSchema, tableMap, progress, restoreSettings.refusedColumnDefault);
+        connectionString, effectiveSchema, tableMap, progress, restoreSettings.refusedColumnDefault, &otherForeignKeys);
+    auto const finishOtherForeignKeys = [&] {
+        detail::ReapplyForeignKeys(connectionString, std::exchange(otherForeignKeys, {}), progress);
+    };
 
     // Report summary of schema creation
     size_t const failedTables = tableMap.size() - createdTables.size();
@@ -1799,8 +2038,9 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
                           .currentRows = 0,
                           .totalRows = std::nullopt,
                           .message = "Restore aborted: No tables could be created" });
+        finishOtherForeignKeys();
         progress.AllDone();
-        return {};
+        return refusedReport();
     }
 
     // Schema-only mode: create schema and apply constraints/indexes, then exit early
@@ -1819,12 +2059,15 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         if (failedTables > 0)
         {
             ReportConstraintsSkipped(progress, failedTables, tableMap.size());
+            finishOtherForeignKeys();
             progress.AllDone();
             return {};
         }
 
+        detail::FinishLoadingIdentityColumns(connectionString, effectiveSchema, filteredTableMap, progress);
         detail::ApplyDatabaseConstraints(connectionString, effectiveSchema, filteredTableMap, progress);
         detail::RestoreIndexes(connectionString, effectiveSchema, filteredTableMap, progress);
+        finishOtherForeignKeys();
 
         progress.Update({ .state = Progress::State::Finished,
                           .tableName = "",
@@ -1959,6 +2202,7 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         if (!detail::ConnectWithRetry(
                 *conn, connectionString, retrySettings, progress, std::format("RestoreWorker {}", i + 1)))
         {
+            finishOtherForeignKeys();
             throw std::runtime_error(
                 std::format("Failed to create restore worker connection {}: {}", i + 1, conn->LastError().message));
         }
@@ -1977,6 +2221,10 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     for (auto const& tableName: chunksProcessed | std::views::keys)
         detail::SettleFailedTableRows(ctx, tableName);
     auto report = failureLog.Snapshot();
+    report.incompleteTables = refusedTables;
+
+    // Whether or not every row went in: the next insert must not meet a value that is there.
+    detail::FinishLoadingIdentityColumns(connectionString, effectiveSchema, filteredTableMap, progress);
 
     // A worker stops on a lost connection; once all have stopped, chunks may be left unrestored.
     for (auto const& [tableName, processed]: chunksProcessed)
@@ -1999,13 +2247,15 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     // holds everything else, and the report names what it lacks.
     if (auto const unrestoredTables = CountUnrestoredTables(report) + failedTables; unrestoredTables > 0)
     {
-        ReportConstraintsSkipped(progress, unrestoredTables, tableMap.size());
+        ReportConstraintsSkipped(progress, unrestoredTables, tableMap.size() + refusedTables.size());
+        finishOtherForeignKeys();
         progress.AllDone();
         return report;
     }
 
     detail::ApplyDatabaseConstraints(connectionString, effectiveSchema, filteredTableMap, progress);
     detail::RestoreIndexes(connectionString, effectiveSchema, filteredTableMap, progress);
+    finishOtherForeignKeys();
 
     progress.Update({ .state = Progress::State::Finished,
                       .tableName = "",

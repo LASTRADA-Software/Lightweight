@@ -25,6 +25,7 @@
 #include <optional>
 #include <print>
 #include <ranges>
+#include <set>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -50,55 +51,23 @@ using namespace std::string_literals;
 namespace Lightweight::SqlBackup::detail
 {
 
-/// Appends the SELECT column projection list (no leading "SELECT", no trailing space) to @p sql.
-///
-/// Decimal columns on MS SQL Server are wrapped in CONVERT(VARCHAR(precision+3), col) because the
-/// ODBC driver loses precision reading DECIMAL as string directly. Every column name is quoted with
-/// SqlQueryFormatter::QuoteIdentifier() ("col", a double quote doubled); @p mssqlDecimalConvert only
-/// decides whether the CONVERT wrapper applies. Both callers feed this single helper so the projection
-/// bytes (column quoting, comma handling, and the precision + 3 VARCHAR-size constant) never drift
-/// between them.
+/// Appends the SELECT column projection list (no leading "SELECT", no trailing space) to @p sql: each column
+/// quoted, or the expression that reads it without losing anything (SqlQueryFormatter::LosslessColumnExpression()).
 ///
 /// @param sql The SQL buffer to append the projection list to.
+/// @param formatter The formatter of the source database.
 /// @param columns The column definitions.
-/// @param mssqlDecimalConvert When true, apply the DECIMAL CONVERT workaround; when false, emit the
-///                            columns verbatim. Either way the names are quoted as identifiers.
-void AppendColumnProjection(std::string& sql, std::vector<SqlSchema::Column> const& columns, bool mssqlDecimalConvert)
+static void AppendColumnProjection(std::string& sql,
+                                   SqlQueryFormatter const& formatter,
+                                   std::vector<SqlSchema::Column> const& columns)
 {
-    using namespace SqlColumnTypeDefinitions;
-
-    auto const quoteId = [](std::string_view id) {
-        return SqlQueryFormatter::QuoteIdentifier(id);
-    };
-
-    for (size_t i = 0; i < columns.size(); ++i)
+    auto separator = std::string_view {};
+    for (auto const& column: columns)
     {
-        if (i > 0)
-            std::format_to(std::back_inserter(sql), ", ");
-
-        auto const& col = columns[i];
-        if (mssqlDecimalConvert && std::holds_alternative<Decimal>(col.type))
-        {
-            // MSSQL ODBC driver loses precision when reading DECIMAL as string directly.
-            // Using CONVERT(VARCHAR, ...) forces SQL Server to convert with full precision.
-            // The inner CAST normalizes the textual form: a no-op for true DECIMAL columns, but
-            // MONEY/SMALLMONEY (introspected as DECIMAL(19,4)) would otherwise CONVERT with only
-            // 2 decimal places, making the backed-up text differ from what a restored DECIMAL
-            // column produces.
-            auto const& dec = std::get<Decimal>(col.type);
-            // VARCHAR size should accommodate precision + scale + decimal point + sign
-            auto const varcharSize = dec.precision + 3;
-            std::format_to(std::back_inserter(sql),
-                           "CONVERT(VARCHAR({}), CAST({} AS DECIMAL({}, {})))",
-                           varcharSize,
-                           quoteId(col.name),
-                           dec.precision,
-                           dec.scale);
-        }
-        else
-        {
-            std::format_to(std::back_inserter(sql), "{}", quoteId(col.name));
-        }
+        auto quotedName = SqlQueryFormatter::QuoteIdentifier(column.name);
+        auto const expression = formatter.LosslessColumnExpression(column.type, quotedName);
+        sql += std::exchange(separator, ", ");
+        sql += expression.empty() ? quotedName : expression;
     }
 }
 
@@ -124,67 +93,15 @@ static std::string_view FirstSortableColumn(std::vector<SqlSchema::Column> const
     return sortable != columns.end() ? std::string_view { sortable->name } : std::string_view {};
 }
 
-/// Builds a SELECT query for MSSQL with CONVERT for DECIMAL columns.
-///
-/// MSSQL ODBC driver loses precision when reading DECIMAL as string directly.
-/// Using CONVERT(VARCHAR, ...) forces SQL Server to convert with full precision.
-///
-/// @param schema The schema name (may be empty).
-/// @param tableName The table name.
-/// @param columns The column definitions.
-/// @param primaryKeys The primary key column names for ORDER BY.
-/// @param offset The row offset for pagination.
-/// @return The SQL query string.
-std::string BuildMssqlDecimalSelectQuery(std::string_view schema,
-                                         std::string const& tableName,
-                                         std::vector<SqlSchema::Column> const& columns,
-                                         std::vector<std::string> const& primaryKeys,
-                                         size_t offset)
-{
-    using namespace SqlColumnTypeDefinitions;
-
-    std::string sql;
-    sql.reserve(256);
-    std::format_to(std::back_inserter(sql), "SELECT ");
-
-    // This builder is only ever used on the MSSQL DECIMAL path, so always apply the CONVERT workaround.
-    AppendColumnProjection(sql, columns, /*mssqlDecimalConvert=*/true);
-
-    std::format_to(std::back_inserter(sql), " FROM {}", FormatTableName(schema, tableName));
-
-    // ORDER BY is required for OFFSET
-    std::format_to(std::back_inserter(sql), " ORDER BY ");
-    if (!primaryKeys.empty())
-    {
-        for (size_t i = 0; i < primaryKeys.size(); ++i)
-        {
-            if (i > 0)
-                std::format_to(std::back_inserter(sql), ", ");
-            std::format_to(std::back_inserter(sql), "{} ASC", SqlQueryFormatter::QuoteIdentifier(primaryKeys[i]));
-        }
-    }
-    else
-    {
-        // The DECIMAL column this query exists for can be sorted, so a column is always found.
-        std::format_to(std::back_inserter(sql), "{} ASC", SqlQueryFormatter::QuoteIdentifier(FirstSortableColumn(columns)));
-    }
-
-    if (offset > 0)
-        std::format_to(std::back_inserter(sql), " OFFSET {} ROWS", offset);
-
-    return sql;
-}
-
 /// Builds a SELECT query restricted to a primary-key window: WHERE pk >= lo AND pk <= hi, ordered by pk.
 ///
-/// Mirrors the projection logic of BuildSelectQueryWithOffset (including the MSSQL DECIMAL CONVERT
-/// workaround) but expresses the row window as a closed primary-key range rather than OFFSET/FETCH.
+/// Mirrors the projection logic of BuildSelectQueryWithOffset (AppendColumnProjection()) but expresses the row window as a closed primary-key range rather than OFFSET/FETCH.
 /// A closed (inclusive) range is used so the final window can be clamped exactly to MAX(pk) without
 /// an off-by-one or an unrepresentable exclusive upper bound at INT64_MAX. Identifiers are quoted with
 /// ANSI double quotes on every path (SqlQueryFormatter::QuoteIdentifier(), as FormatTableName() does).
 /// The bounds are plain integers, so no value escaping is required.
 ///
-/// @param serverType The server type (selects the MSSQL DECIMAL workaround).
+/// @param serverType The server type of the source database.
 /// @param schema The schema name (may be empty).
 /// @param tableName The table name.
 /// @param columns The column definitions.
@@ -200,17 +117,10 @@ std::string BuildSelectQueryWithPkRange(SqlServerType serverType,
                                         int64_t lo,
                                         int64_t hi)
 {
-    using namespace SqlColumnTypeDefinitions;
-
-    bool const needsMssqlDecimalConvert =
-        serverType == SqlServerType::MICROSOFT_SQL
-        && std::ranges::any_of(columns, [](auto const& c) { return std::holds_alternative<Decimal>(c.type); });
-
     std::string sql;
     sql.reserve(256);
-    std::format_to(std::back_inserter(sql), "SELECT ");
-
-    AppendColumnProjection(sql, columns, needsMssqlDecimalConvert);
+    sql += "SELECT ";
+    AppendColumnProjection(sql, *SqlQueryFormatter::Get(serverType), columns);
 
     std::format_to(std::back_inserter(sql),
                    " FROM {0} WHERE {1} >= {2} AND {1} <= {3} ORDER BY {1} ASC",
@@ -222,60 +132,36 @@ std::string BuildSelectQueryWithPkRange(SqlServerType serverType,
     return sql;
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::string BuildSelectQueryWithOffset(SqlQueryFormatter const& formatter,
-                                       SqlServerType serverType,
+                                       [[maybe_unused]] SqlServerType serverType,
                                        std::string_view schema,
                                        std::string const& tableName,
                                        std::vector<SqlSchema::Column> const& columns,
                                        std::vector<std::string> const& primaryKeys,
                                        size_t offset)
 {
-    using namespace SqlColumnTypeDefinitions;
-
-    // Check if we need special handling for MSSQL DECIMAL columns
-    bool const needsMssqlDecimalConvert =
-        serverType == SqlServerType::MICROSOFT_SQL
-        && std::ranges::any_of(columns, [](auto const& c) { return std::holds_alternative<Decimal>(c.type); });
-
-    if (needsMssqlDecimalConvert)
-        return BuildMssqlDecimalSelectQuery(schema, tableName, columns, primaryKeys, offset);
-
-    // Use Query Builder with schema support. The starter returned by Select() does
-    // not expose All/First/Range/OrderBy until at least one column is projected;
-    // capture the first Field()'s return (a SqlSelectQueryBuilder& aliasing the
-    // starter's storage) and continue from there.
-    // FromSchemaTable quotes the name (FromTable would take it as written, or as already quoted).
-    auto starter = SqlQueryBuilder(formatter).FromSchemaTable(schema, tableName).Select();
-
-    auto& query = starter.Field(columns[0].name);
-    for (size_t i = 1; i < columns.size(); ++i)
-        query.Field(columns[i].name);
-
-    // ORDER BY is required for:
-    // 1. MS SQL Server when using OFFSET
-    // 2. Deterministic results for resumption
-    if (!primaryKeys.empty())
-    {
-        for (auto const& pk: primaryKeys)
-            query.OrderBy(pk, SqlResultOrdering::ASCENDING);
-    }
-    else if (auto const sortable = FirstSortableColumn(columns); !sortable.empty())
-    {
-        // Fallback: order by the first sortable column (less reliable but better than no order)
-        query.OrderBy(sortable, SqlResultOrdering::ASCENDING);
-    }
-    else if (offset > 0)
-    {
-        // Without an order, the rows already read cannot be told from the others.
+    // An order is what makes the rows already read known when the query is resumed, and SQL Server
+    // takes an OFFSET with one only: that of the key, or else of the first sortable column (less reliable).
+    auto orderBy = std::string {};
+    for (auto const& key: primaryKeys)
+        orderBy += std::format("{}{} ASC", orderBy.empty() ? "" : ", ", SqlQueryFormatter::QuoteIdentifier(key));
+    if (orderBy.empty())
+        if (auto const sortable = FirstSortableColumn(columns); !sortable.empty())
+            orderBy = std::format("{} ASC", SqlQueryFormatter::QuoteIdentifier(sortable));
+    if (offset > 0 && orderBy.empty())
         throw std::runtime_error(
             std::format("Cannot resume the backup of table '{}': it has no primary key and no sortable column", tableName));
-    }
+    if (!orderBy.empty())
+        orderBy = std::format("\n ORDER BY {}", orderBy);
 
-    if (offset > 0)
-        return query.Range(offset, (std::numeric_limits<size_t>::max)()).ToSql();
-    else
-        return query.All().ToSql();
+    auto fields = std::string {};
+    AppendColumnProjection(fields, formatter, columns);
+    auto const table = FormatTableName(schema, tableName);
+
+    if (offset == 0)
+        return formatter.SelectAll(/*distinct=*/false, fields, table, {}, {}, {}, orderBy, {});
+    return formatter.SelectRange(
+        /*distinct=*/false, fields, table, {}, {}, {}, orderBy, {}, offset, (std::numeric_limits<size_t>::max)());
 }
 
 /// Builds the zip entry name of a window sub-chunk: data/<folder>/<window+1>_<subChunk>.msgpack,
@@ -323,6 +209,16 @@ std::optional<std::pair<int64_t, int64_t>> QueryPkBounds(SqlStatement& stmt,
     if (!minOpt.has_value() || !maxOpt.has_value())
         return std::nullopt; // empty table: MIN/MAX are SQL NULL
     return std::pair { *minOpt, *maxOpt };
+}
+
+bool HasNullKey(SqlStatement& stmt, SqlSchema::Table const& table, std::string const& pkColumn)
+{
+    // An aggregate over no row is NULL; over a row without a key it is 1.
+    return stmt
+        .ExecuteDirectScalar<int64_t>(std::format("SELECT MAX(1) FROM {} WHERE {} IS NULL",
+                                                  FormatTableName(table.schema, table.name),
+                                                  SqlQueryFormatter::QuoteIdentifier(pkColumn)))
+        .has_value();
 }
 
 // Converts a UTF-16 column value to UTF-8 and aliases the result as the opaque std::string byte
@@ -414,10 +310,13 @@ BackupValue DecodeSingleRowColumn(SqlResultCursor& cursor,
         // (SQL_C_TYPE_TIME) cannot carry: TIME(7) on SQL Server, TIME(6) on PostgreSQL, and on SQLite
         // the text the column holds. Restore binds the text back (StringTimeBatchColumn).
         return orNull(cursor.GetNullableColumn<std::string>(i), [](auto const& v) -> BackupValue { return v; });
+    if (auto const* const timestamp = std::get_if<Timestamp>(&colDef.type); timestamp != nullptr && timestamp->withTimeZone)
+        // The text of the date, the time and the zone (SqlQueryFormatter::LosslessColumnExpression()).
+        return orNull(cursor.GetNullableColumn<std::string>(i), [](auto const& v) -> BackupValue { return v; });
     if (std::holds_alternative<DateTime>(colDef.type) || std::holds_alternative<Timestamp>(colDef.type))
         // Native SqlDateTime read avoids MSSQL SQL_TYPE_TIMESTAMP -> SQL_C_CHAR conversion error 22003.
         return orNull(cursor.GetNullableColumn<SqlDateTime>(i),
-                      [](auto const& v) -> BackupValue { return std::format("{}", v); });
+                      [](auto const& v) -> BackupValue { return FormatBackupDateTime(v); });
     if (std::holds_alternative<Varchar>(colDef.type) || std::holds_alternative<Char>(colDef.type)
         || std::holds_alternative<Text>(colDef.type))
     {
@@ -497,8 +396,8 @@ BackupValue DecodeBatchedColumn(RowArrayCursor& cursor,
         // Native SQL_DATE_STRUCT array bind; same std::format as the single-row SqlDate read.
         return orNull(cursor.GetDate(r, i), [](auto const& v) -> BackupValue { return std::format("{}", v); });
     if (std::holds_alternative<DateTime>(colDef.type) || std::holds_alternative<Timestamp>(colDef.type))
-        // Native SQL_TIMESTAMP_STRUCT array bind; same std::format as the single-row SqlDateTime read.
-        return orNull(cursor.GetTimestamp(r, i), [](auto const& v) -> BackupValue { return std::format("{}", v); });
+        // Native SQL_TIMESTAMP_STRUCT array bind; same text as the single-row SqlDateTime read.
+        return orNull(cursor.GetTimestamp(r, i), [](auto const& v) -> BackupValue { return FormatBackupDateTime(v); });
     if (std::holds_alternative<Guid>(colDef.type))
         // Raw SQL_C_GUID array bind (MSSQL/PG only); same to_string as the single-row SqlGuid read.
         return orNull(cursor.GetGuid(r, i), [](auto const& v) -> BackupValue { return to_string(v); });
@@ -614,9 +513,18 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
     unsigned retryCount = 0;
 
     size_t rowsAtLastFlush = 0;
-    // Highest sub-chunk count any attempt of this PK-range window flushed; used to delete stale
-    // sub-chunk files if a retry produces fewer (live data drift).
+    // Highest sub-chunk count any abandoned attempt of this chunk flushed; used to delete stale
+    // sub-chunk files if the next attempt produces fewer.
     size_t maxSubChunksFlushed = 0;
+
+    // Abandons what the current attempt read; the next one reads the chunk from its first row.
+    auto const restartChunk = [&] {
+        maxSubChunksFlushed = std::max(maxSubChunksFlushed, subChunkId);
+        writer->Clear();
+        subChunkId = 0;
+        processedRows = chunk.offset;
+        rowsAtLastFlush = chunk.offset;
+    };
 
     auto flushChunk = [&]() {
         ZoneScopedN("Backup::FlushChunk");
@@ -801,7 +709,8 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
     // typing makes SQLDescribeCol report some columns as unbounded LONGVARCHAR. RowArrayCursor throws
     // RowArrayCursorUnsupported from its constructor, BEFORE any row is fetched or any chunk flushed,
     // so falling back here is safe (no partial output) and keeps the backup correct rather than
-    // failing the whole table on a misclassification.
+    // failing the whole table on a misclassification. A text longer than its column was reported to be shows
+    // only when its row is read (RowArrayCursorTruncated): the chunk is then read again from its first row.
     auto const runChunk = [&](std::string const& selectQuery) {
         if (chunk.arrayFetchable)
         {
@@ -818,6 +727,11 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
                       .currentRows = state.processedRows.load(),
                       .totalRows = totalRows,
                       .message = std::format("Table not bulk-fetchable ({}); using single-row path", e.what()) });
+            }
+            catch (RowArrayCursorTruncated const&)
+            {
+                // Not worth a warning: nothing is lost, and the table may hold such a text in every chunk.
+                restartChunk();
             }
         }
         processQuery(selectQuery);
@@ -850,11 +764,7 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
                 if (ClassifyRetryOutcome(e.info(), retryCount, ctx.retrySettings) == RetryAction::GiveUp)
                     throw;
                 ++retryCount;
-                maxSubChunksFlushed = std::max(maxSubChunksFlushed, subChunkId);
-                writer->Clear();
-                subChunkId = 0;
-                processedRows = 0;
-                rowsAtLastFlush = 0;
+                restartChunk();
                 ctx.progress.Update({ .state = Progress::State::Warning,
                                       .tableName = tableName,
                                       .currentRows = state.processedRows.load(),
@@ -975,9 +885,9 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
     try
     {
         flushChunk(); // Final flush
-        // A retried PK-range window may have produced fewer sub-chunks than an earlier attempt
-        // flushed; remove the leftovers so restore never reads stale rows.
-        if (usePkRange && maxSubChunksFlushed > subChunkId)
+        // The last attempt may have produced fewer sub-chunks than an earlier one flushed; remove the
+        // leftovers so restore never reads stale rows.
+        if (maxSubChunksFlushed > subChunkId)
             DeleteStaleSubChunks(archive, ctx, chunkDirectory, chunk.windowIndex, subChunkId, maxSubChunksFlushed);
     }
     catch (std::exception const& e)
@@ -997,11 +907,20 @@ void ChunkWorker(ThreadSafeQueue<detail::Chunk>& chunkQueue,
     auto const workerName = std::format("BackupWorker-{}", workerCounter.fetch_add(1));
     TracySetThreadName(workerName.c_str());
 
+    // The tables this worker read. Should its last archive get lost, rows of theirs are missing.
+    auto readTables = std::set<TableBackupState*> {};
+    auto const failReadTables = [&readTables] {
+        for (auto* const state: readTables)
+            state->failed.store(true);
+    };
+
     try
     {
         detail::Chunk chunk;
         while (chunkQueue.WaitAndPop(chunk))
         {
+            if (chunk.state)
+                readTables.insert(chunk.state);
             try
             {
                 ProcessChunkBackup(ctx, conn, chunk, archive);
@@ -1033,6 +952,7 @@ void ChunkWorker(ThreadSafeQueue<detail::Chunk>& chunkQueue,
     }
     catch (std::exception const& e)
     {
+        failReadTables();
         ctx.progress.Update({ .state = Progress::State::Error,
                               .tableName = "Unknown",
                               .currentRows = 0,
@@ -1041,6 +961,7 @@ void ChunkWorker(ThreadSafeQueue<detail::Chunk>& chunkQueue,
     }
     catch (...)
     {
+        failReadTables();
         ctx.progress.Update({ .state = Progress::State::Error,
                               .tableName = "Unknown",
                               .currentRows = 0,

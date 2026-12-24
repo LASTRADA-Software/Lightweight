@@ -193,7 +193,13 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         bool const isAutoIncrementViaDefault = column.defaultValue.contains("nextval(");
         bool const isAutoIncrement = column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT || isAutoIncrementViaDefault;
 
-        if (isAutoIncrement)
+        if (column.identity)
+            sqlQueryString << std::format("{} GENERATED {} AS IDENTITY (START WITH {} INCREMENT BY {})",
+                                          IdentityColumnType(column.type),
+                                          column.identity->generatedAlways ? "ALWAYS" : "BY DEFAULT",
+                                          column.identity->start,
+                                          column.identity->increment);
+        else if (isAutoIncrement)
             sqlQueryString << SerialColumnType(column.type);
         else
             sqlQueryString << ColumnType(column.type);
@@ -210,10 +216,58 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
             sqlQueryString << " UNIQUE";
 
         // Don't output default value for auto-increment columns as SERIAL handles it
-        if (!column.defaultValue.empty() && !isAutoIncrement)
+        if (!column.defaultValue.empty() && !isAutoIncrement && !column.identity)
             sqlQueryString << " DEFAULT " << ParenthesizedDefault(column.defaultValue);
 
         return sqlQueryString.str();
+    }
+
+    /// The type of an identity column, which PostgreSQL allows for its integer types only.
+    /// @param type The declared column type.
+    /// @return The type; `BIGINT` for one that is no integer (such as SQL Server's `DECIMAL(18, 0) IDENTITY`).
+    [[nodiscard]] std::string IdentityColumnType(SqlColumnTypeDefinition const& type) const
+    {
+        using namespace SqlColumnTypeDefinitions;
+        auto const isInteger = std::holds_alternative<Integer>(type) || std::holds_alternative<Bigint>(type)
+                               || std::holds_alternative<Smallint>(type) || std::holds_alternative<Tinyint>(type);
+        return isInteger ? ColumnType(type) : "BIGINT";
+    }
+
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] bool SupportsIdentityColumns() const noexcept override
+    {
+        return true;
+    }
+
+    /// Moves the sequence of a column that counts itself up past the loaded values, and makes the database refuse given
+    /// values again where the column was declared so.
+    [[nodiscard]] StringList FinishLoadingIdentityColumn(std::string_view schema,
+                                                         std::string_view table,
+                                                         SqlColumnDeclaration const& column) const override
+    {
+        auto const counts = column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT || column.identity.has_value()
+                            || column.defaultValue.contains("nextval(");
+        if (!counts)
+            return {};
+        auto const identity = column.identity.value_or(SqlIdentityDefinition {});
+        auto const qualifiedTable = FormatTableName(schema, table);
+        auto const countsUp = identity.increment >= 0;
+        // No row, so no call, for an empty table or when every value lies before the first one the sequence gives.
+        auto statements = StringList { std::format(
+            "SELECT setval(pg_get_serial_sequence({}, {}), {}({})) FROM {} HAVING {}({}) {} {}",
+            StringLiteral(qualifiedTable),
+            StringLiteral(column.name),
+            countsUp ? "MAX" : "MIN",
+            QuoteIdentifier(column.name),
+            qualifiedTable,
+            countsUp ? "MAX" : "MIN",
+            QuoteIdentifier(column.name),
+            countsUp ? ">=" : "<=",
+            identity.start) };
+        if (identity.generatedAlways)
+            statements.emplace_back(std::format(
+                "ALTER TABLE {} ALTER COLUMN {} SET GENERATED ALWAYS", qualifiedTable, QuoteIdentifier(column.name)));
+        return statements;
     }
 
     /// Maps a declared integer column type onto the matching PostgreSQL auto-increment pseudo-type.
@@ -266,6 +320,8 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                               [](Date const&) -> std::string { return "DATE"; },
                               [](DateTime const&) -> std::string { return "TIMESTAMP"; },
                               [](Decimal const& type) -> std::string {
+                                  if (type.precision == 0)
+                                      return "NUMERIC";
                                   return std::format("DECIMAL({}, {})", type.precision, type.scale);
                               },
                               [](Guid const&) -> std::string { return "UUID"; },
@@ -285,7 +341,14 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                               [](Smallint const&) -> std::string { return "SMALLINT"; },
                               [](Text const&) -> std::string { return "TEXT"; },
                               [](Time const&) -> std::string { return "TIME"; },
-                              [](Timestamp const&) -> std::string { return "TIMESTAMP"; },
+                              [](Timestamp const& type) -> std::string {
+                                  // Microseconds are the most PostgreSQL keeps, and what it keeps by default.
+                                  constexpr auto MaxFractionDigits = 6;
+                                  auto const digits = type.fractionDigits && *type.fractionDigits < MaxFractionDigits
+                                                          ? std::format("({})", *type.fractionDigits)
+                                                          : std::string {};
+                                  return std::format("TIMESTAMP{}{}", digits, type.withTimeZone ? " WITH TIME ZONE" : "");
+                              },
                               // NB: PostgreSQL doesn't have a TINYINT type, but it does have a SMALLINT type.
                               [](Tinyint const&) -> std::string { return "SMALLINT"; },
                               [](VarBinary const& /*type*/) -> std::string { return std::format("BYTEA"); },
@@ -316,6 +379,57 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                            "(SELECT 1 FROM pg_constraint AS x WHERE x.conindid = i.indexrelid AND x.contype <> 'f') "
                            "ORDER BY c.relname, k.position",
                            StringLiteral(FormatTableName(schema, table)));
+    }
+
+    [[nodiscard]] std::string IndexDefinitionsQuery(std::string_view schema, std::string_view table) const override
+    {
+        return std::format("SELECT c.relname, CASE WHEN i.indisunique THEN 1 ELSE 0 END, a.attname, "
+                           "(i.indoption::int2[])[k.position - 1] & 1, CASE WHEN i.indpred IS NULL THEN 0 ELSE 1 END "
+                           "FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid "
+                           "CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, position) "
+                           "LEFT JOIN pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = k.attnum "
+                           "WHERE i.indrelid = to_regclass({}) AND k.position <= i.indnkeyatts "
+                           "ORDER BY c.relname, k.position",
+                           StringLiteral(FormatTableName(schema, table)));
+    }
+
+    /// `attgenerated` is read through JSON, as PostgreSQL has it since version 12 only.
+    [[nodiscard]] std::string ColumnDetailsQuery(std::string_view schema, std::string_view table) const override
+    {
+        return std::format(
+            "SELECT a.attname, CASE WHEN COALESCE(to_jsonb(a)->>'attgenerated', '') <> '' THEN 1 ELSE 0 END, "
+            "CASE a.attidentity WHEN 'a' THEN 2 WHEN 'd' THEN 1 ELSE 0 END, s.seqstart, s.seqincrement, "
+            "CASE WHEN a.atttypmod = -1 AND t.typlen = -1 THEN 1 ELSE 0 END, "
+            "CASE WHEN a.atttypmod >= 0 AND t.typname IN ('timestamp', 'timestamptz') THEN a.atttypmod END "
+            "FROM pg_attribute AS a JOIN pg_type AS t ON t.oid = a.atttypid "
+            "LEFT JOIN pg_sequence AS s ON a.attidentity <> '' "
+            "AND s.seqrelid = to_regclass(pg_get_serial_sequence({0}, a.attname::text)) "
+            "WHERE a.attrelid = to_regclass({0}) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+            StringLiteral(FormatTableName(schema, table)));
+    }
+
+    /// `DROP TABLE ... CASCADE` drops the views on the table and the views on those.
+    [[nodiscard]] std::string DependentViewsQuery(std::string_view schema, std::string_view table) const override
+    {
+        return std::format("WITH RECURSIVE dependent(oid) AS (SELECT to_regclass({})::oid UNION "
+                           "SELECT r.ev_class FROM dependent AS p JOIN pg_depend AS d ON d.refobjid = p.oid "
+                           "AND d.refclassid = 'pg_class'::regclass AND d.classid = 'pg_rewrite'::regclass "
+                           "JOIN pg_rewrite AS r ON r.oid = d.objid) "
+                           "SELECT n.nspname || '.' || c.relname FROM dependent AS v JOIN pg_class AS c ON c.oid = v.oid "
+                           "JOIN pg_namespace AS n ON n.oid = c.relnamespace WHERE c.relkind IN ('v', 'm') ORDER BY 1",
+                           StringLiteral(FormatTableName(schema, table)));
+    }
+
+    /// A time with a time zone, which the driver would convert to the time zone of the session and report without it.
+    [[nodiscard]] std::string LosslessColumnExpression(SqlColumnTypeDefinition const& type,
+                                                       std::string_view quotedColumn) const override
+    {
+        auto const* const timestamp = std::get_if<SqlColumnTypeDefinitions::Timestamp>(&type);
+        if (timestamp == nullptr || !timestamp->withTimeZone)
+            return {};
+        return std::format("CASE WHEN isfinite({0}) THEN to_char({0} AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') "
+                           "|| '+00:00' ELSE {0}::text END",
+                           quotedColumn);
     }
 
     [[nodiscard]] std::string ForeignKeyColumnsQuery(std::string_view schema, std::string_view table) const override
@@ -429,7 +543,9 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                     [schemaName, tableName](AddCompositeForeignKey const& actualCommand) -> std::string {
                         std::stringstream ss;
                         ss << "ALTER TABLE " << FormatTableName(schemaName, tableName) << " ADD CONSTRAINT "
-                           << QuoteIdentifier(BuildForeignKeyConstraintName(tableName, actualCommand.columns))
+                           << QuoteIdentifier(actualCommand.constraintName.empty()
+                                                  ? BuildForeignKeyConstraintName(tableName, actualCommand.columns)
+                                                  : actualCommand.constraintName)
                            << " FOREIGN KEY (";
 
                         size_t i = 0;
@@ -452,7 +568,7 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                                 ss << ", ";
                             ss << QuoteIdentifier(col);
                         }
-                        ss << ");";
+                        ss << ")" << ForeignKeyActionClauses(actualCommand.onDelete, actualCommand.onUpdate) << ";";
                         return ss.str();
                     },
                     [schemaName, tableName, this](AddColumnIfNotExists const& actualCommand) -> std::string {

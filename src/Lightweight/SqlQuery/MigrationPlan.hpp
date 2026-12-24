@@ -209,6 +209,24 @@ enum class SqlPrimaryKeyType : uint8_t
     GUID,
 };
 
+/// @brief What a foreign key does with the referencing rows when the row they refer to is deleted or changed.
+///
+/// @ingroup QueryBuilder
+enum class SqlForeignKeyAction : uint8_t
+{
+    /// The change is refused when rows still refer to the row at the end of the statement; what every database does
+    /// when the constraint names no action.
+    NoAction,
+    /// As @ref NoAction, checked at once. SQL Server has no such action and gets none.
+    Restrict,
+    /// The referencing rows are deleted or changed too.
+    Cascade,
+    /// The referencing columns become NULL.
+    SetNull,
+    /// The referencing columns get their default.
+    SetDefault,
+};
+
 /// @brief Represents a foreign key reference definition.
 ///
 /// @ingroup QueryBuilder
@@ -219,6 +237,31 @@ struct SqlForeignKeyReferenceDefinition
 
     /// The column name that the foreign key references.
     std::string columnName;
+
+    /// What happens when the referenced row is deleted.
+    SqlForeignKeyAction onDelete { SqlForeignKeyAction::NoAction };
+
+    /// What happens when the referenced key is changed.
+    SqlForeignKeyAction onUpdate { SqlForeignKeyAction::NoAction };
+};
+
+/// @brief How a column counts itself up: SQL Server's `IDENTITY` and PostgreSQL's `GENERATED ... AS IDENTITY`.
+///
+/// @ingroup QueryBuilder
+struct SqlIdentityDefinition
+{
+    /// The first value.
+    int64_t start { 1 };
+
+    /// The step from one value to the next.
+    int64_t increment { 1 };
+
+    /// Whether the database refuses a value given by the insert (PostgreSQL's `GENERATED ALWAYS`; SQL Server always
+    /// does and ignores this).
+    bool generatedAlways { false };
+
+    /// Compares all members.
+    bool operator==(SqlIdentityDefinition const&) const noexcept = default;
 };
 
 /// @brief Represents a SQL column declaration.
@@ -252,6 +295,10 @@ struct SqlColumnDeclaration
 
     /// The 1-based index in the primary key (0 if not part of a specific order).
     uint16_t primaryKeyIndex { 0 };
+
+    /// How the column counts itself up, for a column that does so without being the whole primary key, or that does not
+    /// count 1, 2, 3, ... SQLite counts its integer primary key only and ignores this.
+    std::optional<SqlIdentityDefinition> identity {};
 };
 
 /// @brief Represents a composite foreign key constraint.
@@ -267,6 +314,15 @@ struct SqlCompositeForeignKeyConstraint
 
     /// The referenced columns in the referenced table.
     std::vector<std::string> referencedColumns;
+
+    /// What happens when the referenced row is deleted.
+    SqlForeignKeyAction onDelete { SqlForeignKeyAction::NoAction };
+
+    /// What happens when the referenced key is changed.
+    SqlForeignKeyAction onUpdate { SqlForeignKeyAction::NoAction };
+
+    /// The name of the constraint; empty for the one made of the table and column names.
+    std::string constraintName {};
 };
 
 struct SqlCreateTablePlan
@@ -342,6 +398,12 @@ namespace SqlAlterTableCommands
         std::vector<std::string> referencedColumns;
         /// The schema of the referenced table; empty means the schema of the altered table.
         std::string referencedSchemaName {};
+        /// What happens when the referenced row is deleted.
+        SqlForeignKeyAction onDelete { SqlForeignKeyAction::NoAction };
+        /// What happens when the referenced key is changed.
+        SqlForeignKeyAction onUpdate { SqlForeignKeyAction::NoAction };
+        /// The name of the constraint; empty for the one made of the table and column names.
+        std::string constraintName {};
     };
 
     struct DropForeignKey

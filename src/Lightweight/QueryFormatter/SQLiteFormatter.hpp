@@ -54,31 +54,6 @@ namespace SqliteCatalog
         R"( ORDER BY "cid")"
     };
 
-    /// The columns of every index of a table, in SQLStatistics' layout; an expression's COLUMN_NAME is NULL. A table
-    /// whose primary key is its rowid (an INTEGER PRIMARY KEY) has no index for it: its key is listed as the unique
-    /// index @c sqlite_autoindex_0, the name the SQLite ODBC driver gives it (no user index can have it).
-    inline constexpr auto Statistics = std::string_view {
-        R"(SELECT NULL, NULL, ?1, NOT "il"."unique", NULL, "il"."name", 3, "ii"."seqno" + 1, "ii"."name",)"
-        R"( NULL, NULL, NULL, NULL FROM pragma_index_list(?1, ?2) AS "il", pragma_index_info("il"."name", ?2) AS "ii")"
-        R"( UNION ALL SELECT NULL, NULL, ?1, 0, NULL, 'sqlite_autoindex_0', 3, 1, "ti"."name", NULL, NULL, NULL, NULL)"
-        R"( FROM pragma_table_info(?1, ?2) AS "ti" WHERE "ti"."pk" = 1)"
-        R"( AND (SELECT count(*) FROM pragma_table_info(?1, ?2) WHERE "pk" > 0) = 1)"
-        R"( AND NOT EXISTS (SELECT 1 FROM pragma_index_list(?1, ?2) WHERE "origin" = 'pk'))"
-        R"( ORDER BY 6, 8)"
-    };
-
-    /// As @ref Statistics, unique indexes only.
-    inline constexpr auto UniqueStatistics = std::string_view {
-        R"(SELECT NULL, NULL, ?1, NOT "il"."unique", NULL, "il"."name", 3, "ii"."seqno" + 1, "ii"."name",)"
-        R"( NULL, NULL, NULL, NULL FROM pragma_index_list(?1, ?2) AS "il", pragma_index_info("il"."name", ?2) AS "ii")"
-        R"( WHERE "il"."unique")"
-        R"( UNION ALL SELECT NULL, NULL, ?1, 0, NULL, 'sqlite_autoindex_0', 3, 1, "ti"."name", NULL, NULL, NULL, NULL)"
-        R"( FROM pragma_table_info(?1, ?2) AS "ti" WHERE "ti"."pk" = 1)"
-        R"( AND (SELECT count(*) FROM pragma_table_info(?1, ?2) WHERE "pk" > 0) = 1)"
-        R"( AND NOT EXISTS (SELECT 1 FROM pragma_index_list(?1, ?2) WHERE "origin" = 'pk'))"
-        R"( ORDER BY 6, 8)"
-    };
-
     /// The foreign keys of every table that reference one table, in SQLForeignKeys' layout. A constraint without a
     /// column list references the primary key of its table; its UPDATE_RULE and DELETE_RULE are ODBC's codes of the
     /// actions (CASCADE 0, RESTRICT 1, SET NULL 2, NO ACTION 3, SET DEFAULT 4), DEFERRABILITY "not deferrable" (7).
@@ -113,8 +88,6 @@ namespace SqliteCatalog
         .tablesLike = TablesLike,
         .searchPatternEscape = SearchPatternEscape,
         .columns = Columns,
-        .statistics = Statistics,
-        .uniqueStatistics = UniqueStatistics,
         .foreignKeysTo = ForeignKeysTo,
         .primaryKeyColumns = PrimaryKeyColumns,
         .outgoingForeignKeys = OutgoingForeignKeys,
@@ -138,6 +111,16 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
     [[nodiscard]] std::string FormatFromTable(std::string_view table) const
     {
         return FormatTableReference(table, BracketIdentifierQuoting());
+    }
+
+    /// The arguments of a table-valued pragma function on a table.
+    /// @param schema The schema (@c main or an attached database); empty for every one.
+    /// @param table The table.
+    /// @return The arguments, as string literals.
+    [[nodiscard]] std::string PragmaArguments(std::string_view schema, std::string_view table) const
+    {
+        return schema.empty() ? StringLiteral(table)
+                              : std::format("{}, {}", StringLiteral(table), StringLiteral(schema));
     }
 
   public:
@@ -185,6 +168,34 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
     [[nodiscard]] BracketIdentifiers BracketIdentifierQuoting() const noexcept override
     {
         return BracketIdentifiers::UpToFirstClosingBracket;
+    }
+
+    /// SQLite counts its integer primary key only.
+    [[nodiscard]] bool SupportsIdentityColumns() const noexcept override
+    {
+        return false;
+    }
+
+    /// The indexes of a table and of its rowid: an INTEGER PRIMARY KEY has no index of its own and is listed as the
+    /// unique index @c sqlite_autoindex_0, the name the SQLite ODBC driver gives it (no user index can have it).
+    [[nodiscard]] std::string IndexDefinitionsQuery(std::string_view schema, std::string_view table) const override
+    {
+        auto const arguments = PragmaArguments(schema, table);
+        auto const schemaArgument = schema.empty() ? std::string {} : std::format(", {}", StringLiteral(schema));
+        return std::format(
+            R"(SELECT "il"."name" AS "index_name", "il"."unique", "ix"."name", "ix"."desc", "il"."partial", "ix"."seqno")"
+            R"( FROM pragma_index_list({0}) AS "il", pragma_index_xinfo("il"."name"{1}) AS "ix" WHERE "ix"."key" = 1)"
+            R"( UNION ALL SELECT 'sqlite_autoindex_0', 1, "ti"."name", 0, 0, 0 FROM pragma_table_info({0}) AS "ti")"
+            R"( WHERE "ti"."pk" = 1 AND (SELECT count(*) FROM pragma_table_info({0}) WHERE "pk" > 0) = 1)"
+            R"( AND NOT EXISTS (SELECT 1 FROM pragma_index_list({0}) WHERE "origin" = 'pk') ORDER BY 1, 6)",
+            arguments,
+            schemaArgument);
+    }
+
+    [[nodiscard]] std::string ColumnDetailsQuery(std::string_view schema, std::string_view table) const override
+    {
+        return std::format(R"(SELECT "name", "hidden" IN (2, 3), 0, NULL, NULL, 0, NULL FROM pragma_table_xinfo({}))",
+                           PragmaArguments(schema, table));
     }
 
     /// Builds the SQL query used to check whether a column exists on a SQLite table.
@@ -420,7 +431,11 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         sqlQueryString << whereCondition;
         sqlQueryString << groupBy;
         sqlQueryString << orderBy;
-        sqlQueryString << std::format(" LIMIT {} OFFSET {}", limit, offset);
+        // A row count is a signed 64-bit number; one beyond it asks for all rows. Limit and offset together stay within
+        // it as well.
+        constexpr auto MaxRowCount = static_cast<std::size_t>((std::numeric_limits<int64_t>::max)());
+        auto const rowCount = limit > MaxRowCount ? MaxRowCount - (std::min)(offset, MaxRowCount) : limit;
+        sqlQueryString << std::format(" LIMIT {} OFFSET {}", rowCount, offset);
         return sqlQueryString.str();
     }
 
@@ -556,20 +571,45 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         // emitted by `DropForeignKey`). The name is shared with the runtime rebuild
         // path (`SqliteRebuildAddForeignKey`) via `BuildForeignKeyConstraintName` so
         // CREATE-table and ALTER-table produce identical constraint names.
-        return std::format("CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({})",
+        return std::format("CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({}){}",
                            QuoteIdentifier(ForeignKeyNameOr(constraintName, tableName, columnName)),
                            QuoteIdentifier(columnName),
                            FormatTableName(schemaName, referencedColumn.tableName),
-                           QuoteIdentifier(referencedColumn.columnName));
+                           QuoteIdentifier(referencedColumn.columnName),
+                           ForeignKeyActionClauses(referencedColumn.onDelete, referencedColumn.onUpdate));
+    }
+
+    /// @brief The columns as their definitions are written.
+    ///
+    /// A column that counts itself up carries the primary key of the table in its own definition. When the key has
+    /// further columns, it is a clause of its own, and the column only counts.
+    /// @param columns The columns of the table.
+    /// @return The columns, with every key column of a key over several columns declared as a plain part of it.
+    [[nodiscard]] static std::vector<SqlColumnDeclaration> WithKeyClause(std::vector<SqlColumnDeclaration> columns)
+    {
+        auto const isKeyColumn = [](SqlColumnDeclaration const& column) {
+            return column.primaryKey != SqlPrimaryKeyType::NONE;
+        };
+        if (std::ranges::count_if(columns, isKeyColumn) < 2)
+            return columns;
+        for (auto& column: columns)
+        {
+            if (column.primaryKey != SqlPrimaryKeyType::AUTO_INCREMENT)
+                continue;
+            column.primaryKey = SqlPrimaryKeyType::MANUAL;
+            column.identity = column.identity.value_or(SqlIdentityDefinition {});
+        }
+        return columns;
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity)
     [[nodiscard]] StringList CreateTable(std::string_view schema,
                                          std::string_view tableName,
-                                         std::vector<SqlColumnDeclaration> const& columns,
+                                         std::vector<SqlColumnDeclaration> const& declaredColumns,
                                          std::vector<SqlCompositeForeignKeyConstraint> const& foreignKeys,
                                          bool ifNotExists = false) const override
     {
+        auto const columns = WithKeyClause(declaredColumns);
         auto sqlQueries = StringList {};
         // SQLite has no schemas and ignores it; a dialect that inherits this method (PostgreSQL) names it.
         auto const usedSchema = SupportsSchemas() ? schema : std::string_view {};
@@ -610,7 +650,8 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                 // instead of relying on the backend's auto-generated identifier (PostgreSQL
                 // would otherwise pick `<table>_<col>_fkey`).
                 foreignKeyConstraints += ",\n    CONSTRAINT ";
-                foreignKeyConstraints += QuoteIdentifier(BuildForeignKeyConstraintName(tableName, fk.columns));
+                foreignKeyConstraints += QuoteIdentifier(
+                    fk.constraintName.empty() ? BuildForeignKeyConstraintName(tableName, fk.columns) : fk.constraintName);
                 foreignKeyConstraints += " FOREIGN KEY (";
                 for (size_t i = 0; i < fk.columns.size(); ++i)
                 {
@@ -628,14 +669,10 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                     foreignKeyConstraints += QuoteIdentifier(fk.referencedColumns[i]);
                 }
                 foreignKeyConstraints += ")";
+                foreignKeyConstraints += ForeignKeyActionClauses(fk.onDelete, fk.onUpdate);
             }
 
-            // Filter out AUTO_INCREMENT from table-level PK constraint if it's the ONLY PK,
-            // because SQLite handles it inline. But for composite keys involving auto-inc (if that's even valid/used),
-            // or if we just want to be explicit.
-            // SQLite restriction: "INTEGER PRIMARY KEY" must be on the column definition for auto-increment.
-            // If we have AUTO_INCREMENT, it's already in BuildColumnDefinition.
-
+            // A column that counts itself up and is the whole key has it in its definition (BuildColumnDefinition).
             std::erase_if(
                 pks, [](SqlColumnDeclaration const* col) { return col->primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT; });
 
@@ -901,6 +938,8 @@ ALTER TABLE {2} DROP COLUMN {3};)",
                               [](Date const&) -> std::string { return "DATE"; },
                               [](DateTime const&) -> std::string { return "DATETIME"; },
                               [](Decimal const& type) -> std::string {
+                                  if (type.precision == 0)
+                                      return "DECIMAL";
                                   return std::format("DECIMAL({}, {})", type.precision, type.scale);
                               },
                               [](Guid const&) -> std::string { return "GUID"; },
@@ -911,7 +950,8 @@ ALTER TABLE {2} DROP COLUMN {3};)",
                               [](Smallint const&) -> std::string { return "SMALLINT"; },
                               [](Text const&) -> std::string { return "TEXT"; },
                               [](Time const&) -> std::string { return "TIME"; },
-                              [](Timestamp const&) -> std::string { return "TIMESTAMP"; },
+                              // Text, as the driver reads a column declared as a time without its offset.
+                              [](Timestamp const& type) -> std::string { return type.withTimeZone ? "TEXT" : "TIMESTAMP"; },
                               [](Tinyint const&) -> std::string { return "TINYINT"; },
                               [](VarBinary const& type) -> std::string { return std::format("VARBINARY({})", type.size); },
                               [](Varchar const& type) -> std::string { return std::format("VARCHAR({})", type.size); },

@@ -107,6 +107,15 @@ struct SqlVariant
     {
     }
 
+    /// @brief The length of the text in a character array: up to the first NUL, or all of it without one.
+    /// @param text The array.
+    /// @return The number of characters.
+    template <typename Char, std::size_t TextSize>
+    [[nodiscard]] static constexpr std::size_t LengthOfArray(Char const (&text)[TextSize]) noexcept
+    {
+        return (std::min)(std::basic_string_view<Char> { text, TextSize }.find(Char {}), TextSize);
+    }
+
     /// @brief Construct a new SqlVariant from a SqlFixedString.
     template <std::size_t N, typename T = char, SqlFixedStringMode Mode>
     constexpr LIGHTWEIGHT_FORCE_INLINE SqlVariant(SqlFixedString<N, T, Mode> const& other):
@@ -123,17 +132,17 @@ struct SqlVariant
     {
     }
 
-    /// @brief Copy constructor of a SqlVariant from a char array.
+    /// @brief Constructor of a SqlVariant from a char array, whose text ends at the first NUL.
     template <std::size_t TextSize>
     constexpr LIGHTWEIGHT_FORCE_INLINE SqlVariant(char const (&text)[TextSize]):
-        value { std::string_view { text, TextSize - 1 } }
+        value { std::string_view { text, LengthOfArray(text) } }
     {
     }
 
-    /// @brief Copy constructor of a SqlVariant from a char16_t array.
+    /// @brief Constructor of a SqlVariant from a char16_t array, whose text ends at the first NUL.
     template <std::size_t TextSize>
     constexpr LIGHTWEIGHT_FORCE_INLINE SqlVariant(char16_t const (&text)[TextSize]):
-        value { std::u16string_view { text, TextSize - 1 } }
+        value { std::u16string_view { text, LengthOfArray(text) } }
     {
     }
 

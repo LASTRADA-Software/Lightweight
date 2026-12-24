@@ -31,6 +31,50 @@ class SqlServerQueryFormatter final: public SQLiteQueryFormatter
         return true;
     }
 
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] bool SupportsIdentityColumns() const noexcept override
+    {
+        return true;
+    }
+
+    [[nodiscard]] bool IndexNamesAreTableScoped() const noexcept override
+    {
+        return true;
+    }
+
+    /// SqlSchema reads the indexes from `sys.indexes`, for one table or for all of them.
+    [[nodiscard]] std::string IndexDefinitionsQuery(std::string_view /*schema*/, std::string_view /*table*/) const override
+    {
+        return {};
+    }
+
+    /// SqlSchema reads these from `sys.columns` and `sys.identity_columns`.
+    [[nodiscard]] std::string ColumnDetailsQuery(std::string_view /*schema*/, std::string_view /*table*/) const override
+    {
+        return {};
+    }
+
+    /// The driver loses digits when it reads a DECIMAL as text, and the time zone of a DATETIMEOFFSET altogether.
+    [[nodiscard]] std::string LosslessColumnExpression(SqlColumnTypeDefinition const& type,
+                                                       std::string_view quotedColumn) const override
+    {
+        if (auto const* const decimal = std::get_if<SqlColumnTypeDefinitions::Decimal>(&type))
+        {
+            // The inner CAST does nothing to a DECIMAL column. MONEY and SMALLMONEY, which are described as
+            // DECIMAL(19, 4), would otherwise be written with two decimals. The text needs room for a sign, a leading
+            // zero and the decimal point.
+            return std::format("CONVERT(VARCHAR({}), CAST({} AS DECIMAL({}, {})))",
+                               decimal->precision + 3,
+                               quotedColumn,
+                               decimal->precision,
+                               decimal->scale);
+        }
+        if (auto const* const timestamp = std::get_if<SqlColumnTypeDefinitions::Timestamp>(&type);
+            timestamp != nullptr && timestamp->withTimeZone)
+            return std::format("CONVERT(VARCHAR(34), {}, 121)", quotedColumn);
+        return {};
+    }
+
     [[nodiscard]] bool DistinguishesNarrowAndWideText() const noexcept override
     {
         return true;
@@ -465,7 +509,10 @@ EXEC sp_executesql @sql;)",
         sqlQueryString << whereCondition;
         sqlQueryString << groupBy;
         sqlQueryString << orderBy;
-        sqlQueryString << std::format(" OFFSET {} ROWS FETCH NEXT {} ROWS ONLY", offset, limit);
+        sqlQueryString << std::format(" OFFSET {} ROWS", offset);
+        // A count is a BIGINT; one beyond it asks for all rows.
+        if (std::in_range<int64_t>(limit))
+            sqlQueryString << std::format(" FETCH NEXT {} ROWS ONLY", limit);
         return sqlQueryString.str();
     }
 
@@ -485,6 +532,10 @@ EXEC sp_executesql @sql;)",
                               [](Date const&) -> std::string { return "DATE"; },
                               [](DateTime const&) -> std::string { return "DATETIME"; },
                               [](Decimal const& type) -> std::string {
+                                  // Without a precision (PostgreSQL's NUMERIC): the most digits SQL Server has, ten of
+                                  // them after the point.
+                                  if (type.precision == 0)
+                                      return "DECIMAL(38, 10)";
                                   return std::format("DECIMAL({}, {})", type.precision, type.scale);
                               },
                               [](Guid const&) -> std::string { return "UNIQUEIDENTIFIER"; },
@@ -511,7 +562,14 @@ EXEC sp_executesql @sql;)",
                               // 8-byte, server-generated, non-writable binary counter, not a point in
                               // time. Emit `DATETIME2` instead, so the column is an actual writable
                               // temporal type, matching `Light::SqlDateTime` on the C++ side.
-                              [](Timestamp const&) -> std::string { return "DATETIME2"; },
+                              [](Timestamp const& type) -> std::string {
+                                  // 100 nanoseconds are the most SQL Server keeps, and what it keeps by default.
+                                  constexpr auto MaxFractionDigits = 7;
+                                  auto const digits = type.fractionDigits && *type.fractionDigits < MaxFractionDigits
+                                                          ? std::format("({})", *type.fractionDigits)
+                                                          : std::string {};
+                                  return (type.withTimeZone ? "DATETIMEOFFSET" : "DATETIME2") + digits;
+                              },
                               [](Tinyint const&) -> std::string { return "TINYINT"; },
                               [](VarBinary const& type) -> std::string {
                                   if (type.legacyLob)
@@ -541,8 +599,14 @@ EXEC sp_executesql @sql;)",
         if (column.required)
             sqlQueryString << " NOT NULL";
 
+        if (column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT || column.identity)
+        {
+            auto const identity = column.identity.value_or(SqlIdentityDefinition {});
+            sqlQueryString << std::format(" IDENTITY({},{})", identity.start, identity.increment);
+        }
+
         if (column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT)
-            sqlQueryString << " IDENTITY(1,1) PRIMARY KEY";
+            sqlQueryString << " PRIMARY KEY";
         else if (column.primaryKey == SqlPrimaryKeyType::NONE && !column.index && column.unique)
             sqlQueryString << " UNIQUE";
 
@@ -555,10 +619,11 @@ EXEC sp_executesql @sql;)",
     // NOLINTNEXTLINE(readability-function-cognitive-complexity)
     [[nodiscard]] StringList CreateTable(std::string_view schema,
                                          std::string_view tableName,
-                                         std::vector<SqlColumnDeclaration> const& columns,
+                                         std::vector<SqlColumnDeclaration> const& declaredColumns,
                                          std::vector<SqlCompositeForeignKeyConstraint> const& foreignKeys,
                                          bool ifNotExists = false) const override
     {
+        auto const columns = WithKeyClause(declaredColumns);
         std::stringstream ss;
 
         // SQL Server doesn't have CREATE TABLE IF NOT EXISTS, use conditional block
@@ -597,14 +662,7 @@ EXEC sp_executesql @sql;)",
 
         if (!primaryKeys.empty())
         {
-            // If primary key is AUTO_INCREMENT, it's already defined inline in BuildColumnDefinition.
-            // Only add explicit PRIMARY KEY constraint if NOT AUTO_INCREMENT?
-            // SQLiteFormatter logic:
-            // if (!primaryKeys.empty()) ss << ", PRIMARY KEY (" << Join(primaryKeys, ", ") << ")";
-            // But BuildColumnDefinition adds "PRIMARY KEY" for AUTO_INCREMENT!
-            // Double primary key definition is invalid.
-
-            // Check if any column is AUTO_INCREMENT
+            // A column that counts itself up and is the whole key has it in its definition (BuildColumnDefinition).
             bool hasIdentity = false;
             for (auto const& col: columns)
                 if (col.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT)
@@ -629,7 +687,9 @@ EXEC sp_executesql @sql;)",
         {
             for (auto const& fk: foreignKeys)
             {
-                ss << ",\n    CONSTRAINT " << QuoteIdentifier(BuildForeignKeyConstraintName(tableName, fk.columns))
+                ss << ",\n    CONSTRAINT "
+                   << QuoteIdentifier(fk.constraintName.empty() ? BuildForeignKeyConstraintName(tableName, fk.columns)
+                                                                : fk.constraintName)
                    << " FOREIGN KEY (";
 
                 size_t i = 0;
@@ -649,7 +709,7 @@ EXEC sp_executesql @sql;)",
                         ss << ", ";
                     ss << QuoteIdentifier(col);
                 }
-                ss << ")";
+                ss << ")" << ForeignKeyActionClauses(fk.onDelete, fk.onUpdate, /*supportsRestrict=*/false);
             }
         }
 
@@ -659,7 +719,12 @@ EXEC sp_executesql @sql;)",
         {
             if (column.foreignKey)
             {
-                ss << ",\n    " << BuildForeignKeyConstraint(schema, tableName, column.name, *column.foreignKey);
+                auto reference = *column.foreignKey;
+                // SQL Server has no RESTRICT; its NO ACTION refuses the change just the same.
+                for (auto* const action: { &reference.onDelete, &reference.onUpdate })
+                    if (*action == SqlForeignKeyAction::Restrict)
+                        *action = SqlForeignKeyAction::NoAction;
+                ss << ",\n    " << BuildForeignKeyConstraint(schema, tableName, column.name, reference);
             }
         }
 
@@ -785,7 +850,9 @@ EXEC sp_executesql @sql;)",
                     [schemaName, tableName](AddCompositeForeignKey const& actualCommand) -> std::string {
                         std::stringstream ss;
                         ss << "ALTER TABLE " << FormatTableName(schemaName, tableName) << " ADD CONSTRAINT "
-                           << QuoteIdentifier(BuildForeignKeyConstraintName(tableName, actualCommand.columns))
+                           << QuoteIdentifier(actualCommand.constraintName.empty()
+                                                  ? BuildForeignKeyConstraintName(tableName, actualCommand.columns)
+                                                  : actualCommand.constraintName)
                            << " FOREIGN KEY (";
 
                         size_t i = 0;
@@ -808,7 +875,10 @@ EXEC sp_executesql @sql;)",
                                 ss << ", ";
                             ss << QuoteIdentifier(col);
                         }
-                        ss << ");";
+                        ss << ")"
+                           << ForeignKeyActionClauses(
+                                  actualCommand.onDelete, actualCommand.onUpdate, /*supportsRestrict=*/false)
+                           << ";";
                         return ss.str();
                     },
                     [schemaName, tableName, this](AddColumnIfNotExists const& actualCommand) -> std::string {

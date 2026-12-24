@@ -113,6 +113,23 @@ std::string CurrentDateTime()
 #endif
 }
 
+std::string FormatBackupDateTime(SqlDateTime const& value)
+{
+    constexpr auto MinFractionDigits = std::size_t { 3 };
+    auto const& fields = value.sqlValue;
+    auto fraction = std::format("{:09}", fields.fraction);
+    while (fraction.size() > MinFractionDigits && fraction.back() == '0')
+        fraction.pop_back();
+    return std::format("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{}",
+                       fields.year,
+                       fields.month,
+                       fields.day,
+                       fields.hour,
+                       fields.minute,
+                       fields.second,
+                       fraction);
+}
+
 std::string FormatTableName(std::string_view schema, std::string_view table)
 {
     if (schema.empty())

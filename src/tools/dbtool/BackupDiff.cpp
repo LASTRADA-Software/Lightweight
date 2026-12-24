@@ -96,7 +96,7 @@ namespace
     ///
     /// Table identity is taken from the `data/<folder>/NNNN.msgpack` entry-name prefix, where the
     /// folder is `<sanitized_table>`, or `<sanitized_schema>/<sanitized_table>` in a multi-schema archive,
-    /// rather than from `metadata.json`. The on-disk path is the *sanitized* table name (the
+    /// rather than from the names in `metadata.json`. The on-disk path is the *sanitized* table name (the
     /// backup writer replaces '.' with '_'); using it directly guarantees both archives are keyed
     /// the same way and sidesteps any schema/sanitization mismatch between the two metadata files.
     ///
@@ -123,6 +123,37 @@ namespace
         }
 
         return result;
+    }
+
+    /// Adds the tables that the metadata of an archive names to @p chunks, each without a chunk unless it has some: an empty
+    /// table has no data entry. The key of a table is the folder of its chunks.
+    ///
+    /// @param zip The opened archive.
+    /// @param chunks The data chunks per table.
+    /// @param maxEntryBytes The largest entry to read.
+    /// @return Whether the metadata could be read, or the archive has none.
+    bool AddTablesOfMetadata(zip_t* zip, std::map<std::string, std::vector<ChunkEntry>>& chunks, std::size_t maxEntryBytes)
+    {
+        auto const index = zip_name_locate(zip, "metadata.json", 0);
+        zip_stat_t stat;
+        if (index < 0)
+            return true;
+        if (zip_stat_index(zip, static_cast<zip_uint64_t>(index), 0, &stat) < 0)
+            return false;
+        auto const text = SqlBackup::detail::ReadZipEntry<std::string>(
+            zip, index, stat.size, SqlBackup::detail::MetadataEntryLimit(maxEntryBytes));
+        if (!text)
+            return false;
+        try
+        {
+            for (auto const& [key, info]: SqlBackup::ParseSchema(*text))
+                chunks.try_emplace(ChunkDirectory(info.schema, info.name));
+        }
+        catch (std::exception const&)
+        {
+            return false;
+        }
+        return true;
     }
 
     /// The table keys an ignore set resolves to, and the names that matched no table.
@@ -456,8 +487,16 @@ BackupDiffResult BackupDiff(std::filesystem::path const& left,
         return result;
     }
 
-    auto const leftChunks = EnumerateTableChunks(leftZip.Handle());
-    auto const rightChunks = EnumerateTableChunks(rightZip.Handle());
+    auto leftChunks = EnumerateTableChunks(leftZip.Handle());
+    auto rightChunks = EnumerateTableChunks(rightZip.Handle());
+    result.leftReadable = AddTablesOfMetadata(leftZip.Handle(), leftChunks, maxEntryBytes);
+    result.rightReadable = AddTablesOfMetadata(rightZip.Handle(), rightChunks, maxEntryBytes);
+    if (!result.leftReadable || !result.rightReadable)
+    {
+        result.archivesReadable = false;
+        result.differenceFound = true;
+        return result;
+    }
 
     // Tables present in only one archive are themselves a difference.
     std::set<std::string> allTables;

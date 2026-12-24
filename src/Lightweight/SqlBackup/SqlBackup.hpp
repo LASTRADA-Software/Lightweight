@@ -7,6 +7,7 @@
 #include "../SqlRetryPolicy.hpp"
 #include "../SqlSchema.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -17,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 /// @defgroup Backup Backup and Restore
@@ -152,6 +154,10 @@ struct RestoreSettings
 
     /// If true, only recreate schema without importing data.
     bool schemaOnly = false;
+
+    /// Whether to restore a table that failed while it was backed up. The archive holds none or only some of its rows,
+    /// and a restore replaces the table, so by default it is reported as an error and left as it is.
+    bool restoreFailedTables = false;
 };
 
 /// Returns available system memory in bytes.
@@ -213,6 +219,9 @@ struct TableInfo
     /// The table's schema as a multi-schema archive records it; empty for a single-schema archive,
     /// whose tables all go into the schema the restore targets.
     std::string schema;
+
+    /// Whether the table failed while it was backed up, so that the archive lacks rows of it.
+    bool backupFailed = false;
 };
 
 /// @ingroup Backup
@@ -320,22 +329,48 @@ struct ProgressManager
 
 /// @ingroup Backup
 /// Base class for progress managers that tracks errors automatically.
+///
+/// Backup and restore call Update() from every worker thread at once, so an override must be safe to call from several
+/// threads; the count kept here is.
 class ErrorTrackingProgressManager: public ProgressManager
 {
   public:
+    ErrorTrackingProgressManager() = default;
+    /// Copies the count.
+    ErrorTrackingProgressManager(ErrorTrackingProgressManager const& other) noexcept:
+        ProgressManager(other),
+        _errorCount { other.ErrorCount() }
+    {
+    }
+    /// Copies the count.
+    ErrorTrackingProgressManager& operator=(ErrorTrackingProgressManager const& other) noexcept
+    {
+        _errorCount.store(other.ErrorCount(), std::memory_order_relaxed);
+        return *this;
+    }
+    ErrorTrackingProgressManager(ErrorTrackingProgressManager&& other) noexcept:
+        ErrorTrackingProgressManager(std::as_const(other))
+    {
+    }
+    ErrorTrackingProgressManager& operator=(ErrorTrackingProgressManager&& other) noexcept
+    {
+        return *this = std::as_const(other);
+    }
+    ~ErrorTrackingProgressManager() override = default;
+
     void Update(Progress const& progress) override
     {
         if (progress.state == Progress::State::Error)
-            ++_errorCount;
+            _errorCount.fetch_add(1, std::memory_order_relaxed);
     }
 
     [[nodiscard]] size_t ErrorCount() const noexcept override
     {
-        return _errorCount;
+        return _errorCount.load(std::memory_order_relaxed);
     }
 
   private:
-    size_t _errorCount = 0;
+    std::atomic<size_t> _errorCount { 0 };
 };
 
 struct NullProgressManager: ErrorTrackingProgressManager
@@ -348,6 +383,11 @@ struct NullProgressManager: ErrorTrackingProgressManager
 };
 
 /// Backs up the database to a file.
+///
+/// The archive is written next to @p outputFile, with `.partial` added to its name, and gets its name only once it is
+/// written. A run without errors replaces an archive that is there already; a run with errors leaves that one as it is
+/// and keeps its own archive under the other name. The tables that failed are marked in it (see
+/// RestoreSettings::restoreFailedTables).
 ///
 /// @param outputFile the output file.
 /// @param connectionString the connection string used to connect to the database.

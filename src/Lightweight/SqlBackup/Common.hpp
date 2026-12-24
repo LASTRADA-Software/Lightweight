@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "../DataBinder/SqlDateTime.hpp"
 #include "../SqlConnection.hpp"
 #include "../SqlError.hpp"
 #include "../SqlRetryPolicy.hpp"
@@ -217,11 +218,20 @@ std::expected<Container, std::string> ReadZipEntry(zip_t* zip, zip_int64_t index
     Container data;
     data.resize(static_cast<std::size_t>(size));
 
-    zip_int64_t bytesRead = zip_fread(file, data.data(), size);
-    zip_fclose(file);
+    auto filled = zip_uint64_t { 0 };
+    auto bytesRead = zip_int64_t { 0 };
+    while (filled < size && (bytesRead = zip_fread(file, data.data() + filled, size - filled)) > 0)
+        filled += static_cast<zip_uint64_t>(bytesRead);
+    // libzip compares the entry's CRC with its content only when it reads the end of the entry.
+    auto beyond = char {};
+    if (bytesRead >= 0 && filled == size)
+        bytesRead = zip_fread(file, &beyond, 1);
+    auto const closed = zip_fclose(file);
 
-    if (bytesRead < 0 || std::cmp_not_equal(bytesRead, size))
-        return std::unexpected { std::string { "it cannot be read in full" } }; // LCOV_EXCL_LINE
+    if (bytesRead > 0)
+        return std::unexpected { std::string { "it is longer than the archive declares" } };
+    if (bytesRead < 0 || closed != 0 || filled != size)
+        return std::unexpected { std::string { "it cannot be read in full, or its content does not match its CRC" } };
 
     return data;
 }
@@ -258,6 +268,12 @@ inline constexpr std::size_t MaxMetadataEntryBytes = 64ULL * 1024 * 1024;
 /// @param name The name, as the archive holds it.
 /// @return The name for a message.
 [[nodiscard]] LIGHTWEIGHT_API std::string QuotedName(std::string_view name);
+
+/// @brief The text a backup stores a date and time as: `YYYY-MM-DDTHH:MM:SS.` and the fraction of a second, three
+/// digits of it, or as many more (up to nine) as the value has.
+/// @param value The date and time.
+/// @return The text.
+[[nodiscard]] LIGHTWEIGHT_API std::string FormatBackupDateTime(SqlDateTime const& value);
 
 /// Formats a table name with optional schema prefix.
 ///

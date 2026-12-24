@@ -794,6 +794,9 @@ std::string CxxModelPrinter::MakeType(
             [](Date const&) -> std::string { return "Light::SqlDate"; },
             [](DateTime const&) -> std::string { return "Light::SqlDateTime"; },
             [](Decimal const& type) -> std::string {
+                // PostgreSQL's NUMERIC without a precision: the most digits SqlNumeric has.
+                if (type.precision == 0)
+                    return "Light::SqlNumeric<38, 10>";
                 return std::format("Light::SqlNumeric<{}, {}>", type.precision, type.scale);
             },
             [](Guid const&) -> std::string { return "Light::SqlGuid"; },

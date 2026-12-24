@@ -81,6 +81,8 @@ bool TableIsArrayFetchable(SqlSchema::Table const& table, SqlServerType serverTy
                 // set avoids implying otherwise.
                 if constexpr (std::is_same_v<T, Time>)
                     return timeIsText;
+                else if constexpr (std::is_same_v<T, Timestamp>)
+                    return !t.withTimeZone; // read as text of a size the driver does not know
                 else if constexpr (std::is_same_v<T, Guid>)
                     return guidIsNative;
                 else
@@ -172,7 +174,8 @@ int64_t CappedWindowWidth(int64_t pkMin, int64_t pkMax, int64_t rowsPerChunk, in
 ChunkPlan PlanChunks(std::vector<SqlSchema::Table> const& tables,
                      size_t rowsPerChunk,
                      PkBoundsFunction const& pkBounds,
-                     SqlServerType serverType)
+                     SqlServerType serverType,
+                     HasNullKeyFunction const& hasNullKey)
 {
     auto plan = ChunkPlan {};
     if (rowsPerChunk == 0)
@@ -187,7 +190,12 @@ ChunkPlan PlanChunks(std::vector<SqlSchema::Table> const& tables,
         bool const hasLob = TableHasLobColumn(table);
         bool const arrayFetchable = TableIsArrayFetchable(table, serverType);
 
-        if (auto const pkColumn = SingleNumericPrimaryKey(table))
+        auto pkColumn = SingleNumericPrimaryKey(table);
+        // No key range holds the rows whose key is NULL, which SQLite allows.
+        if (pkColumn && hasNullKey && hasNullKey(table, *pkColumn))
+            pkColumn.reset();
+
+        if (pkColumn)
         {
             auto const bounds = pkBounds(table, *pkColumn);
             if (!bounds)

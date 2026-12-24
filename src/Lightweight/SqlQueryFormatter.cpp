@@ -78,6 +78,29 @@ std::string SqlQueryFormatter::IndexName(std::string_view schema, std::string_vi
     return std::format("{}_{}_{}_index", schema, table, column);
 }
 
+std::string SqlQueryFormatter::ForeignKeyActionClauses(SqlForeignKeyAction onDelete,
+                                                       SqlForeignKeyAction onUpdate,
+                                                       bool supportsRestrict)
+{
+    auto const clause = [supportsRestrict](std::string_view event, SqlForeignKeyAction action) -> std::string {
+        switch (action)
+        {
+            case SqlForeignKeyAction::NoAction:
+                return {};
+            case SqlForeignKeyAction::Restrict:
+                return supportsRestrict ? std::format(" ON {} RESTRICT", event) : std::string {};
+            case SqlForeignKeyAction::Cascade:
+                return std::format(" ON {} CASCADE", event);
+            case SqlForeignKeyAction::SetNull:
+                return std::format(" ON {} SET NULL", event);
+            case SqlForeignKeyAction::SetDefault:
+                return std::format(" ON {} SET DEFAULT", event);
+        }
+        return {};
+    };
+    return clause("DELETE", onDelete) + clause("UPDATE", onUpdate);
+}
+
 std::string SqlQueryFormatter::ShortenConstraintName(std::string name)
 {
     if (name.size() <= MaxConstraintNameLength)
