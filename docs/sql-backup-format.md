@@ -166,8 +166,8 @@ This refuses some defaults a database does report, which earlier versions restor
 An archive holding one restores that table only with `--drop-refused-defaults`.
 
 **From another kind of database.** Before that check, a restore into another kind of database than the archive
-comes from writes a default the way the target does: it takes the casts of PostgreSQL (``'x'::character varying``)
-and the parentheses of SQL Server off, and translates booleans, string prefixes, and the functions for the
+comes from writes a default the way the target does: it takes the casts of PostgreSQL (two colons and a type
+after the value) and the parentheses of SQL Server off, and translates booleans, string prefixes, and the functions for the
 current time, date and a new UUID. What it does not know stays as it is, and is checked like any other.
 
 **Defaults that draw from a sequence.** Sequences are not archived. A PostgreSQL column with a sequence of its

@@ -492,8 +492,8 @@ TEST_CASE_METHOD(SqlTestFixture, "A date-time finds the row it was stored in", "
     stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
         migration.CreateTable("Moments").Column("at", detail::SqlColumnTypeDefinitionOf<SqlDateTime>::value);
     });
-    auto const at = SqlDateTime { std::chrono::year { 2024 } / 2 / 29,
-                                  std::chrono::hh_mm_ss<std::chrono::nanoseconds> { 1h + 2min + 3s + 123ms } };
+    auto const at =
+        SqlDateTime { std::chrono::year { 2024 }, std::chrono::month { 2 }, std::chrono::day { 29 }, 1h, 2min, 3s, 123ms };
     stmt.Prepare(R"(INSERT INTO "Moments" ("at") VALUES (?))");
     (void) stmt.Execute(at);
     stmt.Prepare(R"(SELECT COUNT(*) FROM "Moments" WHERE "at" = ?)");

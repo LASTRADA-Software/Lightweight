@@ -385,7 +385,7 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
             return true;
         if (value.nativeValue != 0.0)
             return std::fabs(std::roundl(value.nativeValue * std::powl(10.0L, Scale))) < std::powl(10.0L, Precision);
-        auto const limit = detail::ScaleByPowerOfTen(static_cast<Int128>(1), static_cast<int>(Precision));
+        auto const limit = detail::ScaleByPowerOfTen(Int128 { std::int64_t { 1 } }, static_cast<int>(Precision));
         auto const unscaled = value.ToUnscaledValue();
         return unscaled < limit && -limit < unscaled;
     }

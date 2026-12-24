@@ -899,8 +899,9 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     ///
     /// @param error The error of the statement.
     /// @return A query for one integer, which is not 0 if the transaction is lost; empty where @p error never ends one.
-    [[nodiscard]] virtual std::string_view LostTransactionQuery(SqlErrorInfo const& /*error*/) const noexcept
+    [[nodiscard]] virtual std::string_view LostTransactionQuery(SqlErrorInfo const& error) const noexcept
     {
+        (void) error;
         return {};
     }
 
@@ -1129,7 +1130,7 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
 
     /// The name of the index AddIndex creates on @p column: `<table>_<column>_index`, prefixed with
     /// `<schema>_` when a schema is given. The part before `_index` is shortened as by @ref ShortenName when the name
-    /// is longer than @ref MaxConstraintNameLength: PostgreSQL cuts such a name, and two of them can end up equal.
+    /// is longer than @ref MaxConstraintNameLength : PostgreSQL cuts such a name, and two of them can end up equal.
     /// @param schema The schema, or empty.
     /// @param table The table.
     /// @param column The indexed column.

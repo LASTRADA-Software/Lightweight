@@ -670,4 +670,58 @@ TEST_CASE_METHOD(SqlTestFixture, "SQLite takes no lock that a rollback would und
     CHECK(SqlScopedLock::TryConstruct(connection, "inside", 0ms).has_value());
 }
 
+// What ddl2cpp generates for a decimal wider than SqlNumeric holds.
+struct RegressionWideDecimal
+{
+    static constexpr std::string_view TableName = "RegressionWideDecimal";
+
+    Field<int, PrimaryKey::Manual, SqlRealName { "id" }> id;
+    Field<SqlDynamicNumeric, SqlRealName { "amount" }> amount;
+    Field<std::optional<SqlDynamicNumeric>, SqlRealName { "discount" }> discount;
+};
+
+// Finding 37 of #734
+TEST_CASE_METHOD(SqlTestFixture, "A record reads and writes decimals of any precision", "[DataMapper][regression]")
+{
+    using namespace SqlColumnTypeDefinitions;
+
+    auto dm = DataMapper {};
+    auto stmt = SqlStatement { dm.Connection() };
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("RegressionWideDecimal")
+            .PrimaryKey("id", Integer {})
+            .RequiredColumn("amount", Decimal { .precision = 38, .scale = 4 })
+            .Column("discount", Decimal { .precision = 38, .scale = 4 });
+    });
+    auto const decimal = [](std::string_view text) {
+        return SqlDynamicNumeric::FromString(text, 19, 4).value();
+    };
+
+    auto record = RegressionWideDecimal { .id = 1, .amount = decimal("12345.6789"), .discount = decimal("-0.25") };
+    dm.CreateExplicit(record);
+    record.id = 2;
+    record.amount = decimal("7");
+    record.discount = std::nullopt;
+    dm.CreateExplicit(record);
+    record.id = 3;
+    record.discount = decimal("3.5");
+    dm.CreateExplicit(record);
+
+    auto const records = dm.Query<RegressionWideDecimal>().OrderBy("id").All();
+    REQUIRE(records.size() == 3);
+    CHECK(records[0].amount.Value() == decimal("12345.6789"));
+    CHECK(records[0].discount.Value() == decimal("-0.25"));
+    CHECK(records[1].amount.Value() == decimal("7"));
+    CHECK_FALSE(records[1].discount.Value().has_value());
+    CHECK(records[2].discount.Value() == decimal("3.5"));
+
+    auto const single = dm.QuerySingle<RegressionWideDecimal>(1);
+    REQUIRE(single.has_value());
+    CHECK(single->amount.Value() == decimal("12345.6789"));
+
+    // More digits than the type holds: refused, not rounded.
+    (void) stmt.ExecuteDirect(R"(UPDATE "RegressionWideDecimal" SET "amount" = 1234567890123456789012345 WHERE "id" = 1)");
+    CHECK_THROWS_AS(dm.QuerySingle<RegressionWideDecimal>(1), SqlException);
+}
+
 // NOLINTEND(bugprone-unchecked-optional-access)

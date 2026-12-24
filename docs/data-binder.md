@@ -671,6 +671,7 @@ number. The driver does not fail in that case, so no ODBC diagnostic exists to r
 | Entry point                   | On an unrepresentable value                                            |
 |-------------------------------|------------------------------------------------------------------------|
 | `GetColumn`                   | Throws `SqlException` with a synthesized `SQLSTATE 22003` and a message naming the limit. Reading the statement's last error instead would yield an empty — or stale — diagnostic. Consequently it is **not** `noexcept`. |
+| A bound column (`BindOutputColumns`, a `Field<SqlDynamicNumeric>` of a record) | The fetch throws the same `SqlException` as `GetColumn`. |
 | `TryGetColumn`                | Returns `SQL_ERROR` and posts nothing. For callers that can degrade.    |
 | `SqlVariant`                  | Falls back to `double`, so such a column stays readable (approximately) exactly as it was before this arm became exact. |
 

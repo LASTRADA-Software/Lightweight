@@ -711,7 +711,7 @@ TEST_CASE_METHOD(MigrationRegressionFixture,
 {
     using namespace std::chrono;
     using namespace std::chrono_literals;
-    auto const at = SqlDateTime { 2024y / February / 29d, hh_mm_ss<nanoseconds> { 1h + 2min + 3s + 120ms } };
+    auto const at = SqlDateTime { 2024y, February, 29d, 1h, 2min, 3s, 120ms };
     auto const time = SqlTime { 1h, 2min, 3s };
     auto const migration = Migration<20260101000001>("seed", [&](SqlMigrationQueryBuilder& plan) {
         plan.CreateTable("Seeded")
