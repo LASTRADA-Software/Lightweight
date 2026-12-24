@@ -50,9 +50,9 @@ namespace
             // back into a number, reintroducing the rounding this type exists to avoid.
             [&](SqlDynamicNumeric const& v) { return v.ToString(); },
             [&](SqlBinary const& v) { return formatter.BinaryLiteral(v); },
-            [&](SqlDate const& v) { return formatter.StringLiteral(std::format("{}", v)); },
-            [&](SqlTime const& v) { return formatter.StringLiteral(std::format("{}", v)); },
-            [&](SqlDateTime const& v) { return formatter.StringLiteral(std::format("{}", v)); }
+            [&](SqlDate const& v) { return formatter.TemporalLiteral(v); },
+            [&](SqlTime const& v) { return formatter.TemporalLiteral(v); },
+            [&](SqlDateTime const& v) { return formatter.TemporalLiteral(v); }
         }, value.value);
         // clang-format on
     }
@@ -157,20 +157,25 @@ namespace
     /// date, time or timestamp is bound as the text its literal quotes, so the server parses the
     /// same text either way (a native time or timestamp would carry fractions the literal drops,
     /// and SQLite would store it in another text form).
-    SqlVariant BoundValue(SqlVariant const& value)
+    ///
+    /// @param formatter The formatter whose literals the values are to equal.
+    /// @param value The value to bind.
+    /// @return The value as it is bound.
+    SqlVariant BoundValue(SqlQueryFormatter const& formatter, SqlVariant const& value)
     {
         auto const asUtf16 = [](std::string_view text) {
             return SqlVariant { ToUtf16(std::u8string_view { reinterpret_cast<char8_t const*>(text.data()), text.size() }) };
         };
         auto const asLiteralText = [&](auto const& v) {
-            return asUtf16(std::format("{}", v));
+            auto const literal = formatter.TemporalLiteral(v);
+            return asUtf16(std::string_view { literal }.substr(1, literal.size() - 2)); // without the quotes
         };
         // clang-format off
         return std::visit(detail::overloaded {
             [&](std::string_view v) { return asUtf16(v); },
             [&](std::string const& v) { return asUtf16(v); },
             [&](SqlText const& v) { return asUtf16(v.value); },
-            [&](SqlGuid const& v) { return asLiteralText(v); },
+            [&](SqlGuid const& v) { return asUtf16(std::format("{}", v)); },
             [&](SqlDate const& v) { return asLiteralText(v); },
             [&](SqlTime const& v) { return asLiteralText(v); },
             [&](SqlDateTime const& v) { return asLiteralText(v); },
@@ -179,11 +184,11 @@ namespace
         // clang-format on
     }
 
-    SqlBoundStatement ToBoundSqlInsert(SqlInsertDataPlan const& step)
+    SqlBoundStatement ToBoundSqlInsert(SqlQueryFormatter const& formatter, SqlInsertDataPlan const& step)
     {
         auto statement = SqlBoundStatement {};
         statement.sql = FormatInsert(step, [&](SqlVariant const& value) {
-            statement.parameters.push_back(BoundValue(value));
+            statement.parameters.push_back(BoundValue(formatter, value));
             return std::string { "?" };
         });
         return statement;
@@ -1026,26 +1031,28 @@ namespace
     }
 } // namespace
 
-std::optional<SqlBoundStatement> ToBoundSql(SqlMigrationPlanElement const& element)
+std::optional<SqlBoundStatement> ToBoundSql(SqlQueryFormatter const& formatter, SqlMigrationPlanElement const& element)
 {
     auto const* insert = std::get_if<SqlInsertDataPlan>(&element);
     if (!insert || insert->keyColumns.empty())
         return std::nullopt;
-    return ToBoundSqlInsert(*insert);
+    return ToBoundSqlInsert(formatter, *insert);
 }
 
-std::optional<SqlBoundStatement> ToBoundSql(SqlMigrationPlanElement const& element, MigrationRenderContext& context)
+std::optional<SqlBoundStatement> ToBoundSql(SqlQueryFormatter const& formatter,
+                                            SqlMigrationPlanElement const& element,
+                                            MigrationRenderContext& context)
 {
     auto const* insert = std::get_if<SqlInsertDataPlan>(&element);
     if (!insert || insert->keyColumns.empty())
         return std::nullopt;
     if (!context.lupTruncate || insert->columns.empty())
-        return ToBoundSqlInsert(*insert);
+        return ToBoundSqlInsert(formatter, *insert);
 
     // The events were already reported when `ToSql` rendered this step with the same context.
     auto truncated = *insert;
     (void) ApplyLupTruncate(context, truncated.schemaName, truncated.tableName, truncated.columns);
-    return ToBoundSqlInsert(truncated);
+    return ToBoundSqlInsert(formatter, truncated);
 }
 
 std::vector<std::string> ToSql(std::vector<SqlMigrationPlan> const& plans)

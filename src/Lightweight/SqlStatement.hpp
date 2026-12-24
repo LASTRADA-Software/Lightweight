@@ -1926,7 +1926,11 @@ SqlResultCursor SqlStatement::Execute(Args const&... args)
         result = Driver::Execute(m_handle);
 
     if (result != SqlResult::NoData && result != SqlResult::Success && result != SqlResult::SuccessWithInfo)
-        throw SqlException(LastError(), std::source_location::current());
+    {
+        auto const error = LastError();
+        m_connection->NoteFailedStatement(error);
+        throw SqlException(error, std::source_location::current());
+    }
 
     ProcessPostExecuteCallbacks();
     return SqlResultCursor { *this };
@@ -2308,8 +2312,29 @@ SqlResultCursor SqlStatement::ExecuteBatch(Rows const& rows, ColumnAccessors con
                 return true;
         };
 
+        // Neither can narrow text that the server needs as UTF-16.
+        [[maybe_unused]] auto const narrowTextBindsInPlace = [&](auto const& accessor) -> bool {
+            using ValueType = std::remove_cvref_t<decltype(accessor(rowData[0]))>;
+            if constexpr (SqlIsNarrowFixedStringColumn<ValueType>)
+            {
+                auto const serverType = m_connection->ServerType();
+                if (!detail::NeedsWideBindingUnlessAscii(serverType))
+                    return true;
+                return std::ranges::all_of(std::span { rowData, rowCount }, [&](RowElem const& row) {
+                    auto const& value = accessor(row);
+                    if constexpr (IsSpecializationOf<std::optional, ValueType>)
+                        return !value
+                               || SqlDataBinder<typename ValueType::value_type>::BindsInPlace(*value, serverType);
+                    else
+                        return SqlDataBinder<ValueType>::BindsInPlace(value, serverType);
+                });
+            }
+            else
+                return true;
+        };
+
         if (m_connection->SupportsNativeRowBatch() && rowStrideOk && narrowColumnsBindInPlace && bindsInPlace
-            && (numericColumnBindsInPlace(accessors) && ...))
+            && (numericColumnBindsInPlace(accessors) && ...) && (narrowTextBindsInPlace(accessors) && ...))
             return ExecuteBatchNativeRowWise(rows, accessors...);
     }
 

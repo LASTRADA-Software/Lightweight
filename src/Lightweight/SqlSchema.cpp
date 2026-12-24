@@ -2664,6 +2664,7 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
 {
     auto plan = SqlCreateTablePlan {};
 
+    plan.schemaName = tableDescription.schema;
     plan.tableName = tableDescription.name;
 
     for (auto const& columnDescription: tableDescription.columns)
@@ -2682,6 +2683,7 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
                     .columnName = fkConstraint.primaryKey.columns.front(),
                     .onDelete = fkConstraint.onDelete,
                     .onUpdate = fkConstraint.onUpdate,
+                    .schemaName = fkConstraint.primaryKey.table.schema,
                 };
             }
             return std::nullopt;
@@ -2722,6 +2724,7 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
             fk.foreignKey.columns.size() == 1 && std::ranges::any_of(plan.columns, [&](SqlColumnDeclaration const& column) {
                 return column.name == fk.foreignKey.columns.front() && column.foreignKey
                        && column.foreignKey->tableName == fk.primaryKey.table.table
+                       && column.foreignKey->schemaName == fk.primaryKey.table.schema
                        && std::ranges::equal(fk.primaryKey.columns, std::array { column.foreignKey->columnName });
             });
         if (declaredAtColumn)
@@ -2732,6 +2735,8 @@ SqlCreateTablePlan MakeCreateTablePlan(Table const& tableDescription)
             .referencedColumns = fk.primaryKey.columns,
             .onDelete = fk.onDelete,
             .onUpdate = fk.onUpdate,
+            .constraintName = {},
+            .referencedSchemaName = fk.primaryKey.table.schema,
         });
     }
 

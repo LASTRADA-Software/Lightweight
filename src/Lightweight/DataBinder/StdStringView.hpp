@@ -40,8 +40,7 @@ namespace detail
                                                       SqlDataBinderCallback& cb) noexcept
     {
         auto const sizeInBytes = static_cast<SQLLEN>(text->size() * sizeof(char16_t));
-        auto const sqlType =
-            static_cast<SQLSMALLINT>(text->size() > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR);
+        auto const [sqlType, columnSize] = TextParameterType(cb.ServerType(), text->size(), true);
         SQLLEN* const indicator = cb.ProvideInputIndicator();
         *indicator = sizeInBytes;
         return KeepAliveIfBound(cb,
@@ -52,7 +51,7 @@ namespace detail
                                                                         SQL_PARAM_INPUT,
                                                                         SQL_C_WCHAR,
                                                                         sqlType,
-                                                                        NonZeroColumnSize(text->size()),
+                                                                        columnSize,
                                                                         0,
                                                                         (SQLPOINTER) text->data(),
                                                                         sizeInBytes,
@@ -74,9 +73,13 @@ struct SqlDataBinder<std::basic_string_view<char>>
     {
         // Converts with the process code page where the driver would use the thread one (see
         // SqlConnection::NarrowTextBindingMode). PostgreSQL keeps this narrow bind.
-        if (auto const binding = cb.NarrowTextBindingMode(); binding == detail::NarrowTextBinding::WideFromProcessCodePage)
+        // SQL Server gets text that is not ASCII as UTF-16; see detail::NarrowTextBindingFor().
+        if (auto const binding = detail::NarrowTextBindingFor(value, cb);
+            binding == detail::NarrowTextBinding::WideFromProcessCodePage
+            || (binding == detail::NarrowTextBinding::WideFromUtf8 && cb.ServerType() == SqlServerType::MICROSOFT_SQL))
             return detail::BindNarrowTextAsUtf16(stmt, column, value, binding, cb);
 
+        auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), value.size(), false);
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = static_cast<SQLLEN>(value.size());
         return Driver::Odbc::ToResult(
@@ -84,8 +87,8 @@ struct SqlDataBinder<std::basic_string_view<char>>
                              column,
                              SQL_PARAM_INPUT,
                              CType,
-                             value.size() > SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR,
-                             detail::NonZeroColumnSize(value.size()),
+                             sqlType,
+                             columnSize,
                              0,
                              (SQLPOINTER) detail::NonNullTextData(value),
                              0,
@@ -128,6 +131,7 @@ struct SqlDataBinder<std::basic_string_view<Char16Type>>
                                                              SqlDataBinderCallback& cb) noexcept
     {
         auto const sizeInBytes = static_cast<SQLLEN>(value.size() * sizeof(Char16Type));
+        auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), value.size(), true);
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = sizeInBytes;
         return Driver::Odbc::ToResult(
@@ -135,8 +139,8 @@ struct SqlDataBinder<std::basic_string_view<Char16Type>>
                              column,
                              SQL_PARAM_INPUT,
                              CType,
-                             value.size() > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR,
-                             detail::NonZeroColumnSize(value.size()),
+                             sqlType,
+                             columnSize,
                              0,
                              (SQLPOINTER) detail::NonNullTextData(value),
                              sizeInBytes,

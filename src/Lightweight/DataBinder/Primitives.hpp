@@ -1391,13 +1391,15 @@ struct SqlDataBinder<char>
 #endif
 };
 
+// The column type of an integer holds every value of it: SMALLINT and INTEGER are signed on every database, and the
+// TINYINT of SQL Server is unsigned.
 // clang-format off
-template <> struct SqlDataBinder<int8_t>: SqlStagedIntegerDataBinder<int8_t, int64_t, SqlColumnTypeDefinitions::Tinyint {}> {};
+template <> struct SqlDataBinder<int8_t>: SqlStagedIntegerDataBinder<int8_t, int64_t, SqlColumnTypeDefinitions::Smallint {}> {};
 template <> struct SqlDataBinder<uint8_t>: SqlSimpleDataBinder<uint8_t, SqlColumnTypeDefinitions::Tinyint {}> {};
 template <> struct SqlDataBinder<int16_t>: SqlSimpleDataBinder<int16_t, SqlColumnTypeDefinitions::Smallint {}> {};
-template <> struct SqlDataBinder<uint16_t>: SqlSimpleDataBinder<uint16_t, SqlColumnTypeDefinitions::Smallint {}> {};
+template <> struct SqlDataBinder<uint16_t>: SqlSimpleDataBinder<uint16_t, SqlColumnTypeDefinitions::Integer {}> {};
 template <> struct SqlDataBinder<int32_t>: SqlSimpleDataBinder<int32_t, SqlColumnTypeDefinitions::Integer {}> {};
-template <> struct SqlDataBinder<uint32_t>: SqlStagedIntegerDataBinder<uint32_t, int64_t, SqlColumnTypeDefinitions::Integer {}> {};
+template <> struct SqlDataBinder<uint32_t>: SqlStagedIntegerDataBinder<uint32_t, int64_t, SqlColumnTypeDefinitions::Bigint {}> {};
 template <> struct SqlDataBinder<int64_t>: Int64DataBinderHelper<int64_t> {};
 template <> struct SqlDataBinder<uint64_t>: Int64DataBinderHelper<uint64_t> {};
 template <> struct SqlDataBinder<float>: SqlSimpleDataBinder<float, SqlColumnTypeDefinitions::Real { .precision = 24 }> {};

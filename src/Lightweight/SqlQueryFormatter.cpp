@@ -73,9 +73,10 @@ std::string SqlQueryFormatter::QuoteIdentifier(std::string_view name)
 
 std::string SqlQueryFormatter::IndexName(std::string_view schema, std::string_view table, std::string_view column)
 {
+    constexpr std::string_view Suffix = "_index";
     if (schema.empty())
-        return std::format("{}_{}_index", table, column);
-    return std::format("{}_{}_{}_index", schema, table, column);
+        return ShortenName(std::format("{}_{}", table, column), MaxConstraintNameLength - Suffix.size()).append(Suffix);
+    return ShortenName(std::format("{}_{}_{}", schema, table, column), MaxConstraintNameLength - Suffix.size()).append(Suffix);
 }
 
 std::string SqlQueryFormatter::ForeignKeyActionClauses(SqlForeignKeyAction onDelete,
@@ -103,11 +104,16 @@ std::string SqlQueryFormatter::ForeignKeyActionClauses(SqlForeignKeyAction onDel
 
 std::string SqlQueryFormatter::ShortenConstraintName(std::string name)
 {
-    if (name.size() <= MaxConstraintNameLength)
+    return ShortenName(std::move(name), MaxConstraintNameLength);
+}
+
+std::string SqlQueryFormatter::ShortenName(std::string name, std::size_t maxLength)
+{
+    if (name.size() <= maxLength)
         return name;
     constexpr std::size_t HashLength = 16;
     auto const hash = SqlBackup::Sha256::Hash(name).substr(0, HashLength);
-    auto length = MaxConstraintNameLength - HashLength - 1;
+    auto length = maxLength - HashLength - 1;
     // Do not cut a UTF-8 sequence in two.
     while (length > 0 && (static_cast<unsigned char>(name[length]) & 0xC0) == 0x80)
         --length;
@@ -667,6 +673,40 @@ std::string SqlQueryFormatter::FormatTableName(std::string_view schema, std::str
     return std::format("{}.{}", QuoteIdentifier(schema), QuoteIdentifier(table));
 }
 
+std::optional<std::size_t> SqlQueryFormatter::CountSelectedColumns(std::string_view fields) noexcept
+{
+    auto count = std::size_t { 1 };
+    auto depth = std::size_t { 0 };
+    auto last = char { ',' };
+    auto position = std::size_t { 0 };
+    while (position < fields.size())
+    {
+        auto const c = fields[position];
+        if (c == '"' || c == '\'' || c == '[')
+        {
+            auto const close = fields.find(c == '[' ? ']' : c, position + 1);
+            if (close == std::string_view::npos)
+                return std::nullopt;
+            // A doubled quote ends one quoted text and starts the next.
+            position = close + 1;
+            last = c;
+            continue;
+        }
+        if (c == '(')
+            ++depth;
+        else if (c == ')' && depth > 0)
+            --depth;
+        else if (c == ',' && depth == 0)
+            ++count;
+        else if (c == '*' && depth == 0 && (last == ',' || last == '.'))
+            return std::nullopt;
+        if (c != ' ')
+            last = c;
+        ++position;
+    }
+    return count;
+}
+
 std::string SqlQueryFormatter::SelectCountDistinct(std::string_view fields,
                                                    std::string_view fromTable,
                                                    std::string_view fromTableAlias,
@@ -834,6 +874,14 @@ namespace
                 });
             };
 
+            // The row would go with the transaction's rollback, and another connection could take the lock while this
+            // one still believes to hold it.
+            if (connection.TransactionActive())
+                return failure(SqlLockFailureReason::ParameterError,
+                               std::format("SqlScopedLock: the lock '{}' cannot be taken inside a transaction: on SQLite it "
+                                           "is a row, which a rollback would remove. Take the lock before the transaction",
+                                           lockName));
+
             try
             {
                 auto stmt = SqlStatement { connection };
@@ -966,6 +1014,19 @@ namespace
     /// callers can decide whether to retry, escalate, or surface to a human.
     class SqlServerAdvisoryLockHandler final: public SqlAdvisoryLockHandler
     {
+        /// Declares @c \@resource, the name the lock has on the server. That takes 255 characters and cuts off the
+        /// rest, so of a longer name the end is replaced by the hash of all of it: names that begin alike stay two
+        /// locks.
+        /// @param lockName The name of the lock.
+        /// @return The statement.
+        [[nodiscard]] static std::string DeclareResource(std::string_view lockName)
+        {
+            return std::format("DECLARE @name NVARCHAR(MAX) = {}; "
+                               "DECLARE @resource NVARCHAR(255) = CASE WHEN DATALENGTH(@name) <= 510 THEN @name "
+                               "ELSE LEFT(@name, 191) + CONVERT(NVARCHAR(64), HASHBYTES('SHA2_256', @name), 2) END; ",
+                               SqlQueryFormatter::SqlServer().StringLiteral(lockName));
+        }
+
       public:
         [[nodiscard]] std::expected<void, SqlLockError> TryAcquire(SqlConnection& connection,
                                                                    std::string_view lockName,
@@ -981,12 +1042,12 @@ namespace
             auto const sql = std::format("DECLARE @nocount INT = @@OPTIONS & 512; "
                                          "SET NOCOUNT ON; "
                                          "DECLARE @result INT; "
-                                         "DECLARE @resource NVARCHAR(255) = {}; "
+                                         "{}"
                                          "EXEC @result = sp_getapplock @Resource = @resource, @LockMode = N'Exclusive', "
                                          "@LockTimeout = {}, @LockOwner = N'Session'; "
                                          "IF @nocount = 0 SET NOCOUNT OFF; "
                                          "SELECT @result;",
-                                         SqlQueryFormatter::SqlServer().StringLiteral(lockName),
+                                         DeclareResource(lockName),
                                          timeout.count());
 
             try
@@ -1071,10 +1132,10 @@ namespace
                 // the connection clean.
                 [[maybe_unused]] auto releaseCursor =
                     stmt.ExecuteDirect(std::format("DECLARE @nocount INT = @@OPTIONS & 512; SET NOCOUNT ON; "
-                                                   "DECLARE @resource NVARCHAR(255) = {}; "
+                                                   "{}"
                                                    "EXEC sp_releaseapplock @Resource = @resource, @LockOwner = N'Session'; "
                                                    "IF @nocount = 0 SET NOCOUNT OFF;",
-                                                   SqlQueryFormatter::SqlServer().StringLiteral(lockName)));
+                                                   DeclareResource(lockName)));
                 return {};
             }
             catch (SqlException const& ex)

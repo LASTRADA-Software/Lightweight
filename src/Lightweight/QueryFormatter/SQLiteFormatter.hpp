@@ -410,7 +410,7 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         sqlQueryString << groupBy;
         sqlQueryString << orderBy;
         // Formatted, as a number written to a stream follows the global C++ locale (1000 becomes "1,000").
-        sqlQueryString << std::format(" LIMIT {}", count);
+        sqlQueryString << std::format(" LIMIT {}", ClampRowCount(count));
         return sqlQueryString.str();
     }
 
@@ -438,11 +438,10 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         sqlQueryString << whereCondition;
         sqlQueryString << groupBy;
         sqlQueryString << orderBy;
-        // A row count is a signed 64-bit number; one beyond it asks for all rows. Limit and offset together stay within
-        // it as well.
-        constexpr auto MaxRowCount = static_cast<std::size_t>((std::numeric_limits<int64_t>::max)());
-        auto const rowCount = limit > MaxRowCount ? MaxRowCount - (std::min) (offset, MaxRowCount) : limit;
-        sqlQueryString << std::format(" LIMIT {} OFFSET {}", rowCount, offset);
+        // Limit and offset together stay within the greatest row count as well.
+        auto const skipped = ClampRowCount(offset);
+        auto const rowCount = (std::min) (limit, MaxRowCount - skipped);
+        sqlQueryString << std::format(" LIMIT {} OFFSET {}", rowCount, skipped);
         return sqlQueryString.str();
     }
 
@@ -574,7 +573,8 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
     }
 
     /// @brief Builds the clause of a foreign key of one column.
-    /// @param schemaName The schema of both tables; empty for the default one.
+    /// @param schemaName The schema of the table; empty for the default one. The referenced table is in it as well
+    ///                   unless @p referencedColumn names another.
     /// @param tableName The table that has the key.
     /// @param columnName The column of the key.
     /// @param referencedColumn The table and column it refers to.
@@ -596,7 +596,8 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         return std::format("CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({}){}",
                            QuoteIdentifier(ForeignKeyNameOr(constraintName, tableName, columnName)),
                            QuoteIdentifier(columnName),
-                           FormatTableName(schemaName, referencedColumn.tableName),
+                           FormatTableName(referencedColumn.schemaName.empty() ? schemaName : referencedColumn.schemaName,
+                                           referencedColumn.tableName),
                            QuoteIdentifier(referencedColumn.columnName),
                            ForeignKeyActionClauses(referencedColumn.onDelete, referencedColumn.onUpdate, supportsRestrict));
     }
@@ -661,8 +662,10 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                 if (column.foreignKey)
                 {
                     foreignKeyConstraints += ",\n    ";
-                    foreignKeyConstraints +=
-                        BuildForeignKeyConstraint(usedSchema, tableName, column.name, *column.foreignKey);
+                    auto reference = *column.foreignKey;
+                    if (!SupportsSchemas())
+                        reference.schemaName.clear();
+                    foreignKeyConstraints += BuildForeignKeyConstraint(usedSchema, tableName, column.name, reference);
                 }
             }
 
@@ -683,7 +686,9 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                     foreignKeyConstraints += QuoteIdentifier(fk.columns[i]);
                 }
                 foreignKeyConstraints += ") REFERENCES ";
-                foreignKeyConstraints += FormatTableName(usedSchema, fk.referencedTableName);
+                foreignKeyConstraints += FormatTableName(
+                    SupportsSchemas() && !fk.referencedSchemaName.empty() ? fk.referencedSchemaName : usedSchema,
+                    fk.referencedTableName);
                 foreignKeyConstraints += " (";
                 for (size_t i = 0; i < fk.referencedColumns.size(); ++i)
                 {
@@ -821,16 +826,22 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                                        QuoteIdentifier(actualCommand.oldColumnName),
                                        QuoteIdentifier(actualCommand.newColumnName));
                 },
-                [&formatTable](DropColumn const& actualCommand) -> std::string {
+                [&formatTable, tableName](DropColumn const& actualCommand) -> std::string {
+                    // SQLite refuses to drop a column that an index uses; the migration executor drops the indexes first.
                     return std::format(
-                        "ALTER TABLE {} DROP COLUMN {};", formatTable(), QuoteIdentifier(actualCommand.columnName));
+                        R"(-- LIGHTWEIGHT_SQLITE_GUARD: DROP_COLUMN "{0}" "{1}"
+ALTER TABLE {2} DROP COLUMN {3};)",
+                        EscapeSentinelField(tableName),
+                        EscapeSentinelField(actualCommand.columnName),
+                        formatTable(),
+                        QuoteIdentifier(actualCommand.columnName));
                 },
                 [tableName](AddIndex const& actualCommand) -> std::string {
                     using namespace std::string_view_literals;
                     auto const uniqueStr = actualCommand.unique ? "UNIQUE "sv : ""sv;
                     return std::format("CREATE {}INDEX {} ON {} ({});",
                                        uniqueStr,
-                                       QuoteIdentifier(std::format("{}_{}_index", tableName, actualCommand.columnName)),
+                                       QuoteIdentifier(IndexName({}, tableName, actualCommand.columnName)),
                                        QuoteIdentifier(tableName),
                                        QuoteIdentifier(actualCommand.columnName));
                 },
@@ -1021,6 +1032,12 @@ ALTER TABLE {2} DROP COLUMN {3};)",
     [[nodiscard]] std::string QueryServerVersion() const override
     {
         return "SELECT sqlite_version()";
+    }
+
+    /// A reader keeps every other connection from writing to the file.
+    [[nodiscard]] bool OpenCursorsBlockWriters() const noexcept override
+    {
+        return StoresTemporalValuesAsText(); // i.e. as the SQLite formatter, not as the base of another dialect
     }
 
     /// A plain @c BEGIN, which the SQLite ODBC driver does not see as one (see the base) - but only as the

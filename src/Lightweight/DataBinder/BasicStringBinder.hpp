@@ -482,6 +482,61 @@ namespace detail
     }
 #endif
 
+    /// Whether narrow text that is not ASCII is bound as UTF-16 to be stored as it is.
+    ///
+    /// SQL Server and PostgreSQL's driver otherwise read it in a code page: the character is replaced when that page
+    /// lacks it, also for a Unicode column.
+    /// @param serverType The server.
+    /// @return True for SQL Server and PostgreSQL.
+    [[nodiscard]] constexpr bool NeedsWideBindingUnlessAscii(SqlServerType serverType) noexcept
+    {
+        return serverType == SqlServerType::MICROSOFT_SQL || serverType == SqlServerType::POSTGRESQL;
+    }
+
+    /// How the narrow text @p text is bound: as the connection prescribes, except that SQL Server gets UTF-8 text that
+    /// is not ASCII as UTF-16. Text that is not UTF-8 stays as it is, in the code page of its author. ASCII text stays
+    /// narrow too, which leaves the index of a @c VARCHAR column usable.
+    /// @param text The text.
+    /// @param cb The binder callback.
+    /// @return The binding.
+    [[nodiscard]] inline NarrowTextBinding NarrowTextBindingFor(std::string_view text, SqlDataBinderCallback const& cb)
+    {
+        auto const binding = cb.NarrowTextBindingMode();
+        if (binding == NarrowTextBinding::Narrow && cb.ServerType() == SqlServerType::MICROSOFT_SQL && !IsAscii(text)
+            && IsValidUtf8(text))
+            return NarrowTextBinding::WideFromUtf8;
+        return binding;
+    }
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    /// The SQL type and column size a text parameter is described with.
+    struct OdbcTextParameterType
+    {
+        SQLSMALLINT sqlType;
+        SQLULEN columnSize;
+    };
+
+    /// Describes a text parameter of @p length characters.
+    ///
+    /// A long text is @c VARCHAR(MAX) / @c NVARCHAR(MAX) on SQL Server, which its driver describes as an unlimited
+    /// size, 0: @c SQL_LONGVARCHAR is the type @c text there, which cannot be compared with anything.
+    /// @param serverType The server.
+    /// @param length The length in characters.
+    /// @param wide Whether the text is UTF-16.
+    /// @return The type and size.
+    [[nodiscard]] constexpr OdbcTextParameterType TextParameterType(SqlServerType serverType,
+                                                                    std::size_t length,
+                                                                    bool wide) noexcept
+    {
+        auto const shortType = static_cast<SQLSMALLINT>(wide ? SQL_WVARCHAR : SQL_VARCHAR);
+        if (length <= SqlOptimalMaxColumnSize)
+            return { .sqlType = shortType, .columnSize = NonZeroColumnSize(length) };
+        if (serverType == SqlServerType::MICROSOFT_SQL)
+            return { .sqlType = shortType, .columnSize = 0 };
+        return { .sqlType = static_cast<SQLSMALLINT>(wide ? SQL_WLONGVARCHAR : SQL_LONGVARCHAR), .columnSize = length };
+    }
+#endif
+
     /// Converts narrow @p text to UTF-16 as @p binding prescribes (UTF-8, or the process ANSI code page).
     inline std::u16string NarrowTextToUtf16(std::string_view text, NarrowTextBinding binding)
     {
@@ -513,7 +568,7 @@ namespace detail
         auto u16String = std::make_shared<std::u16string>(NarrowTextToUtf16(text, binding));
         auto const charCount = u16String->size();
         auto const byteCount = charCount * sizeof(char16_t);
-        auto const sqlType = static_cast<SQLSMALLINT>(charCount > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR);
+        auto const [sqlType, columnSize] = TextParameterType(cb.ServerType(), charCount, true);
 
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = static_cast<SQLLEN>(byteCount);
@@ -526,7 +581,7 @@ namespace detail
                                                                                 SQL_PARAM_INPUT,
                                                                                 SQL_C_WCHAR,
                                                                                 sqlType,
-                                                                                NonZeroColumnSize(charCount),
+                                                                                columnSize,
                                                                                 0,
                                                                                 (SQLPOINTER) u16String->data(),
                                                                                 static_cast<SQLLEN>(byteCount),
@@ -547,6 +602,22 @@ struct SqlDataBinder<AnsiStringType>
 
     static constexpr auto ColumnType = StringTraits::ColumnType;
 
+    /// The characters of @p value.
+    [[nodiscard]] static std::string_view TextOf(AnsiStringType const& value) noexcept
+    {
+        return { StringTraits::Data(&value), StringTraits::Size(&value) };
+    }
+
+    /// Whether the characters of @p value can be bound where they are, in a batch over many of them: ASCII text is the
+    /// same in every encoding, any other has to be converted on some servers (see detail::NarrowTextBindingFor()).
+    /// @param value The text.
+    /// @param serverType The server it is bound for.
+    /// @return True when it needs no conversion.
+    [[nodiscard]] static bool BindsInPlace(AnsiStringType const& value, SqlServerType serverType) noexcept
+    {
+        return !detail::NeedsWideBindingUnlessAscii(serverType) || detail::IsAscii(TextOf(value));
+    }
+
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
     static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
                                                              SqlColumnIndex column,
@@ -558,12 +629,13 @@ struct SqlDataBinder<AnsiStringType>
         // and the SQLite driver's OEMCP option reads them as the thread's ANSI code page instead of the process
         // one. The driver then converts the UTF-16 to the database encoding itself. See
         // SqlConnection::NarrowTextBindingMode.
-        if (auto const binding = cb.NarrowTextBindingMode(); binding != detail::NarrowTextBinding::Narrow)
-            return detail::BindNarrowTextAsUtf16(
-                stmt, column, { StringTraits::Data(&value), StringTraits::Size(&value) }, binding, cb);
+        // SQL Server's driver would replace what the code page lacks; see detail::NarrowTextBindingFor().
+        if (auto const binding = detail::NarrowTextBindingFor(TextOf(value), cb);
+            binding != detail::NarrowTextBinding::Narrow)
+            return detail::BindNarrowTextAsUtf16(stmt, column, TextOf(value), binding, cb);
 
         auto const charCount = StringTraits::Size(&value);
-        auto const sqlType = static_cast<SQLSMALLINT>(charCount > SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR);
+        auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), charCount, false);
 
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = static_cast<SQLLEN>(charCount);
@@ -573,7 +645,7 @@ struct SqlDataBinder<AnsiStringType>
                                                        SQL_PARAM_INPUT,
                                                        SQL_C_CHAR,
                                                        sqlType,
-                                                       detail::NonZeroColumnSize(charCount),
+                                                       columnSize,
                                                        0,
                                                        (SQLPOINTER) StringTraits::Data(&value),
                                                        0,
@@ -586,9 +658,14 @@ struct SqlDataBinder<AnsiStringType>
                                                                   size_t rowCount,
                                                                   SqlDataBinderCallback& cb) noexcept
     {
-        // PostgreSQL keeps the narrow batch bind (correct for ASCII content only, see BatchRowWiseInputParameter).
+        // One bind describes all rows, so one row that is not ASCII makes the column UTF-16.
+        auto const texts = std::span { values, rowCount };
         if (auto const binding = cb.NarrowTextBindingMode(); binding == detail::NarrowTextBinding::WideFromProcessCodePage)
             return BatchInputParameterAsUtf16(stmt, column, values, rowCount, binding, cb);
+        if (!std::ranges::all_of(texts, [&](auto const& value) { return BindsInPlace(value, cb.ServerType()); })
+            && std::ranges::all_of(texts, [](auto const& value) { return detail::IsValidUtf8(TextOf(value)); }))
+            return BatchInputParameterAsUtf16(
+                stmt, column, values, rowCount, detail::NarrowTextBinding::WideFromUtf8, cb);
 
         size_t maxLen = 0;
         SQLLEN* indicators = cb.ProvideInputIndicators(rowCount);
@@ -600,14 +677,14 @@ struct SqlDataBinder<AnsiStringType>
                 maxLen = len;
         }
 
-        auto const sqlType = static_cast<SQLSMALLINT>(maxLen > SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR);
+        auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), maxLen, false);
 
         return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
                                                        column,
                                                        SQL_PARAM_INPUT,
                                                        SQL_C_CHAR,
                                                        sqlType,
-                                                       detail::NonZeroColumnSize(maxLen),
+                                                       columnSize,
                                                        0,
                                                        (SQLPOINTER) values,
                                                        sizeof(AnsiStringType),
@@ -646,7 +723,7 @@ struct SqlDataBinder<AnsiStringType>
             indicators[rowIndex] = static_cast<SQLLEN>(row.size() * sizeof(char16_t));
         }
 
-        auto const sqlType = static_cast<SQLSMALLINT>(maxChars > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR);
+        auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), maxChars, true);
         return detail::KeepAliveIfBound(
             cb,
             column,
@@ -656,7 +733,7 @@ struct SqlDataBinder<AnsiStringType>
                                                     SQL_PARAM_INPUT,
                                                     SQL_C_WCHAR,
                                                     sqlType,
-                                                    detail::NonZeroColumnSize(maxChars),
+                                                    columnSize,
                                                     0,
                                                     (SQLPOINTER) buffer->data(),
                                                     static_cast<SQLLEN>(rowStride * sizeof(char16_t)),
@@ -671,9 +748,8 @@ struct SqlDataBinder<AnsiStringType>
     /// while per-row lengths are supplied through a temporary row-strided indicator buffer. Heap-backed
     /// strings (e.g. @c std::string) do not satisfy the constraint and use the soft batch path.
     ///
-    /// @note Like the column-major batch binder, this binds @c SQL_C_CHAR without the PostgreSQL
-    /// UTF-16 round-trip, so it is correct for ASCII/single-byte content (matching existing batch
-    /// semantics); non-ASCII payloads on PostgreSQL should use the per-row path.
+    /// @note This binds @c SQL_C_CHAR without a conversion to UTF-16, so the caller takes the per-row path for text
+    /// that needs one (see @ref BindsInPlace).
     /// @note PRE (guaranteed by the caller): row-wise binding with @c SQL_ATTR_PARAM_BIND_TYPE ==
     /// @p rowStride and @c rowStride % alignof(SQLLEN) == 0.
     static SqlResult BatchRowWiseInputParameter(Driver::Odbc::Statement& stmt,
@@ -692,7 +768,7 @@ struct SqlDataBinder<AnsiStringType>
             *reinterpret_cast<SQLLEN*>(indicatorBytes + (i * rowStride)) = static_cast<SQLLEN>(StringTraits::Size(&str));
         }
 
-        return BatchRowWiseBindInline(stmt, column, elem0, reinterpret_cast<SQLLEN*>(indicatorBytes));
+        return BatchRowWiseBindInline(stmt, column, elem0, reinterpret_cast<SQLLEN*>(indicatorBytes), cb.ServerType());
     }
 
     /// Issues the row-wise @c SQLBindParameter for an inline fixed-capacity string array.
@@ -705,17 +781,17 @@ struct SqlDataBinder<AnsiStringType>
     static SqlResult BatchRowWiseBindInline(Driver::Odbc::Statement& stmt,
                                             SqlColumnIndex column,
                                             AnsiStringType const* elem0,
-                                            SqlIndicator* indicators) noexcept
+                                            SqlIndicator* indicators,
+                                            SqlServerType serverType) noexcept
         requires requires { AnsiStringType::Capacity; }
     {
-        constexpr auto sqlType =
-            static_cast<SQLSMALLINT>(AnsiStringType::Capacity > SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR);
+        auto const [sqlType, columnSize] = detail::TextParameterType(serverType, AnsiStringType::Capacity, false);
         return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
                                                        column,
                                                        SQL_PARAM_INPUT,
                                                        SQL_C_CHAR,
                                                        sqlType,
-                                                       AnsiStringType::Capacity,
+                                                       columnSize,
                                                        0,
                                                        (SQLPOINTER) StringTraits::Data(elem0),
                                                        static_cast<SQLLEN>(AnsiStringType::Capacity) + 1,
@@ -760,7 +836,8 @@ struct SqlDataBinder<AnsiStringType>
 
         // Bind at row 0's contained string buffer (address only; disengaged storage is never read).
         auto const* containedRow0 = reinterpret_cast<AnsiStringType const*>(sourceBytes + valueOffset);
-        return BatchRowWiseBindInline(stmt, column, containedRow0, reinterpret_cast<SQLLEN*>(indicatorBytes));
+        return BatchRowWiseBindInline(
+            stmt, column, containedRow0, reinterpret_cast<SQLLEN*>(indicatorBytes), cb.ServerType());
     }
 
     static LIGHTWEIGHT_FORCE_INLINE SqlResult OutputColumn(Driver::Odbc::Statement& stmt,
@@ -1073,7 +1150,7 @@ struct SqlDataBinder<Utf16StringType>
         auto const* data = StringTraits::Data(&value);
         auto const sizeInBytes = StringTraits::Size(&value) * sizeof(CharType);
         auto const charCount = StringTraits::Size(&value);
-        auto const sqlType = static_cast<SQLSMALLINT>(charCount > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR);
+        auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), charCount, true);
 
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = static_cast<SQLLEN>(sizeInBytes);
@@ -1083,7 +1160,7 @@ struct SqlDataBinder<Utf16StringType>
                                                        SQL_PARAM_INPUT,
                                                        CType,
                                                        sqlType,
-                                                       detail::NonZeroColumnSize(charCount),
+                                                       columnSize,
                                                        0,
                                                        (SQLPOINTER) data,
                                                        static_cast<SQLLEN>(sizeInBytes),
@@ -1238,7 +1315,7 @@ struct SqlDataBinder<Utf32StringType>
         auto const charCount = u16String->size();
         auto const sizeInBytes = u16String->size() * sizeof(char16_t);
         auto const CType = SQLSMALLINT { SQL_C_WCHAR };
-        auto const sqlType = static_cast<SQLSMALLINT>(charCount > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR);
+        auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), charCount, true);
 
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = static_cast<SQLLEN>(sizeInBytes);
@@ -1251,7 +1328,7 @@ struct SqlDataBinder<Utf32StringType>
                                                                                 SQL_PARAM_INPUT,
                                                                                 CType,
                                                                                 sqlType,
-                                                                                detail::NonZeroColumnSize(charCount),
+                                                                                columnSize,
                                                                                 0,
                                                                                 (SQLPOINTER) data,
                                                                                 static_cast<SQLLEN>(sizeInBytes),
@@ -1371,7 +1448,7 @@ struct SqlDataBinder<Utf8StringType>
         auto const CType = SQL_C_WCHAR;
         auto const charCount = u16String->size();
         auto const byteCount = u16String->size() * sizeof(char16_t);
-        auto const sqlType = static_cast<SQLSMALLINT>(charCount > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR);
+        auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), charCount, true);
 
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = static_cast<SQLLEN>(byteCount);
@@ -1384,7 +1461,7 @@ struct SqlDataBinder<Utf8StringType>
                                                                                 SQL_PARAM_INPUT,
                                                                                 CType,
                                                                                 sqlType,
-                                                                                detail::NonZeroColumnSize(charCount),
+                                                                                columnSize,
                                                                                 0,
                                                                                 (SQLPOINTER) u16String->data(),
                                                                                 static_cast<SQLLEN>(byteCount),

@@ -299,9 +299,21 @@ SqlResult SqlDataBinder<SqlVariant>::GetColumn(Driver::Odbc::Statement& stmt,
         case SQL_GUID:
             returnCode = SqlDataBinder<SqlGuid>::GetColumn(stmt, column, &variant.emplace<SqlGuid>(), indicator, cb);
             break;
-        default:
-            SqlLogger::GetLogger().OnError(SqlError::UNSUPPORTED_TYPE);
-            returnCode = SqlResult::Error; // std::errc::invalid_argument;
+        default: {
+            // A type without an alternative of its own (SQL Server's datetimeoffset, xml, sql_variant, hierarchyid and
+            // geography, for example): every driver converts any type to text. If this one does not, it says why.
+            auto text = std::u16string {};
+            returnCode = SqlDataBinder<std::u16string>::GetColumn(stmt, column, &text, indicator, cb);
+            if (Succeeded(returnCode))
+            {
+                auto const utf8 = ToUtf8(std::u16string_view { text });
+                variant = std::string { reinterpret_cast<char const*>(utf8.data()), utf8.size() };
+            }
+            else
+                SqlLogger::GetLogger().OnWarning(
+                    std::format("column {} has the SQL type {}, which cannot be read as text", column, columnType));
+            break;
+        }
     }
     if (indicator && *indicator == SQL_NULL_DATA)
     {

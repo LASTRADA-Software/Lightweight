@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "../DataBinder/UnicodeConverter.hpp"
 #include "../SqlQueryFormatter.hpp"
 #include "SQLiteFormatter.hpp"
 
 #include <reflection-cpp/reflection.hpp>
 
-#include <cassert>
+#include <algorithm>
+#include <cstdint>
 #include <format>
+#include <ranges>
 
 namespace Lightweight
 {
@@ -232,7 +235,7 @@ EXEC sp_executesql @sql;)",
     /// usable; any other text is written as StringLiteral() writes it.
     [[nodiscard]] std::string TextLiteral(std::string_view value) const override
     {
-        if (IsAscii(value))
+        if (detail::IsAscii(value))
             return SQLiteQueryFormatter::StringLiteral(value);
         return StringLiteral(value);
     }
@@ -268,12 +271,6 @@ EXEC sp_executesql @sql;)",
   private:
     /// The most characters an `NVARCHAR(n)` value has; a longer one is `NVARCHAR(MAX)`.
     static constexpr std::size_t MaxBoundedNvarcharLength = 4000;
-
-    /// Whether @p text holds ASCII characters alone.
-    [[nodiscard]] static constexpr bool IsAscii(std::string_view text) noexcept
-    {
-        return std::ranges::all_of(text, [](char c) { return static_cast<unsigned char>(c) < 0x80; });
-    }
 
     /// @brief Decodes the byte length of the UTF-8 sequence starting at `s[i]`.
     /// Returns `1` (and treats the byte as ASCII) for malformed lead bytes so the
@@ -367,6 +364,49 @@ EXEC sp_executesql @sql;)",
         out += std::format("NCHAR({}) + NCHAR({})", static_cast<unsigned>(hi), static_cast<unsigned>(lo));
     }
 
+    /// The most `NCHAR()` calls a literal is made of. Every one is an operand of `+`, and the server gives up on an
+    /// expression of some thousand operands (errors 191 and 8631).
+    static constexpr std::size_t MaxConcatenatedCharacters = 64;
+
+    /// @brief Counts the characters of @p value that are no ASCII.
+    /// @param value The UTF-8 text.
+    /// @return The number of its multi-byte sequences.
+    [[nodiscard]] static std::size_t CountNonAsciiCharacters(std::string_view value) noexcept
+    {
+        return static_cast<std::size_t>(
+            std::ranges::count_if(value, [](char c) { return (static_cast<unsigned char>(c) & 0xC0) == 0xC0; }));
+    }
+
+    /// @brief Writes @p value as its UTF-16 code units, `CAST(0xFC00... AS NVARCHAR(MAX))`: one operand, however many
+    /// characters outside of ASCII it has.
+    /// @param value The UTF-8 text.
+    /// @return The T-SQL expression.
+    [[nodiscard]] static std::string EncodeUnicodeBinaryLiteral(std::string_view value)
+    {
+        std::string out = "CAST(0x";
+        out.reserve((value.size() * 4) + 32);
+        auto const appendUnit = [&out](char32_t unit) {
+            // NVARCHAR is UTF-16, the low byte first.
+            out += std::format("{:02X}{:02X}", static_cast<unsigned>(unit & 0xFF), static_cast<unsigned>(unit >> 8));
+        };
+        std::size_t position = 0;
+        while (position < value.size())
+        {
+            auto const [codepoint, length] = DecodeUtf8(value, position);
+            position += length;
+            if (codepoint < 0x10000)
+            {
+                appendUnit(codepoint);
+                continue;
+            }
+            appendUnit(0xD800 + ((codepoint - 0x10000) >> 10));
+            appendUnit(0xDC00 + ((codepoint - 0x10000) & 0x3FF));
+        }
+        out += value.size() > MaxBoundedNvarcharLength ? " AS NVARCHAR(MAX))"
+                                                       : std::format(" AS NVARCHAR({}))", MaxBoundedNvarcharLength);
+        return out;
+    }
+
     /// @brief Top-level encoder: walks the UTF-8 input and emits a T-SQL expression
     /// that evaluates to the input string under any client code page. Empty inputs
     /// produce `N''` (the canonical empty Unicode literal).
@@ -374,10 +414,12 @@ EXEC sp_executesql @sql;)",
     {
         if (value.empty())
             return "N''";
+        if (CountNonAsciiCharacters(value) > MaxConcatenatedCharacters)
+            return EncodeUnicodeBinaryLiteral(value);
         std::string out;
         out.reserve(value.size() + 4);
         // Joining parts none of which is NVARCHAR(MAX) cuts the result at 4000 characters, without an error.
-        if (value.size() > MaxBoundedNvarcharLength && !IsAscii(value))
+        if (value.size() > MaxBoundedNvarcharLength && !detail::IsAscii(value))
             out += "CAST(N'' AS NVARCHAR(MAX))";
         bool inQuotedRun = false;
         std::size_t i = 0;
@@ -407,6 +449,12 @@ EXEC sp_executesql @sql;)",
     [[nodiscard]] std::string QualifiedTableName(std::string_view schema, std::string_view table) const override
     {
         return QuoteBracketIdentifiers(schema, table);
+    }
+
+    /// SQL Server rolls a transaction back by itself, e.g. after an error with @c XACT_ABORT @c ON.
+    [[nodiscard]] std::string_view OpenTransactionCountQuery() const noexcept override
+    {
+        return "SELECT @@TRANCOUNT;";
     }
 
     [[nodiscard]] std::string QueryLastInsertId(std::string_view /*tableName*/) const override
@@ -473,7 +521,7 @@ EXEC sp_executesql @sql;)",
         if (distinct)
             sqlQueryString << " DISTINCT";
         // Formatted, as a number written to a stream follows the global C++ locale (1000 becomes "1,000").
-        sqlQueryString << std::format(" TOP {}", count);
+        sqlQueryString << std::format(" TOP {}", ClampRowCount(count));
         sqlQueryString << ' ' << fields;
         sqlQueryString << " FROM " << FormatFromTable(fromTable);
         if (!fromTableAlias.empty())
@@ -497,7 +545,10 @@ EXEC sp_executesql @sql;)",
                                           std::size_t offset,
                                           std::size_t limit) const override
     {
-        assert(!orderBy.empty());
+        // FETCH NEXT takes at least one row, TOP takes none; the offset does not matter then.
+        if (limit == 0)
+            return SelectFirst(
+                distinct, fields, fromTable, fromTableAlias, tableJoins, whereCondition, orderBy, groupBy, limit);
         std::stringstream sqlQueryString;
         sqlQueryString << "SELECT ";
         if (distinct)
@@ -509,13 +560,39 @@ EXEC sp_executesql @sql;)",
         sqlQueryString << tableJoins;
         sqlQueryString << whereCondition;
         sqlQueryString << groupBy;
-        sqlQueryString << orderBy;
-        sqlQueryString << std::format(" OFFSET {} ROWS", offset);
+        // OFFSET belongs to ORDER BY. Without an order asked for, name none; DISTINCT accepts only what it selects.
+        if (orderBy.empty())
+            sqlQueryString << (distinct ? " ORDER BY 1" : " ORDER BY (SELECT NULL)");
+        else
+            sqlQueryString << orderBy;
+        sqlQueryString << std::format(" OFFSET {} ROWS", ClampRowCount(offset));
         // A count is a BIGINT; one beyond it asks for all rows.
         if (std::in_range<int64_t>(limit))
             sqlQueryString << std::format(" FETCH NEXT {} ROWS ONLY", limit);
         return sqlQueryString.str();
     }
+
+    /// The derived table names its columns itself, as SQL Server refuses two of the same name in one.
+    [[nodiscard]] std::string SelectCountDistinct(std::string_view fields,
+                                                  std::string_view fromTable,
+                                                  std::string_view fromTableAlias,
+                                                  std::string_view tableJoins,
+                                                  std::string_view whereCondition) const override
+    {
+        auto query = SQLiteQueryFormatter::SelectCountDistinct(
+            fields, fromTable, fromTableAlias, tableJoins, whereCondition);
+        auto const count = CountSelectedColumns(fields);
+        if (!count || *count < 2)
+            return query;
+        query += " (";
+        for (auto const index: std::views::iota(std::size_t { 1 }, *count + 1))
+            query += std::format("{}\"c{}\"", index == 1 ? "" : ", ", index);
+        query += ')';
+        return query;
+    }
+
+    /// The longest VARCHAR that is not VARCHAR(MAX), in bytes.
+    static constexpr std::size_t MaxVarcharLength = 8000;
 
     /// The type @p name with its size, or with MAX when it has none or one above @p limit.
     [[nodiscard]] static std::string SizedType(std::string_view name, std::size_t size, std::size_t limit)
@@ -578,7 +655,7 @@ EXEC sp_executesql @sql;)",
                               [](Varchar const& type) -> std::string {
                                   if (type.legacyLob)
                                       return "TEXT";
-                                  return SizedType("VARCHAR", type.size, SqlOptimalMaxColumnSize);
+                                  return SizedType("VARCHAR", type.size, MaxVarcharLength);
                               },
                           },
                           type);
@@ -692,7 +769,10 @@ EXEC sp_executesql @sql;)",
                     ss << QuoteIdentifier(col);
                 }
 
-                ss << ") REFERENCES " << FormatTableName(schema, fk.referencedTableName) << " (";
+                ss << ") REFERENCES "
+                   << FormatTableName(fk.referencedSchemaName.empty() ? schema : fk.referencedSchemaName,
+                                      fk.referencedTableName)
+                   << " (";
 
                 i = 0;
                 for (auto const& col: fk.referencedColumns)
@@ -747,6 +827,107 @@ EXEC sp_executesql @sql;)",
         return result;
     }
 
+  private:
+    /// @brief The T-SQL expression of the `WITH (...)` clause that repeats the options of the index `i`, a row of
+    /// `sys.indexes`: fill factor, padding, duplicate handling, locking, statistics and compression.
+    static constexpr std::string_view IndexOptionsExpression =
+        "N' WITH (PAD_INDEX = ' + CASE i.is_padded WHEN 1 THEN N'ON' ELSE N'OFF' END"
+        " + CASE i.fill_factor WHEN 0 THEN N'' ELSE N', FILLFACTOR = ' + CAST(i.fill_factor AS NVARCHAR(3)) END"
+        " + CASE i.ignore_dup_key WHEN 1 THEN N', IGNORE_DUP_KEY = ON' ELSE N'' END"
+        " + CASE i.allow_row_locks WHEN 1 THEN N'' ELSE N', ALLOW_ROW_LOCKS = OFF' END"
+        " + CASE i.allow_page_locks WHEN 1 THEN N'' ELSE N', ALLOW_PAGE_LOCKS = OFF' END"
+        " + CASE (SELECT s.no_recompute FROM sys.stats AS s WHERE s.object_id = i.object_id AND s.stats_id = i.index_id)"
+        " WHEN 1 THEN N', STATISTICS_NORECOMPUTE = ON' ELSE N'' END"
+        " + CASE (SELECT MAX(p.data_compression) FROM sys.partitions AS p WHERE p.object_id = i.object_id"
+        " AND p.index_id = i.index_id) WHEN 1 THEN N', DATA_COMPRESSION = ROW' WHEN 2 THEN N', DATA_COMPRESSION = PAGE'"
+        " ELSE N'' END + N')'";
+
+    /// @brief The condition that `ALTER COLUMN` to @p type only makes a text or binary column longer, which SQL Server
+    /// does without touching its indexes and its default.
+    /// @param type The new type.
+    /// @return The condition on `c`, a row of `sys.columns`; empty when the type never allows it.
+    [[nodiscard]] static std::string OnlyLengthensCondition(SqlColumnTypeDefinition const& type)
+    {
+        using namespace SqlColumnTypeDefinitions;
+        // The length of sys.columns is in bytes; MAX is -1.
+        auto const condition = [](std::string_view name, std::size_t size, std::size_t limit, std::size_t bytes) {
+            if (size == 0 || size > limit)
+                return std::string {};
+            return std::format(
+                "TYPE_NAME(c.system_type_id) = N'{}' AND c.max_length BETWEEN 0 AND {}", name, size * bytes);
+        };
+        return std::visit(detail::overloaded {
+                              [&](Varchar const& text) { return condition("varchar", text.size, MaxVarcharLength, 1); },
+                              [&](NVarchar const& text) {
+                                  return condition("nvarchar", text.size, SqlOptimalMaxColumnSize, 2);
+                              },
+                              [&](VarBinary const& data) { return condition("varbinary", data.size, 8000, 1); },
+                              [](auto const&) { return std::string {}; },
+                          },
+                          type);
+    }
+
+    /// @brief A T-SQL batch that takes the default and the indexes off a column, which otherwise keep the server from
+    /// changing or dropping it (error 5074), changes the column, and puts them back.
+    ///
+    /// The server names the default constraint by itself, so its name is looked up when the batch runs.
+    /// @param schemaName The schema of the table; empty for the default one.
+    /// @param tableName The table.
+    /// @param columnName The column.
+    /// @param statement The statement that changes the column.
+    /// @param alteredType The new type when the column stays, to put its default and indexes back; null when it is dropped.
+    /// @param number The number of the command in its batch, which keeps the variables apart.
+    /// @return The batch.
+    [[nodiscard]] std::string WithoutColumnDependents(std::string_view schemaName,
+                                                      std::string_view tableName,
+                                                      std::string_view columnName,
+                                                      std::string_view statement,
+                                                      SqlColumnTypeDefinition const* alteredType,
+                                                      int number) const
+    {
+        auto const restores = alteredType != nullptr;
+        auto const lengthens = restores ? OnlyLengthensCondition(*alteredType) : std::string {};
+        return std::format(
+            R"(DECLARE @table{0} NVARCHAR(MAX) = {1}, @column{0} SYSNAME = {2}, @drop{0} NVARCHAR(MAX) = N'', @create{0} NVARCHAR(MAX) = N'';
+SELECT @drop{0} += N'ALTER TABLE ' + @table{0} + N' DROP CONSTRAINT ' + QUOTENAME(d.name) + N';',
+       @create{0} += N'ALTER TABLE ' + @table{0} + N' ADD CONSTRAINT ' + QUOTENAME(d.name) + N' DEFAULT ' + d.definition + N' FOR ' + QUOTENAME(c.name) + N';'
+FROM sys.default_constraints AS d JOIN sys.columns AS c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id
+WHERE c.object_id = OBJECT_ID(@table{0}) AND c.name = @column{0}{3};
+SELECT @drop{0} += ISNULL(STRING_AGG(x.dropping, N'') WITHIN GROUP (ORDER BY x.type DESC), N''),
+       @create{0} += ISNULL(STRING_AGG(x.creating, N'') WITHIN GROUP (ORDER BY x.type), N'')
+FROM (SELECT i.type,
+             CASE i.is_unique_constraint WHEN 1 THEN N'ALTER TABLE ' + @table{0} + N' DROP CONSTRAINT ' + QUOTENAME(i.name)
+                  ELSE N'DROP INDEX ' + QUOTENAME(i.name) + N' ON ' + @table{0} END + N';' AS dropping,
+             CASE i.is_unique_constraint WHEN 1 THEN N'ALTER TABLE ' + @table{0} + N' ADD CONSTRAINT ' + QUOTENAME(i.name) + N' UNIQUE '
+                  ELSE N'CREATE ' + CASE i.is_unique WHEN 1 THEN N'UNIQUE ' ELSE N'' END END
+             + CASE i.type WHEN 1 THEN N'CLUSTERED ' ELSE N'NONCLUSTERED ' END
+             + CASE i.is_unique_constraint WHEN 1 THEN N'' ELSE N'INDEX ' + QUOTENAME(i.name) + N' ON ' + @table{0} END
+             + N' (' + (SELECT STRING_AGG(CAST(QUOTENAME(kc.name) AS NVARCHAR(MAX)) + CASE k.is_descending_key WHEN 1 THEN N' DESC' ELSE N'' END, N', ') WITHIN GROUP (ORDER BY k.key_ordinal)
+                        FROM sys.index_columns AS k JOIN sys.columns AS kc ON kc.object_id = k.object_id AND kc.column_id = k.column_id
+                        WHERE k.object_id = i.object_id AND k.index_id = i.index_id AND k.key_ordinal > 0) + N')'
+             + ISNULL(N' INCLUDE (' + (SELECT STRING_AGG(CAST(QUOTENAME(kc.name) AS NVARCHAR(MAX)), N', ') WITHIN GROUP (ORDER BY k.index_column_id)
+                        FROM sys.index_columns AS k JOIN sys.columns AS kc ON kc.object_id = k.object_id AND kc.column_id = k.column_id
+                        WHERE k.object_id = i.object_id AND k.index_id = i.index_id AND k.is_included_column = 1) + N')', N'')
+             + ISNULL(N' WHERE ' + i.filter_definition, N'') + {4} + N';'
+             + CASE i.is_disabled WHEN 1 THEN N'ALTER INDEX ' + QUOTENAME(i.name) + N' ON ' + @table{0} + N' DISABLE;' ELSE N'' END AS creating
+      FROM sys.indexes AS i JOIN sys.index_columns AS ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+      JOIN sys.columns AS c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+      WHERE i.object_id = OBJECT_ID(@table{0}) AND i.type IN (1, 2) AND i.is_primary_key = 0 AND c.name = @column{0}{3}) AS x;
+EXEC sp_executesql @drop{0};
+{5}{6})",
+            number,
+            StringLiteral(FormatTableName(schemaName, tableName)),
+            StringLiteral(columnName),
+            lengthens.empty() ? std::string {} : std::format(" AND NOT ({})", lengthens),
+            IndexOptionsExpression,
+            statement,
+            // An index with a filter is only created with ANSI_WARNINGS, which the setting inside of the batch gives it.
+            restores ? std::format("\nSET @create{0} = N'SET ANSI_WARNINGS ON;' + @create{0};\nEXEC sp_executesql @create{0};",
+                                   number)
+                     : std::string {});
+    }
+
+  public:
     // NOLINTNEXTLINE(readability-function-cognitive-complexity)
     [[nodiscard]] StringList AlterTable(std::string_view schemaName,
                                         std::string_view tableName,
@@ -778,12 +959,18 @@ EXEC sp_executesql @sql;)",
                                            ColumnType(actualCommand.columnType),
                                            actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL");
                     },
-                    [schemaName, tableName, this](AlterColumn const& actualCommand) -> std::string {
-                        return std::format("ALTER TABLE {} ALTER COLUMN {} {} {};",
-                                           FormatTableName(schemaName, tableName),
-                                           QuoteIdentifier(actualCommand.columnName),
-                                           ColumnType(actualCommand.columnType),
-                                           actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL");
+                    [schemaName, tableName, currentCommand, this](AlterColumn const& actualCommand) -> std::string {
+                        return WithoutColumnDependents(
+                            schemaName,
+                            tableName,
+                            actualCommand.columnName,
+                            std::format("ALTER TABLE {} ALTER COLUMN {} {} {};",
+                                        FormatTableName(schemaName, tableName),
+                                        QuoteIdentifier(actualCommand.columnName),
+                                        ColumnType(actualCommand.columnType),
+                                        actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL"),
+                            &actualCommand.columnType,
+                            currentCommand);
                     },
                     [schemaName, tableName](RenameColumn const& actualCommand) -> std::string {
                         // SQL Server has no `ALTER TABLE ... RENAME COLUMN`; `sp_rename` takes a
@@ -794,10 +981,15 @@ EXEC sp_executesql @sql;)",
                                            DoubleQuoteCharacter(objectName, '\''),
                                            DoubleQuoteCharacter(actualCommand.newColumnName, '\''));
                     },
-                    [schemaName, tableName](DropColumn const& actualCommand) -> std::string {
-                        return std::format("ALTER TABLE {} DROP COLUMN {};",
-                                           FormatTableName(schemaName, tableName),
-                                           QuoteIdentifier(actualCommand.columnName));
+                    [schemaName, tableName, currentCommand, this](DropColumn const& actualCommand) -> std::string {
+                        return WithoutColumnDependents(schemaName,
+                                                       tableName,
+                                                       actualCommand.columnName,
+                                                       std::format("ALTER TABLE {} DROP COLUMN {};",
+                                                                   FormatTableName(schemaName, tableName),
+                                                                   QuoteIdentifier(actualCommand.columnName)),
+                                                       nullptr,
+                                                       currentCommand);
                     },
                     [schemaName, tableName](AddIndex const& actualCommand) -> std::string {
                         using namespace std::string_view_literals;
@@ -885,15 +1077,16 @@ ALTER TABLE {} ADD {} {} {};)",
                             ColumnType(actualCommand.columnType),
                             actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL");
                     },
-                    [schemaName, tableName, this](DropColumnIfExists const& actualCommand) -> std::string {
-                        // SQL Server uses conditional IF EXISTS
-                        return std::format(
-                            R"(IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID({}) AND name = {})
-ALTER TABLE {} DROP COLUMN {};)",
-                            StringLiteral(FormatTableName(schemaName, tableName)),
-                            StringLiteral(actualCommand.columnName),
-                            FormatTableName(schemaName, tableName),
-                            QuoteIdentifier(actualCommand.columnName));
+                    [schemaName, tableName, currentCommand, this](DropColumnIfExists const& actualCommand) -> std::string {
+                        // A column that does not exist has neither a default nor an index.
+                        return WithoutColumnDependents(schemaName,
+                                                       tableName,
+                                                       actualCommand.columnName,
+                                                       std::format("ALTER TABLE {} DROP COLUMN IF EXISTS {};",
+                                                                   FormatTableName(schemaName, tableName),
+                                                                   QuoteIdentifier(actualCommand.columnName)),
+                                                       nullptr,
+                                                       currentCommand);
                     },
                     [schemaName, tableName, this](DropIndexIfExists const& actualCommand) -> std::string {
                         auto const indexName =

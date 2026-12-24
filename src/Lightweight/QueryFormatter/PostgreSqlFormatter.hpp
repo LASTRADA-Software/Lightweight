@@ -490,11 +490,18 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                                            actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL");
                     },
                     [schemaName, tableName, this](AlterColumn const& actualCommand) -> std::string {
-                        return std::format("ALTER TABLE {0} ALTER COLUMN {1} TYPE {2}, ALTER COLUMN {1} {3} NOT NULL;",
+                        // Any value converts to text by itself, and is refused when it is too long; an explicit cast
+                        // would cut it. Every other conversion has to be named.
+                        auto const column = QuoteIdentifier(actualCommand.columnName);
+                        auto const type = ColumnType(actualCommand.columnType);
+                        return std::format("ALTER TABLE {0} ALTER COLUMN {1} TYPE {2}{4}, ALTER COLUMN {1} {3} NOT NULL;",
                                            FormatTableName(schemaName, tableName),
-                                           QuoteIdentifier(actualCommand.columnName),
-                                           ColumnType(actualCommand.columnType),
-                                           actualCommand.nullable == SqlNullable::NotNull ? "SET" : "DROP");
+                                           column,
+                                           type,
+                                           actualCommand.nullable == SqlNullable::NotNull ? "SET" : "DROP",
+                                           IsCharacterType(actualCommand.columnType)
+                                               ? std::string {}
+                                               : std::format(" USING {}::{}", column, type));
                     },
                     [schemaName, tableName](RenameColumn const& actualCommand) -> std::string {
                         return std::format("ALTER TABLE {} RENAME COLUMN {} TO {};",

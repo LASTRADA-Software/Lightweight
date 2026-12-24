@@ -10,10 +10,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 
 namespace Lightweight
 {
@@ -526,6 +528,12 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @return @p name when it is short enough, otherwise its beginning followed by a hash of all of it.
     [[nodiscard]] static std::string ShortenConstraintName(std::string name);
 
+    /// @brief Shortens a name, keeping different names different.
+    /// @param name The name.
+    /// @param maxLength The most bytes the result has; at least 18.
+    /// @return @p name when it is short enough, otherwise its beginning followed by a hash of all of it.
+    [[nodiscard]] static std::string ShortenName(std::string name, std::size_t maxLength);
+
     /// @brief The clauses that name the actions of a foreign key, `" ON DELETE CASCADE"` and so on.
     /// @param onDelete What happens when the referenced row is deleted.
     /// @param onUpdate What happens when the referenced key is changed.
@@ -742,6 +750,27 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     [[nodiscard]] virtual StringList SqliteSettingsStatements(SqliteConnectionSettings const& settings) const
     {
         (void) settings;
+        return {};
+    }
+
+    /// @brief Whether an open cursor of one connection keeps other connections from writing.
+    ///
+    /// SQLite locks the whole database file: another connection's write waits until the reader has closed its cursor.
+    ///
+    /// @return Whether rows have to be read completely before anything that may write is called.
+    [[nodiscard]] virtual bool OpenCursorsBlockWriters() const noexcept
+    {
+        return false;
+    }
+
+    /// @brief Returns a query for the number of open transactions of the session.
+    ///
+    /// Asked after a statement failed inside a transaction, on a server that may then have rolled the whole
+    /// transaction back while the driver still believes it open.
+    ///
+    /// @return The query; empty for a server that never ends a transaction without telling the driver.
+    [[nodiscard]] virtual std::string_view OpenTransactionCountQuery() const noexcept
+    {
         return {};
     }
 
@@ -969,7 +998,8 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     }
 
     /// The name of the index AddIndex creates on @p column: `<table>_<column>_index`, prefixed with
-    /// `<schema>_` when a schema is given.
+    /// `<schema>_` when a schema is given. The part before `_index` is shortened as by @ref ShortenName when the name
+    /// is longer than @ref MaxConstraintNameLength: PostgreSQL cuts such a name, and two of them can end up equal.
     /// @param schema The schema, or empty.
     /// @param table The table.
     /// @param column The indexed column.
@@ -992,6 +1022,33 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @param brackets How the dialect reads a bracketed name (see BracketIdentifierQuoting()).
     /// @return The table name as it goes into the statement.
     static std::string FormatTableReference(std::string_view table, BracketIdentifiers brackets);
+
+    /// The most rows a statement can ask for or skip: every database takes a signed 64-bit number.
+    static constexpr std::size_t MaxRowCount = static_cast<std::size_t>((std::numeric_limits<std::int64_t>::max)());
+
+    /// @brief Limits a number of rows to what the databases accept.
+    /// @param count The number of rows.
+    /// @return @p count, or @ref MaxRowCount when it is greater.
+    [[nodiscard]] static constexpr std::size_t ClampRowCount(std::size_t count) noexcept
+    {
+        return count > MaxRowCount ? MaxRowCount : count;
+    }
+
+    /// @brief Counts the columns of a select list.
+    /// @param fields The select list as SQL text.
+    /// @return The number of columns, or nothing when a `*` stands for an unknown number of them.
+    [[nodiscard]] static std::optional<std::size_t> CountSelectedColumns(std::string_view fields) noexcept;
+
+    /// @brief Whether @p type is one for text.
+    /// @param type The column type.
+    /// @return True for CHAR, NCHAR, VARCHAR, NVARCHAR and TEXT.
+    [[nodiscard]] static constexpr bool IsCharacterType(SqlColumnTypeDefinition const& type) noexcept
+    {
+        using namespace SqlColumnTypeDefinitions;
+        return std::holds_alternative<Char>(type) || std::holds_alternative<NChar>(type)
+               || std::holds_alternative<Varchar>(type) || std::holds_alternative<NVarchar>(type)
+               || std::holds_alternative<Text>(type);
+    }
 
     /// Quotes @p name as a SQL Server identifier: between brackets, with every closing bracket it holds doubled.
     /// @param name The identifier.

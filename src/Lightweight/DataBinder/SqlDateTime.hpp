@@ -551,7 +551,9 @@ namespace detail
 template <>
 struct LIGHTWEIGHT_API SqlDataBinder<SqlDateTime>
 {
-    static constexpr auto ColumnType = SqlColumnTypeDefinitions::DateTime {};
+    /// Not SqlColumnTypeDefinitions::DateTime: SQL Server's `DATETIME` rounds to 1/300 second, so the value read from
+    /// such a column does not equal the one in it.
+    static constexpr auto ColumnType = SqlColumnTypeDefinitions::Timestamp {};
 
     /// The year of @p value if it cannot be written (see detail::IsWritableYear()).
     /// @param value The value to write.

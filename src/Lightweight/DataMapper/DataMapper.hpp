@@ -2784,7 +2784,7 @@ void DataMapper::UpdateModifiedFields(Record const& record)
         {
             if constexpr (FieldType::IsPrimaryKey)
             {
-                _stmt.BindInputParameter(i++, record.[:el:].Value(), FieldNameOf<el>);
+                _stmt.BindInputParameter(i++, record.[:el:].StoredKey(), FieldNameOf<el>);
             }
         }
     }
@@ -2799,14 +2799,18 @@ void DataMapper::UpdateModifiedFields(Record const& record)
         }
     });
 
-    // Bind the WHERE clause
+    // Bind the WHERE clause: the key the row has, which differs from the field's value when that was changed.
     EnumerateRecordMembers(record, [this, &i]<size_t I, typename FieldType>(FieldType const& field) {
         if constexpr (IsPrimaryKey<RecordMemberTypeOf<I, Record>>)
-            _stmt.BindInputParameter(i++, field.Value(), FieldNameAt<I, Record>);
+            _stmt.BindInputParameter(i++, field.StoredKey(), FieldNameAt<I, Record>);
     });
 #endif
 
-    [[maybe_unused]] auto cursor = _stmt.Execute();
+    auto const cursor = _stmt.Execute();
+    if (cursor.NumRowsAffected() == 0)
+        SqlLogger::GetLogger().OnWarning(
+            std::format("The update of a record of table {} matched no row: no row has its primary key.",
+                        RecordTableName<Record>));
 }
 
 template <std::ranges::range Records>
@@ -3802,10 +3806,14 @@ std::shared_ptr<ReferencedRecord> DataMapper::LoadHasOneThroughByPK(PKValue cons
 
     auto query = BuildHasOneThroughSelectQuery<ReferencedRecord, ThroughRecord, Record, OwnerSelector, ThroughSelector>();
 
-    if (auto link = QuerySingle<ReferencedRecord>(std::move(query), pkValue); link)
-        return std::make_shared<ReferencedRecord>(std::move(*link));
+    auto link = QuerySingle<ReferencedRecord>(std::move(query), pkValue);
+    if (!link)
+        return {};
 
-    return {};
+    // Configured where the record stays: its loaders are installed on the object the caller gets.
+    auto loaded = std::make_shared<ReferencedRecord>(std::move(*link));
+    ConfigureRelationAutoLoading(*loaded);
+    return loaded;
 }
 
 template <typename ReferencedRecord, typename ThroughRecord, typename Record, auto OwnerSelector, auto ReferencedSelector>
@@ -4095,6 +4103,15 @@ RelationResult<void> DataMapper::RunRelationStream(detail::RelationLoadSource& s
 template <typename Record, typename QueryText, typename Callable, typename... InputParameters>
 void DataMapper::StreamRecords(QueryText const& query, Callable const& each, InputParameters const&... inputParameters)
 {
+    // Where an open cursor keeps other connections from writing, a callback that updates a record it is given would
+    // wait for this very cursor. There every row is read before the first callback runs.
+    if (_connection.QueryFormatter().OpenCursorsBlockWriters())
+    {
+        for (auto& record: Query<Record>(query, inputParameters...))
+            each(record);
+        return;
+    }
+
     _stmt.Prepare(query);
     auto cursor = _stmt.Execute(inputParameters...);
 

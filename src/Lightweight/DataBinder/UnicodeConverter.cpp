@@ -94,6 +94,51 @@ std::u16string ToUtf16(std::string const& localeInputString)
 #endif
 }
 
+bool detail::IsValidUtf8(std::string_view text) noexcept
+{
+    // The bounds of the second byte of a sequence, which rule out overlong forms, surrogates and code points above
+    // U+10FFFF; every later byte is a plain continuation byte.
+    struct Sequence
+    {
+        unsigned char firstLead;
+        unsigned char lastLead;
+        unsigned char secondMin;
+        unsigned char secondMax;
+        std::size_t length;
+    };
+    static constexpr auto Sequences = std::array {
+        Sequence { .firstLead = 0x00, .lastLead = 0x7F, .secondMin = 0x00, .secondMax = 0x00, .length = 1 },
+        Sequence { .firstLead = 0xC2, .lastLead = 0xDF, .secondMin = 0x80, .secondMax = 0xBF, .length = 2 },
+        Sequence { .firstLead = 0xE0, .lastLead = 0xE0, .secondMin = 0xA0, .secondMax = 0xBF, .length = 3 },
+        Sequence { .firstLead = 0xE1, .lastLead = 0xEC, .secondMin = 0x80, .secondMax = 0xBF, .length = 3 },
+        Sequence { .firstLead = 0xED, .lastLead = 0xED, .secondMin = 0x80, .secondMax = 0x9F, .length = 3 },
+        Sequence { .firstLead = 0xEE, .lastLead = 0xEF, .secondMin = 0x80, .secondMax = 0xBF, .length = 3 },
+        Sequence { .firstLead = 0xF0, .lastLead = 0xF0, .secondMin = 0x90, .secondMax = 0xBF, .length = 4 },
+        Sequence { .firstLead = 0xF1, .lastLead = 0xF3, .secondMin = 0x80, .secondMax = 0xBF, .length = 4 },
+        Sequence { .firstLead = 0xF4, .lastLead = 0xF4, .secondMin = 0x80, .secondMax = 0x8F, .length = 4 },
+    };
+    while (!text.empty())
+    {
+        auto const lead = static_cast<unsigned char>(text.front());
+        auto const sequence = std::ranges::find_if(
+            Sequences, [lead](Sequence const& s) { return s.firstLead <= lead && lead <= s.lastLead; });
+        if (sequence == Sequences.end() || text.size() < sequence->length)
+            return false;
+        if (sequence->length > 1)
+        {
+            auto const second = static_cast<unsigned char>(text[1]);
+            if (second < sequence->secondMin || second > sequence->secondMax)
+                return false;
+        }
+        if (!std::ranges::all_of(text.substr((std::min) (sequence->length, std::size_t { 2 }),
+                                             sequence->length - (std::min) (sequence->length, std::size_t { 2 })),
+                                 [](char c) { return (static_cast<unsigned char>(c) & 0xC0) == 0x80; }))
+            return false;
+        text.remove_prefix(sequence->length);
+    }
+    return true;
+}
+
 std::string ToLocaleString(std::u16string_view u16InputString)
 {
 #if defined(_WIN32) || defined(_WIN64)
@@ -145,17 +190,9 @@ std::wstring ToStdWideString(std::string const& localeInputString)
                         static_cast<int>(wideString.size()));
     return wideString;
 #else
-    // Get the system locale.
-    std::wstring wideString;
-    wideString.reserve(localeInputString.size());
-
-    // Convert each character to wide character
-    for (char ch: localeInputString)
-    {
-        wideString.push_back(static_cast<wchar_t>(ch));
-    }
-
-    return wideString;
+    // Narrow text is UTF-8 here, as for ToUtf16(std::string const&).
+    return ToStdWideString(
+        std::u8string_view { reinterpret_cast<char8_t const*>(localeInputString.data()), localeInputString.size() });
 #endif
 }
 

@@ -818,6 +818,17 @@ class SqlConnection final
     /// Sets back the isolation level the connection had before SetTransactionIsolation(), if that changed it.
     void RestoreIsolation() noexcept;
 
+    /// Begins to watch a transaction: whether statements ran in it and whether the server ended it by itself.
+    void WatchTransaction() noexcept;
+
+    /// Takes note of a statement that was executed: from here on, a transaction has work to lose.
+    LIGHTWEIGHT_API void NoteExecutedStatement() noexcept;
+
+    /// Takes note of a statement that failed, and asks the server whether the transaction it ran in still exists,
+    /// where the server ends a transaction by itself (see SqlQueryFormatter::OpenTransactionCountQuery).
+    /// @param error The failure.
+    LIGHTWEIGHT_API void NoteFailedStatement(SqlErrorInfo const& error) noexcept;
+
     /// @return The tagged driver handle, for driver operations that take the driver struct by
     ///         non-const reference (used by SqlTransaction). Such an operation leaves its own diagnostics
     ///         on the handle, so a kept connect error (see LastError()) is dropped here.

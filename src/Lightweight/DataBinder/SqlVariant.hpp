@@ -14,6 +14,7 @@
 #include "SqlFixedString.hpp"
 #include "SqlGuid.hpp"
 #include "SqlNullValue.hpp"
+#include "SqlNumeric.hpp"
 #include "SqlText.hpp"
 #include "SqlTime.hpp"
 #include "StdString.hpp"
@@ -133,6 +134,16 @@ struct SqlVariant
     {
     }
 
+    /// @brief Construct a new SqlVariant from a SqlNumeric, holding its exact decimal value as @ref SqlDynamicNumeric.
+    ///
+    /// The few 19-digit values whose digits exceed a 64-bit integer are held as their decimal text.
+    /// @param other The number.
+    template <std::size_t Precision, std::size_t Scale>
+    LIGHTWEIGHT_FORCE_INLINE SqlVariant(SqlNumeric<Precision, Scale> const& other):
+        value { ExactNumeric(other) }
+    {
+    }
+
     /// @brief Constructor of a SqlVariant from a char array, whose text ends at the first NUL.
     template <std::size_t TextSize>
     constexpr LIGHTWEIGHT_FORCE_INLINE SqlVariant(char const (&text)[TextSize]):
@@ -204,6 +215,21 @@ struct SqlVariant
     {
         value = std::string_view(newValue->GetString(), newValue->GetLength());
         return *this;
+    }
+
+    /// @brief The alternative that holds a @ref SqlNumeric exactly.
+    /// @param number The number.
+    /// @return A @ref SqlDynamicNumeric, or the decimal text when its digits exceed 64 bits.
+    template <std::size_t Precision, std::size_t Scale>
+    [[nodiscard]] static InnerType ExactNumeric(SqlNumeric<Precision, Scale> const& number)
+    {
+        auto const unscaled = number.ToUnscaledValue();
+        auto const narrowed = static_cast<std::int64_t>(unscaled);
+        if (static_cast<Int128>(narrowed) != unscaled)
+            return number.ToString();
+        return SqlDynamicNumeric { .unscaledValue = narrowed,
+                                   .precision = static_cast<std::uint8_t>(Precision),
+                                   .scale = static_cast<std::uint8_t>(Scale) };
     }
 
     /// @brief Check if the value is NULL.

@@ -230,6 +230,7 @@ void SqlStatement::ProcessPostExecuteCallbacks()
     // Every execute of a prepared statement passes here (ExecuteDirect() and ExecuteBatchFetch() forget them in
     // DropOutputColumnBindings(), the next result set in ConsumePendingResults()): its result set is described anew.
     m_data->ForgetResultSetColumns();
+    m_connection->NoteExecutedStatement();
     for (auto& cb: m_data->postExecuteCallbacks)
         cb();
     m_data->postExecuteCallbacks.clear();
@@ -880,7 +881,12 @@ bool SqlStatement::RetryStalePreparedStatement(SqlResult result)
     // left none on the handle; reading the handle regardless would match no stale-plan state and
     // return before re-preparing, defeating the seam. See EffectiveError().
     auto const errorInfo = executeOutcome.EffectiveError([this] { return LastError(); });
-    if (!std::ranges::contains(StalePreparedStatementStates, std::string_view { errorInfo.sqlState }))
+    // The SQLite ODBC driver steps the old statement, whose schema SQLite then compiles anew, and gives up when a
+    // `SELECT *` has another number of columns than at its prepare. It has no SQLSTATE of its own for that.
+    auto const isBrokenResultSet =
+        errorInfo.sqlState == "HY000" && std::string_view { errorInfo.message }.contains("broken result set");
+    if (!isBrokenResultSet
+        && !std::ranges::contains(StalePreparedStatementStates, std::string_view { errorInfo.sqlState }))
         return false;
 
     SqlLogger::GetLogger().OnWarning(std::format(
@@ -1024,6 +1030,7 @@ SqlResultCursor SqlStatement::ExecuteDirect(std::string_view const& queryText, s
     // produced no row changes. Treat it as success.
     if (rc != SqlResult::NoData)
         RequireSuccess(rc, location);
+    m_connection->NoteExecutedStatement();
     return SqlResultCursor { *this };
 }
 
@@ -1668,7 +1675,16 @@ void SqlStatement::RequireSuccess(SqlResult result, std::source_location sourceL
         m_data->inputParameterError.reset();
         throw SqlException(std::move(refusal), sourceLocation);
     }
-    Driver::RequireSuccess(m_handle, result, sourceLocation);
+    try
+    {
+        Driver::RequireSuccess(m_handle, result, sourceLocation);
+    }
+    catch (SqlException const& error)
+    {
+        if (m_connection)
+            m_connection->NoteFailedStatement(error.info());
+        throw;
+    }
 }
 
 void SqlStatement::ReportInputParameterError(SqlErrorInfo const& error) noexcept

@@ -755,6 +755,54 @@ void SqlConnection::RestoreIsolation() noexcept
         std::ignore = Driver::SetIsolation(MutableDriverHandle(), *isolation);
 }
 
+void SqlConnection::WatchTransaction() noexcept
+{
+    if (!m_data)
+        return;
+    m_data->transactionHasWork = false;
+    m_data->transactionLostBy.reset();
+}
+
+void SqlConnection::NoteExecutedStatement() noexcept
+{
+    if (m_data)
+        m_data->transactionHasWork = true;
+}
+
+void SqlConnection::NoteFailedStatement(SqlErrorInfo const& error) noexcept
+{
+    if (!m_data || !m_data->transactionHasWork || m_data->transactionLostBy)
+        return;
+    // Not QueryFormatter(): a server type without a formatter (MySQL, an unrecognised one) has none.
+    auto const* const formatter = SqlQueryFormatter::Get(m_serverType);
+    auto const query = formatter ? formatter->OpenTransactionCountQuery() : std::string_view {};
+    if (query.empty() || !TransactionActive())
+        return;
+
+    try
+    {
+        // The victim of a deadlock has lost its transaction, whatever can be asked of the connection.
+        auto lost = error.sqlState == "40001";
+        if (!lost)
+        {
+            // Not while asking: a failure of this query is no reason to ask again.
+            m_data->transactionHasWork = false;
+            lost = SqlStatement { *this }.ExecuteDirectScalar<int>(query) == 0;
+        }
+        if (lost)
+            m_data->transactionLostBy = error;
+    }
+    catch (std::exception const& failure)
+    {
+        // Another open result set keeps the connection busy, or the connection is gone.
+        detail::ReportToLogger([&](SqlLogger& logger) {
+            logger.OnWarning(
+                std::format("Whether the transaction survived an error could not be determined: {}", failure.what()));
+        });
+    }
+    m_data->transactionHasWork = true;
+}
+
 bool SqlConnection::TransactionsAllowed() const noexcept
 {
     return Driver::TransactionsAllowed(m_handle);
