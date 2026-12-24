@@ -486,7 +486,7 @@ $(document).ready(function(){initNavTree('d0/dc4/Int128_8hpp_source.html','../..
 <div class="line"><a id="l00386" name="l00386"></a><span class="lineno">  386</span>        <span class="keywordflow">if</span> (exponent == 0)</div>
 <div class="line"><a id="l00387" name="l00387"></a><span class="lineno">  387</span>            <span class="keywordflow">return</span> value;</div>
 <div class="line"><a id="l00388" name="l00388"></a><span class="lineno">  388</span> </div>
-<div class="line"><a id="l00389" name="l00389"></a><span class="lineno">  389</span>        <span class="keyword">auto</span> <span class="keyword">const</span> negative = value &lt; <a class="code hl_enumvalue" href="../../d9/d91/Sqlite3_2Statement_8hpp.html#a07954939925c04aca78ff51d90df94deaa0faef0851b4294c06f2b94bb1cb2044">Integer</a> { 0 };</div>
+<div class="line"><a id="l00389" name="l00389"></a><span class="lineno">  389</span>        <span class="keyword">auto</span> <span class="keyword">const</span> negative = value &lt; <a class="code hl_enumvalue" href="../../d9/d91/Sqlite3_2Statement_8hpp.html#a07954939925c04aca78ff51d90df94deaa0faef0851b4294c06f2b94bb1cb2044">Integer</a> {};</div>
 <div class="line"><a id="l00390" name="l00390"></a><span class="lineno">  390</span>        <span class="keyword">auto</span> magnitude = negative ? -value : value;</div>
 <div class="line"><a id="l00391" name="l00391"></a><span class="lineno">  391</span>        <span class="keyword">auto</span> droppedDigit = 0;</div>
 <div class="line"><a id="l00392" name="l00392"></a><span class="lineno">  392</span>        <span class="keywordflow">for</span> (; exponent &lt; 0; ++exponent)</div>
