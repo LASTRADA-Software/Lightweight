@@ -20,6 +20,12 @@ namespace Lightweight::Tools
 /// @return True when the command may write.
 [[nodiscard]] bool CommandWritesToDatabase(std::string_view command, bool dryRun) noexcept;
 
+/// Whether `dbtool <command>` changes something and has no preview, so that `--dry-run` must be refused: ignoring it
+/// would do what the user asked not to do.
+/// @param command The command name, e.g. "rollback".
+/// @return True when the command cannot honour `--dry-run`.
+[[nodiscard]] bool CommandRefusesDryRun(std::string_view command) noexcept;
+
 /// Whether `dbtool <command>` loads migration plugins, and so runs their post-init hooks.
 /// @param command A command that connects to a database, e.g. "status".
 /// @return False for `backup`, `restore` and `exec`, which work without the migration manager.

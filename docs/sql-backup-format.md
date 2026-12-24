@@ -63,11 +63,14 @@ Each object in the `schema` array represents a table:
 | Field | Type | Description |
 | --- | --- | --- |
 | `name` | String | The table name. |
+| `failed` | Boolean | (Optional) Present and `true` when the backup could not read all rows of the table, so its data is not whole. A restore refuses such a table and reports it as failed, unless `RestoreSettings::restoreFailedTables` (`dbtool restore --restore-failed-tables`) asks for what is there. |
+| `source_schema` | String | (Single-schema archives only, optional) The schema the table was read from. A table filter may name it; the restore target does not depend on it. |
 | `schema` | String | (Multi-schema archives only) The schema the table belongs to. |
 | `rows` | Integer | Total number of rows in the table at the time of backup. |
 | `columns` | Array | List of column definitions. |
 | `foreign_keys` | Array | List of foreign key constraints. |
 | `primary_keys` | Array | List of column names that form the primary key. |
+| `indexes` | Array | List of indexes, see [section 2.5](#25-index-definition). |
 
 ### 2.3 Column Definition
 
@@ -78,11 +81,14 @@ Each object in the `schema` array represents a table:
 | `is_primary_key` | Boolean | `true` if this column is part of the primary key. |
 | `is_nullable` | Boolean | `true` if the column allows NULL values. |
 | `is_auto_increment` | Boolean | `true` if the column is auto-incrementing. |
-| `is_unique` | Boolean | `true` if the column has a unique constraint. |
+| `is_unique` | Boolean | `true` if the column has a unique constraint. A filtered index, or one that holds an expression, does not make its column unique. |
+| `identity` | Object | (Optional) How an identity column counts: `start`, `increment`, and `always` (`true` for PostgreSQL's `GENERATED ALWAYS`). Written for SQL Server and for PostgreSQL's `GENERATED ... AS IDENTITY`. A SQL Server identity column outside the primary key keeps its `IDENTITY` too. |
+| `fraction_digits` | Integer | (Optional) The digits of a second a `timestamp` holds. Missing means the declared default of the target. |
+| `time_zone` | Boolean | (Optional) Present and `true` on a `timestamp` column that holds a UTC offset (PostgreSQL `TIMESTAMPTZ`, SQL Server `DATETIMEOFFSET`). |
 | `default_value` | String | (Optional) The default value as SQL text, as the source database's catalog reports it. Restore applies it only in the forms of section 2.3.1; see there for what happens to any other. |
 | `size` | Integer | (Optional) Size for `varchar`, `binary`, etc. |
 | `legacyLob` | Boolean | (Optional) Present and `true` on a `varchar`, `nvarchar` or `varbinary` column that is `TEXT`, `NTEXT` or `IMAGE` on the SQL Server it was backed up from, so that restoring onto SQL Server recreates that type. Other databases ignore it. Missing means `false`. |
-| `precision` | Integer | (Optional) Precision for `decimal`. |
+| `precision` | Integer | (Optional) Precision for `decimal`. `0` is a PostgreSQL `NUMERIC` declared without a precision, which keeps every digit. |
 | `scale` | Integer | (Optional) Scale for `decimal`. |
 
 #### 2.3.1 Column Defaults on Restore
@@ -173,6 +179,19 @@ Each object in the `foreign_keys` array represents a foreign key constraint:
 | `referenced_table` | String | The name of the referenced (parent) table. |
 | `referenced_schema` | String | (Multi-schema archives only) The schema of the referenced table, which may differ from the table's own. |
 | `referenced_columns` | Array | List of column names in the referenced table. |
+| `on_delete`, `on_update` | String | The referential actions, such as `CASCADE` or `SET NULL`. Missing means `NO ACTION`. |
+
+### 2.5 Index Definition
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `name` | String | The name of the index. A restore into a database whose index names are unique per schema (PostgreSQL, SQLite) adds the table name to a name that is used twice. |
+| `columns` | Array | List of column names, in index order. |
+| `is_unique` | Boolean | `true` for a unique index. |
+| `descending_columns` | Array | (Optional) Those of `columns` that are sorted in descending order. |
+
+The format cannot hold filtered indexes, indexes on expressions and generated columns. The backup leaves
+their definition out and warns about each.
 
 ## 3. Data Chunk Format (`.msgpack`)
 

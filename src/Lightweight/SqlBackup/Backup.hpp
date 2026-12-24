@@ -80,6 +80,16 @@ std::string BuildSelectQueryWithOffset(SqlQueryFormatter const& formatter,
                                                                                        SqlSchema::Table const& table,
                                                                                        std::string const& pkColumn);
 
+/// Tells whether a row of @p table has no value in its primary key, which SQLite allows for every key but an
+/// `INTEGER PRIMARY KEY`.
+/// @param stmt The statement to execute the query on.
+/// @param table The table to inspect.
+/// @param pkColumn The single primary-key column.
+/// @return Whether there is such a row.
+[[nodiscard]] LIGHTWEIGHT_API bool HasNullKey(SqlStatement& stmt,
+                                              SqlSchema::Table const& table,
+                                              std::string const& pkColumn);
+
 /// Deletes stale window sub-chunk entries [firstStale, end) of a table's window
 /// @p windowIndex from the worker's chunk archive (and their checksums). Used after a per-window
 /// retry produced fewer sub-chunks than an earlier attempt (live data drift), so restore never

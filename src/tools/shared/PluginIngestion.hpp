@@ -39,6 +39,11 @@ struct LoadedPlugin
     /// inspected by the orchestration — its only job is RAII.
     std::shared_ptr<void> handle;
 
+    /// The operating system's handle of the shared library. Two files that are the same library (a link to
+    /// a plugin) get the same one, which is how the orchestration notices that a plugin is loaded twice.
+    /// Null when the loader has none; the address in `handle` is compared then.
+    void const* nativeHandle { nullptr };
+
     /// Pointer to the plugin's local `MigrationManager` (each plugin
     /// shared library has its own static instance, so two plugins yield
     /// two distinct pointers). Borrowed; lifetime is bound to `handle`.

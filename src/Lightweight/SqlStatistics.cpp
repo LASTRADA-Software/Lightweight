@@ -81,6 +81,9 @@ std::uint64_t SqlLatencyHistogram::PercentileMicroseconds(double percentile) con
         cumulative += buckets[bucket];
         if (cumulative >= rank)
         {
+            // The last bucket is open: it holds every longer sample as well.
+            if (bucket + 1 == BucketCount)
+                return maxMicroseconds;
             // Bucket i spans [2^(i-1), 2^i), so its largest representable value is 2^i - 1
             // (bucket 0 holds only 0). Reporting the bucket's upper bound is what makes this an
             // over-estimate bounded by a factor of two.

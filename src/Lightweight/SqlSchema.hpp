@@ -223,11 +223,19 @@ namespace SqlSchema
     {
         ColumnIdentifierSequence foreignKey;
         ColumnIdentifierSequence primaryKey;
+        /// What happens when the referenced row is deleted.
+        SqlForeignKeyAction onDelete { SqlForeignKeyAction::NoAction };
+        /// What happens when the referenced key is changed.
+        SqlForeignKeyAction onUpdate { SqlForeignKeyAction::NoAction };
+        /// The name of the constraint; empty where the catalog does not tell it (SQLite).
+        std::string name {};
     };
 
+    /// Orders by the two column lists, then by the actions and the name.
     inline bool operator<(ForeignKeyConstraint const& a, ForeignKeyConstraint const& b) noexcept
     {
-        return std::tie(a.foreignKey, a.primaryKey) < std::tie(b.foreignKey, b.primaryKey);
+        return std::tie(a.foreignKey, a.primaryKey, a.onDelete, a.onUpdate, a.name)
+               < std::tie(b.foreignKey, b.primaryKey, b.onDelete, b.onUpdate, b.name);
     }
 
     /// Represents an index definition on a table.
@@ -241,6 +249,14 @@ namespace SqlSchema
 
         /// Whether the index enforces uniqueness.
         bool isUnique = false;
+
+        /// Those of @ref columns the index holds in descending order.
+        std::vector<std::string> descendingColumns {};
+
+        /// Whether the index covers some of the rows only (it has a filter), or holds an expression that @ref columns
+        /// leaves out. Such an index cannot be created again from this description, and a unique one does not make its
+        /// columns unique.
+        bool isPartial = false;
     };
 
     using KeyPair = std::pair<FullyQualifiedTableName /*fk table*/, FullyQualifiedTableName /*pk table*/>;
@@ -278,6 +294,8 @@ namespace SqlSchema
         std::optional<ForeignKeyConstraint> foreignKeyConstraint {};
         /// The default value of the column.
         std::string defaultValue = {};
+        /// How the column counts itself up, where the catalog tells it (SQL Server and PostgreSQL identity columns).
+        std::optional<SqlIdentityDefinition> identity {};
     };
 
     /// Callback interface for handling events while reading a database schema.
@@ -313,6 +331,12 @@ namespace SqlSchema
         virtual void OnExternalForeignKey(ForeignKeyConstraint const& foreignKeyConstraint) = 0;
         /// Called when the indexes of a table are read.
         virtual void OnIndexes(std::vector<IndexDefinition> const& indexes) = 0;
+        /// Called for something the table has that the other events cannot describe (see Table::undescribed).
+        /// @param description What it is, as a sentence.
+        virtual void OnUndescribed(std::string const& description)
+        {
+            (void) description;
+        }
         /// Called when a table's schema reading is complete.
         virtual void OnTableEnd() = 0;
     };
@@ -361,6 +385,10 @@ namespace SqlSchema
 
         /// The indexes on the table (excluding primary key index).
         std::vector<IndexDefinition> indexes {};
+
+        /// What the table has that this description cannot hold, one sentence each, such as a computed column or a type
+        /// that is described as another one. A table created from the description lacks it.
+        std::vector<std::string> undescribed {};
     };
 
     /// A list of tables.

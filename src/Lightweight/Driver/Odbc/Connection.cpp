@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "../../AsciiCase.hpp"
 #include "../../DataBinder/UnicodeConverter.hpp"
 #include "../../SqlLogger.hpp"
 #include "../../TracyProfiler.hpp"
@@ -352,7 +353,15 @@ std::expected<void, SqlErrorInfo> Close(Connection& connection, CloseDiagnostic 
 {
     ::Lightweight::detail::UnregisterAnsiOnlyHandle(connection.dbc);
     auto closed = std::expected<void, SqlErrorInfo> {};
-    if (!SQL_SUCCEEDED(SQLDisconnect(connection.dbc)) && diagnostic == CloseDiagnostic::Read)
+    auto disconnected = SQLDisconnect(connection.dbc);
+    if (!SQL_SUCCEEDED(disconnected))
+    {
+        // An open transaction makes the driver refuse (25000), and the handles could not be freed either: the
+        // session would live on, with its locks, until the process ends.
+        SQLEndTran(SQL_HANDLE_DBC, connection.dbc, SQL_ROLLBACK);
+        disconnected = SQLDisconnect(connection.dbc);
+    }
+    if (!SQL_SUCCEEDED(disconnected) && diagnostic == CloseDiagnostic::Read)
         closed = std::unexpected(LastError(connection)); // read before the handle that holds it is freed
     SQLFreeHandle(SQL_HANDLE_DBC, connection.dbc);
     SQLFreeHandle(SQL_HANDLE_ENV, connection.env);
@@ -369,9 +378,7 @@ std::string DriverNameOf(Connection const& connection, SqlConnectionString const
     if (dataSource == attributes.end() || connection.env == SQL_NULL_HENV)
         return {};
     auto const sameName = [&](std::string_view name) {
-        return std::ranges::equal(name, dataSource->second, [](char a, char b) {
-            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-        });
+        return Lightweight::detail::EqualsIgnoreAsciiCase(name, dataSource->second);
     };
     auto name = std::array<SQLCHAR, SQL_MAX_DSN_LENGTH + 1> {};
     auto description = std::array<SQLCHAR, 256> {};
@@ -531,6 +538,23 @@ SqlResult SetIsolation(Connection& connection, SqlIsolationMode mode) noexcept
 {
     auto const value = static_cast<SQLULEN>(mode);
     return ToResult(SQLSetConnectAttr(connection.dbc, SQL_ATTR_TXN_ISOLATION, detail::OdbcIntAttr(value), SQL_IS_UINTEGER));
+}
+
+std::optional<SqlIsolationMode> Isolation(Connection const& connection) noexcept
+{
+    SQLUINTEGER value = 0;
+    if (!SQL_SUCCEEDED(SQLGetConnectAttr(connection.dbc, SQL_ATTR_TXN_ISOLATION, &value, SQL_IS_UINTEGER, nullptr)))
+        return std::nullopt;
+    switch (value)
+    {
+        case SQL_TXN_READ_UNCOMMITTED:
+        case SQL_TXN_READ_COMMITTED:
+        case SQL_TXN_REPEATABLE_READ:
+        case SQL_TXN_SERIALIZABLE:
+            return static_cast<SqlIsolationMode>(value);
+        default:
+            return std::nullopt;
+    }
 }
 
 bool RollbackOpenTransaction(Connection& connection) noexcept

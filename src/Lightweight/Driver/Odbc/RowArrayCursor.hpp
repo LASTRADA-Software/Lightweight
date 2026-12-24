@@ -39,6 +39,16 @@ class RowArrayCursorUnsupported: public std::runtime_error
     using std::runtime_error::runtime_error;
 };
 
+/// @brief Thrown by RowArrayCursor when a text is longer than the column was reported to be, so that the buffer bound for
+/// it holds only a part.
+///
+/// Like RowArrayCursorUnsupported no database error: the same query read row by row returns the whole text.
+class RowArrayCursorTruncated: public std::runtime_error
+{
+  public:
+    using std::runtime_error::runtime_error;
+};
+
 /// @brief A cursor that fetches result rows in bulk (ODBC row-array binding) for fast column reads.
 ///
 /// Created via @c SqlStatement::ExecuteBatchFetch. Instead of issuing one SQLGetData per cell,

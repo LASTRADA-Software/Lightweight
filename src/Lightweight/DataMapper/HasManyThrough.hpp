@@ -225,6 +225,19 @@ class HasManyThrough
         std::function<RelationResult<ReferencedRecordList>()> all;
         /// Streams the records to a callback.
         std::function<RelationResult<void>(std::function<void(ReferencedRecord const&)>)> each;
+
+        /// Loaders carry no comparable state of their own, so any two are considered equivalent.
+        std::weak_ordering operator<=>(Loader const& /*other*/) const noexcept
+        {
+            return std::weak_ordering::equivalent;
+        }
+
+        /// Loaders carry no comparable state of their own, so any two compare equal. Without this operator
+        /// the defaulted comparison of the enclosing class is deleted.
+        bool operator==(Loader const& /*other*/) const noexcept
+        {
+            return true;
+        }
     };
 
     /// Used internally to configure on-demand loading of the records.

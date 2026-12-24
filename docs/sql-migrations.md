@@ -316,6 +316,14 @@ plan.CreateIndex("idx_users_email", "users", {"email"});
 plan.CreateUniqueIndex("idx_users_phone", "users", {"phone"});
 ```
 
+Dropping or altering a column, a foreign key or an index finds it by its columns in the catalog, so it also
+works for one whose name was chosen by the database or that was created before a rename.
+
+On SQLite, several of these steps rebuild the table. The rebuild keeps triggers, views, indexes, `CHECK`
+constraints and the counter of an `AUTOINCREMENT` key. While migrations run, SQLite does not enforce foreign
+keys; before a migration commits, the library checks them, and a migration that would leave a new row without
+its parent fails and is rolled back.
+
 Composite indexes:
 
 ```cpp
@@ -382,10 +390,11 @@ plan.RawSql("ALTER TABLE users ADD CONSTRAINT check_age CHECK (age >= 0)");
 | `NVarchar(n)` | NVARCHAR(n) | Variable-length Unicode string |
 | `Text()` | TEXT | Large text |
 | `DateTime()` | DATETIME/TIMESTAMP | Date and time |
+| `Timestamp { .fractionDigits, .withTimeZone }` | DATETIME2/DATETIMEOFFSET, TIMESTAMP/TIMESTAMPTZ | Date and time with the given digits of a second, optionally with a UTC offset |
 | `Date()` | DATE | Date only |
 | `Time()` | TIME | Time only |
 | `Guid()` | UNIQUEIDENTIFIER/UUID | UUID/GUID |
-| `Decimal(p, s)` | DECIMAL(p, s) | Fixed-point number |
+| `Decimal(p, s)` | DECIMAL(p, s) | Fixed-point number; a precision of 0 is PostgreSQL's `NUMERIC` without a limit |
 | `Binary(n)` | BINARY(n) | Fixed-length binary |
 | `VarBinary(n)` | VARBINARY(n) | Variable-length binary |
 
@@ -671,6 +680,10 @@ if (result.failedAt) {
     std::println("Failed at {}: {}", result.failedAt->value, result.errorMessage);
 }
 ```
+
+`RevertToMigration` takes a third, optional argument: a function that returns `true` when the rollback should
+stop. It is asked before each migration, and `result.stopped` tells that it did. A migration that is not
+applied is not reverted, and neither is one that another applied migration still depends on.
 
 ### Mark as Applied
 

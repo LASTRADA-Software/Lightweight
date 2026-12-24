@@ -568,8 +568,14 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.Where.IfThenWhere with SqlDate
         [&](SqlQueryBuilder& q) {
             return q.FromTable("Events").Select().Field("id").If(populated).ThenWhere("createdAt").All();
         },
-        QueryExpectations::All(R"SQL(SELECT "id" FROM "Events"
-                                     WHERE "createdAt" = '2026-05-18T12:30:45.000')SQL"));
+        QueryExpectations {
+            .sqlite = R"SQL(SELECT "id" FROM "Events"
+                                     WHERE "createdAt" = '2026-05-18 12:30:45.000')SQL",
+            .postgres = R"SQL(SELECT "id" FROM "Events"
+                                     WHERE "createdAt" = '2026-05-18T12:30:45.000')SQL",
+            .sqlServer = R"SQL(SELECT "id" FROM "Events"
+                                     WHERE "createdAt" = '2026-05-18T12:30:45.000')SQL",
+        });
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.Where.IfThenWhere SqlDateTime range with operators", "[SqlQueryBuilder]")
@@ -594,8 +600,14 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.Where.IfThenWhere SqlDateTime 
                 .ThenWhere("createdAt", "<")
                 .All();
         },
-        QueryExpectations::All(R"SQL(SELECT "id" FROM "Events"
-                                     WHERE "createdAt" >= '2026-01-01T00:00:00.000' AND "createdAt" < '2026-05-18T12:30:45.000')SQL"));
+        QueryExpectations {
+            .sqlite = R"SQL(SELECT "id" FROM "Events"
+                                     WHERE "createdAt" >= '2026-01-01 00:00:00.000' AND "createdAt" < '2026-05-18 12:30:45.000')SQL",
+            .postgres = R"SQL(SELECT "id" FROM "Events"
+                                     WHERE "createdAt" >= '2026-01-01T00:00:00.000' AND "createdAt" < '2026-05-18T12:30:45.000')SQL",
+            .sqlServer = R"SQL(SELECT "id" FROM "Events"
+                                     WHERE "createdAt" >= '2026-01-01T00:00:00.000' AND "createdAt" < '2026-05-18T12:30:45.000')SQL",
+        });
 
     // Only upper bound present: empty `since` is a no-op, only `<` filter is emitted
     CheckSqlQueryBuilder(
@@ -609,8 +621,14 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.Where.IfThenWhere SqlDateTime 
                 .ThenWhere("createdAt", "<")
                 .All();
         },
-        QueryExpectations::All(R"SQL(SELECT "id" FROM "Events"
-                                     WHERE "createdAt" < '2026-05-18T12:30:45.000')SQL"));
+        QueryExpectations {
+            .sqlite = R"SQL(SELECT "id" FROM "Events"
+                                     WHERE "createdAt" < '2026-05-18 12:30:45.000')SQL",
+            .postgres = R"SQL(SELECT "id" FROM "Events"
+                                     WHERE "createdAt" < '2026-05-18T12:30:45.000')SQL",
+            .sqlServer = R"SQL(SELECT "id" FROM "Events"
+                                     WHERE "createdAt" < '2026-05-18T12:30:45.000')SQL",
+        });
 
     // Both empty: no WHERE at all
     CheckSqlQueryBuilder(
@@ -1852,8 +1870,14 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.Update", "[SqlQueryBuilder]")
         [&](SqlQueryBuilder& q) {
             return q.FromTableAs("Other", "O").Update(&boundValues).Set("foo", 42).Set("bar", "baz").Where("id", 123);
         },
-        QueryExpectations::All(R"(UPDATE "Other" AS "O" SET "foo" = ?, "bar" = ?
-                                  WHERE "id" = ?)"),
+        QueryExpectations {
+            .sqlite = R"(UPDATE "Other" AS "O" SET "foo" = ?, "bar" = ?
+                                  WHERE "id" = ?)",
+            .postgres = R"(UPDATE "Other" AS "O" SET "foo" = ?, "bar" = ?
+                                  WHERE "id" = ?)",
+            .sqlServer = R"(UPDATE "O" SET "foo" = ?, "bar" = ? FROM "Other" AS "O"
+                                  WHERE "id" = ?)",
+        },
         [&]() {
             CHECK(boundValues.size() == 3);
             CHECK(std::get<int>(boundValues[0].value) == 42);
@@ -1894,8 +1918,14 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.Update with a null SqlVariant 
                 .Set("bar", SqlVariant { SqlNullValue })
                 .Where("id", 123);
         },
-        QueryExpectations::All(R"(UPDATE "Other" AS "O" SET "foo" = ?, "bar" = NULL
-                                  WHERE "id" = ?)"),
+        QueryExpectations {
+            .sqlite = R"(UPDATE "Other" AS "O" SET "foo" = ?, "bar" = NULL
+                                  WHERE "id" = ?)",
+            .postgres = R"(UPDATE "Other" AS "O" SET "foo" = ?, "bar" = NULL
+                                  WHERE "id" = ?)",
+            .sqlServer = R"(UPDATE "O" SET "foo" = ?, "bar" = NULL FROM "Other" AS "O"
+                                  WHERE "id" = ?)",
+        },
         [&]() {
             CHECK(boundValues.size() == 2);
             CHECK(std::get<int>(boundValues[0].value) == 42);
@@ -2694,7 +2724,7 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable AddForeignKeyColumn", "[SqlQueryBui
                     )sql",
             .sqlServer = R"sql(
                         ALTER TABLE "Table" ADD "other_id" INTEGER NOT NULL;
-                        IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Table_other_id') ALTER TABLE "Table" ADD CONSTRAINT "FK_Table_other_id" FOREIGN KEY ("other_id") REFERENCES "OtherTable"("id");
+                        IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Table_other_id' AND parent_object_id = OBJECT_ID(N'"Table"')) ALTER TABLE "Table" ADD CONSTRAINT "FK_Table_other_id" FOREIGN KEY ("other_id") REFERENCES "OtherTable"("id");
                     )sql",
         });
 }
@@ -2754,15 +2784,15 @@ TEST_CASE("Non-MSSQL StringLiteral has no N prefix", "[SqlQueryFormatter]")
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.Update.Set escapes string literals", "[SqlQueryBuilder]")
 {
-    // Without a bindings vector the value is inlined, so it must go through the formatter's
-    // StringLiteral() — same as SqlInsertQueryBuilder::Set does — rather than bare '...' quoting.
+    // Without a bindings vector the value is inlined, so it must go through the formatter's TextLiteral() rather
+    // than bare '...' quoting. SQL Server gets no N prefix for ASCII text, which would stop index seeks on VARCHAR.
     CheckSqlQueryBuilder([](SqlQueryBuilder& q) { return q.FromTable("T").Update().Set("name", "O'Brien").Where("id", 1); },
                          QueryExpectations {
                              .sqlite = R"sql(UPDATE "T" SET "name" = 'O''Brien'
                                              WHERE "id" = 1)sql",
                              .postgres = R"sql(UPDATE "T" SET "name" = 'O''Brien'
                                                WHERE "id" = 1)sql",
-                             .sqlServer = R"sql(UPDATE "T" SET "name" = N'O''Brien'
+                             .sqlServer = R"sql(UPDATE "T" SET "name" = 'O''Brien'
                                                 WHERE "id" = 1)sql",
                          });
 }
@@ -3068,9 +3098,10 @@ TEST_CASE_METHOD(SqlTestFixture, "AlterTable foreign keys and IfExists guards SQ
                 .postgres = R"sql(DO $$ BEGIN ALTER TABLE "Orders" ADD CONSTRAINT "FK_Orders_user_id" )sql"
                             R"sql(FOREIGN KEY ("user_id") REFERENCES "Users"("id"); )sql"
                             R"sql(EXCEPTION WHEN duplicate_object THEN NULL; END $$;)sql",
-                .sqlServer = R"sql(IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Orders_user_id') )sql"
-                             R"sql(ALTER TABLE "Orders" ADD CONSTRAINT "FK_Orders_user_id" )sql"
-                             R"sql(FOREIGN KEY ("user_id") REFERENCES "Users"("id");)sql",
+                .sqlServer =
+                    R"sql(IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Orders_user_id' AND parent_object_id = OBJECT_ID(N'"Orders"')) )sql"
+                    R"sql(ALTER TABLE "Orders" ADD CONSTRAINT "FK_Orders_user_id" )sql"
+                    R"sql(FOREIGN KEY ("user_id") REFERENCES "Users"("id");)sql",
             });
     }
 

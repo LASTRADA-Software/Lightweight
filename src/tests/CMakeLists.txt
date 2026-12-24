@@ -62,6 +62,7 @@ set(SOURCE_FILES
     CompositeKeyGapTests.cpp
     CompositeKeyOrderingTests.cpp
     CxxModelPrinterTests.cpp
+    CxxModelRegressionTests.cpp
     CxxModelRelationTests.cpp
     DataBinderTests.cpp
     NarrowTextCodePageTests.cpp
@@ -70,12 +71,14 @@ set(SOURCE_FILES
     PluginDiscoveryTests.cpp
     NoErrorDialogsTests.cpp
     PluginIngestionTests.cpp
+    RuntimeRegressionTests.cpp
     PluginUnloadTests.cpp
     ProfileAddTests.cpp
     ProfileFileEditorTests.cpp
     ProfilePasswordTests.cpp
     ProfileCipherTests.cpp
     ProfilesLibraryTests.cpp
+    ProfilesRegressionTests.cpp
     PreMigrateStepTests.cpp
     ProgressTaskTests.cpp
     UnicodeUpgradeProgressTests.cpp
@@ -83,6 +86,7 @@ set(SOURCE_FILES
     DataMapper/BatchTests.cpp
     DataMapper/CreateTests.cpp
     DataMapper/EagerLoadingTests.cpp
+    DataMapper/MapperRegressionTests.cpp
     DataMapper/MiscTests.cpp
     DataMapper/PoolHealthTests.cpp
     DataMapper/NamingTests.cpp
@@ -105,8 +109,10 @@ set(SOURCE_FILES
     LargeTestDatabase/DataGenerator.cpp
     LargeTestDatabase/LargeTestDatabaseTests.cpp
     LegacySqlServerDriverTests.cpp
+    MigrationRegressionTests.cpp
     MigrationTests.cpp
     MigrationReflectionTests.cpp
+    QueryBuilderRegressionTests.cpp
     QueryBuilderTests.cpp
     QueryFormatterTests.cpp
     SqlErrorDetectionTests.cpp
@@ -136,12 +142,14 @@ set(SOURCE_FILES
     SqlStatementBatchFetchTests.cpp
     SqlStatementPrefetchTests.cpp
     SqlStatementDbTests.cpp
+    StatementRegressionTests.cpp
     SqlStatementParameterLifetimeTests.cpp
     SqlTransactionTests.cpp
     ThreadSafeQueueTests.cpp
     SqlVariantAccessorTests.cpp
     SqlVariantDbTests.cpp
     SqlBackup/ArchivePathTests.cpp
+    SqlBackup/BackupRegressionTests.cpp
     SqlBackup/ArchiveVerificationTests.cpp
     SqlBackup/AttachmentsTests.cpp
     SqlBackup/AllColumnTypesTests.cpp
@@ -202,6 +210,7 @@ set(ODBC_ONLY_TEST_SOURCES
     BackupRecordingTests.cpp
     RestoreReportFormatTests.cpp
     SqlBackup/ArchivePathTests.cpp
+    SqlBackup/BackupRegressionTests.cpp
     SqlBackup/ArchiveVerificationTests.cpp
     SqlBackup/AttachmentsTests.cpp
     SqlBackup/AllColumnTypesTests.cpp
@@ -247,12 +256,14 @@ set(ODBC_ONLY_TEST_SOURCES
     ConfigProfileStoreTests.cpp
     PluginDiscoveryTests.cpp
     PluginIngestionTests.cpp
+    RuntimeRegressionTests.cpp
     PluginUnloadTests.cpp
     ProfileAddTests.cpp
     ProfileFileEditorTests.cpp
     ProfilePasswordTests.cpp
     ProfileCipherTests.cpp
     ProfilesLibraryTests.cpp
+    ProfilesRegressionTests.cpp
     SecretResolverTests.cpp
     SplitFileWriterTests.cpp
     dbtool/StandardProgressManagerTests.cpp

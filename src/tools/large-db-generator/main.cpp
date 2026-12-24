@@ -20,10 +20,15 @@
 #include <Lightweight/DataMapper/DataMapper.hpp>
 #include <Lightweight/SqlConnection.hpp>
 
+#include <charconv>
+#include <concepts>
 #include <cstdint>
 #include <cstdlib>
+#include <expected>
 #include <format>
+#include <optional>
 #include <print>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -75,37 +80,54 @@ void PrintUsage(char const* programName)
     std::println("  {} --seed 12345", programName);
 }
 
-CommandLineArgs ParseCommandLine(int argc, char* argv[])
+/// Parses a whole number, which must be all of @p text.
+/// @return The number, or nothing for any other text.
+template <std::unsigned_integral Number>
+std::optional<Number> ParseNumber(std::string_view text)
+{
+    auto number = Number {};
+    auto const* const begin = std::to_address(text.begin());
+    auto const* const end = begin + text.size();
+    auto const [parsedTo, error] = std::from_chars(begin, end, number);
+    return error == std::errc {} && parsedTo == end ? std::optional { number } : std::nullopt;
+}
+
+/// Parses the command line.
+/// @param arguments The arguments after the program's name.
+/// @return The options, or the message that describes what is wrong with them.
+std::expected<CommandLineArgs, std::string> ParseCommandLine(std::span<char const* const> arguments)
 {
     CommandLineArgs args;
 
-    for (int i = 1; i < argc; ++i)
+    while (!arguments.empty())
     {
-        std::string_view arg = argv[i];
+        auto const name = std::string_view { arguments.front() };
+        arguments = arguments.subspan(1);
 
-        if (arg == "--help" || arg == "-h")
+        if (name == "--help" || name == "-h")
         {
             args.showHelp = true;
             return args;
         }
-        else if (arg == "--connection-string" && i + 1 < argc)
+        if (name != "--connection-string" && name != "--size-mb" && name != "--seed")
+            return std::unexpected { std::format("Unknown argument: {}", name) };
+        if (arguments.empty())
+            return std::unexpected { std::format("{} requires an argument", name) };
+        auto const value = std::string_view { arguments.front() };
+        arguments = arguments.subspan(1);
+
+        if (name == "--connection-string")
         {
-            args.connectionString = argv[++i];
+            args.connectionString = value;
+            continue;
         }
-        else if (arg == "--size-mb" && i + 1 < argc)
-        {
-            args.targetSizeMB = static_cast<size_t>(std::stoul(argv[++i]));
-        }
-        else if (arg == "--seed" && i + 1 < argc)
-        {
-            args.seed = std::stoull(argv[++i]);
-        }
+        auto const number = ParseNumber<std::uint64_t>(value);
+        if (!number)
+            return std::unexpected { std::format("{} requires a whole number, not '{}'", name, value) };
+        if (name == "--size-mb")
+            args.targetSizeMB = static_cast<size_t>(*number);
         else
-        {
-            std::println(stderr, "Unknown argument: {}", arg);
-            args.showHelp = true;
-            return args;
-        }
+            args.seed = *number;
     }
 
     return args;
@@ -122,7 +144,14 @@ double CalculateScaleFactor(size_t targetSizeMB)
 
 int main(int argc, char* argv[])
 {
-    auto const args = ParseCommandLine(argc, argv);
+    auto const parsed = ParseCommandLine(std::span<char const* const> { argv, static_cast<size_t>(argc) }.subspan(1));
+    if (!parsed)
+    {
+        std::println(stderr, "{}", parsed.error());
+        std::println(stderr, "Run {} --help for the options.", argv[0]);
+        return EXIT_FAILURE;
+    }
+    auto const& args = *parsed;
 
     if (args.showHelp)
     {

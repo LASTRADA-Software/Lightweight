@@ -23,8 +23,8 @@ class SqlRetryClassifier;
 
 /// @brief SQL that reads a database's catalog, for a driver without catalog functions (Driver::HasCatalogFunctions).
 ///
-/// Each text is one statement; its parameters are bound as text; columns are read by position. The tables, statistics
-/// and foreign-key texts return the result-set layouts of ODBC's SQLTables, SQLStatistics and SQLForeignKeys, so that
+/// Each text is one statement; its parameters are bound as text; columns are read by position. The tables and
+/// foreign-key texts return the result-set layouts of ODBC's SQLTables and SQLForeignKeys, so that
 /// SqlSchema reads them with the readers of the ODBC path.
 ///
 /// Every text reads one schema: the one named, else @ref defaultSchema. Where SQL takes the schema as a value it is a
@@ -49,12 +49,6 @@ struct SqlCatalogQueries
     /// (text, empty for none), 3 not null (0/1), 4 default value (SQL text or NULL), 5 position in the primary key
     /// (0 for none). Two parameters: the table name and the schema.
     std::string_view columns;
-    /// The index columns of one table in SQLStatistics' layout (13 columns; 4 NON_UNIQUE, 6 INDEX_NAME, 7 TYPE = 3,
-    /// 8 ORDINAL_POSITION 1-based, 9 COLUMN_NAME, NULL for an expression). Two parameters: the table name and the
-    /// schema.
-    std::string_view statistics;
-    /// As @ref statistics, unique indexes only.
-    std::string_view uniqueStatistics;
     /// The foreign keys referencing one table, from every table, in SQLForeignKeys' layout (14 columns; 3 PKTABLE_NAME
     /// as the constraint spells it, 4 PKCOLUMN_NAME, 7 FKTABLE_NAME, 8 FKCOLUMN_NAME, 9 KEY_SEQ 1-based, 12 FK_NAME =
     /// the constraint's id within its table). Two parameters: the referenced table name, matched case-insensitively, and
@@ -182,6 +176,31 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// Converts a character value to a string literal.
     [[nodiscard]] virtual std::string StringLiteral(char value) const noexcept = 0;
 
+    /// Converts a text value to a literal for a condition or a value of the query builder.
+    ///
+    /// Reads the same as StringLiteral(), but a dialect may write text it need not mark as Unicode more plainly.
+    /// @param value The text, UTF-8.
+    /// @return The literal.
+    [[nodiscard]] virtual std::string TextLiteral(std::string_view value) const
+    {
+        return StringLiteral(value);
+    }
+
+    /// Converts a date to a literal that reads as the value a bound date is stored as.
+    /// @param value The date.
+    /// @return The literal.
+    [[nodiscard]] virtual std::string TemporalLiteral(SqlDate const& value) const;
+
+    /// Converts a time of day to a literal that reads as the value a bound time is stored as.
+    /// @param value The time.
+    /// @return The literal.
+    [[nodiscard]] virtual std::string TemporalLiteral(SqlTime const& value) const;
+
+    /// Converts a timestamp to a literal that reads as the value a bound timestamp is stored as.
+    /// @param value The timestamp.
+    /// @return The literal.
+    [[nodiscard]] virtual std::string TemporalLiteral(SqlDateTime const& value) const;
+
     /// Converts a binary value to a hex-encoded string literal.
     [[nodiscard]] virtual std::string BinaryLiteral(std::span<uint8_t const> data) const = 0;
 
@@ -203,6 +222,15 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// @return The properly quoted qualified table name (e.g., "schema"."table" or [schema].[table])
     [[nodiscard]] virtual std::string QualifiedTableName(std::string_view schema, std::string_view table) const = 0;
 
+    /// Quotes the name of a table as a statement refers to it: a name already quoted (see QualifiedTableName()) is
+    /// used as it is, any other is quoted as one identifier.
+    /// @param table The table name, plain or already quoted, or an alias.
+    /// @return The name as it goes into the statement, also in front of a column.
+    [[nodiscard]] std::string QuoteTableReference(std::string_view table) const
+    {
+        return FormatTableReference(table, BracketIdentifierQuoting());
+    }
+
     /// Constructs an SQL INSERT query.
     ///
     /// @param intoTable The table to insert into.
@@ -220,8 +248,26 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
                                              std::string_view fields,
                                              std::string_view values) const = 0;
 
-    /// Retrieves the last insert ID of the given table.
+    /// Constructs the query for the last generated ID, to be run on the connection of the insert.
+    ///
+    /// The databases remember the last ID per session, or per sequence, but not per statement. If a trigger
+    /// on the table inserts into another table with generated IDs, SQL Server answers with the ID of that
+    /// one. Use @ref InsertReturningKey to get the ID from the insert itself.
+    ///
+    /// @param tableName The table inserted into, or empty if it is unknown.
     [[nodiscard]] virtual std::string QueryLastInsertId(std::string_view tableName) const = 0;
+
+    /// Extends an INSERT statement so that its result set is the key that the database generated for the row.
+    ///
+    /// @param insertStatement The statement, inserting one row.
+    /// @param keyColumn The column whose value the database generates.
+    /// @return The statement to run instead; its first result has one row with one column. Empty where
+    ///         @ref QueryLastInsertId is exact already, so that a second query is as good.
+    [[nodiscard]] virtual std::string InsertReturningKey([[maybe_unused]] std::string_view insertStatement,
+                                                         [[maybe_unused]] std::string_view keyColumn) const
+    {
+        return {};
+    }
 
     /// Constructs an SQL SELECT query for all rows.
     ///
@@ -272,6 +318,21 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
                                                   std::string_view tableJoins,
                                                   std::string_view whereCondition,
                                                   std::string_view groupBy) const = 0;
+
+    /// Constructs an SQL SELECT query to count the distinct rows of a projection.
+    ///
+    /// The rows are counted over a sub-select, so the projected columns must have different names.
+    /// @param fields The projection whose distinct rows are counted.
+    /// @param fromTable The table to select from.
+    /// @param fromTableAlias The alias of the table, or empty.
+    /// @param tableJoins The joins.
+    /// @param whereCondition The WHERE clause.
+    /// @return The query; its result is one row with the count.
+    [[nodiscard]] virtual std::string SelectCountDistinct(std::string_view fields,
+                                                          std::string_view fromTable,
+                                                          std::string_view fromTableAlias,
+                                                          std::string_view tableJoins,
+                                                          std::string_view whereCondition) const;
 
     /// Constructs an SQL UPDATE query.
     [[nodiscard]] virtual std::string Update(std::string_view table,
@@ -441,6 +502,9 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     /// Consumers include the SQL Server, PostgreSQL and SQLite formatters —
     /// centralising the convention here keeps CREATE/ALTER emission in sync with
     /// DROP CONSTRAINT lookup (e.g. `SQLiteRebuildDropForeignKey`).
+    ///
+    /// A name longer than @ref MaxConstraintNameLength is cut and ends in a hash of the whole name: PostgreSQL
+    /// cuts identifiers to 63 bytes by itself, which gave different keys of a table with a long name the same one.
     template <typename Range>
     [[nodiscard]] static std::string BuildForeignKeyConstraintName(std::string_view tableName, Range const& columns)
     {
@@ -451,7 +515,146 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
             name.push_back('_');
             name.append(col);
         }
-        return name;
+        return ShortenConstraintName(std::move(name));
+    }
+
+    /// The longest constraint name every supported database keeps as it is, in bytes.
+    static constexpr std::size_t MaxConstraintNameLength = 63;
+
+    /// @brief Shortens a constraint name to @ref MaxConstraintNameLength, keeping different names different.
+    /// @param name The name.
+    /// @return @p name when it is short enough, otherwise its beginning followed by a hash of all of it.
+    [[nodiscard]] static std::string ShortenConstraintName(std::string name);
+
+    /// @brief The clauses that name the actions of a foreign key, `" ON DELETE CASCADE"` and so on.
+    /// @param onDelete What happens when the referenced row is deleted.
+    /// @param onUpdate What happens when the referenced key is changed.
+    /// @param supportsRestrict Whether the dialect has `RESTRICT`; without it, that action is left out.
+    /// @return The clauses, each with a space before it; empty when both are the default.
+    [[nodiscard]] static std::string ForeignKeyActionClauses(SqlForeignKeyAction onDelete,
+                                                             SqlForeignKeyAction onUpdate,
+                                                             bool supportsRestrict = true);
+
+    /// @brief Builds a query that lists the key columns of the indexes of a table, for the migration runner.
+    ///
+    /// One row per key column, ordered by index and position: the index name, the column name. Indexes that back
+    /// a primary key or a unique constraint are left out.
+    /// @param schema The schema of the table; empty for the default one.
+    /// @param table The table.
+    /// @return The query; empty when the dialect cannot answer it.
+    [[nodiscard]] virtual std::string IndexColumnsQuery([[maybe_unused]] std::string_view schema,
+                                                        [[maybe_unused]] std::string_view table) const
+    {
+        return {};
+    }
+
+    /// @brief Builds a query that lists the columns of the foreign keys of a table, for the migration runner.
+    ///
+    /// One row per column, ordered by key and position: the constraint name (a number where the dialect does not
+    /// report names), the column, the referenced table, the referenced column (NULL when the clause names none),
+    /// and 1 when the referenced table is in the schema of @p table, otherwise 0.
+    /// @param schema The schema of the table; empty for the default one.
+    /// @param table The table.
+    /// @return The query; empty when the dialect cannot answer it.
+    [[nodiscard]] virtual std::string ForeignKeyColumnsQuery([[maybe_unused]] std::string_view schema,
+                                                             [[maybe_unused]] std::string_view table) const
+    {
+        return {};
+    }
+
+    /// @brief Builds a query that counts what already has a name that a new constraint of a table wants.
+    /// @param schema The schema of the table; empty for the default one.
+    /// @param table The table.
+    /// @param name The constraint name.
+    /// @return The query; empty when constraint names need not be unique.
+    [[nodiscard]] virtual std::string ConstraintNameUseQuery(std::string_view schema,
+                                                             std::string_view table,
+                                                             std::string_view name) const = 0;
+
+    /// @brief SQL expression for the schema that an unqualified table name refers to in this session.
+    /// @param table The table.
+    /// @return The expression; empty when the dialect has no schemas.
+    [[nodiscard]] virtual std::string SchemaOfTableExpression([[maybe_unused]] std::string_view table) const
+    {
+        return {};
+    }
+
+    /// @brief Builds a query that lists the key columns of every index of a table, for SqlSchema.
+    ///
+    /// One row per key column, ordered by index name and position: 1 the index name, 2 whether it is unique (0/1),
+    /// 3 the column (NULL for an expression), 4 whether the column is in descending order (0/1), 5 whether the index has
+    /// a filter (0/1). The index of the primary key and those of unique constraints are listed too.
+    /// @param schema The schema of the table; empty for the default one.
+    /// @param table The table.
+    /// @return The query; empty when SqlSchema reads the indexes of this dialect otherwise.
+    [[nodiscard]] virtual std::string IndexDefinitionsQuery([[maybe_unused]] std::string_view schema,
+                                                            [[maybe_unused]] std::string_view table) const
+    {
+        return {};
+    }
+
+    /// @brief Builds a query for what the driver's catalog does not tell about the columns of a table, for SqlSchema.
+    ///
+    /// One row per column: 1 the name, 2 whether the column is computed from others (0/1), 3 how it counts itself up
+    /// (0 not, 1 unless the insert gives a value, 2 always), 4 the first value and 5 the step of that (NULL for none),
+    /// 6 whether its type has a length or a precision that the declaration leaves out (0/1), 7 the declared digits after
+    /// the second of a timestamp (NULL for none).
+    /// @param schema The schema of the table; empty for the default one.
+    /// @param table The table.
+    /// @return The query; empty when there is nothing to add for this dialect.
+    [[nodiscard]] virtual std::string ColumnDetailsQuery([[maybe_unused]] std::string_view schema,
+                                                         [[maybe_unused]] std::string_view table) const
+    {
+        return {};
+    }
+
+    /// @brief Builds a query that names the views that are dropped together with a table.
+    /// @param schema The schema of the table; empty for the default one.
+    /// @param table The table.
+    /// @return The query, one name per row; empty when the dialect keeps the views of a dropped table.
+    [[nodiscard]] virtual std::string DependentViewsQuery([[maybe_unused]] std::string_view schema,
+                                                          [[maybe_unused]] std::string_view table) const
+    {
+        return {};
+    }
+
+    /// @brief The expression a backup reads a column with, where reading the column itself loses something.
+    /// @param type The type of the column.
+    /// @param quotedColumn The quoted column name.
+    /// @return The expression; empty to read the column as it is.
+    [[nodiscard]] virtual std::string LosslessColumnExpression([[maybe_unused]] SqlColumnTypeDefinition const& type,
+                                                               [[maybe_unused]] std::string_view quotedColumn) const
+    {
+        return {};
+    }
+
+    /// @brief The statements that finish a column that counts itself up, after rows with given values were loaded.
+    ///
+    /// Without them PostgreSQL would count on from the first value and meet the loaded ones.
+    /// @param schema The schema of the table; empty for the default one.
+    /// @param table The table.
+    /// @param column The column.
+    /// @return The statements; empty when the column does not count, or the database already counts on from the largest
+    /// value.
+    [[nodiscard]] virtual StringList FinishLoadingIdentityColumn([[maybe_unused]] std::string_view schema,
+                                                                 [[maybe_unused]] std::string_view table,
+                                                                 [[maybe_unused]] SqlColumnDeclaration const& column) const
+    {
+        return {};
+    }
+
+    /// @brief Whether a column can count itself up without being the whole primary key.
+    /// @return `false` for SQLite, which counts its integer primary key only.
+    [[nodiscard]] virtual bool SupportsIdentityColumns() const noexcept
+    {
+        return true;
+    }
+
+    /// @brief Whether two tables of a schema can each have an index of the same name.
+    /// @return `true` for SQL Server, which names an index within its table.
+    [[nodiscard]] virtual bool IndexNamesAreTableScoped() const noexcept
+    {
+        return false;
     }
 
     /// @brief Returns the SQL statement to execute after connect to make
@@ -765,17 +968,17 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
         return false;
     }
 
-  protected:
-    /// Formats a table name with optional schema prefix.
-    static std::string FormatTableName(std::string_view schema, std::string_view table);
-
     /// The name of the index AddIndex creates on @p column: `<table>_<column>_index`, prefixed with
     /// `<schema>_` when a schema is given.
     /// @param schema The schema, or empty.
     /// @param table The table.
     /// @param column The indexed column.
     /// @return The unquoted index name.
-    static std::string IndexName(std::string_view schema, std::string_view table, std::string_view column);
+    [[nodiscard]] static std::string IndexName(std::string_view schema, std::string_view table, std::string_view column);
+
+  protected:
+    /// Formats a table name with optional schema prefix.
+    static std::string FormatTableName(std::string_view schema, std::string_view table);
 
     /// Formats a table name for a FROM, INSERT, UPDATE or DELETE clause.
     ///

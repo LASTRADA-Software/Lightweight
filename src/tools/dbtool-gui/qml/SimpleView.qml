@@ -88,6 +88,11 @@ Rectangle {
         runStatesRevision += 1
         root.runPlan.touch(key)
     }
+    /// Follows a migration of an apply run; dry runs and rollbacks leave the plan as it is.
+    function setApplyState(timestamp, state) {
+        if (AppController.runner.runKind === MigrationRunner.Apply)
+            setRunState(timestamp, state)
+    }
     function clearRunStates() {
         runStates = ({})
         runStateCount = 0
@@ -123,6 +128,15 @@ Rectangle {
     // the run needs; the runner re-checks under the lock, so a backup it cannot record still refuses.
     readonly property bool backupBlocked: AppController.backupRequired && !AppController.migrateWithoutBackup
 
+    // The outcome and the rows of the last run belong to the database it ran against.
+    Connections {
+        target: AppController
+        function onConnectedChanged() {
+            if (!root.busy)
+                root.dismissResult()
+        }
+    }
+
     Connections {
         target: AppController.runner
         function onProgress(timestamp, title, index, total) {
@@ -136,15 +150,19 @@ Rectangle {
                 // capture so stale numbers from the previous run do not
                 // flash up briefly before the first progress signal.
                 root.lastResult = "none"
+                root.clearRunStates()
                 root.progressIndex = 0
                 root.progressTotal = 0
                 root.progressTitle = ""
             }
         }
-        function onMigrationStarted(timestamp) { root.setRunState(timestamp, "running") }
-        function onMigrationCompleted(timestamp, newStatus) { root.setRunState(timestamp, "done") }
-        function onMigrationFailed(timestamp) { root.setRunState(timestamp, "failed") }
+        function onMigrationStarted(timestamp) { root.setApplyState(timestamp, "running") }
+        function onMigrationCompleted(timestamp, newStatus) { root.setApplyState(timestamp, "done") }
+        function onMigrationFailed(timestamp) { root.setApplyState(timestamp, "failed") }
         function onFinished(ok, summary) {
+            // A dry run applied nothing and a rollback, both started from the Expert view, is no migration run.
+            if (AppController.runner.runKind !== MigrationRunner.Apply)
+                return
             root.lastResult = ok ? "success" : "failure"
             root.lastSummary = summary
         }
@@ -907,12 +925,10 @@ Rectangle {
                                 variant: "primary"
                                 glyph: "refresh"
                                 text: qsTr("Retry")
-                                enabled: root.hasWork && root.allIdle && !root.backupBlocked
+                                enabled: root.allIdle && root.hasWork && (!root.backupBlocked || root.backupFirst)
                                          && !AppController.backupRequirementPending && !AppController.busy
-                                onClicked: {
-                                    root.dismissResult()
-                                    AppController.runner.applyUpTo("")
-                                }
+                                // The same path as the main button, so that "Back up first" holds here too.
+                                onClicked: root.startRun()
                             }
                         }
 

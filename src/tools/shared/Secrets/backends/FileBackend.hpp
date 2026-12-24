@@ -34,9 +34,10 @@ class FileBackend final: public ISecretBackend
         return "file";
     }
 
-    /// Returns the password for the given profile key. The key is interpreted
-    /// as the `profileName` column; `uid` is not used for lookup but is
-    /// preserved on writes.
+    /// Returns the password for the given key. An absolute path names a file that holds the secret
+    /// and nothing else, such as `/run/secrets/db_password`; a line break at its end is dropped.
+    /// Any other key is looked up as the `profileName` column of the credentials file; `uid` is
+    /// not used for lookup but is preserved on writes. Throws if the file exists but cannot be read.
     [[nodiscard]] std::optional<std::string> Read(std::string_view key) override;
 
     /// Inserts or updates the secret for `key`. Rewrites the file atomically

@@ -364,6 +364,8 @@ class ManagedBackupController: public QObject
                     QString const& rawConnectionString,
                     QString const& schema);
 
+    /// The names the rows of `_status` stand for.
+    QStringList _profileNames;
     BackupOperation _backupOperation;
     RestoreOperation _restoreOperation;
     BackupRunner::Recorder _recorder;

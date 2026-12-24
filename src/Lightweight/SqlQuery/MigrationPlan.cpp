@@ -239,7 +239,8 @@ namespace
         auto tableName = FormatTableName(step.schemaName, step.tableName);
         std::string_view const uniqueStr = step.unique ? "UNIQUE " : "";
         std::string_view const ifNotExistsStr = step.ifNotExists ? "IF NOT EXISTS " : "";
-        std::string indexName = FormatTableName(step.schemaName, step.indexName);
+        // An index is created in the schema of its table: no dialect takes a schema in front of the index name here.
+        std::string const indexName = SqlQueryFormatter::QuoteIdentifier(step.indexName);
 
         auto const whereClause =
             step.whereExpression.empty() ? std::string {} : std::format(" WHERE {}", step.whereExpression);
@@ -271,8 +272,7 @@ namespace
     }
 
     /// @brief Builds a `ColumnKey` from its parts; accepts `string_view` column names so
-    /// callers can pass `SqlAlterTableCommands::DropColumn::columnName` (which is a view)
-    /// without an extra copy at the call site.
+    /// callers can pass a view without an extra copy at the call site.
     MigrationRenderContext::ColumnKey MakeColumnKey(std::string_view schema, std::string_view table, std::string_view column)
     {
         return MigrationRenderContext::ColumnKey { .schema = std::string(schema),
@@ -296,8 +296,9 @@ namespace
                         SqlColumnTypeDefinition const& type,
                         SqlNullable nullable)
     {
-        if (auto const width = DeclaredCharWidth(type); width.value > 0)
-            context.columnWidths[key] = width;
+        // A width of zero is remembered as well: the column is known to have no limit, whatever was declared
+        // before and whatever the database still says.
+        context.columnWidths[key] = DeclaredCharWidth(type);
         if (IsTrackedTextType(type))
         {
             context.textColumnTypes[key] = type;
@@ -310,9 +311,64 @@ namespace
         }
     }
 
+    /// @brief Reads the columns of a live table into the caches, once per table, when a compat flag needs them.
+    void LookUpTableOnce(MigrationRenderContext& context, std::string_view schemaName, std::string_view tableName)
+    {
+        if (!context.widthLookup || (!context.lupTruncate && !context.fkMatchReferencedText))
+            return;
+        auto const [_, added] = context.lookupAttempted.insert(
+            MigrationRenderContext::TableKey { .schema = std::string(schemaName), .table = std::string(tableName) });
+        if (added)
+            context.widthLookup(context, schemaName, tableName);
+    }
+
+    /// @brief Whether the caches know a column of @p tableName.
+    bool KnowsTable(MigrationRenderContext const& context, std::string_view schemaName, std::string_view tableName)
+    {
+        auto const it = context.columnWidths.lower_bound(MakeColumnKey(schemaName, tableName, {}));
+        return it != context.columnWidths.end() && it->first.schema == schemaName && it->first.table == tableName;
+    }
+
+    /// @brief Moves the entry of one column of a `ColumnKey`-ordered cache to a new key, if there is one.
+    template <typename Map>
+    void MoveColumn(Map& cache, MigrationRenderContext::ColumnKey const& from, MigrationRenderContext::ColumnKey const& to)
+    {
+        auto node = cache.extract(from);
+        cache.erase(to);
+        if (node.empty())
+            return;
+        node.key() = to;
+        cache.insert(std::move(node));
+    }
+
+    /// @brief Moves every entry of a table of a `ColumnKey`-ordered cache to the new table name.
+    template <typename Map>
+    void MoveTableColumns(Map& cache, std::string_view schemaName, std::string_view from, std::string_view to)
+    {
+        auto moved = std::vector<std::pair<std::string, typename Map::mapped_type>> {};
+        auto it = cache.lower_bound(MakeColumnKey(schemaName, from, {}));
+        while (it != cache.end() && it->first.schema == schemaName && it->first.table == from)
+        {
+            moved.emplace_back(it->first.column, std::move(it->second));
+            it = cache.erase(it);
+        }
+        for (auto& [column, value]: moved)
+            cache.insert_or_assign(MakeColumnKey(schemaName, to, column), std::move(value));
+    }
+
     /// @brief Populates the render context's column caches from a `CreateTable` step.
     void RememberColumnWidths(MigrationRenderContext& context, SqlCreateTablePlan const& step)
     {
+        if (step.ifNotExists)
+        {
+            // The statement changes nothing when the table is there, so its columns are the ones that count.
+            LookUpTableOnce(context, step.schemaName, step.tableName);
+            if (KnowsTable(context, step.schemaName, step.tableName))
+                return;
+        }
+        // What this declares is all there is to know about the table: do not ask the database for it.
+        context.lookupAttempted.insert(
+            MigrationRenderContext::TableKey { .schema = step.schemaName, .table = step.tableName });
         for (auto const& col: step.columns)
             RememberColumn(context,
                            MakeColumnKey(step.schemaName, step.tableName, col.name),
@@ -324,6 +380,12 @@ namespace
     /// it touches. Only add-column and alter-column commands carry a type definition.
     void RememberColumnWidths(MigrationRenderContext& context, SqlAlterTablePlan const& step)
     {
+        auto const forgetColumn = [&](std::string_view columnName) {
+            auto const key = MakeColumnKey(step.schemaName, step.tableName, columnName);
+            context.columnWidths.erase(key);
+            context.textColumnTypes.erase(key);
+            context.columnNullability.erase(key);
+        };
         for (auto const& cmd: step.commands)
         {
             std::visit(
@@ -336,11 +398,32 @@ namespace
                         RememberColumn(
                             context, MakeColumnKey(step.schemaName, step.tableName, c.columnName), c.columnType, c.nullable);
                     },
-                    [&](SqlAlterTableCommands::DropColumn const& c) {
+                    [&](SqlAlterTableCommands::AddColumnIfNotExists const& c) {
+                        LookUpTableOnce(context, step.schemaName, step.tableName);
                         auto const key = MakeColumnKey(step.schemaName, step.tableName, c.columnName);
-                        context.columnWidths.erase(key);
-                        context.textColumnTypes.erase(key);
-                        context.columnNullability.erase(key);
+                        if (!context.columnWidths.contains(key))
+                            RememberColumn(context, key, c.columnType, c.nullable);
+                    },
+                    [&](SqlAlterTableCommands::DropColumn const& c) { forgetColumn(c.columnName); },
+                    [&](SqlAlterTableCommands::DropColumnIfExists const& c) { forgetColumn(c.columnName); },
+                    [&](SqlAlterTableCommands::RenameColumn const& c) {
+                        // Look first: afterwards the database may know the column by either name.
+                        LookUpTableOnce(context, step.schemaName, step.tableName);
+                        auto const from = MakeColumnKey(step.schemaName, step.tableName, c.oldColumnName);
+                        auto const to = MakeColumnKey(step.schemaName, step.tableName, c.newColumnName);
+                        MoveColumn(context.columnWidths, from, to);
+                        MoveColumn(context.textColumnTypes, from, to);
+                        MoveColumn(context.columnNullability, from, to);
+                    },
+                    [&](SqlAlterTableCommands::RenameTable const& c) {
+                        LookUpTableOnce(context, step.schemaName, step.tableName);
+                        MoveTableColumns(context.columnWidths, step.schemaName, step.tableName, c.newTableName);
+                        MoveTableColumns(context.textColumnTypes, step.schemaName, step.tableName, c.newTableName);
+                        MoveTableColumns(context.columnNullability, step.schemaName, step.tableName, c.newTableName);
+                        if (context.lookupAttempted.contains(
+                                MigrationRenderContext::TableKey { .schema = step.schemaName, .table = step.tableName }))
+                            context.lookupAttempted.insert(
+                                MigrationRenderContext::TableKey { .schema = step.schemaName, .table = c.newTableName });
                     },
                     [](auto const&) {}, // other commands don't change the column types we track
                 },
@@ -763,8 +846,8 @@ namespace
         {
             auto const it = context.columnWidths.find(
                 MigrationRenderContext::ColumnKey { .schema = schemaName, .table = tableName, .column = columnName });
-            if (it == context.columnWidths.end())
-                continue;
+            if (it == context.columnWidths.end() || it->second.value == 0)
+                continue; // not known, or known to have no limit
             std::size_t originalSize = 0;
             if (TruncateIfOversize(value, it->second, originalSize))
             {
@@ -839,7 +922,7 @@ namespace
                 else if constexpr (std::is_same_v<T, SqlCreateIndexPlan>)
                     return ToSqlCreateIndex(step);
                 else if constexpr (std::is_same_v<T, SqlRawSqlPlan>)
-                    return { std::string(step.sql) };
+                    return { step.sql };
                 else if constexpr (std::is_same_v<T, SqlInsertDataPlan>)
                     return ToSqlInsert(formatter, step);
                 else if constexpr (std::is_same_v<T, SqlUpdateDataPlan>)
@@ -875,6 +958,15 @@ namespace
 std::vector<std::string> ToSql(SqlQueryFormatter const& formatter, SqlMigrationPlanElement const& element)
 {
     return RenderStep(formatter, element);
+}
+
+SqlMigrationPlanElement detail::AdaptMigrationStep(SqlQueryFormatter const& formatter,
+                                                   MigrationRenderContext& context,
+                                                   SqlMigrationPlanElement element)
+{
+    if (auto adapted = AdaptForeignKeyTextTypes(formatter, context, element))
+        return std::move(*adapted);
+    return element;
 }
 
 std::vector<std::string> ToSql(SqlQueryFormatter const& formatter,

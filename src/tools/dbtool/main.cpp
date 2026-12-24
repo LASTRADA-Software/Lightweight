@@ -10,9 +10,11 @@
 #include "TaskProgressRenderer.hpp"
 #include "UnicodeUpgradeReport.hpp"
 
+#include <Lightweight/AsciiCase.hpp>
 #include <Lightweight/DataMapper/DataMapper.hpp>
 #include <Lightweight/SqlBackup.hpp>
 #include <Lightweight/SqlBackup/Common.hpp>
+#include <Lightweight/SqlColumnText.hpp>
 #include <Lightweight/SqlError.hpp>
 #include <Lightweight/SqlLogger.hpp>
 #include <Lightweight/SqlMigration.hpp>
@@ -36,6 +38,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <print>
 #include <ranges>
@@ -52,11 +55,13 @@
 #include <Config/BackupOutput.hpp>
 #include <Config/ConfigDiscovery.hpp>
 #include <Config/ConnectionTarget.hpp>
+#include <Config/Environment.hpp>
 #include <Config/LayeredProfileStore.hpp>
 #include <Config/ProfileAdd.hpp>
 #include <Config/ProfileFileEditor.hpp>
 #include <Config/ProfilePassword.hpp>
 #include <Config/ProfileStore.hpp>
+#include <Config/Utf8Path.hpp>
 #include <NoErrorDialogs.hpp>
 #include <PluginDiscovery.hpp>
 #include <PluginIngestion.hpp>
@@ -326,8 +331,14 @@ void PrintUsage()
     std::println("                            that default, with a warning (default: the table is not restored)");
     std::println("  {}--progress{} {}<TYPE>{}         Progress output type: unicode (default), ascii, logline",
                  c.option, c.reset, c.param, c.reset);
-    std::println("  {}--dry-run{}, {}-n{}             Show what would be done without doing it (`apply` rejects it)",
+    std::println("  {}--restore-failed-tables{}   Restore the rows an archive holds of a table that failed while it was",
+                 c.option, c.reset);
+    std::println("                            backed up (default: the table is left as it is)");
+    std::println("  {}--dry-run{}, {}-n{}             Show what would be done without doing it (refused by a command",
                  c.option, c.reset, c.option, c.reset);
+    std::println("                            without a preview: apply, the rollback commands, mark-applied, exec)");
+    std::println("  {}--up-to{} {}<TIMESTAMP>{}       migrate: apply only the migrations up to and including this one",
+                 c.option, c.reset, c.param, c.reset);
     std::println("  {}--no-lock{}                 Skip migration locking for write operations",
                  c.option, c.reset);
     std::println("  {}--backup-to{} {}<FILE>{}        migrate/apply/migrate-to-release: back up the database first",
@@ -467,7 +478,7 @@ struct Options
     /// reconciles the multi-directory case.
     std::vector<std::filesystem::path> pluginsDir;
     SqlConnectionString connectionString;
-    std::string configFile;
+    std::filesystem::path configFile;
     std::string profileName;                  ///< Named profile selected via --profile (empty = ProfileStore default)
     std::filesystem::path resolvedConfigPath; ///< Config file the profile was loaded from
     Lightweight::Config::ConfigSource configSource = Lightweight::Config::ConfigSource::None; ///< How it was found
@@ -487,6 +498,7 @@ struct Options
     bool schemaSet = false;           ///< `--schema` was given on the command line (not taken from a profile)
     bool allSchemas = false;          ///< `--all-schemas`: back up every schema that holds user tables
     bool dropRefusedDefaults = false; ///< Restore drops a refused column default instead of failing its table
+    bool restoreFailedTables = false; ///< Restore also tables whose rows are not all in the archive
     unsigned jobs = 1;
     unsigned maxRetries = 3; ///< Maximum retry attempts for transient errors
     std::string schema;
@@ -506,8 +518,8 @@ struct Options
     bool verbose = false;                ///< If true, emit extra informational output (e.g. shadowed plugins)
     bool profileIsFirstFallback = false; ///< The file's defaultProfile is unset or unknown; its first profile was used
 
-    /// @brief `--up-to <X>` for migration commands. Empty = no bound.
-    std::string upTo;
+    /// `--up-to <X>`: the last migration `migrate` applies.
+    std::optional<MigrationTimestamp> upTo;
 
     // `add-profile` inputs.
     std::string newProfileName; ///< --name
@@ -557,8 +569,8 @@ struct EnvironmentConnectionString
 [[nodiscard]] std::optional<EnvironmentConnectionString> FindEnvironmentConnectionString()
 {
     for (auto const variable: ConnectionStringVariables)
-        if (auto const* value = std::getenv(std::string { variable }.c_str()); value != nullptr && *value != '\0')
-            return EnvironmentConnectionString { .variable = variable, .value = value };
+        if (auto value = Lightweight::Config::EnvironmentValue(std::string { variable }.c_str()); !value.empty())
+            return EnvironmentConnectionString { .variable = variable, .value = std::move(value) };
     return std::nullopt;
 }
 
@@ -582,8 +594,10 @@ struct EnvironmentConnectionString
 /// @return E.g. "/opt/acme/dbtool.yml (executable directory) (root)".
 [[nodiscard]] std::string DescribeLayer(Lightweight::Config::ConfigLayer const& layer)
 {
-    return std::format(
-        "{} ({}){}", layer.path.string(), Lightweight::Config::ToString(layer.source), layer.isRoot ? " (root)" : "");
+    return std::format("{} ({}){}",
+                       Lightweight::Config::Utf8FromPath(layer.path),
+                       Lightweight::Config::ToString(layer.source),
+                       layer.isRoot ? " (root)" : "");
 }
 
 /// Joins the descriptions of all layers with ", ".
@@ -621,7 +635,7 @@ struct EnvironmentConnectionString
         for (auto const& layer: layers->Layers())
             std::println(std::cerr,
                          "Using config: {} ({}{})",
-                         layer.path.string(),
+                         Lightweight::Config::Utf8FromPath(layer.path),
                          Lightweight::Config::ToString(layer.source),
                          layer.isRoot ? ", root" : "");
     return *std::move(layers);
@@ -753,7 +767,7 @@ void ResolveConnectionTargetOptions(Options& options)
         case Cfg::ConnectionTargetSource::DiscoveredConfig:
             return std::format("profile '{}' from {} ({})",
                                options.selectedProfile ? options.selectedProfile->name : std::string {},
-                               options.resolvedConfigPath.string(),
+                               Lightweight::Config::Utf8FromPath(options.resolvedConfigPath),
                                options.configSource == Cfg::ConfigSource::Explicit
                                    ? std::string { "--config" }
                                    : std::format("discovered via {}", Cfg::ToString(options.configSource)));
@@ -780,7 +794,7 @@ void ReportDiscoveredTargetRefusal(Options const& options, std::string_view reas
                  reason,
                  options.selectedProfile ? options.selectedProfile->name : std::string {},
                  options.profileIsFirstFallback ? Cfg::FirstProfileFallbackNote(options.declaredDefaultProfile) : "",
-                 options.resolvedConfigPath.string(),
+                 Lightweight::Config::Utf8FromPath(options.resolvedConfigPath),
                  Cfg::ToString(options.configSource),
                  remedy);
 }
@@ -825,7 +839,7 @@ void ReportDiscoveredTargetRefusal(Options const& options, std::string_view reas
 
     auto names = std::string {};
     for (auto const& path: withHook)
-        names += std::format("{}{}", names.empty() ? "" : ", ", path.filename().string());
+        names += std::format("{}{}", names.empty() ? "" : ", ", Lightweight::Config::Utf8FromPath(path.filename()));
     ReportDiscoveredTargetRefusal(
         options,
         std::format("{} {} a post-init hook that can write to it", names, withHook.size() == 1 ? "runs" : "run"),
@@ -878,19 +892,32 @@ void EncryptPlaintextPasswordIfConnectable(Options const& options)
                      "Warning: could not encrypt the plaintext password of profile '{}' in {}: {}; it remains "
                      "plaintext on disk.",
                      profile.name,
-                     options.resolvedConfigPath.string(),
+                     Lightweight::Config::Utf8FromPath(options.resolvedConfigPath),
                      upgraded.error());
         return;
     }
     std::println(std::cerr,
                  "Encrypted the plaintext password of profile '{}' in {}.",
                  profile.name,
-                 options.resolvedConfigPath.string());
+                 Lightweight::Config::Utf8FromPath(options.resolvedConfigPath));
     if (upgraded->insideGitWorkTree)
         std::println(std::cerr,
                      "Warning: {} is inside a git work tree; the old plaintext password may remain in its history. "
                      "Consider rotating the database password.",
-                     options.resolvedConfigPath.string());
+                     Lightweight::Config::Utf8FromPath(options.resolvedConfigPath));
+}
+
+/// Checks `--dry-run` and `--up-to` against the command, which must not go on as if they had not been given.
+/// @return The error message; empty when the combination is valid.
+[[nodiscard]] std::string ValidatePreviewAndBound(Options const& options)
+{
+    if (options.dryRun && Tools::CommandRefusesDryRun(options.command))
+        return options.command == "apply"
+                   ? "Error: apply has no dry run; use `migrate --dry-run` to preview pending migrations."
+                   : std::format("Error: {} has no dry run; nothing was done.", options.command);
+    if (options.upTo && options.command != "migrate")
+        return "Error: --up-to applies to migrate only";
+    return {};
 }
 
 /// Checks `--backup-to`, `--without-backup` and `--record` against the command and the other options.
@@ -916,319 +943,257 @@ void EncryptPlaintextPasswordIfConnectable(Options const& options)
     return {};
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-std::expected<Options, std::string> ParseArguments(int argc, char** argv)
+/// Parses a whole number, which must be all of @p text.
+/// @return The number, or nothing for any other text: a sign, a fraction, a trailing character, a value too large.
+template <std::unsigned_integral Number>
+[[nodiscard]] std::optional<Number> ParseNumber(std::string_view text) noexcept
+{
+    auto number = Number {};
+    auto const* const begin = std::to_address(text.begin());
+    auto const* const end = begin + text.size();
+    auto const [parsedTo, error] = std::from_chars(begin, end, number);
+    return error == std::errc {} && parsedTo == end ? std::optional { number } : std::nullopt;
+}
+
+/// What an option that takes a value makes of it: nothing, or why it refuses the value.
+using OptionResult = std::expected<void, std::string>;
+
+/// Stores the value of an option as it is, a path from its UTF-8 text.
+template <auto Member>
+OptionResult StoreText(Options& options, std::string const& value)
+{
+    if constexpr (std::is_same_v<std::remove_reference_t<decltype(options.*Member)>, std::filesystem::path>)
+        options.*Member = Lightweight::Config::PathFromUtf8(value);
+    else
+        options.*Member = value;
+    return {};
+}
+
+/// Stores the value of an option that takes a whole number.
+template <auto Member>
+OptionResult StoreNumber(Options& options, std::string const& value)
+{
+    auto const number = ParseNumber<unsigned>(value);
+    if (!number)
+        return std::unexpected { std::format("'{}' is not a whole number of 0 or more", value) };
+    options.*Member = *number;
+    return {};
+}
+
+/// Sets an option that takes no value.
+template <auto Member>
+void SetFlag(Options& options)
+{
+    options.*Member = true;
+}
+
+/// An option that takes a value, given as `--name value` or `--name=value`.
+struct ValueOption
+{
+    std::string_view name;                                             ///< With its leading dashes.
+    OptionResult (*apply)(Options& options, std::string const& value); ///< Takes the value, which is never empty.
+};
+
+/// An option that takes no value.
+struct FlagOption
+{
+    std::string_view name;           ///< With its leading dashes.
+    void (*apply)(Options& options); ///< Sets it.
+};
+
+/// `--progress`: how backup, restore and migrating commands show their progress.
+OptionResult StoreProgressType(Options& options, std::string const& value)
+{
+    if (value == "unicode")
+        options.progressType = ProgressType::Unicode;
+    else if (value == "ascii")
+        options.progressType = ProgressType::Ascii;
+    else if (value == "logline")
+        options.progressType = ProgressType::Loglines;
+    else
+        return std::unexpected { std::format("Unknown progress type '{}'. Use: unicode, ascii, logline", value) };
+    return {};
+}
+
+/// `--up-to`: the last migration `migrate` applies.
+OptionResult StoreUpTo(Options& options, std::string const& value)
+{
+    auto const timestamp = ParseNumber<std::uint64_t>(value);
+    if (!timestamp)
+        return std::unexpected { std::format("'{}' is not a migration timestamp", value) };
+    options.upTo = MigrationTimestamp { *timestamp };
+    return {};
+}
+
+/// The options that take a value.
+constexpr auto ValueOptions = std::to_array<ValueOption>({
+    { .name = "--plugins-dir",
+      .apply = [](Options& options, std::string const& value) -> OptionResult {
+          options.pluginsDir = { Lightweight::Config::PathFromUtf8(value) };
+          options.pluginsDirSet = true;
+          return {};
+      } },
+    { .name = "--connection-string",
+      .apply = [](Options& options, std::string const& value) -> OptionResult {
+          options.connectionString = SqlConnectionString { value };
+          options.connectionStringSet = true;
+          return {};
+      } },
+    { .name = "--schema",
+      .apply = [](Options& options, std::string const& value) -> OptionResult {
+          options.schema = value;
+          options.schemaSet = true;
+          return {};
+      } },
+    { .name = "--ignore-table",
+      .apply = [](Options& options, std::string const& value) -> OptionResult {
+          options.ignoreTables.insert(value);
+          return {};
+      } },
+    { .name = "--progress", .apply = StoreProgressType },
+    { .name = "--up-to", .apply = StoreUpTo },
+    { .name = "--config", .apply = StoreText<&Options::configFile> },
+    { .name = "--profile", .apply = StoreText<&Options::profileName> },
+    { .name = "--output", .apply = StoreText<&Options::outputFile> },
+    { .name = "--output-dir", .apply = StoreText<&Options::outputDirectory> },
+    { .name = "--backup-to", .apply = StoreText<&Options::backupTo> },
+    { .name = "--input", .apply = StoreText<&Options::inputFile> },
+    { .name = "--left", .apply = StoreText<&Options::leftFile> },
+    { .name = "--right", .apply = StoreText<&Options::rightFile> },
+    { .name = "--jobs", .apply = StoreNumber<&Options::jobs> },
+    { .name = "--max-retries", .apply = StoreNumber<&Options::maxRetries> },
+    { .name = "--compression", .apply = StoreText<&Options::compressionMethod> },
+    { .name = "--compression-level", .apply = StoreNumber<&Options::compressionLevel> },
+    { .name = "--chunk-size", .apply = StoreText<&Options::chunkSize> },
+    { .name = "--memory-limit", .apply = StoreText<&Options::memoryLimit> },
+    { .name = "--batch-size", .apply = StoreText<&Options::batchSize> },
+    { .name = "--max-entry-size", .apply = StoreText<&Options::maxEntrySize> },
+    { .name = "--filter-tables", .apply = StoreText<&Options::filterTables> },
+    { .name = "--name", .apply = StoreText<&Options::newProfileName> },
+    { .name = "--dsn", .apply = StoreText<&Options::dsn> },
+    { .name = "--uid", .apply = StoreText<&Options::uid> },
+    { .name = "--backup-dir", .apply = StoreText<&Options::newBackupDir> },
+});
+
+/// Hides the progress.
+void SetQuiet(Options& options)
+{
+    options.progressType = ProgressType::None;
+}
+
+/// The options that take no value.
+constexpr auto FlagOptions = std::to_array<FlagOption>({
+    { .name = "--verbose", .apply = SetFlag<&Options::verbose> },
+    { .name = "-v", .apply = SetFlag<&Options::verbose> },
+    { .name = "--quiet", .apply = SetQuiet },
+    { .name = "-q", .apply = SetQuiet },
+    { .name = "--dry-run", .apply = SetFlag<&Options::dryRun> },
+    { .name = "-n", .apply = SetFlag<&Options::dryRun> },
+    { .name = "--yes", .apply = SetFlag<&Options::yes> },
+    { .name = "-y", .apply = SetFlag<&Options::yes> },
+    { .name = "--no-lock", .apply = SetFlag<&Options::noLock> },
+    { .name = "--without-backup", .apply = SetFlag<&Options::withoutBackup> },
+    { .name = "--record", .apply = SetFlag<&Options::recordBackup> },
+    { .name = "--drop-refused-defaults", .apply = SetFlag<&Options::dropRefusedDefaults> },
+    { .name = "--restore-failed-tables", .apply = SetFlag<&Options::restoreFailedTables> },
+    { .name = "--schema-only", .apply = SetFlag<&Options::schemaOnly> },
+    { .name = "--all-schemas", .apply = SetFlag<&Options::allSchemas> },
+    { .name = "--no-password", .apply = SetFlag<&Options::noPassword> },
+    { .name = "--set-default", .apply = SetFlag<&Options::setDefault> },
+    { .name = "--force", .apply = SetFlag<&Options::force> },
+});
+
+/// Takes the option at the front of @p arguments, with its value, off them.
+/// @return True when the front was an option, false for any other word, or the error.
+[[nodiscard]] std::expected<bool, std::string> TakeOption(Options& options, std::span<std::string const>& arguments)
+{
+    auto const& word = arguments.front();
+    // Searched as spans: the iterator of an array is a pointer in one standard library and a class in another.
+    auto const flags = std::span { FlagOptions };
+    if (auto const flag = std::ranges::find(flags, std::string_view { word }, &FlagOption::name); flag != flags.end())
+    {
+        flag->apply(options);
+        arguments = arguments.subspan(1);
+        return true;
+    }
+
+    auto const equalSign = word.find('=');
+    auto const name = std::string_view { word }.substr(0, equalSign);
+    if (name == "--password" || name == "--pwd")
+        return std::unexpected { std::string {
+            "Error: passwords are never accepted on the command line; dbtool add-profile prompts for it "
+            "(or reads it from stdin)" } };
+    auto const valueOptions = std::span { ValueOptions };
+    auto const option = std::ranges::find(valueOptions, name, &ValueOption::name);
+    if (option == valueOptions.end())
+        return false;
+
+    auto value = std::string {};
+    if (equalSign != std::string::npos)
+        value = word.substr(equalSign + 1);
+    else if (arguments.size() > 1)
+    {
+        value = arguments[1];
+        arguments = arguments.subspan(1);
+    }
+    else
+        return std::unexpected { std::format("Error: {} requires an argument", name) };
+    // An unset variable of a script: going on without the option could be the opposite of what it asked for.
+    if (value.empty())
+        return std::unexpected { std::format("Error: the argument of {} is empty", name) };
+    arguments = arguments.subspan(1);
+    return option->apply(options, value).transform([] { return true; }).transform_error([&](std::string const& problem) {
+        return std::format("Error: {}: {}", name, problem);
+    });
+}
+
+/// Parses the command line.
+/// @param arguments The arguments after the program's name, in UTF-8.
+/// @return The options, or the message that describes what is wrong with them.
+[[nodiscard]] std::expected<Options, std::string> ParseArguments(std::span<std::string const> arguments)
 {
     Options options;
 
     if (auto const* termProgram = std::getenv("TERMINAL_NAME"); termProgram && termProgram == "contour"sv)
         options.progressType = ProgressType::Unicode;
 
-    // First pass to get config file
-    for (int i = 1; i < argc; ++i)
-        if (argv[i] == "--config"sv && i + 1 < argc)
-            options.configFile = argv[++i];
-
     // Initialize defaults before loading config
     options.pluginsDir = { std::filesystem::current_path() };
 
-    // Second pass to get actual arguments and override config
-    for (int i = 1; i < argc; ++i)
+    while (!arguments.empty())
     {
-        std::string const arg = argv[i];
-        if (arg == "--help")
+        if (arguments.front() == "--help")
         {
             options.command = "help";
-            break;
+            return options;
         }
-        else if (arg == "--show-examples")
+        if (arguments.front() == "--show-examples")
         {
             options.command = "show-examples";
-            break;
+            return options;
         }
-        else if (arg == "--plugins-dir")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --plugins-dir requires an argument" };
-            options.pluginsDir = { std::filesystem::path { argv[++i] } };
-            options.pluginsDirSet = true;
-        }
-        else if (arg == "--verbose" || arg == "-v")
-        {
-            options.verbose = true;
-        }
-        else if (arg == "--connection-string")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --connection-string requires an argument" };
-            options.connectionString = SqlConnectionString { argv[++i] };
-            options.connectionStringSet = true;
-        }
-        else if (arg == "--schema")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --schema requires an argument" };
-            options.schema = argv[++i];
-            options.schemaSet = !options.schema.empty();
-        }
-        else if (arg == "--profile")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --profile requires an argument" };
-            options.profileName = argv[++i];
-        }
-        else if (arg == "--config")
-        {
-            i++; // Skip argument (already processed)
-        }
-        else if (arg == "--output")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --output requires an argument" };
-            options.outputFile = argv[++i];
-        }
-        else if (arg == "--output-dir")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --output-dir requires an argument" };
-            options.outputDirectory = argv[++i];
-        }
-        else if (arg == "--backup-to")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --backup-to requires an argument" };
-            options.backupTo = argv[++i];
-        }
-        else if (arg == "--input")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --input requires an argument" };
-            options.inputFile = argv[++i];
-        }
-        else if (arg == "--left")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --left requires an argument" };
-            options.leftFile = argv[++i];
-        }
-        else if (arg.starts_with("--left="))
-        {
-            options.leftFile = arg.substr(7);
-        }
-        else if (arg == "--right")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --right requires an argument" };
-            options.rightFile = argv[++i];
-        }
-        else if (arg.starts_with("--right="))
-        {
-            options.rightFile = arg.substr(8);
-        }
-        else if (arg == "--ignore-table")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --ignore-table requires an argument" };
-            options.ignoreTables.insert(std::string { argv[++i] });
-        }
-        else if (arg.starts_with("--ignore-table="))
-        {
-            options.ignoreTables.insert(std::string { arg.substr(std::string_view { "--ignore-table=" }.size()) });
-        }
-        else if (arg == "--jobs")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --jobs requires an argument" };
-            options.jobs = static_cast<unsigned>(std::stoi(argv[++i]));
-        }
-        else if (arg == "--max-retries")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --max-retries requires an argument" };
-            options.maxRetries = static_cast<unsigned>(std::stoi(argv[++i]));
-        }
-        else if (arg == "--compression")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --compression requires an argument" };
-            options.compressionMethod = argv[++i];
-        }
-        else if (arg.starts_with("--compression="))
-        {
-            options.compressionMethod = arg.substr(14);
-        }
-        else if (arg == "--compression-level")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --compression-level requires an argument" };
-            options.compressionLevel = static_cast<unsigned>(std::stoi(argv[++i]));
-        }
-        else if (arg.starts_with("--compression-level="))
-        {
-            options.compressionLevel = static_cast<unsigned>(std::stoi(arg.substr(20)));
-        }
-        else if (arg == "--chunk-size")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --chunk-size requires an argument" };
-            options.chunkSize = argv[++i];
-        }
-        else if (arg.starts_with("--chunk-size="))
-        {
-            options.chunkSize = arg.substr(13);
-        }
-        else if (arg == "--memory-limit")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --memory-limit requires an argument" };
-            options.memoryLimit = argv[++i];
-        }
-        else if (arg.starts_with("--memory-limit="))
-        {
-            options.memoryLimit = arg.substr(15);
-        }
-        else if (arg == "--batch-size")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --batch-size requires an argument" };
-            options.batchSize = argv[++i];
-        }
-        else if (arg.starts_with("--batch-size="))
-        {
-            options.batchSize = arg.substr(13);
-        }
-        else if (arg == "--max-entry-size")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --max-entry-size requires an argument" };
-            options.maxEntrySize = argv[++i];
-        }
-        else if (arg.starts_with("--max-entry-size="))
-        {
-            options.maxEntrySize = arg.substr(17);
-        }
-        else if (arg.starts_with("--filter-tables="))
-        {
-            options.filterTables = arg.substr(16);
-        }
-        else if (arg == "--filter-tables")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --filter-tables requires an argument" };
-            options.filterTables = argv[++i];
-        }
-        else if (arg == "--progress")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --progress requires an argument (unicode, ascii, logline)" };
-            std::string const value = argv[++i];
-            if (value == "unicode")
-                options.progressType = ProgressType::Unicode;
-            else if (value == "ascii")
-                options.progressType = ProgressType::Ascii;
-            else if (value == "logline")
-                options.progressType = ProgressType::Loglines;
-            else
-                return std::unexpected { std::format("Error: Unknown progress type '{}'. Use: unicode, ascii, logline",
-                                                     value) };
-        }
-        else if (arg == "-q" || arg == "--quiet")
-        {
-            options.progressType = ProgressType::None;
-        }
-        else if (arg == "--dry-run" || arg == "-n")
-        {
-            options.dryRun = true;
-        }
-        else if (arg == "--no-lock")
-        {
-            options.noLock = true;
-        }
-        else if (arg == "--without-backup")
-        {
-            options.withoutBackup = true;
-        }
-        else if (arg == "--record")
-        {
-            options.recordBackup = true;
-        }
-        else if (arg == "--drop-refused-defaults")
-        {
-            options.dropRefusedDefaults = true;
-        }
-        else if (arg == "--schema-only")
-        {
-            options.schemaOnly = true;
-        }
-        else if (arg == "--all-schemas")
-        {
-            options.allSchemas = true;
-        }
-        else if (arg == "--yes" || arg == "-y")
-        {
-            options.yes = true;
-        }
-        else if (arg == "--name")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --name requires an argument" };
-            options.newProfileName = argv[++i];
-        }
-        else if (arg == "--dsn")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --dsn requires an argument" };
-            options.dsn = argv[++i];
-        }
-        else if (arg == "--backup-dir")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --backup-dir requires an argument" };
-            options.newBackupDir = argv[++i];
-        }
-        else if (arg == "--uid")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --uid requires an argument" };
-            options.uid = argv[++i];
-        }
-        else if (arg == "--no-password")
-        {
-            options.noPassword = true;
-        }
-        else if (arg == "--set-default")
-        {
-            options.setDefault = true;
-        }
-        else if (arg == "--force")
-        {
-            options.force = true;
-        }
-        else if (arg == "--password" || arg.starts_with("--password=") || arg == "--pwd")
-        {
-            return std::unexpected { std::string {
-                "Error: passwords are never accepted on the command line; dbtool add-profile prompts for it "
-                "(or reads it from stdin)" } };
-        }
-        else if (arg == "--up-to")
-        {
-            if (i + 1 >= argc)
-                return std::unexpected { "Error: --up-to requires an argument" };
-            options.upTo = argv[++i];
-        }
-        else if (options.command.empty())
-        {
-            options.command = arg;
-        }
+
+        auto const taken = TakeOption(options, arguments);
+        if (!taken)
+            return std::unexpected { taken.error() };
+        if (*taken)
+            continue;
+
+        auto const& word = arguments.front();
+        // `-` reads the query of exec from stdin, and the query itself may start with an SQL comment.
+        auto const isQuery = options.command == "exec" && (word == "-" || word.starts_with("-- ") || word.contains('\n'));
+        if (word.starts_with('-') && !isQuery)
+            return std::unexpected { std::format("Error: unknown option '{}'", word) };
+        if (options.command.empty())
+            options.command = word;
         else if (options.argument.empty())
-        {
-            options.argument = arg;
-        }
+            options.argument = word;
         else
-        {
-            return std::unexpected { std::format("Unknown argument: {}", arg) };
-        }
+            return std::unexpected { std::format("Unknown argument: {}", word) };
+        arguments = arguments.subspan(1);
     }
+    if (auto invalid = ValidatePreviewAndBound(options); !invalid.empty())
+        return std::unexpected { std::move(invalid) };
     if (auto const invalid = ValidateBackupOptions(options); !invalid.empty())
         return std::unexpected { std::string { invalid } };
     return options;
@@ -1244,8 +1209,9 @@ std::expected<Options, std::string> ParseArguments(int argc, char** argv)
         opts.logShadowed = [](std::string_view msg) {
             std::println(std::cerr, "{}", msg);
         };
+    // Not stdout: that is the SQL plan of a dry run.
     opts.logLoading = [](std::string_view msg) {
-        std::println("{}", msg);
+        std::println(std::cerr, "{}", msg);
     };
     opts.logError = [](std::string_view msg) {
         std::println(std::cerr, "{}", msg);
@@ -1259,12 +1225,11 @@ std::expected<MigrationBase const*, std::string> GetMigration(MigrationManager& 
     if (argument.empty())
         return std::unexpected("Migration timestamp is required.");
 
-    auto ts = uint64_t {};
-    auto const res = std::from_chars(argument.data(), argument.data() + argument.size(), ts);
-    if (res.ec != std::errc {})
+    auto const timestamp = ParseNumber<std::uint64_t>(argument);
+    if (!timestamp)
         return std::unexpected("Migration timestamp is invalid.");
 
-    auto const* migration = manager.GetMigration(MigrationTimestamp { ts });
+    auto const* migration = manager.GetMigration(MigrationTimestamp { *timestamp });
     if (!migration)
         return std::unexpected("Migration not found.");
 
@@ -1353,7 +1318,7 @@ bool SetupConnectionString(SqlConnectionString const& connectionString, MissingS
     {
         if (idx > 0)
             joined += PathSep;
-        joined += effectiveDirs[idx].string();
+        joined += Lightweight::Config::Utf8FromPath(effectiveDirs[idx]);
     }
     return joined;
 }
@@ -1404,8 +1369,8 @@ int ListProfiles(Options const& options)
         auto const inputs = Cfg::DefaultDiscoveryInputs();
         std::println("No profile configuration found (searched for {} in {} and above, then {}).",
                      Cfg::ConfigFileName,
-                     inputs.searchStart.string(),
-                     inputs.userDefault.string());
+                     Lightweight::Config::Utf8FromPath(inputs.searchStart),
+                     Lightweight::Config::Utf8FromPath(inputs.userDefault));
         return EXIT_SUCCESS;
     }
     auto const& store = layers->Merged();
@@ -1442,8 +1407,8 @@ int ListProfiles(Options const& options)
             .auth = std::string { BuildProfileAuthColumn(profile) },
             .schema = profile.schema,
             .pluginsDir = BuildProfilePluginsDirColumn(store, profile),
-            .backupDir = store.EffectiveBackupDir(profile).string(),
-            .file = layers->OriginOf(profile.name)->path.string(),
+            .backupDir = Lightweight::Config::Utf8FromPath(store.EffectiveBackupDir(profile)),
+            .file = Lightweight::Config::Utf8FromPath(layers->OriginOf(profile.name)->path),
         });
 
     auto const widthOf = [&](std::string Row::* member, std::string_view header) {
@@ -1540,7 +1505,7 @@ int AddProfileCommand(Options const& options)
         std::println(std::cerr,
                      "Error: profile '{}' already exists in {}; use --force to replace it.",
                      options.newProfileName,
-                     existing->path.string());
+                     Lightweight::Config::Utf8FromPath(existing->path));
         return EXIT_FAILURE;
     }
     auto const target =
@@ -1552,7 +1517,7 @@ int AddProfileCommand(Options const& options)
         .dsn = options.dsn,
         .uid = options.uid,
         .schema = options.schema,
-        .pluginsDir = options.pluginsDirSet ? options.pluginsDir.front().string() : std::string {},
+        .pluginsDir = options.pluginsDirSet ? Lightweight::Config::Utf8FromPath(options.pluginsDir.front()) : std::string {},
         .password = {},
         .backupDir = options.newBackupDir,
     };
@@ -1580,7 +1545,7 @@ int AddProfileCommand(Options const& options)
         return EXIT_FAILURE;
     }
 
-    std::println("Added profile '{}' to {}.", request.name, target.string());
+    std::println("Added profile '{}' to {}.", request.name, Lightweight::Config::Utf8FromPath(target));
     if (auto const warning = options.setDefault ? layers->ShadowedDefaultWarning(target, request.name) : std::nullopt)
         std::println(std::cerr, "Warning: {}", *warning);
     return EXIT_SUCCESS;
@@ -1627,10 +1592,17 @@ std::string SkippedRowsSuffix(MigrationManager const& manager, std::size_t skipp
     return std::format(", skipped {} existing row(s)", skipped);
 }
 
-/// Prints the manager's status messages to stdout, dbtool's historical output.
-void InstallStdoutLogSink(MigrationManager& manager)
+/// Where a command prints what is not its result: stdout, dbtool's historical output, but stderr for a dry run,
+/// whose stdout is the SQL plan.
+[[nodiscard]] std::ostream& MessageStreamOf(Options const& options)
 {
-    manager.SetLogSink([](std::string_view message) { std::println("{}", message); });
+    return options.dryRun ? std::cerr : std::cout;
+}
+
+/// Prints the manager's status messages to @p stream (see `MessageStreamOf`), which must outlive the manager's use of it.
+void InstallLogSink(MigrationManager& manager, std::ostream& stream)
+{
+    manager.SetLogSink([&stream](std::string_view message) { std::println(stream, "{}", message); });
 }
 
 /// @return `DryRun` when the command only previews, else `Execute`.
@@ -1646,7 +1618,8 @@ ExecutionMode ExecutionModeOf(Options const& options)
 class CommandProgress
 {
   public:
-    explicit CommandProgress(Options const& options)
+    explicit CommandProgress(Options const& options):
+        _stream { MessageStreamOf(options) }
     {
         auto const requested = [&] {
             switch (options.progressType)
@@ -1662,12 +1635,11 @@ class CommandProgress
             }
             std::unreachable();
         }();
-        auto& stream = options.dryRun ? std::cerr : std::cout;
-        auto const destination = Tools::DestinationOf(stream);
+        auto const destination = Tools::DestinationOf(_stream);
         auto const animated = requested == Tools::TaskProgressStyle::Unicode || requested == Tools::TaskProgressStyle::Ascii;
         _style = animated && destination == Tools::ProgressDestination::NotTerminal ? Tools::TaskProgressStyle::LogLine
                                                                                     : requested;
-        _renderer = std::make_unique<Tools::TaskProgressRenderer>(_style, stream, destination);
+        _renderer = std::make_unique<Tools::TaskProgressRenderer>(_style, _stream, destination);
     }
 
     /// @return The task the command reports to.
@@ -1682,6 +1654,12 @@ class CommandProgress
         return _style == Tools::TaskProgressStyle::Unicode || _style == Tools::TaskProgressStyle::Ascii;
     }
 
+    /// @return The stream the command's messages go to when they do not go through the task.
+    [[nodiscard]] std::ostream& MessageStream() const noexcept
+    {
+        return _stream;
+    }
+
     /// Ends the rendering, so the command can print below the final frame.
     void Finish() noexcept
     {
@@ -1689,19 +1667,22 @@ class CommandProgress
     }
 
   private:
+    std::ostream& _stream;
     Tools::TaskProgressStyle _style = Tools::TaskProgressStyle::None;
     std::unique_ptr<Tools::TaskProgressRenderer> _renderer;
 };
 
 /// Routes the manager's status messages through a task while it lives, so they print above the task
-/// bars instead of breaking them; the stdout sink comes back afterwards.
+/// bars instead of breaking them; they go to the command's stream again afterwards.
 class ScopedProgressLogSink
 {
   public:
-    ScopedProgressLogSink(MigrationManager& manager, ProgressTask& progress):
-        _manager { manager }
+    ScopedProgressLogSink(MigrationManager& manager, CommandProgress const& progress):
+        _manager { manager },
+        _stream { progress.MessageStream() }
     {
-        _manager.SetLogSink([&progress](std::string_view message) { progress.Log(ProgressTask::LogLevel::Info, message); });
+        _manager.SetLogSink(
+            [&task = progress.Task()](std::string_view message) { task.Log(ProgressTask::LogLevel::Info, message); });
     }
     ScopedProgressLogSink(ScopedProgressLogSink const&) = delete;
     ScopedProgressLogSink(ScopedProgressLogSink&&) = delete;
@@ -1709,11 +1690,12 @@ class ScopedProgressLogSink
     ScopedProgressLogSink& operator=(ScopedProgressLogSink&&) = delete;
     ~ScopedProgressLogSink()
     {
-        InstallStdoutLogSink(_manager);
+        InstallLogSink(_manager, _stream);
     }
 
   private:
     MigrationManager& _manager;
+    std::ostream& _stream;
 };
 
 /// Runs the pre-migrate steps of a migrating command, when there are any.
@@ -1723,7 +1705,7 @@ class ScopedProgressLogSink
     if (manager.GetPreMigrateSteps().empty())
         return true;
     auto const sink =
-        progress.RoutesMessagesThroughTask() ? std::make_unique<ScopedProgressLogSink>(manager, progress.Task()) : nullptr;
+        progress.RoutesMessagesThroughTask() ? std::make_unique<ScopedProgressLogSink>(manager, progress) : nullptr;
     return manager.RunPreMigrateSteps(progress.Task(), mode) == PreMigrateStepsOutcome::Completed;
 }
 
@@ -1738,7 +1720,7 @@ class MigrationsPhase
         if (manager.GetPreMigrateSteps().empty())
             return;
         if (progress.RoutesMessagesThroughTask())
-            _sink = std::make_unique<ScopedProgressLogSink>(manager, progress.Task());
+            _sink = std::make_unique<ScopedProgressLogSink>(manager, progress);
         _task = progress.Task().BeginSubTask("Migrations", 0);
     }
 
@@ -1846,8 +1828,9 @@ struct BackupToOutcome
                      Tools::FormatBackupWaiver(requirement, waiver ? std::string_view {} : waiver.error().message));
         return std::nullopt;
     }
-    auto const invocation =
-        options.argument.empty() ? options.command : std::format("{} {}", options.command, options.argument);
+    auto invocation = options.argument.empty() ? options.command : std::format("{} {}", options.command, options.argument);
+    if (options.upTo)
+        invocation += std::format(" --up-to {}", options.upTo->value);
     std::println(std::cerr, "Error: {}", Tools::FormatBackupRequirementRefusal(requirement, invocation, recordProblem));
     return Tools::BackupRequiredExitCode;
 }
@@ -1890,7 +1873,7 @@ struct BackupToOutcome
 
 int Migrate(MigrationManager& manager, CommandProgress const& progress, Options const& options)
 {
-    if (auto const stop = PrepareMigrating(manager, PendingTimestamps(manager, std::nullopt), options))
+    if (auto const stop = PrepareMigrating(manager, PendingTimestamps(manager, options.upTo), options))
         return *stop;
 
     auto const mode = ExecutionModeOf(options);
@@ -1900,9 +1883,11 @@ int Migrate(MigrationManager& manager, CommandProgress const& progress, Options 
     if (mode == ExecutionMode::DryRun)
     {
         std::println("-- Dry run: Showing SQL statements that would be executed\n");
-        auto statements = manager.PreviewPendingMigrations([](MigrationBase const& m, size_t i, size_t n) {
+        auto const announce = [](MigrationBase const& m, size_t i, size_t n) {
             std::println("-- [{}/{}] Migration: {} - {}", i + 1, n, m.GetTimestamp().value, m.GetTitle());
-        });
+        };
+        auto statements = options.upTo ? manager.PreviewPendingMigrationsUpTo(*options.upTo, announce)
+                                       : manager.PreviewPendingMigrations(announce);
 
         if (statements.empty())
         {
@@ -1917,17 +1902,25 @@ int Migrate(MigrationManager& manager, CommandProgress const& progress, Options 
         return EXIT_SUCCESS;
     }
 
-    std::println("Applying pending migrations...");
+    if (options.upTo)
+        std::println("Applying pending migrations up to {}...", options.upTo->value);
+    else
+        std::println("Applying pending migrations...");
     auto const skippedBefore = manager.SkippedExistingRowCount();
     auto phase = MigrationsPhase { manager, progress };
     size_t const count = phase.Run([&] {
-        return manager.ApplyPendingMigrations(
-            [&phase](MigrationBase const& m, size_t i, size_t n) { phase.Starting(m, i, n); });
+        auto const announce = [&phase](MigrationBase const& m, size_t i, size_t n) {
+            phase.Starting(m, i, n);
+        };
+        return options.upTo ? manager.ApplyPendingMigrationsUpTo(*options.upTo, announce)
+                            : manager.ApplyPendingMigrations(announce);
     });
     if (count > 0)
         phase.Done();
     phase.Close();
-    if (count == 0)
+    if (count == 0 && options.upTo)
+        std::println("No pending migrations up to {}.", options.upTo->value);
+    else if (count == 0)
         std::println("Database is already up to date. No migrations to apply.");
     else
         std::println("Successfully applied {} migration(s){}.", count, SkippedRowsSuffix(manager, skippedBefore));
@@ -2251,7 +2244,7 @@ int UnicodeUpgradeTables(MigrationManager& manager, Options const& options)
             auto progress = CommandProgress { options };
             auto result = [&] {
                 auto const sink = progress.RoutesMessagesThroughTask()
-                                      ? std::make_unique<ScopedProgressLogSink>(manager, progress.Task())
+                                      ? std::make_unique<ScopedProgressLogSink>(manager, progress)
                                       : nullptr;
                 return manager.UnicodeUpgradeTables(ExecutionMode::Execute, &progress.Task());
             }();
@@ -2304,14 +2297,14 @@ int RollbackTo(MigrationManager& manager, std::string_view argument)
         return EXIT_FAILURE;
     }
 
-    auto targetTs = uint64_t {};
-    auto const res = std::from_chars(argument.data(), argument.data() + argument.size(), targetTs);
-    if (res.ec != std::errc {})
+    auto const parsedTimestamp = ParseNumber<std::uint64_t>(argument);
+    if (!parsedTimestamp)
     {
         std::println(std::cerr, "Error: Migration timestamp is invalid.");
         return EXIT_FAILURE;
     }
 
+    auto const targetTs = *parsedTimestamp;
     auto const targetTimestamp = MigrationTimestamp { targetTs };
 
     // Verify the target migration exists
@@ -2429,7 +2422,8 @@ int Releases(MigrationManager& manager)
 /// Applies all pending migrations whose timestamp is `<= highestTimestamp` of the named release.
 ///
 /// Forward-only counterpart of `RollbackToRelease`: if the database is already at or past the
-/// target release, this is a no-op. To go *back* to an earlier release, use `rollback-to-release`.
+/// target release and lacks none of its migrations, this is a no-op. To go *back* to an earlier release, use
+/// `rollback-to-release`.
 ///
 /// @param manager The migration manager instance.
 /// @param progress The task renderer of the command.
@@ -2453,10 +2447,12 @@ int MigrateToRelease(MigrationManager& manager, CommandProgress const& progress,
         return EXIT_FAILURE;
     }
 
-    // Forward-only: refuse to silently revert if the user is already past the target.
+    // Forward-only: refuse to silently revert if the user is already past the target. A migration of the release that
+    // is still pending below the highest applied one (a branch merged late) is applied all the same.
+    auto const pending = PendingTimestamps(manager, release->highestTimestamp);
     auto const applied = manager.GetAppliedMigrationIds();
     auto const highestApplied = std::ranges::max_element(applied, {}, [](MigrationTimestamp ts) { return ts.value; });
-    if (highestApplied != applied.end() && highestApplied->value >= release->highestTimestamp.value)
+    if (pending.empty() && highestApplied != applied.end() && highestApplied->value >= release->highestTimestamp.value)
     {
         std::println("Database is already at or past release '{}' (highest applied: {}, release boundary: {}).",
                      argument,
@@ -2468,7 +2464,7 @@ int MigrateToRelease(MigrationManager& manager, CommandProgress const& progress,
         return EXIT_SUCCESS;
     }
 
-    if (auto const stop = PrepareMigrating(manager, PendingTimestamps(manager, release->highestTimestamp), options))
+    if (auto const stop = PrepareMigrating(manager, pending, options))
         return *stop;
 
     auto const mode = ExecutionModeOf(options);
@@ -2610,11 +2606,34 @@ class OptionalScopedLock
     std::optional<SqlScopedLock> _lock;
 };
 
+/// The progress manager of `--quiet`: shows no progress, but still says what failed.
+class QuietProgressManager: public Lightweight::SqlBackup::ErrorTrackingProgressManager
+{
+  public:
+    void Update(SqlBackup::Progress const& p) override
+    {
+        ErrorTrackingProgressManager::Update(p);
+        if (p.state != SqlBackup::Progress::State::Error)
+            return;
+        auto const lock = std::scoped_lock { _mutex };
+        if (p.tableName.empty())
+            std::println(std::cerr, "Error: {}", p.message);
+        else
+            std::println(std::cerr, "Error: [{}] {}", p.tableName, p.message);
+    }
+
+    void AllDone() override {}
+
+  private:
+    std::mutex _mutex; ///< The workers of a backup or restore report concurrently.
+};
+
 class SimpleEventProgressManager: public Lightweight::SqlBackup::ErrorTrackingProgressManager
 {
   public:
     void Update(SqlBackup::Progress const& p) override
     {
+        auto const lock = std::scoped_lock { _mutex };
         ErrorTrackingProgressManager::Update(p);
 
         std::string_view stateStr;
@@ -2660,6 +2679,7 @@ class SimpleEventProgressManager: public Lightweight::SqlBackup::ErrorTrackingPr
 
     void AllDone() override
     {
+        auto const lock = std::scoped_lock { _mutex };
         auto const now = std::chrono::steady_clock::now();
         auto const elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - _startTime);
         auto const total_ms = elapsed.count();
@@ -2696,6 +2716,7 @@ class SimpleEventProgressManager: public Lightweight::SqlBackup::ErrorTrackingPr
     }
 
   private:
+    std::mutex _mutex; ///< The workers of a backup or restore report concurrently.
     std::map<std::string, std::vector<Tools::TableIssue>> _issuesByTable;
     std::chrono::steady_clock::time_point _startTime = std::chrono::steady_clock::now();
 };
@@ -2711,7 +2732,7 @@ std::unique_ptr<Lightweight::SqlBackup::ProgressManager> CreateProgressManager(O
         case ProgressType::Loglines:
             return std::make_unique<SimpleEventProgressManager>();
         case ProgressType::None:
-            return std::make_unique<Lightweight::SqlBackup::NullProgressManager>();
+            return std::make_unique<QuietProgressManager>();
     }
     std::unreachable();
 }
@@ -2742,8 +2763,7 @@ std::expected<std::size_t, std::string> ParseSizeWithSuffix(std::string_view siz
     double const value = *parsed;
 
     // Parse suffix
-    std::string suffix(sizeStr.substr(numEnd));
-    std::ranges::transform(suffix, suffix.begin(), [](unsigned char c) { return std::toupper(c); });
+    auto const suffix = Lightweight::detail::ToAsciiUpper(sizeStr.substr(numEnd));
 
     std::size_t multiplier = 1;
     if (suffix.empty() || suffix == "B")
@@ -2775,8 +2795,7 @@ std::expected<Lightweight::SqlBackup::BackupSettings, std::string> ParseBackupSe
     settings.level = options.compressionLevel;
 
     // Parse compression method string
-    std::string method = options.compressionMethod;
-    std::ranges::transform(method, method.begin(), [](unsigned char c) { return std::tolower(c); });
+    auto const method = Lightweight::detail::ToAsciiLower(options.compressionMethod);
 
     if (method == "none" || method == "store")
         settings.method = CompressionMethod::Store;
@@ -2840,11 +2859,7 @@ std::expected<Lightweight::SqlBackup::BackupSettings, std::string> ParseBackupSe
 std::string FormatConnectionError(std::string_view errorMessage)
 {
     // Check for common connection error patterns and provide helpful suggestions
-    std::string const lowerMsg = [&] {
-        std::string s(errorMessage);
-        std::ranges::transform(s, s.begin(), [](unsigned char c) { return std::tolower(c); });
-        return s;
-    }();
+    auto const lowerMsg = Lightweight::detail::ToAsciiLower(errorMessage);
 
     std::string suggestions;
     if (lowerMsg.contains("login failed") || lowerMsg.contains("authentication"))
@@ -2955,8 +2970,8 @@ int BackupDryRun(Options const& options,
         SqlSchema::TableFilterPredicate tableFilterPredicate;
         if (!filter.MatchesAll())
         {
-            tableFilterPredicate = [&filter, &schema](std::string_view /*schemaName*/, std::string_view tableName) {
-                return filter.Matches(schema, tableName);
+            tableFilterPredicate = [&filter, &schema](std::string_view catalogSchema, std::string_view tableName) {
+                return filter.Matches(catalogSchema.empty() ? schema : catalogSchema, tableName);
             };
         }
         std::ranges::move(
@@ -2972,18 +2987,27 @@ int BackupDryRun(Options const& options,
 
     pm->AllDone();
 
+    if (tables.empty() && !filter.MatchesAll())
+    {
+        std::println(std::cerr,
+                     "Error: the backup would fail: {}",
+                     Lightweight::SqlBackup::detail::DescribeUnmatchedFilter(options.filterTables));
+        return EXIT_FAILURE;
+    }
+
     std::println("");
     if (options.schemaOnly)
-        std::println("Dry run: Would backup schema only for {} tables to {}", tables.size(), outputFile.string());
+        std::println("Dry run: Would backup schema only for {} tables to {}",
+                     tables.size(),
+                     Lightweight::Config::Utf8FromPath(outputFile));
     else
-        std::println("Dry run: Would backup {} tables to {}", tables.size(), outputFile.string());
+        std::println("Dry run: Would backup {} tables to {}", tables.size(), Lightweight::Config::Utf8FromPath(outputFile));
     std::println("");
 
     size_t totalRows = 0;
     for (auto const& table: tables)
     {
-        auto const tableName =
-            Lightweight::SqlBackup::detail::FormatTableName(multiSchema ? table.schema : std::string {}, table.name);
+        auto const tableName = Lightweight::SqlBackup::detail::FormatTableName(table.schema, table.name);
         auto rowCount = stmt.ExecuteDirectScalar<int64_t>(std::format("SELECT COUNT(*) FROM {}", tableName)).value_or(0);
         totalRows += static_cast<size_t>(rowCount);
         std::println("  {} ({} rows, {} columns)",
@@ -3336,14 +3360,10 @@ std::expected<Lightweight::SqlBackup::RestoreSettings, std::string> ParseRestore
 
     if (!options.batchSize.empty())
     {
-        try
-        {
-            settings.batchSize = std::stoull(options.batchSize);
-        }
-        catch (std::exception const&)
-        {
+        auto const batchSize = ParseNumber<std::size_t>(options.batchSize);
+        if (!batchSize)
             return std::unexpected { std::format("Invalid batch size: {}", options.batchSize) };
-        }
+        settings.batchSize = *batchSize;
     }
 
     if (!options.maxEntrySize.empty())
@@ -3357,6 +3377,7 @@ std::expected<Lightweight::SqlBackup::RestoreSettings, std::string> ParseRestore
     settings.schemaOnly = options.schemaOnly;
     if (options.dropRefusedDefaults)
         settings.refusedColumnDefault = Lightweight::SqlBackup::RefusedColumnDefault::DropDefault;
+    settings.restoreFailedTables = options.restoreFailedTables;
 
     return settings;
 }
@@ -3443,7 +3464,8 @@ int RestoreDryRun(Options const& options, std::string const& schema)
 {
     if (!std::filesystem::exists(options.inputFile))
     {
-        std::println(std::cerr, "Error: Input file does not exist: {}", options.inputFile.string());
+        std::println(
+            std::cerr, "Error: Input file does not exist: {}", Lightweight::Config::Utf8FromPath(options.inputFile));
         return EXIT_FAILURE;
     }
 
@@ -3507,16 +3529,37 @@ int RestoreDryRun(Options const& options, std::string const& schema)
     // Apply filter
     auto const filter = Lightweight::SqlBackup::TableFilter::Parse(options.filterTables);
     if (!filter.MatchesAll())
+    {
         std::erase_if(tableMap, [&](auto const& pair) {
-            auto const& [key, info] = pair;
-            return !filter.Matches(info.schema.empty() ? schema : info.schema, info.name);
+            return !Lightweight::SqlBackup::detail::SelectsTable(filter, pair.second, schema);
         });
+        if (tableMap.empty())
+        {
+            std::println(std::cerr,
+                         "Error: the restore would fail: {}",
+                         Lightweight::SqlBackup::detail::DescribeUnmatchedFilter(options.filterTables));
+            zip_close(zip);
+            return EXIT_FAILURE;
+        }
+    }
+    // Restore refuses these, because the archive lacks rows of them.
+    auto failedTables = std::vector<std::string> {};
+    if (!settings->restoreFailedTables && !settings->schemaOnly)
+    {
+        for (auto const& [tableName, tableInfo]: tableMap)
+            if (tableInfo.backupFailed)
+                failedTables.push_back(tableName);
+        std::erase_if(tableMap, [](auto const& pair) { return pair.second.backupFailed; });
+    }
 
     if (options.schemaOnly)
-        std::println(
-            "Dry run: Would restore schema only for {} tables from {}", tableMap.size(), options.inputFile.string());
+        std::println("Dry run: Would restore schema only for {} tables from {}",
+                     tableMap.size(),
+                     Lightweight::Config::Utf8FromPath(options.inputFile));
     else
-        std::println("Dry run: Would restore {} tables from {}", tableMap.size(), options.inputFile.string());
+        std::println("Dry run: Would restore {} tables from {}",
+                     tableMap.size(),
+                     Lightweight::Config::Utf8FromPath(options.inputFile));
     std::println("");
 
     size_t totalRows = 0;
@@ -3527,6 +3570,9 @@ int RestoreDryRun(Options const& options, std::string const& schema)
     }
     std::println("");
     std::println("Total: {} tables, {} rows", tableMap.size(), totalRows);
+    if (!failedTables.empty())
+        std::println("Not restored without --restore-failed-tables, because their backup failed: {}",
+                     QuotedArchiveNames(failedTables));
     PrintRefusedColumnDefaults(metadataStr, tableMap, options.dropRefusedDefaults);
 
     zip_close(zip);
@@ -3688,8 +3734,8 @@ int BackupDiffCommand(Options const& options)
     }
 
     std::println("Comparing backup archives:");
-    std::println("  left  (baseline):  {}", options.leftFile.string());
-    std::println("  right (candidate): {}", options.rightFile.string());
+    std::println("  left  (baseline):  {}", Lightweight::Config::Utf8FromPath(options.leftFile));
+    std::println("  right (candidate): {}", Lightweight::Config::Utf8FromPath(options.rightFile));
     std::println("");
 
     auto const settings = ParseRestoreSettings(options);
@@ -3706,9 +3752,11 @@ int BackupDiffCommand(Options const& options)
     if (!result.archivesReadable)
     {
         if (!result.leftReadable)
-            std::println(std::cerr, "Error: Failed to open backup archive: {}", options.leftFile.string());
+            std::println(
+                std::cerr, "Error: Failed to open backup archive: {}", Lightweight::Config::Utf8FromPath(options.leftFile));
         if (!result.rightReadable)
-            std::println(std::cerr, "Error: Failed to open backup archive: {}", options.rightFile.string());
+            std::println(
+                std::cerr, "Error: Failed to open backup archive: {}", Lightweight::Config::Utf8FromPath(options.rightFile));
         return EXIT_FAILURE;
     }
     if (!result.ignoreTableError.empty())
@@ -3750,12 +3798,31 @@ int BackupDiffCommand(Options const& options)
     return source;
 }
 
-/// @brief Executes a single SQL statement against the configured connection and
-/// streams the result set (if any) to stdout in a tab-separated layout.
+/// Prints the rows of the current result of @p cursor to stdout, tab-separated, and their number to stderr.
+void PrintResultRows(SqlResultCursor& cursor, std::size_t numColumns)
+{
+    std::size_t rowCount = 0;
+    while (cursor.FetchRowOfResult())
+    {
+        for (auto const column: std::views::iota(std::size_t { 1 }, numColumns + 1))
+        {
+            if (column != 1)
+                std::print("\t");
+            std::print(
+                "{}",
+                Lightweight::detail::GetNullableTextColumn(cursor, static_cast<SqlColumnIndex>(column)).value_or("(null)"));
+        }
+        std::println("");
+        ++rowCount;
+    }
+    std::println(std::cerr, "({} row{})", rowCount, rowCount == 1 ? "" : "s");
+}
+
+/// @brief Executes the given SQL against the configured connection and streams every result set to stdout in a
+/// tab-separated layout.
 ///
-/// Multi-statement scripts are supported by issuing the whole text as a single
-/// `ExecuteDirect` call — the ODBC driver advances through any subsequent result
-/// sets automatically. Empty result sets simply print a row count line.
+/// The whole text is one `ExecuteDirect` call. A text of several statements has a result for each of them, and the
+/// error of a later statement is reported only when its result is reached, so all results are gone through.
 ///
 /// Useful as a thin diagnostics helper (e.g. inspecting `INFORMATION_SCHEMA`)
 /// from CI / shell scripts. Reads the query from `--argument` or, when no
@@ -3775,35 +3842,17 @@ int ExecQuery(Options const& options)
     try
     {
         auto cursor = stmt.ExecuteDirect(queryText);
-        // Print column headers if the statement produced a result set.
-        auto const numColumns = cursor.NumColumnsAffected();
-        if (numColumns == 0)
+        auto hasResultSet = false;
+        do
         {
+            auto const numColumns = cursor.NumColumnsAffected();
+            if (numColumns == 0)
+                continue;
+            hasResultSet = true;
+            PrintResultRows(cursor, numColumns);
+        } while (cursor.NextResult());
+        if (!hasResultSet)
             std::println("(no result set)");
-            return EXIT_SUCCESS;
-        }
-
-        std::size_t rowCount = 0;
-        while (cursor.FetchRow())
-        {
-            for (size_t i = 1; i <= numColumns; ++i)
-            {
-                if (i != 1)
-                    std::print("\t");
-                // Read as UTF-16: a narrow read returns the server's code page, not the UTF-8 the console expects.
-                auto const value = cursor.GetNullableColumn<std::u16string>(static_cast<SQLUSMALLINT>(i));
-                if (value)
-                {
-                    auto const utf8 = ToUtf8(std::u16string_view { *value });
-                    std::print("{}", std::string_view { reinterpret_cast<char const*>(utf8.data()), utf8.size() });
-                }
-                else
-                    std::print("(null)");
-            }
-            std::println("");
-            ++rowCount;
-        }
-        std::println(std::cerr, "({} row{})", rowCount, rowCount == 1 ? "" : "s");
         return EXIT_SUCCESS;
     }
     catch (SqlException const& ex)
@@ -3903,9 +3952,9 @@ MigrationManager& GetMigrationManager(Options const& options)
 
         // Route plugin status banners (e.g. SqlMigrationsPlugin's
         // "Transitioning from LASTRADA_PROPERTIES …" line) to stdout so the
-        // historical CLI output is preserved exactly. dbtool-gui installs its
+        // historical CLI output is preserved exactly, except for a dry run. dbtool-gui installs its
         // own sink that routes through `qInfo`.
-        InstallStdoutLogSink(manager);
+        InstallLogSink(manager, MessageStreamOf(options));
 
         // Run optional plugin post-init hooks. Each plugin may export a
         // `LightweightMigrationPluginPostInitReported` entry point
@@ -3987,11 +4036,6 @@ int DispatchDbCommand(Options const& options)
     }
     if (options.command == "apply")
     {
-        if (options.dryRun)
-        {
-            std::println(std::cerr, "Error: apply has no dry run; use `migrate --dry-run` to preview pending migrations.");
-            return EXIT_FAILURE;
-        }
         auto& manager = GetMigrationManager(options);
         OptionalScopedLock const lock(manager, options.noLock);
         auto progress = CommandProgress { options };
@@ -4127,23 +4171,6 @@ int ResolveSecretCommand(Options const& options)
     return arguments;
 }
 
-/// Replaces the `exec` query passed on the command line with its UTF-8 text; other arguments stay in the ANSI code
-/// page, which is what the file paths among them are read in.
-void UseUtf8ExecQuery(Options& options)
-{
-    if (options.command != "exec" || options.argument.empty() || options.argument == "-")
-        return;
-    auto arguments = Utf8Arguments();
-    if (arguments.empty())
-        return;
-    auto argumentPointers = std::vector<char*> {};
-    for (auto& argument: arguments)
-        argumentPointers.push_back(argument.data());
-    if (auto const utf8Options = ParseArguments(static_cast<int>(argumentPointers.size()), argumentPointers.data());
-        utf8Options && utf8Options->command == "exec")
-        options.argument = utf8Options->argument;
-}
-
 /// Enables VT sequence processing and UTF-8 output on the Windows console.
 void ConfigureWindowsConsole()
 {
@@ -4156,6 +4183,20 @@ void ConfigureWindowsConsole()
             SetConsoleOutputCP(CP_UTF8);
 }
 #endif
+
+/// The arguments after the program's name, in UTF-8 on every platform.
+[[nodiscard]] std::vector<std::string> CommandLineArguments(int argc, char** argv)
+{
+    auto arguments = std::vector<std::string> {};
+#if defined(_WIN32)
+    arguments = Utf8Arguments();
+#endif
+    if (arguments.empty())
+        arguments.assign(argv, argv + argc);
+    if (!arguments.empty())
+        arguments.erase(arguments.begin());
+    return arguments;
+}
 
 /// A command that runs without a database connection.
 struct LocalCommand
@@ -4226,7 +4267,7 @@ int main(int argc, char** argv)
     try
     {
         TraceBreadcrumb("main: parsing arguments");
-        auto optionsResult = ParseArguments(argc, argv);
+        auto optionsResult = ParseArguments(CommandLineArguments(argc, argv));
         if (!optionsResult)
         {
             std::println(std::cerr, "{}", optionsResult.error());
@@ -4243,7 +4284,6 @@ int main(int argc, char** argv)
 #if defined(_WIN32)
         TraceBreadcrumb("main: configuring Windows console");
         ConfigureWindowsConsole();
-        UseUtf8ExecQuery(options);
 #endif
 
         if (options.command.empty())

@@ -170,6 +170,7 @@ class SqlFixedString
     LIGHTWEIGHT_FORCE_INLINE constexpr void clear() noexcept
     {
         _size = 0;
+        _data[0] = T {};
     }
 
     // /// Assigns a string literal to the string.
@@ -195,6 +196,7 @@ class SqlFixedString
         {
             _data[_size] = c;
             ++_size;
+            _data[_size] = T {};
         }
     }
 
@@ -202,7 +204,10 @@ class SqlFixedString
     LIGHTWEIGHT_FORCE_INLINE constexpr void pop_back() noexcept
     {
         if (_size > 0)
+        {
             --_size;
+            _data[_size] = T {};
+        }
     }
 
     /// Returns a sub string of the string.
@@ -211,11 +216,7 @@ class SqlFixedString
     {
         if (offset >= _size)
             return {};
-        if (count == (std::numeric_limits<std::size_t>::max)())
-            return std::basic_string_view<T>(_data + offset, _size - offset);
-        if (offset + count > _size)
-            return std::basic_string_view<T>(_data + offset, _size - offset);
-        return std::basic_string_view<T>(_data + offset, count);
+        return std::basic_string_view<T>(_data + offset, (std::min) (count, _size - offset));
     }
 
     /// Returns a string view of the string.

@@ -2,10 +2,12 @@
 
 #pragma once
 
+#include "../DataBinder/SqlDateTime.hpp"
 #include "../SqlConnection.hpp"
 #include "../SqlError.hpp"
 #include "../SqlRetryPolicy.hpp"
 #include "SqlBackup.hpp"
+#include "TableFilter.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -217,11 +219,20 @@ std::expected<Container, std::string> ReadZipEntry(zip_t* zip, zip_int64_t index
     Container data;
     data.resize(static_cast<std::size_t>(size));
 
-    zip_int64_t bytesRead = zip_fread(file, data.data(), size);
-    zip_fclose(file);
+    auto filled = zip_uint64_t { 0 };
+    auto bytesRead = zip_int64_t { 0 };
+    while (filled < size && (bytesRead = zip_fread(file, data.data() + filled, size - filled)) > 0)
+        filled += static_cast<zip_uint64_t>(bytesRead);
+    // libzip compares the entry's CRC with its content only when it reads the end of the entry.
+    auto beyond = char {};
+    if (bytesRead >= 0 && filled == size)
+        bytesRead = zip_fread(file, &beyond, 1);
+    auto const closed = zip_fclose(file);
 
-    if (bytesRead < 0 || std::cmp_not_equal(bytesRead, size))
-        return std::unexpected { std::string { "it cannot be read in full" } }; // LCOV_EXCL_LINE
+    if (bytesRead > 0)
+        return std::unexpected { std::string { "it is longer than the archive declares" } };
+    if (bytesRead < 0 || closed != 0 || filled != size)
+        return std::unexpected { std::string { "it cannot be read in full, or its content does not match its CRC" } };
 
     return data;
 }
@@ -258,6 +269,12 @@ inline constexpr std::size_t MaxMetadataEntryBytes = 64ULL * 1024 * 1024;
 /// @param name The name, as the archive holds it.
 /// @return The name for a message.
 [[nodiscard]] LIGHTWEIGHT_API std::string QuotedName(std::string_view name);
+
+/// @brief The text a backup stores a date and time as: `YYYY-MM-DDTHH:MM:SS.` and the fraction of a second, three
+/// digits of it, or as many more (up to nine) as the value has.
+/// @param value The date and time.
+/// @return The text.
+[[nodiscard]] LIGHTWEIGHT_API std::string FormatBackupDateTime(SqlDateTime const& value);
 
 /// Formats a table name with optional schema prefix.
 ///
@@ -317,6 +334,24 @@ LIGHTWEIGHT_API std::string ToLowerAscii(std::string_view text);
 /// @param caseInsensitive Whether names that differ only in case are one schema.
 /// @return The schemas a backup covers.
 LIGHTWEIGHT_API std::vector<std::string> NormalizeSchemaNames(std::vector<std::string> schemas, bool caseInsensitive);
+
+/// Whether a table of an archive is one that @p filter names: by the schema it is restored into, or by the one it was
+/// backed up from. An archive of the connection's default schema is restored without a schema name, and `dbo.Users`
+/// must find its table all the same.
+///
+/// @param filter The table filter.
+/// @param table The table.
+/// @param targetSchema The schema a single-schema archive is restored into; may be empty.
+/// @return Whether the table is selected.
+[[nodiscard]] LIGHTWEIGHT_API bool SelectsTable(TableFilter const& filter,
+                                                TableInfo const& table,
+                                                std::string_view targetSchema);
+
+/// The message for a table filter that names no table, which must not look like a successful run.
+///
+/// @param tableFilter The text of the filter.
+/// @return The message.
+[[nodiscard]] LIGHTWEIGHT_API std::string DescribeUnmatchedFilter(std::string_view tableFilter);
 
 /// Describes why @p tables cannot go into one archive, because two of them would share an archive
 /// key or chunk folder.

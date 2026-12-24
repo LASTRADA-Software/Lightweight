@@ -25,11 +25,17 @@ namespace Aggregate
         return SqlFieldExpression { .expression = std::format("COUNT({})", SqlQueryFormatter::QuoteIdentifier(field)) };
     }
 
-    inline SqlFieldExpression Count(SqlQualifiedTableColumnName const& field) noexcept
+    /// Counts the rows in which @p field is not NULL.
+    /// @param field The column.
+    /// @return The expression.
+    /// @throws std::invalid_argument @p field is the wildcard of a table: only PostgreSQL has `COUNT("T".*)`. Count
+    ///         a column of the table that is never NULL, such as its primary key, instead.
+    inline SqlFieldExpression Count(SqlQualifiedTableColumnName const& field)
     {
         if (field.columnName == "*")
-            return SqlFieldExpression { .expression = std::format("COUNT({}.*)",
-                                                                  SqlQueryFormatter::QuoteIdentifier(field.tableName)) };
+            throw std::invalid_argument {
+                "The rows of one table cannot be counted by its wildcard; count its primary key."
+            };
         return SqlFieldExpression { .expression = std::format("COUNT({}.{})",
                                                               SqlQueryFormatter::QuoteIdentifier(field.tableName),
                                                               SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
@@ -129,7 +135,7 @@ class [[nodiscard]] SqlSelectQueryBuilder: public SqlBasicSelectQueryBuilder<Sql
         _query.formatter = &formatter;
         _query.searchCondition.tableName = std::move(table);
         _query.searchCondition.tableAlias = std::move(tableAlias);
-        _query.searchCondition.inputBindings = inputBindings;
+        _query.searchCondition.BindInto(inputBindings);
         _query.fields.reserve(256);
     }
 

@@ -23,6 +23,7 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string_view>
 #include <utility>
 
@@ -71,7 +72,18 @@ class MigrationRunner: public QObject
     };
     Q_ENUM(Phase)
 
+    /// What the current or last run does.
+    enum class RunKind : int
+    {
+        Apply,
+        DryRun,
+        Rollback,
+    };
+    Q_ENUM(RunKind)
+
     Q_PROPERTY(Phase phase READ phase NOTIFY phaseChanged)
+    /// The kind of the current or last run; `Apply` before the first one. Settled when `phase` leaves `Idle`.
+    Q_PROPERTY(RunKind runKind READ runKind NOTIFY phaseChanged)
     /// The tasks of the current or last run: its pre-migrate steps and, for an apply run, its migrations.
     /// They stay after the run ended, failed rows included, until the next run (also a rollback) starts.
     Q_PROPERTY(DbtoolGui::ProgressTaskModel* tasks READ tasks CONSTANT)
@@ -132,10 +144,11 @@ class MigrationRunner: public QObject
         return &_tasks;
     }
 
-    /// Dry-run / apply up to an inclusive target timestamp. An empty or
-    /// "0" target applies every pending migration — same semantics as
-    /// `dbtool migrate`. Non-empty targets filter pending migrations to
-    /// those whose timestamp is `<= target`. Both run the plugins'
+    /// Dry-run / apply up to an inclusive target timestamp. An empty target
+    /// applies every pending migration — same semantics as `dbtool migrate`.
+    /// Non-empty targets filter pending migrations to those whose timestamp is
+    /// `<= target`; one that is no number starts nothing and ends in
+    /// `finished(false, …)`. Both run the plugins'
     /// pre-migrate steps first; the apply run holds the migration lock for
     /// them unless locking is skipped (see `setLocking`), and a cancel or a
     /// failing step ends the run before any migration. Before the steps, the
@@ -165,6 +178,12 @@ class MigrationRunner: public QObject
     [[nodiscard]] Phase phase() const noexcept
     {
         return _phase.load(std::memory_order_acquire);
+    }
+
+    /// @return What the current or last run does.
+    [[nodiscard]] RunKind runKind() const noexcept
+    {
+        return _runKind;
     }
 
     /// Worker-thread helpers (in the .cpp) call this to flip the state
@@ -251,8 +270,15 @@ class MigrationRunner: public QObject
     /// @return True when it is safe to start a run.
     [[nodiscard]] bool CanStartMutatingRun(char const* what);
 
+    /// Reads the target of an "up to" run. A target that is no timestamp is reported through `logLine` and
+    /// `finished`, since taking it for "no limit" would run every pending migration.
+    /// @param target The target as passed by the caller.
+    /// @return The upper bound, itself empty for "every pending migration"; none when the run was refused.
+    [[nodiscard]] std::optional<std::optional<std::uint64_t>> TargetOrRefusal(QString const& target);
+
     /// Starts a run on the GUI thread: Running, no cancel request, and the last run's tasks cleared.
-    void BeginRun();
+    /// @param kind What the run does.
+    void BeginRun(RunKind kind);
 
     /// Emits the queued notifications in order until the queue is empty or `DrainBudget` is spent.
     void DrainNotifications();
@@ -275,6 +301,7 @@ class MigrationRunner: public QObject
     /// Declared before `_worker`, so a queued job never reads them after they are gone.
     std::atomic<Phase> _phase { Phase::Idle };
     std::atomic<bool> _cancelRequested { false };
+    RunKind _runKind = RunKind::Apply;
     SerialWorker _worker;
 };
 

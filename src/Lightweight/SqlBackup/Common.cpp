@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "../AsciiCase.hpp"
 #include "../SqlQueryFormatter.hpp"
 #include "../SqlStatement.hpp"
 #include "Common.hpp"
@@ -110,6 +111,23 @@ std::string CurrentDateTime()
     auto const now = std::chrono::system_clock::now();
     return std::format("{:%FT%TZ}", now);
 #endif
+}
+
+std::string FormatBackupDateTime(SqlDateTime const& value)
+{
+    constexpr auto MinFractionDigits = std::size_t { 3 };
+    auto const& fields = value.sqlValue;
+    auto fraction = std::format("{:09}", fields.fraction);
+    while (fraction.size() > MinFractionDigits && fraction.back() == '0')
+        fraction.pop_back();
+    return std::format("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{}",
+                       fields.year,
+                       fields.month,
+                       fields.day,
+                       fields.hour,
+                       fields.minute,
+                       fields.second,
+                       fraction);
 }
 
 std::string FormatTableName(std::string_view schema, std::string_view table)
@@ -330,11 +348,7 @@ std::string JoinNames(std::vector<std::string> const& names)
 
 std::string ToLowerAscii(std::string_view text)
 {
-    auto lowered = std::string { text };
-    std::ranges::transform(lowered, lowered.begin(), [](char character) {
-        return static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
-    });
-    return lowered;
+    return Lightweight::detail::ToAsciiLower(text);
 }
 
 std::vector<std::string> NormalizeSchemaNames(std::vector<std::string> schemas, bool caseInsensitive)
@@ -346,6 +360,18 @@ std::vector<std::string> NormalizeSchemaNames(std::vector<std::string> schemas, 
                   [&](std::string const& name) { return !seen.insert(caseInsensitive ? ToLowerAscii(name) : name).second; });
     std::ranges::sort(schemas);
     return schemas;
+}
+
+bool SelectsTable(TableFilter const& filter, TableInfo const& table, std::string_view targetSchema)
+{
+    auto const schema = table.schema.empty() ? targetSchema : std::string_view { table.schema };
+    return filter.Matches(schema, table.name)
+           || (!table.sourceSchema.empty() && filter.Matches(table.sourceSchema, table.name));
+}
+
+std::string DescribeUnmatchedFilter(std::string_view tableFilter)
+{
+    return std::format("the table filter \"{}\" matches no table", tableFilter);
 }
 
 std::string DescribeTableNameCollisions(SqlSchema::TableList const& tables, bool multiSchema)

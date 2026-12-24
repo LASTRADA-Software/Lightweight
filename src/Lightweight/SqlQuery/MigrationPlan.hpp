@@ -209,6 +209,24 @@ enum class SqlPrimaryKeyType : uint8_t
     GUID,
 };
 
+/// @brief What a foreign key does with the referencing rows when the row they refer to is deleted or changed.
+///
+/// @ingroup QueryBuilder
+enum class SqlForeignKeyAction : uint8_t
+{
+    /// The change is refused when rows still refer to the row at the end of the statement; what every database does
+    /// when the constraint names no action.
+    NoAction,
+    /// As @ref NoAction, checked at once. SQL Server has no such action and gets none.
+    Restrict,
+    /// The referencing rows are deleted or changed too.
+    Cascade,
+    /// The referencing columns become NULL.
+    SetNull,
+    /// The referencing columns get their default.
+    SetDefault,
+};
+
 /// @brief Represents a foreign key reference definition.
 ///
 /// @ingroup QueryBuilder
@@ -219,6 +237,31 @@ struct SqlForeignKeyReferenceDefinition
 
     /// The column name that the foreign key references.
     std::string columnName;
+
+    /// What happens when the referenced row is deleted.
+    SqlForeignKeyAction onDelete { SqlForeignKeyAction::NoAction };
+
+    /// What happens when the referenced key is changed.
+    SqlForeignKeyAction onUpdate { SqlForeignKeyAction::NoAction };
+};
+
+/// @brief How a column counts itself up: SQL Server's `IDENTITY` and PostgreSQL's `GENERATED ... AS IDENTITY`.
+///
+/// @ingroup QueryBuilder
+struct SqlIdentityDefinition
+{
+    /// The first value.
+    int64_t start { 1 };
+
+    /// The step from one value to the next.
+    int64_t increment { 1 };
+
+    /// Whether the database refuses a value given by the insert (PostgreSQL's `GENERATED ALWAYS`; SQL Server always
+    /// does and ignores this).
+    bool generatedAlways { false };
+
+    /// Compares all members.
+    bool operator==(SqlIdentityDefinition const&) const noexcept = default;
 };
 
 /// @brief Represents a SQL column declaration.
@@ -252,6 +295,10 @@ struct SqlColumnDeclaration
 
     /// The 1-based index in the primary key (0 if not part of a specific order).
     uint16_t primaryKeyIndex { 0 };
+
+    /// How the column counts itself up, for a column that does so without being the whole primary key, or that does not
+    /// count 1, 2, 3, ... SQLite counts its integer primary key only and ignores this.
+    std::optional<SqlIdentityDefinition> identity {};
 };
 
 /// @brief Represents a composite foreign key constraint.
@@ -267,6 +314,15 @@ struct SqlCompositeForeignKeyConstraint
 
     /// The referenced columns in the referenced table.
     std::vector<std::string> referencedColumns;
+
+    /// What happens when the referenced row is deleted.
+    SqlForeignKeyAction onDelete { SqlForeignKeyAction::NoAction };
+
+    /// What happens when the referenced key is changed.
+    SqlForeignKeyAction onUpdate { SqlForeignKeyAction::NoAction };
+
+    /// The name of the constraint; empty for the one made of the table and column names.
+    std::string constraintName {};
 };
 
 struct SqlCreateTablePlan
@@ -283,7 +339,7 @@ namespace SqlAlterTableCommands
 
     struct RenameTable
     {
-        std::string_view newTableName;
+        std::string newTableName;
     };
 
     struct AddColumn
@@ -302,30 +358,37 @@ namespace SqlAlterTableCommands
 
     struct AddIndex
     {
-        std::string_view columnName;
+        std::string columnName;
         bool unique = false;
     };
 
     struct RenameColumn
     {
-        std::string_view oldColumnName;
-        std::string_view newColumnName;
+        std::string oldColumnName;
+        std::string newColumnName;
     };
 
     struct DropColumn
     {
-        std::string_view columnName;
+        std::string columnName;
     };
 
     struct DropIndex
     {
-        std::string_view columnName;
+        std::string columnName;
+        /// The name of the index in the database; empty means the name AddIndex gives it. The migration runner
+        /// fills it in from the catalog, because an index keeps its name when its table or column is renamed.
+        std::string indexName {};
     };
 
     struct AddForeignKey
     {
         std::string columnName;
         SqlForeignKeyReferenceDefinition referencedColumn;
+        /// The name of the constraint; empty means the canonical one, see
+        /// SqlQueryFormatter::BuildForeignKeyConstraintName(). The migration runner picks another one when the
+        /// canonical name already belongs to another key.
+        std::string constraintName {};
     };
 
     struct AddCompositeForeignKey
@@ -335,11 +398,20 @@ namespace SqlAlterTableCommands
         std::vector<std::string> referencedColumns;
         /// The schema of the referenced table; empty means the schema of the altered table.
         std::string referencedSchemaName {};
+        /// What happens when the referenced row is deleted.
+        SqlForeignKeyAction onDelete { SqlForeignKeyAction::NoAction };
+        /// What happens when the referenced key is changed.
+        SqlForeignKeyAction onUpdate { SqlForeignKeyAction::NoAction };
+        /// The name of the constraint; empty for the one made of the table and column names.
+        std::string constraintName {};
     };
 
     struct DropForeignKey
     {
         std::string columnName;
+        /// The name of the constraint in the database; empty means the canonical one. The migration runner fills
+        /// it in from the catalog, because a constraint keeps its name when its table or column is renamed.
+        std::string constraintName {};
     };
 
     /// Adds a column only if it does not already exist.
@@ -365,6 +437,8 @@ namespace SqlAlterTableCommands
     {
         /// The name of the column whose index to drop.
         std::string columnName;
+        /// The name of the index in the database, see DropIndex::indexName.
+        std::string indexName {};
     };
 
 } // namespace SqlAlterTableCommands
@@ -392,10 +466,10 @@ using SqlAlterTableCommand = std::variant<SqlAlterTableCommands::RenameTable,
 struct SqlAlterTablePlan
 {
     /// The schema name of the table to alter.
-    std::string_view schemaName;
+    std::string schemaName;
 
     /// The name of the table to alter.
-    std::string_view tableName;
+    std::string tableName;
 
     /// The list of commands to execute on the table.
     std::vector<SqlAlterTableCommand> commands;
@@ -407,10 +481,10 @@ struct SqlAlterTablePlan
 struct SqlDropTablePlan
 {
     /// The schema name of the table to drop.
-    std::string_view schemaName;
+    std::string schemaName;
 
     /// The name of the table to drop.
-    std::string_view tableName;
+    std::string tableName;
 
     /// If true, generates DROP TABLE IF EXISTS instead of DROP TABLE.
     bool ifExists { false };
@@ -426,7 +500,7 @@ struct SqlDropTablePlan
 struct SqlRawSqlPlan
 {
     /// The raw SQL to execute.
-    std::string_view sql;
+    std::string sql;
 };
 
 /// @brief Represents a SQL INSERT data plan for migrations.
@@ -708,6 +782,21 @@ struct [[nodiscard]] MigrationRenderContext
 [[nodiscard]] LIGHTWEIGHT_API std::vector<std::string> ToSql(SqlQueryFormatter const& formatter,
                                                              SqlMigrationPlanElement const& element,
                                                              MigrationRenderContext& context);
+
+namespace detail
+{
+    /// @brief The step that `ToSql` renders for @p element under the compat flags of @p context, which may
+    /// give foreign-key columns another text type (see @ref MigrationRenderContext::fkMatchReferencedText).
+    ///
+    /// Rendering the result does not adapt it again, so its commands may be rendered one by one.
+    /// @param formatter The SQL query formatter to use.
+    /// @param context The render context providing the flags and the types of the referenced columns.
+    /// @param element The step.
+    /// @return The adapted step, or @p element when nothing applies.
+    [[nodiscard]] LIGHTWEIGHT_API SqlMigrationPlanElement AdaptMigrationStep(SqlQueryFormatter const& formatter,
+                                                                             MigrationRenderContext& context,
+                                                                             SqlMigrationPlanElement element);
+} // namespace detail
 
 /// @brief A statement whose values are bound as parameters when it runs.
 ///

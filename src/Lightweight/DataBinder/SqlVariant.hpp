@@ -23,8 +23,12 @@
     #include "../Driver/Sqlite3/Statement.hpp"
 #endif
 
+#include <concepts>
 #include <format>
+#include <optional>
 #include <print>
+#include <string>
+#include <utility>
 #include <variant>
 
 namespace Lightweight
@@ -104,6 +108,15 @@ struct SqlVariant
     {
     }
 
+    /// @brief The length of the text in a character array: up to the first NUL, or all of it without one.
+    /// @param text The array.
+    /// @return The number of characters.
+    template <typename Char, std::size_t TextSize>
+    [[nodiscard]] static constexpr std::size_t LengthOfArray(Char const (&text)[TextSize]) noexcept
+    {
+        return (std::min) (std::basic_string_view<Char> { text, TextSize }.find(Char {}), TextSize);
+    }
+
     /// @brief Construct a new SqlVariant from a SqlFixedString.
     template <std::size_t N, typename T = char, SqlFixedStringMode Mode>
     constexpr LIGHTWEIGHT_FORCE_INLINE SqlVariant(SqlFixedString<N, T, Mode> const& other):
@@ -120,25 +133,48 @@ struct SqlVariant
     {
     }
 
-    /// @brief Copy constructor of a SqlVariant from a char array.
+    /// @brief Constructor of a SqlVariant from a char array, whose text ends at the first NUL.
     template <std::size_t TextSize>
     constexpr LIGHTWEIGHT_FORCE_INLINE SqlVariant(char const (&text)[TextSize]):
-        value { std::string_view { text, TextSize - 1 } }
+        value { std::string_view { text, LengthOfArray(text) } }
     {
     }
 
-    /// @brief Copy constructor of a SqlVariant from a char16_t array.
+    /// @brief Constructor of a SqlVariant from a char16_t array, whose text ends at the first NUL.
     template <std::size_t TextSize>
     constexpr LIGHTWEIGHT_FORCE_INLINE SqlVariant(char16_t const (&text)[TextSize]):
-        value { std::u16string_view { text, TextSize - 1 } }
+        value { std::u16string_view { text, LengthOfArray(text) } }
+    {
+    }
+
+    /// @brief Construct a new SqlVariant from a single character, held as text of that one character.
+    ///
+    /// A character is text to the database (@c CHAR(1)); without this overload it would convert to one of the
+    /// integer alternatives and be written as its code.
+    /// @param character The character.
+    template <typename T>
+        requires(std::same_as<T, char> || std::same_as<T, char8_t>)
+    LIGHTWEIGHT_FORCE_INLINE SqlVariant(T character):
+        value { std::string(1, static_cast<char>(character)) }
     {
     }
 
     /// @brief Copy constructor of a SqlVariant from an optional of one of the supported types.
     template <typename T>
     LIGHTWEIGHT_FORCE_INLINE SqlVariant(std::optional<T> const& other):
-        value { other ? InnerType { *other } : InnerType { SqlNullValue } }
+        value { other ? SqlVariant { *other }.value : InnerType { SqlNullValue } }
     {
+    }
+
+    /// @brief Assigns a single character, held as text of that one character (see the constructor).
+    /// @param character The character.
+    /// @return This variant.
+    template <typename T>
+        requires(std::same_as<T, char> || std::same_as<T, char8_t>)
+    LIGHTWEIGHT_FORCE_INLINE SqlVariant& operator=(T character)
+    {
+        value = std::string(1, static_cast<char>(character));
+        return *this;
     }
 
     /// @brief Assignment operator of a SqlVariant from one of the supported types.
@@ -276,10 +312,27 @@ struct SqlVariant
     // clang-format on
 
   private:
+    /// @brief Converts the integer @p source, or gives `std::nullopt` when @p ResultType cannot hold it.
+    template <typename ResultType, typename SourceType>
+    [[nodiscard]] static constexpr std::optional<ResultType> FittingIntegral(SourceType source) noexcept
+    {
+        if constexpr (std::same_as<ResultType, bool>)
+            return source != SourceType {};
+        else if constexpr (std::same_as<SourceType, bool>)
+            return static_cast<ResultType>(source);
+        else
+        {
+            if (!std::in_range<ResultType>(source))
+                return std::nullopt;
+            return static_cast<ResultType>(source);
+        }
+    }
+
     /// @brief template that is used to get integral types.
     ///
-    /// Returns `std::nullopt` both when the variant is NULL and when it holds a non-integral
-    /// alternative — the function is `noexcept`, so it must not propagate `bad_variant_access`.
+    /// Returns `std::nullopt` when the variant is NULL, when it holds a non-integral alternative — the
+    /// function is `noexcept`, so it must not propagate `bad_variant_access` — and when the value does not
+    /// fit into @p ResultType. As a `bool`, every value but zero is `true`.
     template <typename ResultType>
     [[nodiscard]] std::optional<ResultType> TryGetIntegral() const noexcept
     {
@@ -288,13 +341,13 @@ struct SqlVariant
 
         // clang-format off
         return std::visit(detail::overloaded {
-            []<typename T>(T v) -> std::optional<ResultType> requires(std::is_integral_v<T>) { return static_cast<ResultType>(v); },
+            []<typename T>(T v) -> std::optional<ResultType> requires(std::is_integral_v<T>) { return FittingIntegral<ResultType>(v); },
             // A DECIMAL(p, 0) column carries no fractional part, so it still reads as an integer —
             // which is how this accessor behaved before such columns gained their own alternative.
             [](SqlDynamicNumeric const& v) -> std::optional<ResultType> {
                 if (v.scale != 0)
                     return std::nullopt;
-                return static_cast<ResultType>(v.unscaledValue);
+                return FittingIntegral<ResultType>(v.unscaledValue);
             },
             [](auto) -> std::optional<ResultType> { return std::nullopt; } // NOLINT(performance-unnecessary-value-param)
         }, value);
@@ -362,8 +415,15 @@ struct SqlVariant
     }
 
     /// @brief Equality comparison operator.
+    ///
+    /// NULL equals only NULL. Values of the same alternative are compared directly, others by their text
+    /// (see @ref ToString), so that `1` read from one column equals `1` read from a wider one.
     [[nodiscard]] bool operator==(SqlVariant const& other) const noexcept
     {
+        if (IsNull() || other.IsNull())
+            return IsNull() && other.IsNull();
+        if (value.index() == other.value.index())
+            return value == other.value;
         return ToString() == other.ToString();
     }
 
@@ -383,12 +443,7 @@ struct SqlVariant
             return *time;
 
         if (auto const* datetime = std::get_if<SqlDateTime>(&value))
-        {
-            return SqlTime { std::chrono::hours(datetime->sqlValue.hour),
-                             std::chrono::minutes(datetime->sqlValue.minute),
-                             std::chrono::seconds(datetime->sqlValue.second),
-                             std::chrono::microseconds(datetime->sqlValue.fraction) };
-        }
+            return datetime->Time();
 
         throw std::bad_variant_access();
     }
@@ -452,6 +507,9 @@ struct SqlVariant
     }
 
     /// @brief Create string representation of the variant. Can be used for debug purposes
+    ///
+    /// Dates and times are written as their own formatters write them (`2024-01-02`, `03:04:05.000006`,
+    /// `2024-01-02T03:04:05.006`), NULL as `NULL`.
     [[nodiscard]] LIGHTWEIGHT_API std::string ToString() const;
 };
 

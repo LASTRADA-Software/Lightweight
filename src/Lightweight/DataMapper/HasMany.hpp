@@ -186,6 +186,13 @@ class HasMany
         {
             return std::weak_ordering::equivalent; // Loader is not comparable, so we return equivalent
         }
+
+        /// Loaders carry no comparable state of their own, so any two compare equal. Without this operator
+        /// the defaulted comparison of the enclosing class is deleted.
+        bool operator==(Loader const& /*other*/) const noexcept
+        {
+            return true;
+        }
     };
 
     /// Used internally to configure on-demand loading of the records.

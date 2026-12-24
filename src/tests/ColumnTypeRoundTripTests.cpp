@@ -487,7 +487,7 @@ std::vector<TypeRoundTripCase> const& RoundTripCases()
                                              SqliteText("Light::SqlAnsiString<8>", "Light::SqlDynamicUtf16String<8>") }),
                                          .reason = SqliteHasOneTextType },
                                        { .serverType = SqlServerType::POSTGRESQL,
-                                         .requirement = Exactly(std::string { "Light::SqlTrimmedFixedString<8, wchar_t>" }),
+                                         .requirement = Exactly(std::string { "Light::SqlTrimmedWideFixedString<8>" }),
                                          .reason = PostgresReportsTextAsUnicode } } },
           .sample = SampleOf(std::string { SampleFixedText }) },
 
@@ -517,7 +517,7 @@ std::vector<TypeRoundTripCase> const& RoundTripCases()
                              .deviations = { { .serverType = SqlServerType::SQLITE,
                                                .requirement = TextOfWidth(8),
                                                .reason = SqliteHasOneTextType } } },
-          .cxxType = { .base = Exactly(std::string { "Light::SqlTrimmedFixedString<8, wchar_t>" }),
+          .cxxType = { .base = Exactly(std::string { "Light::SqlTrimmedWideFixedString<8>" }),
                        .deviations = { { .serverType = SqlServerType::SQLITE,
                                          .requirement = Exactly(std::string {
                                              SqliteText("Light::SqlAnsiString<8>", "Light::SqlDynamicUtf16String<8>") }),

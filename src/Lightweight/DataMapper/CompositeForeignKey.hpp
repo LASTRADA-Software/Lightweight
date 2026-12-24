@@ -409,8 +409,7 @@ class CompositeForeignKey
         ///
         /// A defaulted `==` on the enclosing class does not derive equality from a member's `<=>` - each
         /// member needs its own viable `==`, or the default is silently deleted. See HasMany::Loader for
-        /// the same shape (there, without this operator; equal by convention since it holds none of the
-        /// relation's state).
+        /// the same shape.
         bool operator==(Loader const& /*other*/) const noexcept
         {
             return true;

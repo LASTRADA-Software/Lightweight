@@ -717,6 +717,14 @@ inline void Allocate(ConnectionHandle& connection) noexcept
     return Visit(connection, [mode](auto& held) { return SetIsolation(held, mode); });
 }
 
+/// @brief The transaction isolation level of the connection.
+/// @param connection The connection.
+/// @return The level, or none when the driver has no such setting or does not tell.
+[[nodiscard]] inline std::optional<SqlIsolationMode> Isolation(ConnectionHandle const& connection) noexcept
+{
+    return Visit(connection, [](auto const& held) { return Isolation(held); });
+}
+
 /// @brief Rolls back the open transaction and switches autocommit back on.
 /// @param connection The connection, with a transaction open.
 /// @return Whether both steps succeeded.

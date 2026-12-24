@@ -118,6 +118,8 @@ namespace Lightweight
 /// Transient errors are temporary conditions that may succeed if retried,
 /// such as connection issues, timeouts, or database locks.
 ///
+/// A login that the server refused is not transient.
+///
 /// @param error The SQL error info
 /// @return true if this is a transient error that may be retried
 [[nodiscard]] inline bool IsTransientError(SqlErrorInfo const& error) noexcept
@@ -130,8 +132,19 @@ namespace Lightweight
     // 08004 = Connection rejected
     // 08006 = Connection failure
     // 08007 = Transaction resolution unknown
+    //
+    // psqlODBC reports a refused login with 08001 as well. Trying again does not make the credentials right,
+    // and repeated failures may lock the account.
     if (state.starts_with("08"))
-        return true;
+    {
+        constexpr auto RefusedLoginMessages = std::array<std::string_view, 3> {
+            "authentication failed",
+            "no password supplied",
+            "no pg_hba.conf entry",
+        };
+        return std::ranges::none_of(RefusedLoginMessages,
+                                    [&](std::string_view text) { return error.message.contains(text); });
+    }
 
     // Timeout errors
     // HYT00 = Timeout expired
@@ -208,9 +221,13 @@ namespace Lightweight
 {
     switch (serverType)
     {
-        case SqlServerType::MICROSOFT_SQL:
-            // Native error 547 = The INSERT/UPDATE/DELETE statement conflicted with FK constraint
-            return error.nativeErrorCode == 547;
+        case SqlServerType::MICROSOFT_SQL: {
+            // Native error 547 = The INSERT/UPDATE/DELETE statement conflicted with the FOREIGN KEY, REFERENCE or
+            // CHECK constraint "name". The kind stands in front of the name, which may contain any text.
+            auto const description = std::string_view { error.message }.substr(0, error.message.find('"'));
+            return error.nativeErrorCode == 547
+                   && (description.contains("FOREIGN KEY") || description.contains("REFERENCE"));
+        }
         case SqlServerType::POSTGRESQL:
             // SQLSTATE 23503 = foreign_key_violation
             return error.sqlState == "23503";

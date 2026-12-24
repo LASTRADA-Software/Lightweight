@@ -16,10 +16,14 @@ namespace
         "list-pending", "list-applied", "status", "releases", "backup",
     };
 
-    /// Commands whose `--dry-run` previews without writing. The rollback commands, `apply`,
-    /// `mark-applied` and `exec` have no dry run.
+    /// Commands whose `--dry-run` previews without writing.
     constexpr auto DryRunReadOnlyCommands = std::array<std::string_view, 6> {
         "migrate", "migrate-to-release", "rewrite-checksums", "hard-reset", "unicode-upgrade-tables", "restore",
+    };
+
+    /// Commands that change a database or a file and have no preview.
+    constexpr auto CommandsWithoutDryRun = std::array<std::string_view, 8> {
+        "apply", "rollback", "rollback-to", "rollback-to-release", "mark-applied", "exec", "add-profile", "new-migration",
     };
 
     /// Connecting commands that never build the migration manager.
@@ -30,6 +34,11 @@ namespace
 bool CommandLoadsPlugins(std::string_view command) noexcept
 {
     return !std::ranges::contains(CommandsWithoutPlugins, command);
+}
+
+bool CommandRefusesDryRun(std::string_view command) noexcept
+{
+    return std::ranges::contains(CommandsWithoutDryRun, command);
 }
 
 bool CommandWritesToDatabase(std::string_view command, bool dryRun) noexcept

@@ -66,49 +66,17 @@ SqlInsertQueryBuilder& SqlInsertQueryBuilder::Set(std::string_view columnName, C
     if (!m_values.empty())
         m_values += ", "sv;
 
-    if constexpr (std::is_same_v<ColumnValue, SqlNullType>)
+    // A NULL known only at run time (an empty optional, a NULL variant) becomes the SQL literal NULL rather than a
+    // bound parameter. A bound NULL has no type of its own, so the driver must be told one; the SqlNullType binder
+    // discovers it lazily with SQLDescribeParam while binding. But parameters are bound in order, and by the time a
+    // NULL is reached earlier parameters are already bound -- and the MS SQL Server driver rejects SQLDescribeParam
+    // once any parameter has been bound, with SQLSTATE 07009 ("Invalid Descriptor Index"). The NULL then falls back
+    // to a char-typed parameter, which the server refuses to assign to a binary column. A literal carries no type to
+    // resolve, so it needs no describe at all.
+    if (detail::IsNullAtRuntime(value))
         m_values += "NULL"sv;
-    else if constexpr (std::is_same_v<ColumnValue, SqlWildcardType>)
-        m_values += '?';
-    else if constexpr (std::is_same_v<ColumnValue, SqlVariant>)
-    {
-        // A NULL variant becomes the SQL literal NULL rather than a bound parameter. A bound NULL has
-        // no type of its own, so the driver must be told one; the SqlNullType binder discovers it
-        // lazily with SQLDescribeParam while binding. But parameters are bound in order, and by the
-        // time a NULL is reached earlier parameters are already bound -- and the MS SQL Server driver
-        // rejects SQLDescribeParam once any parameter has been bound, with SQLSTATE 07009 ("Invalid
-        // Descriptor Index"). The NULL then falls back to a char-typed parameter, which the server
-        // refuses to assign to a binary column. A literal carries no type to resolve, so it needs no
-        // describe at all.
-        if (value.IsNull())
-            m_values += "NULL"sv;
-        else if (m_inputBindings)
-        {
-            m_values += '?';
-            m_inputBindings->emplace_back(value);
-        }
-        else
-            m_values += m_formatter.StringLiteral(std::format("{}", value));
-    }
-    else if (m_inputBindings)
-    {
-        m_values += '?';
-        m_inputBindings->emplace_back(value);
-    }
-    else if constexpr (std::is_same_v<ColumnValue, char>)
-        m_values += m_formatter.StringLiteral(value);
-    else if constexpr (std::is_arithmetic_v<ColumnValue>)
-        m_values += std::format("{}", value);
-    else if constexpr (std::is_convertible_v<ColumnValue, std::string>
-                       || std::is_convertible_v<ColumnValue, std::string_view>
-                       || std::is_convertible_v<ColumnValue, char const*>)
-    {
-        m_values += m_formatter.StringLiteral(value);
-    }
     else
-    {
-        m_values += m_formatter.StringLiteral(std::format("{}", value));
-    }
+        detail::AppendConditionValue(value, m_values, m_inputBindings, 0, m_formatter);
 
     return *this;
 }
@@ -116,7 +84,7 @@ SqlInsertQueryBuilder& SqlInsertQueryBuilder::Set(std::string_view columnName, C
 template <std::size_t N>
 inline SqlInsertQueryBuilder& SqlInsertQueryBuilder::Set(std::string_view columnName, char const (&value)[N])
 {
-    return Set(columnName, std::string_view { value, N - 1 });
+    return Set(columnName, detail::TextOfArray(value));
 }
 
 inline std::string SqlInsertQueryBuilder::ToSql() const

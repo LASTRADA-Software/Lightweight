@@ -354,22 +354,6 @@ namespace
         QMetaObject::invokeMethod(target, [handler, profile] { handler(profile); }, Qt::QueuedConnection);
     }
 
-    /// Returns the schema a restore of @p archiveFile passes on. A target profile's schema is a default:
-    /// one that names a schema of a multi-schema archive is dropped. A schema typed for a custom target
-    /// goes through as given, so the restore refuses it there.
-    std::string RestoreSchemaFor(std::filesystem::path const& archiveFile,
-                                 std::string const& connectionString,
-                                 std::string const& schema,
-                                 bool fromProfile)
-    {
-        if (!fromProfile || schema.empty())
-            return schema;
-        auto probe = Lightweight::SqlConnection { std::nullopt };
-        bool const caseInsensitive = probe.Connect(Lightweight::SqlConnectionString { connectionString })
-                                     && probe.QueryFormatter().IdentifiersAreCaseInsensitive();
-        return Lightweight::SqlBackup::DefaultRestoreSchema(archiveFile, schema, caseInsensitive);
-    }
-
     /// The schema @p schema names for `schema_backups`: empty for a list of schemas, like the CLI.
     std::string RecordSchemaOf(std::string const& schema)
     {
@@ -495,7 +479,11 @@ void ManagedBackupController::setProfiles(std::vector<Lightweight::Config::Profi
     names.reserve(static_cast<int>(_profiles.size()));
     for (auto const& profile: _profiles)
         names << QString::fromStdString(profile.name);
-    _status.resetProfiles(names);
+    // A reload that leaves the names alone, such as the one after a password was encrypted during "back up
+    // all", keeps the state of every row.
+    if (names != _profileNames)
+        _status.resetProfiles(names);
+    _profileNames = std::move(names);
     requestStatusRefresh();
 }
 
@@ -1011,7 +999,8 @@ void ManagedBackupController::RunRestore(QString const& archiveProfile,
         try
         {
             EmittingProgressManager pm(self, archiveName);
-            auto const restoreSchema = RestoreSchemaFor(archivePath, cs, schemaStd, targetProfile.has_value());
+            auto const restoreSchema =
+                targetProfile ? ManagedBackup::RestoreSchemaFor(archivePath, cs, schemaStd) : schemaStd;
             auto const report = restoreOperation(archivePath, cs, restoreSchema, pm);
             // Like Backup(), Restore() reports a table it could not
             // recreate as a `Progress::State::Error` and carries on — see

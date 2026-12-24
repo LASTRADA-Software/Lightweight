@@ -225,6 +225,50 @@ namespace detail
 
             return low <=> other.low;
         }
+
+        /// Multiplies by ten.
+        /// @return `*this * 10`, wrapping modulo 2^128.
+        [[nodiscard]] constexpr Int128Soft TimesTen() const noexcept
+        {
+            // Two's complement multiplies correctly modulo 2^128, so the sign needs no special treatment.
+            auto carry = std::uint64_t { 0 };
+            auto const timesTen = [&carry](std::uint64_t limb) constexpr {
+                auto const product = (limb * 10) + carry;
+                carry = product >> 32;
+                return product & 0xFFFF'FFFFULL;
+            };
+            auto const lowWord = timesTen(low & 0xFFFF'FFFFULL);
+            auto const lowProduct = lowWord | (timesTen(low >> 32) << 32);
+            auto const highWord = timesTen(high & 0xFFFF'FFFFULL);
+            return Int128Soft { lowProduct, highWord | (timesTen(high >> 32) << 32) };
+        }
+
+        /// Divides a non-negative value by ten.
+        /// @param remainder Receives the remainder, `0` to `9`.
+        /// @return The quotient, rounded down.
+        [[nodiscard]] constexpr Int128Soft DividedByTen(int& remainder) const noexcept
+        {
+            auto rest = std::uint64_t { 0 };
+            auto const divide = [&rest](std::uint64_t limb) constexpr {
+                auto const dividend = (rest << 32) | limb;
+                rest = dividend % 10;
+                return dividend / 10;
+            };
+            auto const highTop = divide(high >> 32) << 32;
+            auto const highQuotient = highTop | divide(high & 0xFFFF'FFFFULL);
+            auto const lowTop = divide(low >> 32) << 32;
+            auto const lowQuotient = lowTop | divide(low & 0xFFFF'FFFFULL);
+            remainder = static_cast<int>(rest);
+            return Int128Soft { lowQuotient, highQuotient };
+        }
+
+        /// Adds one.
+        /// @return `*this + 1`, wrapping modulo 2^128.
+        [[nodiscard]] constexpr Int128Soft PlusOne() const noexcept
+        {
+            auto const nextLow = low + 1;
+            return Int128Soft { nextLow, nextLow == 0 ? high + 1 : high };
+        }
     };
 
     /// Renders a software 128-bit integer in base 10.
@@ -320,6 +364,51 @@ static_assert(sizeof(Int128) == 16, "The unscaled carrier must be exactly as wid
 
 namespace detail
 {
+
+    /// Moves the decimal point of an unscaled value: multiplies it by a power of ten, or divides it by one.
+    ///
+    /// @tparam Integer `Int128` or, for its tests, `Int128Soft`.
+    /// @param value The unscaled value.
+    /// @param exponent The power of ten; negative divides and rounds half away from zero.
+    /// @return `value * 10^exponent`; a product wider than 128 bits wraps.
+    template <typename Integer>
+    [[nodiscard]] constexpr Integer ScaleByPowerOfTen(Integer value, int exponent) noexcept
+    {
+        constexpr bool isSoft = std::same_as<Integer, Int128Soft>;
+
+        for (; exponent > 0; --exponent)
+        {
+            if constexpr (isSoft)
+                value = value.TimesTen();
+            else
+                value = value * 10;
+        }
+        if (exponent == 0)
+            return value;
+
+        auto const negative = value < Integer {};
+        auto magnitude = negative ? -value : value;
+        auto droppedDigit = 0;
+        for (; exponent < 0; ++exponent)
+        {
+            if constexpr (isSoft)
+                magnitude = magnitude.DividedByTen(droppedDigit);
+            else
+            {
+                droppedDigit = static_cast<int>(magnitude % 10);
+                magnitude = magnitude / 10;
+            }
+        }
+        // Only the last digit dropped, the most significant one, decides about rounding half away from zero.
+        if (droppedDigit >= 5)
+        {
+            if constexpr (isSoft)
+                magnitude = magnitude.PlusOne();
+            else
+                magnitude = magnitude + 1;
+        }
+        return negative ? -magnitude : magnitude;
+    }
 
     /// Renders the unscaled carrier in base 10, whichever of the two implementations it is.
     ///

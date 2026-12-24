@@ -256,7 +256,16 @@ TEST_CASE("IsUniqueConstraintViolation unknown server fallback", "[SqlErrorDetec
 
 TEST_CASE("IsForeignKeyViolation MICROSOFT_SQL native code 547", "[SqlErrorDetection]")
 {
-    CHECK(IsForeignKeyViolation(MakeError("23000", 547), SqlServerType::MICROSOFT_SQL));
+    CHECK(IsForeignKeyViolation(
+        MakeError("23000", 547, R"(The INSERT statement conflicted with the FOREIGN KEY constraint "FK_a".)"),
+        SqlServerType::MICROSOFT_SQL));
+    CHECK(IsForeignKeyViolation(
+        MakeError("23000", 547, R"(The DELETE statement conflicted with the REFERENCE constraint "FK_a".)"),
+        SqlServerType::MICROSOFT_SQL));
+    // The same native code reports a CHECK constraint, whatever its name says.
+    CHECK_FALSE(IsForeignKeyViolation(
+        MakeError("23000", 547, R"(The INSERT statement conflicted with the CHECK constraint "FOREIGN KEY".)"),
+        SqlServerType::MICROSOFT_SQL));
     CHECK_FALSE(IsForeignKeyViolation(MakeError("23000", 2627), SqlServerType::MICROSOFT_SQL));
 }
 

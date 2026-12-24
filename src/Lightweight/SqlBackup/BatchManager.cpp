@@ -9,6 +9,7 @@
 #include "../TracyProfiler.hpp"
 #include "../Utils.hpp"
 #include "BatchManager.hpp"
+#include "Common.hpp"
 #include "RawColumnSlice.hpp"
 
 #include <algorithm>
@@ -432,8 +433,11 @@ struct DateTimeBatchColumn: BatchColumn
         TextField { .position = 14, .length = 2 }, TextField { .position = 17, .length = 2 }
     };
 
-    /// Parses ISO 8601 datetime string format: YYYY-MM-DDTHH:MM:SS.mmm
-    /// (or `YYYY-MM-DD HH:MM:SS`); fractional digits beyond milliseconds are ignored.
+    /// The digits of a fraction of a second that SQL_TIMESTAMP_STRUCT holds: nanoseconds.
+    static constexpr auto MaxFractionDigits = size_t { 9 };
+
+    /// Parses ISO 8601 datetime string format: YYYY-MM-DDTHH:MM:SS.fffffffff
+    /// (or `YYYY-MM-DD HH:MM:SS`); fractional digits beyond nanoseconds are ignored.
     /// @param s The datetime text.
     /// @return The timestamp, or std::nullopt if a field of @p s is not a number.
     static std::optional<SQL_TIMESTAMP_STRUCT> ParseDateTime(std::string_view s)
@@ -457,19 +461,14 @@ struct DateTimeBatchColumn: BatchColumn
         // Parse fractional seconds if present (after position 19, following '.')
         if (s.size() > 20 && s[19] == '.')
         {
-            // Parse milliseconds; SQL_TIMESTAMP_STRUCT::fraction is in nanoseconds
-            size_t fracLen = std::min(s.size() - 20, size_t { 3 });
-            auto const fraction = ParseFields(s, std::array { TextField { .position = 20, .length = fracLen } });
+            auto const digits = std::min(s.size() - 20, MaxFractionDigits);
+            auto const fraction = ParseFields(s, std::array { TextField { .position = 20, .length = digits } });
             if (!fraction)
                 return std::nullopt;
-            auto millis = (*fraction)[0];
-            // Pad to 3 digits if shorter
-            while (fracLen < 3)
-            {
-                millis *= 10;
-                fracLen++;
-            }
-            ts.fraction = static_cast<SQLUINTEGER>(millis) * 1'000'000; // ms to ns
+            auto nanoseconds = (*fraction)[0];
+            for ([[maybe_unused]] auto const _: std::views::iota(digits, MaxFractionDigits))
+                nanoseconds *= 10;
+            ts.fraction = static_cast<SQLUINTEGER>(nanoseconds);
         }
 
         return ts;
@@ -488,6 +487,9 @@ struct DateTimeBatchColumn: BatchColumn
         if (!value)
             RejectValue(text, "datetime");
         data.push_back(*value);
+        // The precision bound is seven digits; a driver may refuse a value with more of them.
+        constexpr auto BoundUnit = SQLUINTEGER { 100 };
+        data.back().fraction -= data.back().fraction % BoundUnit;
         indicators.push_back(sizeof(SQL_TIMESTAMP_STRUCT));
     }
 
@@ -1596,17 +1598,28 @@ struct BinaryBatchColumn: BatchColumn
                               .indicators = std::span<SQLLEN const> { indicators.data(), indicators.size() } };
     }
 };
-/// A batch column for GUID values on targets without a native GUID type, bound as SQL_C_CHAR text.
-///
-/// Archived GUIDs are `to_string(SqlGuid)` text, which is what SqlDataBinder<SqlGuid> stores on such
-/// targets, so the text passes through unchanged: it is neither parsed nor normalized, and thus never
-/// a value failure. Any non-text archived value is rejected.
-struct GuidTextBatchColumn final: StringBatchColumn
+/// A batch column of text that is passed on as it is archived or, in a derived class, rewritten. Any archived value
+/// that is no text is rejected.
+struct VerbatimTextBatchColumn: StringBatchColumn
 {
-    explicit GuidTextBatchColumn(SqlRawColumnMetadata meta):
-        StringBatchColumn(meta, 36)
+    /// The least column size bound: a VARCHAR bound with ColumnSize 0 is an invalid precision (HY104) to strict drivers.
+    std::size_t minimumSize;
+    /// What the values are, for the message about one that cannot be converted.
+    std::string_view valueName;
+
+    VerbatimTextBatchColumn(SqlRawColumnMetadata meta, std::size_t minimumSize, std::string_view valueName):
+        StringBatchColumn(meta, minimumSize),
+        minimumSize { minimumSize },
+        valueName { valueName }
     {
         metadata.sqlType = SQL_VARCHAR;
+        metadata.decimalDigits = 0;
+    }
+
+    /// Appends @p text, or NULL for a NULL text.
+    virtual void PushArchivedText(std::string const& text)
+    {
+        PushString(text);
     }
 
     void PushFromBatch(ColumnBatch::ColumnData const& colData,
@@ -1624,9 +1637,9 @@ struct GuidTextBatchColumn final: StringBatchColumn
                     else if ((idx < nulls.size() && nulls[idx]) || idx >= inVec.size())
                         PushNull();
                     else if constexpr (std::is_same_v<VecT, std::vector<std::string>>)
-                        PushString(inVec[idx]);
+                        PushArchivedText(inVec[idx]);
                     else
-                        RejectValue(inVec[idx], "GUID");
+                        RejectValue(inVec[idx], valueName);
                 }
             },
             colData);
@@ -1637,18 +1650,63 @@ struct GuidTextBatchColumn final: StringBatchColumn
         if (std::holds_alternative<std::monostate>(val))
             PushNull();
         else if (auto const* text = std::get_if<std::string>(&val))
-            PushString(*text);
+            PushArchivedText(*text);
         else
-            RejectBackupValue(val, "GUID");
+            RejectBackupValue(val, valueName);
     }
 
     SqlRawColumn ToRaw() override
     {
-        // A GUID declares no column size, and a VARCHAR bound with ColumnSize 0 is an invalid
-        // precision (HY104) to strict drivers: the size covers a canonical GUID and every text bound.
         auto raw = StringBatchColumn::ToRaw();
-        raw.metadata.size = std::max<SQLULEN>(36, raw.metadata.bufferLength);
+        raw.metadata.size = std::max<SQLULEN>(minimumSize, raw.metadata.bufferLength);
         return raw;
+    }
+};
+
+/// A batch column for GUID values on targets without a native GUID type, bound as SQL_C_CHAR text.
+///
+/// Archived GUIDs are `to_string(SqlGuid)` text, which is what SqlDataBinder<SqlGuid> stores on such
+/// targets, so the text passes through unchanged: it is neither parsed nor normalized, and thus never
+/// a value failure. Any non-text archived value is rejected.
+struct GuidTextBatchColumn final: VerbatimTextBatchColumn
+{
+    explicit GuidTextBatchColumn(SqlRawColumnMetadata meta):
+        VerbatimTextBatchColumn(meta, 36, "GUID")
+    {
+    }
+};
+
+/// A batch column for DateTime/Timestamp columns on SQLite, bound as the text the SQLite ODBC driver stores for a
+/// timestamp, `YYYY-MM-DD HH:MM:SS.fff`. The driver itself cuts a bound timestamp to milliseconds; the text keeps
+/// further digits.
+struct DateTimeTextBatchColumn final: VerbatimTextBatchColumn
+{
+    explicit DateTimeTextBatchColumn(SqlRawColumnMetadata meta):
+        VerbatimTextBatchColumn(meta, 29, "datetime")
+    {
+    }
+
+    void PushArchivedText(std::string const& text) override
+    {
+        if (IsNullText(text))
+        {
+            PushNull();
+            return;
+        }
+        auto const value = DateTimeBatchColumn::ParseDateTime(text);
+        if (!value)
+            RejectValue(text, "datetime");
+        auto stored = SqlDateTime {};
+        stored.sqlValue.year = value->year;
+        stored.sqlValue.month = value->month;
+        stored.sqlValue.day = value->day;
+        stored.sqlValue.hour = value->hour;
+        stored.sqlValue.minute = value->minute;
+        stored.sqlValue.second = value->second;
+        stored.sqlValue.fraction = value->fraction;
+        auto formatted = SqlBackup::detail::FormatBackupDateTime(stored);
+        std::ranges::replace(formatted, 'T', ' ');
+        PushString(formatted);
     }
 };
 
@@ -1677,7 +1735,7 @@ struct GuidBatchColumn: BatchColumn
     /// expects, so `data` never holds a value in the wrong order. See SwapGuidWireByteOrder().
     void PushGuid(SqlGuid guid)
     {
-        detail::SwapGuidWireByteOrder(guid.data);
+        Lightweight::detail::SwapGuidWireByteOrder(guid.data);
         data.push_back(guid);
         indicators.push_back(sizeof(SqlGuid));
     }
@@ -1784,11 +1842,11 @@ namespace
                 else if constexpr (std::is_same_v<T, SqlColumnTypeDefinitions::VarBinary>)
                     return t.size > 0 ? t.size : 65535;
                 else if constexpr (std::is_same_v<T, SqlColumnTypeDefinitions::Decimal>)
-                    return t.precision + 3; // digits + sign + decimal point
+                    return t.precision == 0 ? 64 : t.precision + 3; // digits + sign + decimal point
                 else if constexpr (std::is_same_v<T, SqlColumnTypeDefinitions::Bigint>)
                     return sizeof(int64_t);
                 else if constexpr (std::is_same_v<T, SqlColumnTypeDefinitions::Integer>)
-                    return sizeof(int32_t);
+                    return sizeof(int64_t); // as SQLite binds it
                 else if constexpr (std::is_same_v<T, SqlColumnTypeDefinitions::Smallint>)
                     return sizeof(int16_t);
                 else if constexpr (std::is_same_v<T, SqlColumnTypeDefinitions::Tinyint>)
@@ -1907,6 +1965,12 @@ std::unique_ptr<BatchColumn> BatchManager::CreateColumn(SqlColumnDeclaration con
 
     if (std::holds_alternative<SqlColumnTypeDefinitions::Integer>(col.type))
     {
+        // An INTEGER of SQLite holds 64 bits.
+        if (serverType == SqlServerType::SQLITE)
+        {
+            meta.size = 19;
+            return std::make_unique<NumericBatchColumn<int64_t, SQL_C_SBIGINT, SQL_BIGINT>>(meta);
+        }
         if (meta.size == 0)
             meta.size = 10;
         return std::make_unique<NumericBatchColumn<int32_t, SQL_C_LONG, SQL_INTEGER>>(meta);
@@ -1959,6 +2023,13 @@ std::unique_ptr<BatchColumn> BatchManager::CreateColumn(SqlColumnDeclaration con
     if (std::holds_alternative<SqlColumnTypeDefinitions::DateTime>(col.type)
         || std::holds_alternative<SqlColumnTypeDefinitions::Timestamp>(col.type))
     {
+        // The text of a time with its zone, such as "2024-01-02 03:04:05.123456+00:00", has no ODBC C type.
+        constexpr auto TimeZoneTextSize = 35;
+        if (auto const* const timestamp = std::get_if<SqlColumnTypeDefinitions::Timestamp>(&col.type);
+            timestamp != nullptr && timestamp->withTimeZone)
+            return std::make_unique<VerbatimTextBatchColumn>(meta, TimeZoneTextSize, "datetime with time zone");
+        if (serverType == SqlServerType::SQLITE)
+            return std::make_unique<DateTimeTextBatchColumn>(meta);
         return std::make_unique<DateTimeBatchColumn>(meta);
     }
 
@@ -2007,7 +2078,9 @@ std::unique_ptr<BatchColumn> BatchManager::CreateColumn(SqlColumnDeclaration con
         {
             // For Decimal columns bound as strings, the size needs to accommodate:
             // precision digits + decimal point + optional sign = precision + 3
-            size = dec->precision + 3;
+            // A decimal without a precision may have many digits.
+            constexpr auto UnlimitedDecimalSize = size_t { 1000 };
+            size = dec->precision == 0 ? UnlimitedDecimalSize : dec->precision + 3;
             // Override meta.size since it was set to the decimal precision,
             // but for string binding we need the string length
             meta.size = size;

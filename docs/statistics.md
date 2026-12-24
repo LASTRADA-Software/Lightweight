@@ -100,7 +100,7 @@ covers `[2^(i-1), 2^i)`. That spans sub-microsecond calls to ~35 minutes.
 to the largest sample actually observed. It is therefore an **over-estimate bounded by a factor of
 two** — the standard trade-off for a power-of-two histogram, and precise enough to catch a
 regression without storing every sample. `PercentileMicroseconds(1.0)` is exact, because of the
-clamp.
+clamp. The last bucket has no upper bound, so a percentile that falls into it is the largest sample.
 
 ### Consistency and thread-safety
 

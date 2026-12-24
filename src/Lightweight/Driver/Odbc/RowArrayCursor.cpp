@@ -2,6 +2,7 @@
 
 #include "../../DataBinder/UnicodeConverter.hpp"
 #include "../../SqlStatement.hpp"
+#include "../../SqlStatistics.hpp"
 #include "../../TracyProfiler.hpp"
 #include "RowArrayCursor.hpp"
 #include "Statement.hpp"
@@ -127,14 +128,16 @@ RowArrayCursor::RowArrayCursor(SqlStatement& stmt, std::size_t arrayDepth):
         else if (IsWideCharSqlType(sqlType))
         {
             // Wide (UTF-16) character columns: SQLDescribeCol reports the maximum *character*
-            // count; SQL_C_WCHAR buffers count bytes at 2 bytes per UTF-16 code unit (plus a NUL).
+            // count; SQL_C_WCHAR buffers count bytes, 2 per UTF-16 code unit (plus a NUL).
             // The LOB/oversize rejection mirrors the narrow path's character-count semantics.
             if (columnSize == 0 || columnSize >= MaxCharColumnBytes)
                 throw RowArrayCursorUnsupported {
                     "RowArrayCursor: column is unbounded (LOB) or too wide for fixed-stride bulk fetch"
                 };
             boundColumn.type = BoundType::WChar;
-            boundColumn.elementWidth = (static_cast<std::size_t>(columnSize) + 1) * sizeof(SQLWCHAR);
+            // A character outside the basic plane, such as an emoji, takes two units.
+            constexpr auto UnitsPerCharacter = std::size_t { 2 };
+            boundColumn.elementWidth = ((static_cast<std::size_t>(columnSize) * UnitsPerCharacter) + 1) * sizeof(SQLWCHAR);
         }
         else
         {
@@ -282,6 +285,8 @@ std::size_t RowArrayCursor::FetchArray()
     // count in m_rowsFetched is still valid. The bounded-column guard in the constructor keeps
     // fixed-stride columns from truncating in practice.
     m_lastFetched = static_cast<std::size_t>(m_rowsFetched);
+    if (m_lastFetched != 0)
+        LIGHTWEIGHT_STATS_ROWS(m_lastFetched, true);
     return m_lastFetched;
 }
 
@@ -372,14 +377,14 @@ std::optional<std::string> RowArrayCursor::GetString(std::size_t rowInBatch, Sql
         // The indicator carries the value's byte length; the buffer holds UTF-16 code units. A
         // value wider than the bound buffer was truncated by the driver (indicator > usable width,
         // or SQL_NO_TOTAL when the driver can't report the full length). Silently clamping it would
-        // write a half-row into the backup, so we fail loudly instead. The constructor sizes the
-        // buffer to the column's full declared width, so this cannot fire for a legitimately
-        // bounded column — reaching it means the column is wider than SQLDescribeCol reported.
+        // hand out half a value, so we fail loudly instead. The constructor sizes the buffer to the
+        // column's full declared width, so this happens only for a value wider than SQLDescribeCol
+        // reported: SQLite enforces no width, and PostgreSQL's driver makes one up for a varchar without.
         auto const usableUnits = (boundColumn.elementWidth / sizeof(char16_t)) - 1;
         if (indicator < 0 || std::cmp_greater(indicator, usableUnits * sizeof(char16_t)))
-            throw std::runtime_error { std::format(
+            throw RowArrayCursorTruncated { std::format(
                 "RowArrayCursor::GetString: value in column {} was truncated during bulk fetch "
-                "(indicator byte length {}, buffer holds {} code units); aborting to avoid a corrupt backup",
+                "(indicator byte length {}, buffer holds {} code units)",
                 column,
                 indicator,
                 usableUnits) };
@@ -397,9 +402,9 @@ std::optional<std::string> RowArrayCursor::GetString(std::size_t rowInBatch, Sql
     // the backup with a clamped value.
     auto const usableWidth = boundColumn.elementWidth - 1;
     if (indicator < 0 || std::cmp_greater(indicator, usableWidth))
-        throw std::runtime_error { std::format(
+        throw RowArrayCursorTruncated { std::format(
             "RowArrayCursor::GetString: value in column {} was truncated during bulk fetch "
-            "(indicator byte length {}, buffer holds {} bytes); aborting to avoid a corrupt backup",
+            "(indicator byte length {}, buffer holds {} bytes)",
             column,
             indicator,
             usableWidth) };

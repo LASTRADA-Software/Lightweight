@@ -271,6 +271,11 @@ struct FakeDriver
 {
     return SqlResult::Error;
 }
+[[maybe_unused]] std::optional<SqlIsolationMode> Isolation(FakeStatement const& /*connection*/) noexcept
+{
+    return std::nullopt;
+}
+
 [[maybe_unused]] SqlResult SetIsolation(FakeStatement& /*connection*/, SqlIsolationMode /*mode*/) noexcept
 {
     return SqlResult::Error;

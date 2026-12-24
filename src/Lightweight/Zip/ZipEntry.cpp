@@ -69,19 +69,26 @@ std::expected<std::vector<uint8_t>, ZipError> ZipEntry::ReadAll(size_t expectedS
     std::vector<uint8_t> data;
     data.resize(expectedSize);
 
-    auto const bytesRead = zip_fread(m_file, data.data(), expectedSize);
-    if (bytesRead < 0)
+    auto filled = size_t { 0 };
+    while (filled < expectedSize)
     {
-        zip_error_t* error = zip_file_get_error(m_file);
-        return std::unexpected(ZipError {
-            .code = ZipErrorCode::ReadFailed,
-            .libzipError = zip_error_code_zip(error),
-            .message = zip_error_strerror(error),
-        });
+        auto const read = Read(std::span { data }.subspan(filled));
+        if (!read)
+            return std::unexpected(read.error());
+        if (*read == 0)
+            break;
+        filled += *read;
     }
+    data.resize(filled);
 
-    if (std::cmp_not_equal(bytesRead, expectedSize))
-        data.resize(static_cast<size_t>(bytesRead));
+    // libzip compares the entry's CRC with its content only when it reads the end of the entry.
+    auto beyond = uint8_t {};
+    auto const end = Read(std::span { &beyond, 1 });
+    if (!end)
+        return std::unexpected(end.error());
+    if (filled == expectedSize && *end != 0)
+        return std::unexpected(ZipError::Custom(
+            ZipErrorCode::ReadFailed, std::format("the entry is longer than the {} bytes it declares", expectedSize)));
 
     return data;
 }

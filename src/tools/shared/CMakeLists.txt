@@ -31,6 +31,7 @@ add_library(tools_shared STATIC
     Config/ProfilePassword.hpp
     Config/ProfileStore.cpp
     Config/ProfileStore.hpp
+    Config/Utf8Path.hpp
 
     NoErrorDialogs.hpp
 

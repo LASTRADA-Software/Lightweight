@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "AsciiCase.hpp"
 #include "DataBinder/SqlVariant.hpp"
 #include "DataMapper/DataMapper.hpp"
 #include "PostgreSqlForeignKeys.hpp"
@@ -227,6 +228,7 @@ void MigrationManager::CreateMigrationHistory()
             throw;
         }
         // Table already exists - this is expected, continue
+        AddMissingHistoryColumns();
     }
 }
 
@@ -294,28 +296,59 @@ std::string_view MigrationManager::DefaultSchema() const noexcept
     return _defaultSchema;
 }
 
+namespace
+{
+    /// One row of the migration history, as far as every release has written it.
+    struct HistoryEntry
+    {
+        MigrationTimestamp timestamp;
+        std::string checksum; ///< Empty when none was recorded.
+    };
+
+    /// @brief Reads the migration history, in timestamp order.
+    ///
+    /// Reads only the columns the first release already had, because reading must not change the table.
+    /// @param connection The connection to read from.
+    /// @return The entries, or nothing when the table does not exist. Any other error is thrown: to take it for an
+    /// empty history would run every migration again.
+    std::optional<std::vector<HistoryEntry>> ReadMigrationHistory(SqlConnection& connection)
+    {
+        try
+        {
+            auto stmt = SqlStatement { connection };
+            auto cursor = stmt.ExecuteDirect(
+                std::format(R"(SELECT "version", "checksum" FROM "{}" ORDER BY "version")", SchemaMigration::TableName));
+            auto entries = std::vector<HistoryEntry> {};
+            while (cursor.FetchRow())
+            {
+                auto const version = cursor.GetColumn<uint64_t>(1);
+                auto const checksum = cursor.GetNullableColumn<SqlString<65>>(2);
+                entries.push_back({ .timestamp = MigrationTimestamp { version },
+                                    .checksum = checksum ? std::string { checksum->str() } : std::string {} });
+            }
+            return entries;
+        }
+        catch (SqlException const& error)
+        {
+            if (!IsTableNotFoundError(error.info(), connection.ServerType()))
+                throw;
+            return std::nullopt;
+        }
+    }
+} // namespace
+
 std::vector<MigrationTimestamp> MigrationManager::GetAppliedMigrationIds() const
 {
     auto result = std::vector<MigrationTimestamp> {};
 
-    // Database half: read `schema_migrations` rows when the table exists. When
-    // it does not (fresh DB, or any read-only command issued before the first
-    // apply), `Query` throws and we silently fall through to the overlay-only
-    // path. We deliberately *do not* create the table here — read paths must
-    // remain side-effect free so `dbtool status` against an untouched legacy
-    // database neither writes nor requires write permissions.
-    try
-    {
-        auto const records = GetDataMapper().Query<SchemaMigration>().OrderBy("version", SqlResultOrdering::ASCENDING).All();
-        result.reserve(records.size());
-        for (auto const& record: records)
-            result.emplace_back(MigrationTimestamp { record.version.Value() });
-    }
-    catch (SqlException const& ex)
-    {
-        // Table absent or otherwise unreadable — fall back to overlay-only.
-        Log(std::format("schema_migrations read fell through to overlay-only: {}", ex.what()));
-    }
+    // Database half: read `schema_migrations` rows when the table exists. When it does not (fresh DB, or
+    // any read-only command issued before the first apply), only the overlay counts. We deliberately
+    // *do not* create the table here — read paths must remain side-effect free so `dbtool status`
+    // against an untouched legacy database neither writes nor requires write permissions.
+    if (auto const history = ReadMigrationHistory(GetDataMapper().Connection()))
+        std::ranges::transform(*history, std::back_inserter(result), &HistoryEntry::timestamp);
+    else
+        Log("schema_migrations does not exist yet");
 
     // Overlay half: merge any virtually-applied IDs (populated by plugin
     // post-init hooks) that the caller wants to be observable as applied even
@@ -497,33 +530,20 @@ void MigrationManager::PersistVirtualAppliedMigrations()
     if (_virtualAppliedIds.empty())
         return;
 
-    // Move the overlay onto the stack before any writes so re-entrant calls
-    // (e.g. an inner `MarkMigrationAsApplied` triggered by a future plugin
-    // hook) cannot observe a partially-drained state.
-    auto pending = std::move(_virtualAppliedIds);
-    _virtualAppliedIds.clear();
+    // A copy: the overlay is emptied only after every row is written, so a failure below does not make the
+    // rest of its migrations look pending.
+    auto const pending = _virtualAppliedIds;
 
     auto& dm = GetDataMapper();
 
     // Re-read the rows that are *physically* present so the overlay is filtered
     // against actual database state. This matters when a plugin re-installed
     // an overlay entry that the database already knows about (e.g. running
-    // `dbtool migrate` twice on the same legacy DB without restarting).
+    // `dbtool migrate` twice on the same legacy DB without restarting), or when an
+    // earlier call wrote a part of the rows before it failed.
     auto realApplied = std::vector<MigrationTimestamp> {};
-    try
-    {
-        auto const records = dm.Query<SchemaMigration>().OrderBy("version", SqlResultOrdering::ASCENDING).All();
-        realApplied.reserve(records.size());
-        for (auto const& record: records)
-            realApplied.emplace_back(MigrationTimestamp { record.version.Value() });
-    }
-    catch (SqlException const& ex)
-    {
-        // `CreateMigrationHistory` just ran without throwing, so the table
-        // should exist. If `Query` still failed it is a real driver error and
-        // not the missing-table case — let it surface from the writes below.
-        Log(std::format("schema_migrations re-read after CreateMigrationHistory failed: {}", ex.what()));
-    }
+    if (auto const history = ReadMigrationHistory(dm.Connection()))
+        std::ranges::transform(*history, std::back_inserter(realApplied), &HistoryEntry::timestamp);
 
     // Index `_migrations` by timestamp so we can resolve each overlay entry
     // back to a registered migration without an O(N*M) scan.
@@ -560,6 +580,10 @@ void MigrationManager::PersistVirtualAppliedMigrations()
             .execution_duration_ms = std::nullopt,
         });
     }
+
+    // Only what was written: a hook may have added more meanwhile.
+    std::erase_if(_virtualAppliedIds,
+                  [&](MigrationTimestamp timestamp) { return std::ranges::contains(pending, timestamp); });
 }
 
 MigrationManager::MigrationList MigrationManager::GetPending() const
@@ -727,6 +751,80 @@ MigrationManager::MigrationList MigrationManager::TopoSortPending(MigrationList 
     return KahnOrder(std::move(graph), pending.size());
 }
 
+namespace
+{
+    /// @brief Orders @p migrations so that each comes after those of them it depends on, otherwise by timestamp.
+    ///
+    /// Dependencies on migrations that are not in the list are left out.
+    /// @param migrations The migrations.
+    /// @return The ordered migrations.
+    /// @throws std::runtime_error when they depend on each other in a cycle.
+    [[nodiscard]] MigrationManager::MigrationList InDependencyOrder(MigrationManager::MigrationList const& migrations)
+    {
+        auto const included = ToTimestampSet(migrations);
+        auto outside = std::unordered_set<uint64_t> {};
+        for (auto const* migration: migrations)
+            for (auto const& dependency: migration->GetDependencies())
+                if (!included.contains(dependency.value))
+                    outside.insert(dependency.value);
+        return KahnOrder(BuildPendingGraph(migrations, outside, included), migrations.size());
+    }
+
+    /// @brief Finds an applied migration that stays but needs one that is to be reverted.
+    /// @param migrations The registered migrations.
+    /// @param applied The timestamps of the applied migrations.
+    /// @param reverted The timestamps of the migrations to revert.
+    /// @return The migration that stays and the timestamp it needs, if there is one.
+    [[nodiscard]] std::optional<std::pair<MigrationBase const*, MigrationTimestamp>> FindDependentLeftBehind(
+        MigrationManager::MigrationList const& migrations,
+        std::unordered_set<uint64_t> const& applied,
+        std::unordered_set<uint64_t> const& reverted)
+    {
+        for (auto const* migration: migrations)
+        {
+            auto const timestamp = migration->GetTimestamp().value;
+            if (!applied.contains(timestamp) || reverted.contains(timestamp))
+                continue;
+            for (auto const& dependency: migration->GetDependencies())
+                if (reverted.contains(dependency.value))
+                    return std::pair { migration, dependency };
+        }
+        return std::nullopt;
+    }
+
+    /// @brief Orders migrations for reverting: each before those it depends on, otherwise the newest first.
+    /// @param migrations The registered migrations.
+    /// @param timestamps The migrations to revert.
+    /// @return The ordered timestamps. One that is not registered comes where its timestamp puts it.
+    [[nodiscard]] std::vector<MigrationTimestamp> InRevertOrder(MigrationManager::MigrationList const& migrations,
+                                                                std::vector<MigrationTimestamp> timestamps)
+    {
+        auto registered = MigrationManager::MigrationList {};
+        std::ranges::copy_if(migrations, std::back_inserter(registered), [&](MigrationBase const* migration) {
+            return std::ranges::contains(timestamps, migration->GetTimestamp());
+        });
+        auto order = std::vector<MigrationTimestamp> {};
+        for (auto const* migration: InDependencyOrder(registered) | std::views::reverse)
+            order.push_back(migration->GetTimestamp());
+
+        std::ranges::sort(timestamps, std::greater<> {});
+        for (auto const timestamp: timestamps)
+            if (!std::ranges::contains(order, timestamp))
+                order.insert(std::ranges::find_if(order, [&](MigrationTimestamp other) { return other < timestamp; }),
+                             timestamp);
+        return order;
+    }
+
+    /// @brief The message for a migration found by @ref FindDependentLeftBehind.
+    [[nodiscard]] std::string DependentLeftBehindMessage(MigrationBase const& dependent, MigrationTimestamp needed)
+    {
+        return std::format("Migration {} cannot be reverted: the applied migration {} '{}' depends on it.",
+                           needed.value,
+                           dependent.GetTimestamp().value,
+                           dependent.GetTitle());
+    }
+} // namespace
+
 void MigrationManager::ValidateDependencies() const
 {
     // Delegates to TopoSortPending, which throws on unknown deps or cycles.
@@ -882,12 +980,13 @@ namespace
         Kind kind;
         std::string tableName;
         std::string columnName;
-        // Only populated for Kind::AddForeignKey. Empty otherwise.
+        // Only populated for the kinds that add a foreign key. Empty otherwise.
         std::string referencedTable;
-        std::string referencedColumn;
-        // Only populated for Kind::AddCompositeForeignKey. Empty otherwise.
         std::vector<std::string> columns;
         std::vector<std::string> referencedColumns;
+        // Set for both kinds of foreign keys when they are not the default: the name and the ON ... clauses.
+        std::string constraintName;
+        std::string foreignKeyActions;
         // Only populated for Kind::AlterColumn. Empty / false otherwise.
         std::string columnType;
         bool notNull = false;
@@ -976,16 +1075,18 @@ namespace
             .tableName = std::string { quoted[0] },
             .columnName = std::string { quoted[1] },
             .referencedTable = {},
-            .referencedColumn = {},
             .columns = {},
             .referencedColumns = {},
+            .constraintName = {},
+            .foreignKeyActions = {},
             .columnType = {},
             .notNull = false,
         };
         if (kind == SqliteGuard::Kind::AddForeignKey)
         {
+            guard.columns = { quoted[1] };
             guard.referencedTable = std::string { quoted[2] };
-            guard.referencedColumn = std::string { quoted[3] };
+            guard.referencedColumns = { quoted[3] };
         }
         else if (kind == SqliteGuard::Kind::AddCompositeForeignKey)
         {
@@ -998,6 +1099,11 @@ namespace
         {
             guard.columnType = std::string { quoted[2] };
             guard.notNull = quoted[3] == "NOT NULL";
+        }
+        if (quoted.size() == 6)
+        {
+            guard.constraintName = quoted[4];
+            guard.foreignKeyActions = quoted[5];
         }
         return guard;
     }
@@ -1035,12 +1141,13 @@ namespace
         // table, referenced column); AddCompositeForeignKey also takes 4 but the 2nd
         // and 4th are comma-joined column lists split by the consumer; AlterColumn takes
         // 4 (adds the new column type and the NULL/NOT NULL token).
-        size_t const expectedStrings =
-            (*kind == SqliteGuard::Kind::AddForeignKey || *kind == SqliteGuard::Kind::AddCompositeForeignKey
-             || *kind == SqliteGuard::Kind::AlterColumn)
-                ? 4
-                : 2;
-        auto const quoted = ExtractQuotedStrings(directive, kindEnd, expectedStrings);
+        // A foreign key with a name or actions of its own has two more: the name and the clauses.
+        bool const isForeignKey =
+            *kind == SqliteGuard::Kind::AddForeignKey || *kind == SqliteGuard::Kind::AddCompositeForeignKey;
+        size_t const expectedStrings = isForeignKey || *kind == SqliteGuard::Kind::AlterColumn ? 4 : 2;
+        auto quoted = isForeignKey ? ExtractQuotedStrings(directive, kindEnd, expectedStrings + 2) : std::nullopt;
+        if (!quoted)
+            quoted = ExtractQuotedStrings(directive, kindEnd, expectedStrings);
         if (!quoted)
             return std::nullopt;
 
@@ -1122,383 +1229,248 @@ namespace
         return dependentObjectsSql;
     }
 
-    /// Rebuild a SQLite table while transforming its stored `CREATE TABLE` SQL.
-    ///
-    /// The table rebuild follows the SQLite-recommended recipe:
-    ///   1. Build a modified `CREATE TABLE` pointing at a temp-named table.
-    ///   2. Copy data: `INSERT INTO tmp SELECT cols FROM orig`.
-    ///   3. `DROP TABLE orig`.
-    ///   4. `ALTER TABLE tmp RENAME TO orig`.
-    ///
-    /// The caller supplies `transformCreateSql` which receives the original SQL (with the
-    /// table name already substituted for the temp name) and returns the final CREATE TABLE
-    /// text. Explicitly-created indexes and triggers are captured beforehand and re-created
-    /// afterwards. The migration transaction covers every step for atomicity.
-    ///
-    /// Foreign-key enforcement is NOT toggled here: SQLite only honours `PRAGMA foreign_keys`
-    /// outside a transaction, and migrations run inside one. The caller must therefore ensure
-    /// `foreign_keys = OFF` before migrating a table that other tables reference — with enforcement
-    /// on, the `DROP TABLE` can fire cascade actions or leave another table's FK dangling. (The
-    /// proper fix is to disable `foreign_keys` at the migration-runner level, before the
-    /// transaction is opened, gated on SQLite.)
-    void RebuildSqliteTable(SqlConnection& connection, std::string_view tableName, auto&& transformCreateSql)
+    /// @brief The highest key `AUTOINCREMENT` has given out in a SQLite table.
+    /// @return The key, or nothing when the table does not keep one.
+    [[nodiscard]] std::optional<int64_t> FetchSqliteSequence(SqlStatement& stmt, std::string_view tableName)
+    {
+        // SQLite makes the table with the first AUTOINCREMENT column.
+        {
+            auto cursor = stmt.ExecuteDirect("SELECT COUNT(*) FROM sqlite_schema WHERE name = 'sqlite_sequence'");
+            if (!cursor.FetchRow() || cursor.GetColumn<int64_t>(1) == 0)
+                return std::nullopt;
+        }
+        auto cursor = stmt.ExecuteDirect(
+            std::format("SELECT seq FROM sqlite_sequence WHERE name = '{}'", EscapeSqlStringLiteral(tableName)));
+        if (!cursor.FetchRow())
+            return std::nullopt;
+        return cursor.GetNullableColumn<int64_t>(1);
+    }
+
+    /// @brief Reads a SQLite pragma that is on or off.
+    [[nodiscard]] bool IsSqlitePragmaOn(SqlConnection& connection, std::string_view pragma)
     {
         auto stmt = SqlStatement { connection };
-        auto const originalSql = FetchSqliteCreateTableSql(stmt, tableName);
-        auto const columns = FetchSqliteColumnNames(stmt, tableName);
-        if (columns.empty())
-            throw std::runtime_error(std::format("SQLite rebuild: table '{}' has no columns", tableName));
-
-        // Capture indexes/triggers before the drop destroys them; they are re-created after RENAME.
-        auto const dependentObjectsSql = FetchSqliteDependentObjectsSql(stmt, tableName);
-
-        std::string const tmpName = std::string { tableName } + "__lw_rebuild";
-
-        // Substitute the original table name with the temp name in the stored SQL. Prefer the quoted
-        // form Lightweight emits. For tables created outside the library, fall back to a *word-boundary*
-        // match of the bare name so a short name (e.g. "T", a substring of "CREATE"/"TABLE") is not
-        // spliced into a keyword, a column name, or a self-referential REFERENCES clause. Only the first
-        // matching occurrence — the table declaration — is replaced.
-        auto const isIdentifierChar = [](char c) noexcept {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-        };
-        auto replaceFirstWord = [&isIdentifierChar](std::string s, std::string_view word, std::string_view to) {
-            size_t from = 0;
-            while ((from = s.find(word, from)) != std::string::npos)
-            {
-                bool const leftOk = from == 0 || !isIdentifierChar(s[from - 1]);
-                size_t const after = from + word.size();
-                bool const rightOk = after >= s.size() || !isIdentifierChar(s[after]);
-                if (leftOk && rightOk)
-                {
-                    s.replace(from, word.size(), to);
-                    break;
-                }
-                from = after;
-            }
-            return s;
-        };
-        auto const quotedName = SqlQueryFormatter::QuoteIdentifier(tableName);
-        std::string withTmpName = originalSql;
-        if (auto const pos = withTmpName.find(quotedName); pos != std::string::npos)
-            withTmpName.replace(pos, quotedName.size(), SqlQueryFormatter::QuoteIdentifier(tmpName));
-        else // unquoted fallback for externally-created tables
-            withTmpName = replaceFirstWord(originalSql, tableName, tmpName);
-
-        auto const newSql = transformCreateSql(std::move(withTmpName));
-
-        auto exec = [&](std::string const& sql, std::string_view step) {
-            try
-            {
-                (void) stmt.ExecuteDirect(sql);
-            }
-            catch (SqlException const& ex)
-            {
-                auto const& info = ex.info();
-                throw SqlException(SqlErrorInfo {
-                    .nativeErrorCode = info.nativeErrorCode,
-                    .sqlState = info.sqlState,
-                    .message = std::format(
-                        "SQLite rebuild of '{}' failed at {}: {}\n  SQL: {}", tableName, step, info.message, sql),
-                });
-            }
-        };
-
-        // Clear any leftover temp table from a previously-failed rebuild so the CREATE can't collide.
-        exec(std::format("DROP TABLE IF EXISTS {}", SqlQueryFormatter::QuoteIdentifier(tmpName)), "DROP stale tmp");
-        exec(newSql, "CREATE TABLE (tmp)");
-
-        std::string columnList;
-        for (auto const& column: columns)
-        {
-            if (!columnList.empty())
-                columnList += ", ";
-            SqlQueryFormatter::AppendQuotedIdentifier(columnList, column);
-        }
-        exec(std::format("INSERT INTO {} ({}) SELECT {} FROM {}",
-                         SqlQueryFormatter::QuoteIdentifier(tmpName),
-                         columnList,
-                         columnList,
-                         quotedName),
-             "INSERT SELECT");
-        exec(std::format("DROP TABLE {}", quotedName), "DROP TABLE");
-        exec(std::format("ALTER TABLE {} RENAME TO {}", SqlQueryFormatter::QuoteIdentifier(tmpName), quotedName),
-             "ALTER TABLE RENAME");
-
-        // Re-create the indexes and triggers dropped with the original table. Their stored DDL
-        // names the table by its (now restored) original name, so it applies unchanged.
-        for (auto const& dependentObjectSql: dependentObjectsSql)
-            exec(dependentObjectSql, "recreate dependent object");
+        auto cursor = stmt.ExecuteDirect(std::format("PRAGMA {}", pragma));
+        return cursor.FetchRow() && cursor.GetColumn<int64_t>(1) != 0;
     }
 
-    /// Rebuild a SQLite table to add a new foreign key constraint.
-    void SqliteRebuildAddForeignKey(SqlConnection& connection, SqliteGuard const& guard)
+    /// @brief Switches a SQLite pragma on or off.
+    void SetSqlitePragma(SqlConnection& connection, std::string_view pragma, bool on)
     {
-        auto const fkName = SqlQueryFormatter::BuildForeignKeyConstraintName(
-            guard.tableName, std::array { std::string_view { guard.columnName } });
-        auto const fk = std::format("CONSTRAINT {0} FOREIGN KEY ({1}) REFERENCES {2}({3})",
-                                    SqlQueryFormatter::QuoteIdentifier(fkName),
-                                    SqlQueryFormatter::QuoteIdentifier(guard.columnName),
-                                    SqlQueryFormatter::QuoteIdentifier(guard.referencedTable),
-                                    SqlQueryFormatter::QuoteIdentifier(guard.referencedColumn));
-
-        RebuildSqliteTable(connection, guard.tableName, [&](std::string createSql) {
-            auto const closeParen = createSql.rfind(')');
-            if (closeParen == std::string::npos)
-                throw std::runtime_error(
-                    std::format("SQLite rebuild: cannot find closing ')' in CREATE TABLE for '{}'", guard.tableName));
-            createSql.insert(closeParen, ", " + fk);
-            return createSql;
-        });
+        auto stmt = SqlStatement { connection };
+        (void) stmt.ExecuteDirect(std::format("PRAGMA {} = {}", pragma, on ? "ON" : "OFF"));
     }
 
-    /// Rebuild a SQLite table to add a new composite foreign key constraint.
+    /// @brief Restores a SQLite pragma from a destructor: a failure is logged, never thrown.
+    void RestoreSqlitePragma(SqlConnection& connection, std::string_view pragma, bool on) noexcept
+    {
+        try
+        {
+            SetSqlitePragma(connection, pragma, on);
+        }
+        catch (std::exception const& error)
+        {
+            ::Lightweight::detail::ReportToLogger([&](SqlLogger& logger) {
+                logger.OnWarning(std::format("Failed to restore PRAGMA {}: {}", pragma, error.what()));
+            });
+        }
+    }
+
+    /// @brief Switches `PRAGMA legacy_alter_table` on for the life of the object, so that renaming a table neither
+    /// checks nor rewrites the rest of the schema.
+    class SqliteLegacyAlterTable
+    {
+      public:
+        /// @param connection The SQLite connection.
+        explicit SqliteLegacyAlterTable(SqlConnection& connection):
+            _connection { connection },
+            _wasOn { IsSqlitePragmaOn(connection, Pragma) }
+        {
+            if (!_wasOn)
+                SetSqlitePragma(connection, Pragma, true);
+        }
+
+        ~SqliteLegacyAlterTable()
+        {
+            if (!_wasOn)
+                RestoreSqlitePragma(_connection, Pragma, false);
+        }
+
+        SqliteLegacyAlterTable(SqliteLegacyAlterTable const&) = delete;
+        SqliteLegacyAlterTable& operator=(SqliteLegacyAlterTable const&) = delete;
+        SqliteLegacyAlterTable(SqliteLegacyAlterTable&&) = delete;
+        SqliteLegacyAlterTable& operator=(SqliteLegacyAlterTable&&) = delete;
+
+      private:
+        static constexpr std::string_view Pragma = "legacy_alter_table";
+        SqlConnection& _connection;
+        bool _wasOn;
+    };
+
+    /// @brief The character that ends what starts with @p open, when that is an opaque quoted text of SQLite:
+    /// a string literal, a double-quoted, bracketed or backquoted identifier. 0 otherwise.
+    [[nodiscard]] constexpr char ClosingQuote(char open) noexcept
+    {
+        switch (open)
+        {
+            case '\'':
+            case '"':
+            case '`':
+                return open;
+            case '[':
+                return ']';
+            default:
+                return 0;
+        }
+    }
+
+    /// @brief Advance past a quoted text (see @ref ClosingQuote), honouring doubled quotes.
     ///
-    /// Mirrors `SqliteRebuildAddForeignKey` but emits a multi-column FOREIGN KEY clause.
-    /// The constraint name is shared with the CREATE TABLE path
-    /// (`SqlQueryFormatter::BuildForeignKeyConstraintName`) so DROP lookups remain consistent.
-    void SqliteRebuildAddCompositeForeignKey(SqlConnection& connection, SqliteGuard const& guard)
-    {
-        auto const joinQuoted = [](std::vector<std::string> const& names) {
-            std::string out;
-            for (auto const& name: names)
-            {
-                if (!out.empty())
-                    out += ", ";
-                SqlQueryFormatter::AppendQuotedIdentifier(out, name);
-            }
-            return out;
-        };
-        auto const fkName = SqlQueryFormatter::BuildForeignKeyConstraintName(guard.tableName, guard.columns);
-        auto const fk = std::format("CONSTRAINT {0} FOREIGN KEY ({1}) REFERENCES {2}({3})",
-                                    SqlQueryFormatter::QuoteIdentifier(fkName),
-                                    joinQuoted(guard.columns),
-                                    SqlQueryFormatter::QuoteIdentifier(guard.referencedTable),
-                                    joinQuoted(guard.referencedColumns));
-
-        RebuildSqliteTable(connection, guard.tableName, [&](std::string createSql) {
-            auto const closeParen = createSql.rfind(')');
-            if (closeParen == std::string::npos)
-                throw std::runtime_error(
-                    std::format("SQLite rebuild: cannot find closing ')' in CREATE TABLE for '{}'", guard.tableName));
-            createSql.insert(closeParen, ", " + fk);
-            return createSql;
-        });
-    }
-
-    /// @brief Advance past a single-quoted SQL string literal.
-    /// Handles doubled-quote (`''`) escapes. If @p from is not at a quote, returns it unchanged so
-    /// the caller can keep scanning ordinary text.
+    /// Such a text can hold quotes, parentheses, commas and keywords, so scanners must treat it as opaque.
     /// @param s The text being scanned.
     /// @param from Index to inspect.
-    /// @return Index just past the literal's closing quote, or `s.size()` if it is unterminated.
-    [[nodiscard]] size_t SkipStringLiteral(std::string_view s, size_t from) noexcept
+    /// @return Index just past the closing quote, `s.size()` if it is unterminated, or @p from if no quoted
+    /// text starts there.
+    [[nodiscard]] size_t SkipQuoted(std::string_view s, size_t from) noexcept
     {
-        if (from >= s.size() || s[from] != '\'')
+        if (from >= s.size())
+            return from;
+        auto const close = ClosingQuote(s[from]);
+        if (close == 0)
             return from;
         size_t scan = from + 1;
         while (scan < s.size())
         {
-            if (s[scan] == '\'')
+            if (s[scan] != close)
             {
-                if (scan + 1 < s.size() && s[scan + 1] == '\'')
-                {
-                    scan += 2; // doubled-quote escape inside the literal
-                    continue;
-                }
-                return scan + 1;
+                ++scan;
+                continue;
             }
-            ++scan;
+            // SQLite ends a bracketed name at the first `]`; every other quote is escaped by doubling it.
+            if (close != ']' && scan + 1 < s.size() && s[scan + 1] == close)
+            {
+                scan += 2;
+                continue;
+            }
+            return scan + 1;
         }
         return s.size();
     }
 
-    /// @brief Advance past a double-quoted SQL identifier (`"..."`), honouring `""` escapes.
-    /// If @p from is not at a double quote, returns it unchanged so the caller can keep scanning.
-    /// Quoted identifiers can legally contain `'`, `(`, `)`, and `,`, so treating them as opaque keeps
-    /// those characters from being misread as string-literal, paren, or column-list structure.
+    /// @brief Advance past a comment, `-- ...` up to the end of its line or a block comment.
     /// @param s The text being scanned.
     /// @param from Index to inspect.
-    /// @return Index just past the identifier's closing quote, or `s.size()` if it is unterminated.
-    [[nodiscard]] size_t SkipQuotedIdentifier(std::string_view s, size_t from) noexcept
+    /// @return Index just past the comment, or @p from if none starts there.
+    [[nodiscard]] size_t SkipComment(std::string_view s, size_t from) noexcept
     {
-        if (from >= s.size() || s[from] != '"')
+        auto const rest = s.substr(std::min(from, s.size()));
+        auto const isLine = rest.starts_with("--");
+        if (!isLine && !rest.starts_with("/*"))
             return from;
-        size_t scan = from + 1;
-        while (scan < s.size())
-        {
-            if (s[scan] == '"')
-            {
-                if (scan + 1 < s.size() && s[scan + 1] == '"')
-                {
-                    scan += 2; // doubled-quote escape inside the identifier
-                    continue;
-                }
-                return scan + 1;
-            }
-            ++scan;
-        }
-        return s.size();
+        auto const terminator = isLine ? std::string_view { "\n" } : std::string_view { "*/" };
+        auto const end = rest.find(terminator, 2);
+        return end == std::string_view::npos ? s.size() : from + end + terminator.size();
     }
 
-    /// @brief Decode a double-quoted SQL identifier into its raw name (collapsing `""` to `"`).
-    /// @param s The text containing the identifier.
-    /// @param openQuote Index of the opening `"`.
-    /// @param pastClose Index just past the closing `"` (as returned by @ref SkipQuotedIdentifier).
-    /// @return The unquoted, unescaped identifier text.
-    [[nodiscard]] std::string UnquoteSqlIdentifier(std::string_view s, size_t openQuote, size_t pastClose)
+    /// @brief Advance past a quoted text or a comment.
+    /// @param s The text being scanned.
+    /// @param from Index to inspect.
+    /// @return Index just past it, or @p from if none starts there.
+    [[nodiscard]] size_t SkipOpaque(std::string_view s, size_t from) noexcept
     {
-        std::string out;
-        size_t const closeQuote = pastClose - 1; // index of the closing '"'
-        size_t k = openQuote + 1;
-        while (k < closeQuote)
+        auto const next = SkipQuoted(s, from);
+        return next != from ? next : SkipComment(s, from);
+    }
+
+    /// @brief Whether @p c separates tokens.
+    [[nodiscard]] constexpr bool IsSqlSpace(char c) noexcept
+    {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
+    }
+
+    /// @brief Decode an identifier token into its raw name.
+    /// @param token The identifier as written, quoted or not.
+    /// @return The name.
+    [[nodiscard]] std::string UnquoteSqlIdentifier(std::string_view token)
+    {
+        if (token.size() < 2 || ClosingQuote(token.front()) == 0)
+            return std::string { token };
+        auto const close = ClosingQuote(token.front());
+        auto const inner = token.substr(1, token.size() - 2);
+        auto out = std::string {};
+        size_t k = 0;
+        while (k < inner.size())
         {
-            if (s[k] == '"' && k + 1 < closeQuote && s[k + 1] == '"')
-            {
-                out += '"';
-                k += 2;
-            }
-            else
-                out += s[k++];
+            out += inner[k];
+            k += inner[k] == close && k + 1 < inner.size() && inner[k + 1] == close ? 2U : 1U;
         }
         return out;
     }
 
     /// Advance past a `(...)` group starting at the first `(` at or after `from`.
-    /// Single-quoted string literals and double-quoted identifiers inside the group are skipped whole
-    /// so a `)` within a literal or identifier cannot unbalance the depth count.
+    /// Quoted texts and comments are skipped whole so a `)` within one cannot unbalance the depth count.
     /// Returns the index just past the matching close paren, or `std::string::npos`
     /// if the text is malformed.
     [[nodiscard]] size_t SkipMatchingParens(std::string_view s, size_t from)
     {
-        auto const open = s.find('(', from);
-        if (open == std::string_view::npos)
-            return std::string_view::npos;
-        int depth = 1;
-        size_t scan = open + 1;
-        while (scan < s.size() && depth > 0)
+        int depth = 0;
+        size_t scan = from;
+        while (scan < s.size())
         {
-            if (s[scan] == '\'')
+            if (auto const next = SkipOpaque(s, scan); next != scan)
             {
-                scan = SkipStringLiteral(s, scan);
-                continue;
-            }
-            if (s[scan] == '"')
-            {
-                scan = SkipQuotedIdentifier(s, scan);
+                scan = next;
                 continue;
             }
             if (s[scan] == '(')
                 ++depth;
-            else if (s[scan] == ')')
-                --depth;
+            else if (s[scan] == ')' && --depth == 0)
+                return scan + 1;
             ++scan;
         }
-        return depth == 0 ? scan : std::string_view::npos;
+        return std::string_view::npos;
     }
 
     /// @brief Find the next whitespace-delimited token in @p s starting at @p from, treating
-    /// parenthesised groups, single-quoted string literals, and double-quoted identifiers as opaque
-    /// (so commas, parens, quotes, and keywords inside them are never split out).
+    /// parenthesised groups and quoted texts as opaque (so commas, parens, quotes, and keywords inside
+    /// them are never split out) and comments as whitespace.
     /// @param s The text being tokenised.
     /// @param from Index to start scanning from.
     /// @return The token's `[start, end)` range; an empty range `{s.size(), s.size()}` when none remains.
     [[nodiscard]] std::pair<size_t, size_t> NextSqlToken(std::string_view s, size_t from)
     {
         size_t i = from;
-        while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n'))
-            ++i;
+        while (i < s.size())
+        {
+            if (IsSqlSpace(s[i]))
+                ++i;
+            else if (auto const next = SkipComment(s, i); next != i)
+                i = next;
+            else
+                break;
+        }
         if (i >= s.size())
             return { s.size(), s.size() };
         size_t const start = i;
-        while (i < s.size() && s[i] != ' ' && s[i] != '\t' && s[i] != '\n')
+        while (i < s.size() && !IsSqlSpace(s[i]) && SkipComment(s, i) == i)
         {
             if (s[i] == '(')
             {
                 auto const end = SkipMatchingParens(s, i);
                 i = end == std::string_view::npos ? s.size() : end;
             }
-            else if (s[i] == '\'')
-                i = SkipStringLiteral(s, i);
-            else if (s[i] == '"')
-                i = SkipQuotedIdentifier(s, i);
+            else if (auto const next = SkipQuoted(s, i); next != i)
+                i = next;
             else
                 ++i;
         }
         return { start, i };
     }
 
-    /// Expand `[start..pos)` backwards to include adjacent whitespace and up to one
-    /// trailing comma — so erasing `[newStart..end)` from a column list also removes
-    /// the separator preceding the clause.
-    [[nodiscard]] size_t ExtendLeftPastSeparator(std::string_view s, size_t pos)
-    {
-        auto start = pos;
-        while (start > 0 && (s[start - 1] == ' ' || s[start - 1] == '\t' || s[start - 1] == '\n'))
-            --start;
-        if (start > 0 && s[start - 1] == ',')
-            --start;
-        return start;
-    }
-
-    /// Locate the FK clause to drop. Tries (in order):
-    ///   1. `CONSTRAINT "<fkName>"`
-    ///   2. `CONSTRAINT <fkName>` (unquoted)
-    ///   3. Bare `FOREIGN KEY ("<column>")` — SQLite's stored CREATE TABLE often omits
-    ///      the `CONSTRAINT <name>` prefix because Lightweight's SQLite formatter emits
-    ///      FKs inline without naming them.
-    [[nodiscard]] size_t FindForeignKeyClause(std::string_view sql, std::string_view fkName, std::string_view columnName)
-    {
-        if (auto const pos = sql.find(std::format("CONSTRAINT {}", SqlQueryFormatter::QuoteIdentifier(fkName)));
-            pos != std::string_view::npos)
-            return pos;
-        if (auto const pos = sql.find(std::format(R"(CONSTRAINT {})", fkName)); pos != std::string_view::npos)
-            return pos;
-        return sql.find(std::format("FOREIGN KEY ({})", SqlQueryFormatter::QuoteIdentifier(columnName)));
-    }
-
-    /// Rebuild a SQLite table to drop a foreign key constraint.
-    ///
-    /// Strips `CONSTRAINT "FK_<table>_<column>" FOREIGN KEY (…) REFERENCES "T"("C")` —
-    /// or the unquoted variant — along with its leading comma-and-whitespace.
-    void SqliteRebuildDropForeignKey(SqlConnection& connection, SqliteGuard const& guard)
-    {
-        auto const fkName = SqlQueryFormatter::BuildForeignKeyConstraintName(
-            guard.tableName, std::array { std::string_view { guard.columnName } });
-
-        RebuildSqliteTable(connection, guard.tableName, [&](std::string createSql) {
-            auto const pos = FindForeignKeyClause(createSql, fkName, guard.columnName);
-            if (pos == std::string::npos)
-                throw std::runtime_error(std::format(
-                    "SQLite rebuild: cannot locate FK for '{}.{}' in CREATE TABLE", guard.tableName, guard.columnName));
-
-            // Skip the FOREIGN KEY (...) list, then the REFERENCES table(col) list.
-            auto scan = SkipMatchingParens(createSql, pos);
-            if (scan == std::string::npos)
-                throw std::runtime_error("SQLite rebuild: malformed FOREIGN KEY paren group");
-            scan = SkipMatchingParens(createSql, scan);
-            if (scan == std::string::npos)
-                throw std::runtime_error("SQLite rebuild: malformed REFERENCES paren group");
-
-            auto const start = ExtendLeftPastSeparator(createSql, pos);
-            createSql.erase(start, scan - start);
-            return createSql;
-        });
-    }
-
-    /// @brief ASCII-fold a character to upper case (locale-independent — SQL keywords are ASCII).
-    [[nodiscard]] constexpr char AsciiFold(char c) noexcept
-    {
-        return (c >= 'a' && c <= 'z') ? static_cast<char>(c - ('a' - 'A')) : c;
-    }
-
-    /// @brief ASCII case-insensitive string equality, without allocating.
-    /// @param a First string.
-    /// @param b Second string.
-    /// @return True iff @p a and @p b are equal ignoring ASCII letter case.
+    /// @brief ASCII case-insensitive string equality.
     [[nodiscard]] bool IEqualsAscii(std::string_view a, std::string_view b) noexcept
     {
-        return a.size() == b.size() && std::ranges::equal(a, b, [](char x, char y) { return AsciiFold(x) == AsciiFold(y); });
+        return ::Lightweight::detail::EqualsIgnoreAsciiCase(a, b);
     }
 
     /// @brief Whether @p text contains @p keyword as a standalone ASCII case-insensitive token.
@@ -1520,6 +1492,410 @@ namespace
                 return true;
             scan = end;
         }
+    }
+
+    /// @brief One token of a clause and where it is.
+    struct SqlToken
+    {
+        size_t begin; ///< Index of its first character.
+        size_t end;   ///< Index just past it.
+        /// What precedes a parenthesis attached to it, `CHECK` of `CHECK(...)`; the whole token if there is none
+        /// or it is quoted.
+        std::string_view word;
+    };
+
+    /// @brief Splits @p s between @p from and @p to into tokens.
+    ///
+    /// In a clause of a column list a name and its parenthesised list are often written without a space,
+    /// `"P"("id")`. They stay one token here; @ref SqlToken::word is the part before the parenthesis.
+    [[nodiscard]] std::vector<SqlToken> TokenizeSql(std::string_view s, size_t from, size_t to)
+    {
+        auto tokens = std::vector<SqlToken> {};
+        auto const text = s.substr(0, to);
+        auto scan = from;
+        while (true)
+        {
+            auto const [begin, end] = NextSqlToken(text, scan);
+            if (begin == end)
+                return tokens;
+            auto const token = text.substr(begin, end - begin);
+            auto const quoted = SkipQuoted(token, 0);
+            tokens.push_back({ .begin = begin,
+                               .end = end,
+                               .word = quoted != 0 ? token.substr(0, quoted) : token.substr(0, token.find('(')) });
+            scan = end;
+        }
+    }
+
+    /// @brief Find the byte offset of the column-list opening parenthesis in a `CREATE TABLE` statement.
+    /// Scans top-level text only, skipping quoted texts and comments, so a `(` inside one is never mistaken
+    /// for the column-list opener.
+    /// @param createSql The stored `CREATE TABLE` text.
+    /// @return The index of the `(` that opens the column list, or `std::string::npos` if none exists.
+    [[nodiscard]] size_t FindColumnListOpen(std::string_view createSql) noexcept
+    {
+        size_t pos = 0;
+        while (pos < createSql.size())
+        {
+            if (auto const next = SkipOpaque(createSql, pos); next != pos)
+                pos = next;
+            else if (createSql[pos] == '(')
+                return pos;
+            else
+                ++pos;
+        }
+        return std::string::npos;
+    }
+
+    /// @brief One entry of a column list: a column definition or a table constraint.
+    struct ColumnListEntry
+    {
+        size_t begin; ///< Index just past the `(` or `,` before it.
+        size_t end;   ///< Index of the `,` or `)` after it.
+    };
+
+    /// @brief Splits the column list of a `CREATE TABLE` statement at its top-level commas.
+    /// @param createSql The stored `CREATE TABLE` text.
+    /// @return The entries, in order.
+    /// @throws std::runtime_error when the statement has no complete column list.
+    [[nodiscard]] std::vector<ColumnListEntry> SplitColumnList(std::string_view createSql)
+    {
+        auto const listOpen = FindColumnListOpen(createSql);
+        if (listOpen == std::string_view::npos)
+            throw std::runtime_error("SQLite rebuild: no column list found in CREATE TABLE");
+        auto entries = std::vector<ColumnListEntry> {};
+        auto begin = listOpen + 1;
+        auto pos = begin;
+        while (pos < createSql.size())
+        {
+            if (auto const next = SkipOpaque(createSql, pos); next != pos)
+            {
+                pos = next;
+                continue;
+            }
+            if (createSql[pos] == '(')
+            {
+                pos = std::min(SkipMatchingParens(createSql, pos), createSql.size());
+                continue;
+            }
+            if (createSql[pos] == ',' || createSql[pos] == ')')
+            {
+                entries.push_back({ .begin = begin, .end = pos });
+                if (createSql[pos] == ')')
+                    return entries;
+                begin = pos + 1;
+            }
+            ++pos;
+        }
+        throw std::runtime_error("SQLite rebuild: the column list of CREATE TABLE is not closed");
+    }
+
+    /// @brief Adds a table constraint at the end of the column list of a `CREATE TABLE` statement.
+    [[nodiscard]] std::string AppendTableConstraint(std::string createSql, std::string_view constraint)
+    {
+        // On a line of its own: a comment may end the last entry.
+        createSql.insert(SplitColumnList(createSql).back().end, std::format("\n, {}", constraint));
+        return createSql;
+    }
+
+    /// @brief The names in a parenthesised list, `("a", b)`.
+    [[nodiscard]] std::vector<std::string> NamesInParens(std::string_view list)
+    {
+        auto names = std::vector<std::string> {};
+        for (auto const& entry: SplitColumnList(list))
+            for (auto const& token: TokenizeSql(list, entry.begin, entry.end) | std::views::take(1))
+                names.push_back(UnquoteSqlIdentifier(token.word));
+        return names;
+    }
+
+    /// @brief Whether @p entry is a table constraint rather than a column definition.
+    [[nodiscard]] bool IsTableConstraint(std::span<SqlToken const> tokens) noexcept
+    {
+        constexpr auto Keywords = std::array<std::string_view, 5> { "CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN" };
+        return !tokens.empty()
+               && std::ranges::any_of(Keywords, [&](std::string_view word) { return IEqualsAscii(tokens[0].word, word); });
+    }
+
+    /// @brief The index of the token after a `REFERENCES` clause.
+    ///
+    /// `REFERENCES table [(columns)] [ON DELETE|UPDATE action]... [MATCH name] [[NOT] DEFERRABLE [INITIALLY ...]]`
+    /// @param tokens The tokens.
+    /// @param index The index of `REFERENCES`.
+    [[nodiscard]] size_t SkipReferencesClause(std::span<SqlToken const> tokens, size_t index)
+    {
+        auto const is = [&](size_t at, std::string_view word) {
+            return at < tokens.size() && IEqualsAscii(tokens[at].word, word);
+        };
+        index += 2; // REFERENCES and the table, with the columns when they are attached to it
+        if (index < tokens.size() && tokens[index].word.empty())
+            ++index; // the columns, after a space
+        while (index < tokens.size())
+        {
+            if (is(index, "ON"))
+                // SET NULL, SET DEFAULT and NO ACTION have two words, CASCADE and RESTRICT one.
+                index += is(index + 2, "SET") || is(index + 2, "NO") ? 4 : 3;
+            else if (is(index, "MATCH") || is(index, "INITIALLY"))
+                index += 2;
+            else if (is(index, "NOT") && is(index + 1, "DEFERRABLE"))
+                index += 2;
+            else if (is(index, "DEFERRABLE"))
+                ++index;
+            else
+                break;
+        }
+        return std::min(index, tokens.size());
+    }
+
+    /// A foreign key in a `CREATE TABLE` statement: where it is, and whether its name is the one looked for.
+    struct ForeignKeyClause
+    {
+        size_t begin {};
+        size_t end {};
+        bool hasCanonicalName {};
+    };
+
+    /// @brief The name that `CONSTRAINT name` gives to the clause that starts at token @p at; empty without one.
+    [[nodiscard]] std::string ConstraintNameBefore(std::vector<SqlToken> const& tokens, size_t at)
+    {
+        if (at < 2 || !IEqualsAscii(tokens[at - 2].word, "CONSTRAINT"))
+            return {};
+        return UnquoteSqlIdentifier(tokens[at - 1].word);
+    }
+
+    /// @brief The foreign key that a table constraint is, when it is the one of @p columnName.
+    /// @param createSql The stored `CREATE TABLE` text.
+    /// @param tokens The tokens of the constraint.
+    /// @param columnName The column of the key.
+    /// @param fkName The canonical name of the constraint, by which a key of several columns is found.
+    /// @return Whether the key has that name, without its place; nothing for any other constraint.
+    [[nodiscard]] std::optional<ForeignKeyClause> ForeignKeyOfTable(std::string_view createSql,
+                                                                    std::vector<SqlToken> const& tokens,
+                                                                    std::string_view columnName,
+                                                                    std::string_view fkName)
+    {
+        auto const foreign =
+            std::ranges::find_if(tokens, [](SqlToken const& token) { return IEqualsAscii(token.word, "FOREIGN"); });
+        if (foreign == tokens.end())
+            return std::nullopt;
+        auto const at = static_cast<size_t>(foreign - tokens.begin());
+        auto const listOpen = createSql.find('(', tokens.at(at + 1).begin);
+        auto const listEnd = SkipMatchingParens(createSql, listOpen);
+        if (listOpen == std::string_view::npos || listEnd == std::string_view::npos)
+            return std::nullopt;
+        auto const columns = NamesInParens(createSql.substr(listOpen, listEnd - listOpen));
+        auto const canonical = IEqualsAscii(ConstraintNameBefore(tokens, at), fkName);
+        if (columns.size() == 1 ? !IEqualsAscii(columns.front(), columnName) : !canonical)
+            return std::nullopt;
+        return ForeignKeyClause { .begin = {}, .end = {}, .hasCanonicalName = canonical };
+    }
+
+    /// @brief The `REFERENCES` clause in the definition of a column.
+    /// @param tokens The tokens of the definition.
+    /// @param fkName The canonical name of the constraint.
+    /// @return The clause; nothing when the column refers to no other.
+    [[nodiscard]] std::optional<ForeignKeyClause> ForeignKeyOfColumn(std::vector<SqlToken> const& tokens,
+                                                                     std::string_view fkName)
+    {
+        auto const references =
+            std::ranges::find_if(tokens, [](SqlToken const& token) { return IEqualsAscii(token.word, "REFERENCES"); });
+        if (references == tokens.end())
+            return std::nullopt;
+        auto const at = static_cast<size_t>(references - tokens.begin());
+        auto const name = ConstraintNameBefore(tokens, at);
+        return ForeignKeyClause { .begin = tokens[name.empty() ? at : at - 2].begin,
+                                  .end = tokens[SkipReferencesClause(tokens, at) - 1].end,
+                                  .hasCanonicalName = IEqualsAscii(name, fkName) };
+    }
+
+    /// @brief Removes the foreign key of @p columnName from a `CREATE TABLE` statement.
+    ///
+    /// The key is found by its column, because the name of its constraint is that of the table and column when it
+    /// was made. A key of several columns is found by its name.
+    /// @param createSql The stored `CREATE TABLE` text.
+    /// @param tableName The table, for the message.
+    /// @param columnName The column of the key.
+    /// @param fkName The canonical name of the constraint.
+    /// @return The statement without the key.
+    /// @throws std::runtime_error when there is no such key.
+    [[nodiscard]] std::string RemoveForeignKey(std::string createSql,
+                                               std::string_view tableName,
+                                               std::string_view columnName,
+                                               std::string_view fkName)
+    {
+        auto candidates = std::vector<ForeignKeyClause> {};
+        auto const entries = SplitColumnList(createSql);
+        for (auto const index: std::views::iota(size_t { 0 }, entries.size()))
+        {
+            auto const& entry = entries[index];
+            auto const tokens = TokenizeSql(createSql, entry.begin, entry.end);
+            auto clause = std::optional<ForeignKeyClause> {};
+            if (IsTableConstraint(tokens))
+            {
+                clause = ForeignKeyOfTable(createSql, tokens, columnName, fkName);
+                // The whole entry goes, actions included, with the comma before it.
+                if (clause)
+                {
+                    clause->begin = index == 0 ? entry.begin : entry.begin - 1;
+                    clause->end = entry.end;
+                }
+            }
+            else if (!tokens.empty() && IEqualsAscii(UnquoteSqlIdentifier(tokens.front().word), columnName))
+                clause = ForeignKeyOfColumn(tokens, fkName);
+            if (clause)
+                candidates.push_back(*clause);
+        }
+        if (candidates.empty())
+            throw std::runtime_error(
+                std::format("SQLite rebuild: cannot locate FK for '{}.{}' in CREATE TABLE", tableName, columnName));
+
+        auto const named = std::ranges::find(candidates, true, &ForeignKeyClause::hasCanonicalName);
+        auto const& clause = named != candidates.end() ? *named : candidates.front();
+        createSql.erase(clause.begin, clause.end - clause.begin);
+        return createSql;
+    }
+
+    /// Rebuild a SQLite table while transforming its stored `CREATE TABLE` SQL.
+    ///
+    /// The table rebuild follows the SQLite-recommended recipe:
+    ///   1. Build a modified `CREATE TABLE` pointing at a temp-named table.
+    ///   2. Copy data: `INSERT INTO tmp SELECT cols FROM orig`.
+    ///   3. `DROP TABLE orig`.
+    ///   4. `ALTER TABLE tmp RENAME TO orig`.
+    ///
+    /// The caller supplies `transformCreateSql` which receives the original SQL (with the
+    /// table name already substituted for the temp name) and returns the final CREATE TABLE
+    /// text. Explicitly-created indexes and triggers are captured beforehand and re-created
+    /// afterwards. The migration transaction covers every step for atomicity.
+    ///
+    /// Views and the triggers of other tables may name the table, so SQLite's check of the whole schema on
+    /// `RENAME` is switched off for the rebuild: it would not find the table those name. The highest key that
+    /// `AUTOINCREMENT` has given out is carried over, so keys of deleted rows are not given out again.
+    ///
+    /// Foreign-key enforcement is NOT toggled here: SQLite only honours `PRAGMA foreign_keys`
+    /// outside a transaction, and migrations run inside one. The migration runner switches enforcement
+    /// off before it opens the transaction: with enforcement on, the `DROP TABLE` can fire cascade
+    /// actions or leave another table's FK dangling.
+    void RebuildSqliteTable(SqlConnection& connection, std::string_view tableName, auto&& transformCreateSql)
+    {
+        auto stmt = SqlStatement { connection };
+        auto const originalSql = FetchSqliteCreateTableSql(stmt, tableName);
+        auto const columns = FetchSqliteColumnNames(stmt, tableName);
+        if (columns.empty())
+            throw std::runtime_error(std::format("SQLite rebuild: table '{}' has no columns", tableName));
+
+        // Capture indexes/triggers before the drop destroys them; they are re-created after RENAME.
+        auto const dependentObjectsSql = FetchSqliteDependentObjectsSql(stmt, tableName);
+
+        std::string const tmpName = std::string { tableName } + "__lw_rebuild";
+
+        // Substitute the temp name for the table name, which is the last token before the column list, however
+        // it is quoted.
+        auto const quotedName = SqlQueryFormatter::QuoteIdentifier(tableName);
+        auto const declaration = TokenizeSql(originalSql, 0, FindColumnListOpen(originalSql));
+        if (declaration.size() < 3)
+            throw std::runtime_error(std::format("SQLite rebuild: '{}' has no plain CREATE TABLE statement", tableName));
+        auto withTmpName = originalSql;
+        withTmpName.replace(declaration.back().begin,
+                            declaration.back().end - declaration.back().begin,
+                            SqlQueryFormatter::QuoteIdentifier(tmpName) + ' ');
+
+        auto const newSql = transformCreateSql(std::move(withTmpName));
+
+        auto exec = [&](std::string const& sql, std::string_view step) {
+            try
+            {
+                (void) stmt.ExecuteDirect(sql);
+            }
+            catch (SqlException const& ex)
+            {
+                auto const& info = ex.info();
+                throw SqlException(SqlErrorInfo {
+                    .nativeErrorCode = info.nativeErrorCode,
+                    .sqlState = info.sqlState,
+                    .message = std::format(
+                        "SQLite rebuild of '{}' failed at {}: {}\n  SQL: {}", tableName, step, info.message, sql),
+                });
+            }
+        };
+
+        auto const legacyAlterTable = SqliteLegacyAlterTable { connection };
+        auto const sequence = FetchSqliteSequence(stmt, tableName);
+
+        // Clear any leftover temp table from a previously-failed rebuild so the CREATE can't collide.
+        exec(std::format("DROP TABLE IF EXISTS {}", SqlQueryFormatter::QuoteIdentifier(tmpName)), "DROP stale tmp");
+        exec(newSql, "CREATE TABLE (tmp)");
+
+        std::string columnList;
+        for (auto const& column: columns)
+        {
+            if (!columnList.empty())
+                columnList += ", ";
+            SqlQueryFormatter::AppendQuotedIdentifier(columnList, column);
+        }
+        exec(std::format("INSERT INTO {} ({}) SELECT {} FROM {}",
+                         SqlQueryFormatter::QuoteIdentifier(tmpName),
+                         columnList,
+                         columnList,
+                         quotedName),
+             "INSERT SELECT");
+        exec(std::format("DROP TABLE {}", quotedName), "DROP TABLE");
+        exec(std::format("ALTER TABLE {} RENAME TO {}", SqlQueryFormatter::QuoteIdentifier(tmpName), quotedName),
+             "ALTER TABLE RENAME");
+        if (sequence)
+        {
+            exec(std::format("DELETE FROM sqlite_sequence WHERE name = '{}'", EscapeSqlStringLiteral(tableName)),
+                 "restore AUTOINCREMENT");
+            exec(std::format("INSERT INTO sqlite_sequence (name, seq) VALUES ('{}', {})",
+                             EscapeSqlStringLiteral(tableName),
+                             *sequence),
+                 "restore AUTOINCREMENT");
+        }
+
+        // Re-create the indexes and triggers dropped with the original table. Their stored DDL
+        // names the table by its (now restored) original name, so it applies unchanged.
+        for (auto const& dependentObjectSql: dependentObjectsSql)
+            exec(dependentObjectSql, "recreate dependent object");
+    }
+
+    /// Rebuild a SQLite table to add a new foreign key constraint of one or more columns.
+    ///
+    /// The constraint name is shared with the CREATE TABLE path
+    /// (`SqlQueryFormatter::BuildForeignKeyConstraintName`) so DROP lookups remain consistent.
+    void SqliteRebuildAddForeignKey(SqlConnection& connection, SqliteGuard const& guard)
+    {
+        auto const joinQuoted = [](std::vector<std::string> const& names) {
+            std::string out;
+            for (auto const& name: names)
+            {
+                if (!out.empty())
+                    out += ", ";
+                SqlQueryFormatter::AppendQuotedIdentifier(out, name);
+            }
+            return out;
+        };
+        auto const fkName = guard.constraintName.empty()
+                                ? SqlQueryFormatter::BuildForeignKeyConstraintName(guard.tableName, guard.columns)
+                                : guard.constraintName;
+        auto const fk = std::format("CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({}){}",
+                                    SqlQueryFormatter::QuoteIdentifier(fkName),
+                                    joinQuoted(guard.columns),
+                                    SqlQueryFormatter::QuoteIdentifier(guard.referencedTable),
+                                    joinQuoted(guard.referencedColumns),
+                                    guard.foreignKeyActions);
+
+        RebuildSqliteTable(connection, guard.tableName, [&](std::string createSql) {
+            return AppendTableConstraint(std::move(createSql), fk);
+        });
+    }
+
+    /// Rebuild a SQLite table to drop a foreign key constraint.
+    void SqliteRebuildDropForeignKey(SqlConnection& connection, SqliteGuard const& guard)
+    {
+        auto const fkName = SqlQueryFormatter::BuildForeignKeyConstraintName(
+            guard.tableName, std::array { std::string_view { guard.columnName } });
+        RebuildSqliteTable(connection, guard.tableName, [&](std::string createSql) {
+            return RemoveForeignKey(std::move(createSql), guard.tableName, guard.columnName, fkName);
+        });
     }
 
     /// @brief Drop the nullability keywords (`NOT NULL`, standalone `NULL`) from a column's inline
@@ -1597,111 +1973,46 @@ namespace
         return out;
     }
 
-    /// @brief Find the byte offset of the column-list opening parenthesis in a `CREATE TABLE` statement.
-    /// Scans top-level text only, skipping quoted identifiers and string literals, so a `(` inside a
-    /// quoted name or a string literal is never mistaken for the column-list opener.
-    /// @param createSql The stored `CREATE TABLE` text.
-    /// @return The index of the `(` that opens the column list, or `std::string::npos` if none exists.
-    [[nodiscard]] size_t FindColumnListOpen(std::string_view createSql) noexcept
+    /// @brief Where the parts of a column definition are in a `CREATE TABLE` statement.
+    struct ColumnDefinition
     {
-        size_t pos = 0;
-        while (pos < createSql.size())
-        {
-            char const ch = createSql[pos];
-            if (ch == '"')
-                pos = SkipQuotedIdentifier(createSql, pos);
-            else if (ch == '\'')
-                pos = SkipStringLiteral(createSql, pos);
-            else if (ch == '(')
-                return pos;
-            else
-                ++pos;
-        }
-        return std::string::npos;
-    }
-
-    /// @brief Test whether a column-list entry defines a given column, i.e. its first
-    /// whitespace-skipped token is the quoted column name.
-    /// @param createSql The stored `CREATE TABLE` text.
-    /// @param entryStart Index of the entry's first character.
-    /// @param entryEnd Index just past the entry (its terminating comma or the list's `)`).
-    /// @param columnName The column name to match.
-    /// @return The index just past the entry's quoted name when it defines @p columnName; otherwise
-    /// `std::string::npos`.
-    [[nodiscard]] size_t MatchColumnEntryName(std::string_view createSql,
-                                              size_t entryStart,
-                                              size_t entryEnd,
-                                              std::string_view columnName)
-    {
-        size_t nameStart = entryStart;
-        while (nameStart < entryEnd
-               && (createSql[nameStart] == ' ' || createSql[nameStart] == '\t' || createSql[nameStart] == '\n'))
-            ++nameStart;
-        if (nameStart >= entryEnd || createSql[nameStart] != '"')
-            return std::string::npos;
-        size_t const nameEnd = SkipQuotedIdentifier(createSql, nameStart);
-        if (nameEnd <= entryEnd && UnquoteSqlIdentifier(createSql, nameStart, nameEnd) == columnName)
-            return nameEnd;
-        return std::string::npos;
-    }
+        size_t afterName; ///< Index just past the column's name.
+        size_t typeEnd;   ///< Index just past its type, equal to @ref afterName when it has none.
+        size_t end;       ///< Index of the `,` or `)` after the definition.
+    };
 
     /// @brief Locate a column's definition as a top-level entry of a `CREATE TABLE` column list.
-    /// The list entries are separated by top-level commas; a column definition is an entry whose first
-    /// token is the quoted column name. Nested parens, string literals, and quoted identifiers are
-    /// skipped so the match never lands on a `CHECK("name" > 0)`, a `REFERENCES "T"("name")`, or a
+    ///
+    /// Walking the list keeps the match off a `CHECK("name" > 0)`, a `REFERENCES "T"("name")`, or a
     /// `DEFAULT '... "name" ...'` that merely mentions the name.
     /// @param createSql The stored `CREATE TABLE` text.
-    /// @param listOpen The index of the column list's opening `(` (see @ref FindColumnListOpen).
     /// @param columnName The column to locate.
-    /// @return `{afterName, defEnd}` — the index just past the column's quoted name and the index of
-    /// the entry's terminating comma or the list's `)`; `{npos, npos}` if the column is not found.
-    [[nodiscard]] std::pair<size_t, size_t> LocateColumnDefinition(std::string_view createSql,
-                                                                   size_t listOpen,
-                                                                   std::string_view columnName)
+    /// @return The definition, or nothing when the table has no such column.
+    [[nodiscard]] std::optional<ColumnDefinition> LocateColumnDefinition(std::string_view createSql,
+                                                                         std::string_view columnName)
     {
-        size_t entryStart = listOpen + 1;
-        size_t pos = entryStart;
-        int depth = 0;
-        while (pos < createSql.size())
+        // A type may have several words (`DOUBLE PRECISION`), or be missing. These words end it.
+        constexpr auto ConstraintKeywords =
+            std::array<std::string_view, 11> { "CONSTRAINT", "PRIMARY", "NOT",        "NULL",      "UNIQUE", "CHECK",
+                                               "DEFAULT",    "COLLATE", "REFERENCES", "GENERATED", "AS" };
+        for (auto const& entry: SplitColumnList(createSql))
         {
-            char const ch = createSql[pos];
-            if (ch == '"')
-            {
-                pos = SkipQuotedIdentifier(createSql, pos);
+            auto const tokens = TokenizeSql(createSql, entry.begin, entry.end);
+            if (tokens.empty() || IsTableConstraint(tokens)
+                || !IEqualsAscii(UnquoteSqlIdentifier(tokens.front().word), columnName))
                 continue;
-            }
-            if (ch == '\'')
+            auto const afterName = tokens.front().begin + tokens.front().word.size();
+            auto typeEnd = std::max(afterName, tokens.front().end);
+            for (auto const& token: tokens | std::views::drop(1))
             {
-                pos = SkipStringLiteral(createSql, pos);
-                continue;
-            }
-            if (ch == '(')
-            {
-                ++depth;
-                ++pos;
-                continue;
-            }
-            if (ch == ')' && depth > 0)
-            {
-                --depth;
-                ++pos;
-                continue;
-            }
-
-            bool const isEntryComma = ch == ',' && depth == 0;
-            bool const isListEnd = ch == ')' && depth == 0;
-            if (isEntryComma || isListEnd)
-            {
-                if (size_t const afterName = MatchColumnEntryName(createSql, entryStart, pos, columnName);
-                    afterName != std::string::npos)
-                    return { afterName, pos };
-                if (isListEnd)
+                if (std::ranges::any_of(ConstraintKeywords,
+                                        [&](std::string_view word) { return IEqualsAscii(token.word, word); }))
                     break;
-                entryStart = pos + 1;
+                typeEnd = token.end;
             }
-            ++pos;
+            return ColumnDefinition { .afterName = afterName, .typeEnd = typeEnd, .end = entry.end };
         }
-        return { std::string::npos, std::string::npos };
+        return std::nullopt;
     }
 
     /// Rewrite a single column's type and nullability inside a stored `CREATE TABLE` statement,
@@ -1718,35 +2029,15 @@ namespace
                                                             std::string_view newType,
                                                             bool notNull)
     {
-        // Locate the target column's definition as a top-level entry of the column list, rather than by
-        // a naive substring search for `"name"`. The column list is the first top-level `(...)` group;
-        // its entries are separated by top-level commas, and a column definition is an entry whose first
-        // token is the quoted column name. Walking the structure (skipping nested parens, string
-        // literals, and quoted identifiers) keeps the match off a `CHECK("name" > 0)` expression, a
-        // `REFERENCES "T"("name")` clause, a `DEFAULT '... "name" ...'` literal, or any other column
-        // that merely mentions the name.
-        //
         // We deliberately rewrite the stored DDL as text rather than reconstruct the column from PRAGMA
         // metadata: PRAGMA cannot faithfully round-trip CHECK / COLLATE / generated-column / inline-FK
         // clauses, all of which this text surgery preserves verbatim.
-        size_t const listOpen = FindColumnListOpen(createSql);
-        if (listOpen == std::string::npos)
-            throw std::runtime_error(
-                std::format(R"(SQLite rebuild: no column list found in CREATE TABLE for "{}")", columnName));
-
-        // `afterName` sits just past the target column's quoted name; `defEnd` at the entry's
-        // terminating comma or the list's ')'.
-        auto const [afterName, defEnd] = LocateColumnDefinition(createSql, listOpen, columnName);
-        if (afterName == std::string::npos)
+        auto const definition = LocateColumnDefinition(createSql, columnName);
+        if (!definition)
             throw std::runtime_error(std::format(R"(SQLite rebuild: column "{}" not found in CREATE TABLE)", columnName));
-
-        // Definition body after the column name: `<type> [type-params] <constraints...>`. The type token
-        // is the first whitespace-delimited token, with any `(...)` parameter group attached (NextSqlToken
-        // treats the group as opaque); the remainder is the surviving constraints.
-        auto const body = std::string_view { createSql }.substr(afterName, defEnd - afterName);
-        auto const [typeStart, typeEnd] = NextSqlToken(body, 0);
-        std::string const rest =
-            typeStart < typeEnd ? StripNullabilityKeywords(body.substr(typeEnd), notNull) : std::string {};
+        auto const [afterName, typeEnd, defEnd] = *definition;
+        auto const rest =
+            StripNullabilityKeywords(std::string_view { createSql }.substr(typeEnd, defEnd - typeEnd), notNull);
 
         // SQLite only allows `AUTOINCREMENT` on an `INTEGER PRIMARY KEY` column. Changing such a column
         // to any other type would emit DDL SQLite rejects mid-rebuild, so fail early with a clear,
@@ -1759,7 +2050,7 @@ namespace
                                                  newType));
 
         // Reassemble ` <newType> [NOT NULL] <surviving constraints>` in place of the old definition
-        // body. `afterName` sits at the closing quote of the name, so a single leading space is included.
+        // body. `afterName` sits at the end of the name, so a single leading space is included.
         std::string rebuilt = " ";
         rebuilt += newType;
         if (notNull)
@@ -1787,7 +2078,27 @@ namespace
         });
     }
 
-    /// @brief RAII helper that disables SQLite foreign-key enforcement for the duration of a migration,
+    /// @brief The foreign-key violations of a SQLite database: how many rows of a table refer to a missing row
+    /// of another one, by the names of the two.
+    using SqliteForeignKeyViolations = std::map<std::pair<std::string, std::string>, std::size_t>;
+
+    /// @brief Collects the foreign-key violations of a SQLite database.
+    [[nodiscard]] SqliteForeignKeyViolations ReadSqliteForeignKeyViolations(SqlConnection& connection)
+    {
+        auto violations = SqliteForeignKeyViolations {};
+        auto stmt = SqlStatement { connection };
+        // Columns: 1=table 2=rowid 3=parent 4=fkid.
+        auto cursor = stmt.ExecuteDirect("PRAGMA foreign_key_check");
+        while (cursor.FetchRow())
+        {
+            auto child = Lightweight::detail::GetTextColumn(cursor, 1);
+            auto parent = Lightweight::detail::GetTextColumn(cursor, 3);
+            ++violations[{ std::move(child), std::move(parent) }];
+        }
+        return violations;
+    }
+
+    /// @brief RAII helper that disables SQLite foreign-key enforcement while tables are rebuilt,
     /// then restores it. A table rebuild's `DROP TABLE` would otherwise fire cascade actions or leave
     /// another table's foreign key dangling when enforcement is on.
     ///
@@ -1795,53 +2106,55 @@ namespace
     /// so the toggle must bracket the transaction: construct this before the `SqlTransaction` and let it
     /// outlive it (locals are destroyed in reverse order). It is a no-op on non-SQLite backends and when
     /// enforcement is already off (the SQLite default), so the common case is untouched.
+    ///
+    /// What enforcement would have refused meanwhile, @ref CheckForeignKeys finds before the commit.
     class SqliteForeignKeysGuard
     {
       public:
         /// @param connection The connection whose foreign-key enforcement to toggle.
-        explicit SqliteForeignKeysGuard(SqlConnection& connection):
+        /// @param rebuildsTables Whether the work ahead rebuilds tables; if not, enforcement stays as it is.
+        /// @param isChecked Whether CheckForeignKeys() will be called; finding what is violated already reads every table.
+        explicit SqliteForeignKeysGuard(SqlConnection& connection, bool rebuildsTables = true, bool isChecked = true):
             _connection { connection }
         {
-            if (!connection.RequiresTableRebuildForSchemaChange())
+            if (!rebuildsTables || !connection.RequiresTableRebuildForSchemaChange())
                 return;
-            bool enabled = false;
-            {
-                // Read the current value in its own scope so the result cursor is released before the
-                // `SET` below: reusing a statement while its cursor is still open is an invalid-cursor-
-                // state error on the SQLite ODBC driver.
-                auto stmt = SqlStatement { connection };
-                auto cursor = stmt.ExecuteDirect("PRAGMA foreign_keys");
-                enabled = cursor.FetchRow() && cursor.GetColumn<int64_t>(1) != 0;
-            }
-            if (enabled)
-            {
-                auto stmt = SqlStatement { connection };
-                (void) stmt.ExecuteDirect("PRAGMA foreign_keys = OFF");
-                _restore = true;
-            }
+            if (!IsSqlitePragmaOn(connection, Pragma))
+                return;
+            if (isChecked)
+                _violationsBefore = ReadSqliteForeignKeyViolations(connection);
+            SetSqlitePragma(connection, Pragma, false);
+            _restore = true;
         }
 
         ~SqliteForeignKeysGuard()
         {
+            if (_restore)
+                RestoreSqlitePragma(_connection, Pragma, true);
+        }
+
+        /// @brief Fails when the work left rows that refer to missing ones. Call it before the commit.
+        /// @param droppedTables Tables that were dropped although others refer to them (`DropTableCascade`).
+        /// @throws std::runtime_error naming the tables.
+        void CheckForeignKeys(std::span<std::string const> droppedTables = {}) const
+        {
             if (!_restore)
                 return;
-            // Destructors must not propagate. Route a failed restore to the active SqlLogger so a
-            // silently-left-disabled foreign-key enforcement doesn't become an invisible regression.
-            try
+            for (auto const& [tables, count]: ReadSqliteForeignKeyViolations(_connection))
             {
-                auto stmt = SqlStatement { _connection };
-                (void) stmt.ExecuteDirect("PRAGMA foreign_keys = ON");
-            }
-            catch (...)
-            {
-                try
-                {
-                    SqlLogger::GetLogger().OnWarning("SqliteForeignKeysGuard: failed to restore PRAGMA foreign_keys = ON");
-                }
-                // NOLINTNEXTLINE(bugprone-empty-catch) — destructor must never throw.
-                catch (...)
-                {
-                }
+                auto const& child = tables.first;
+                auto const& parent = tables.second;
+                if (std::ranges::any_of(droppedTables, [&](std::string_view name) { return IEqualsAscii(name, parent); }))
+                    continue;
+                // Those that were there before are not the fault of this migration.
+                auto const before = _violationsBefore.find(tables);
+                if (before != _violationsBefore.end() && before->second >= count)
+                    continue;
+                throw std::runtime_error(
+                    std::format("foreign key check failed: {} row(s) of table '{}' refer to rows missing in table '{}'",
+                                count,
+                                child,
+                                parent));
             }
         }
 
@@ -1851,9 +2164,43 @@ namespace
         SqliteForeignKeysGuard& operator=(SqliteForeignKeysGuard&&) = delete;
 
       private:
+        static constexpr std::string_view Pragma = "foreign_keys";
         SqlConnection& _connection;
+        SqliteForeignKeyViolations _violationsBefore;
         bool _restore = false;
     };
+
+    /// @brief The tables that @p plan drops although others may refer to them.
+    [[nodiscard]] std::vector<std::string> CascadeDroppedTables(SqlMigrationPlan const& plan)
+    {
+        auto tables = std::vector<std::string> {};
+        for (auto const& step: plan.steps)
+            if (auto const* drop = std::get_if<SqlDropTablePlan>(&step); drop && drop->cascade)
+                tables.push_back(drop->tableName);
+        return tables;
+    }
+
+    /// @brief Whether a step of @p plan needs SQLite's foreign-key enforcement to be off: it rebuilds a table, or
+    /// it drops one together with the keys that refer to it.
+    [[nodiscard]] bool NeedsForeignKeysOff(SqlMigrationPlan const& plan)
+    {
+        using namespace SqlAlterTableCommands;
+        auto const rebuilds = [](SqlAlterTableCommand const& command) {
+            return std::holds_alternative<AlterColumn>(command) || std::holds_alternative<AddForeignKey>(command)
+                   || std::holds_alternative<AddCompositeForeignKey>(command)
+                   || std::holds_alternative<DropForeignKey>(command);
+        };
+        return std::ranges::any_of(plan.steps, [&](SqlMigrationPlanElement const& step) {
+            return std::visit(
+                ::Lightweight::detail::overloaded {
+                    [&](SqlAlterTablePlan const& alter) { return std::ranges::any_of(alter.commands, rebuilds); },
+                    [](SqlDropTablePlan const& drop) { return drop.cascade; },
+                    [](SqlRawSqlPlan const& raw) { return TryParseSqliteGuard(raw.sql).has_value(); },
+                    [](auto const&) { return false; },
+                },
+                step);
+        });
+    }
 
     /// Execute a SQL script that may be prefixed with a SQLite runtime-guard sentinel.
     ///
@@ -1898,7 +2245,7 @@ namespace
                 SqliteRebuildDropForeignKey(connection, guard);
                 return;
             case SqliteGuard::Kind::AddCompositeForeignKey:
-                SqliteRebuildAddCompositeForeignKey(connection, guard);
+                SqliteRebuildAddForeignKey(connection, guard);
                 return;
             case SqliteGuard::Kind::AlterColumn:
                 SqliteRebuildAlterColumn(connection, guard);
@@ -1953,7 +2300,278 @@ namespace
                 std::format("Migration {} '{}': {}", migration.GetTimestamp().value, migration.GetTitle(), error.what()));
         }
     }
+
+    /// @brief The names of the objects of a table, each with its columns, as a catalog query lists them.
+    struct CatalogEntry
+    {
+        std::string name;
+        std::vector<std::string> columns {};
+        std::string referencedTable {};                ///< Foreign keys only.
+        std::vector<std::string> referencedColumns {}; ///< Foreign keys only; empty when the clause names none.
+        bool referencesSameSchema = true;              ///< Foreign keys only.
+    };
+
+    /// @brief Finds the indexes and foreign keys that a migration names only by table and column.
+    ///
+    /// Their names are made from the names of the table and column when they were created, and stay when these are
+    /// renamed. So the names in the database, not the canonical ones, decide which one a command means, and whether
+    /// a key is there already.
+    class CatalogNameResolver
+    {
+      public:
+        /// @param connection The connection to the database.
+        explicit CatalogNameResolver(SqlConnection& connection):
+            _connection { connection }
+        {
+        }
+
+        /// @brief Fills in the names of the objects @p command is about.
+        /// @param schema The schema of the table.
+        /// @param table The table.
+        /// @param command The command.
+        /// @return Whether the command must be executed: false when there is nothing to do.
+        [[nodiscard]] bool Resolve(std::string_view schema, std::string_view table, SqlAlterTableCommand& command)
+        {
+            using namespace SqlAlterTableCommands;
+            return std::visit(
+                ::Lightweight::detail::overloaded {
+                    [&](DropIndex& drop) { return ResolveIndex(schema, table, drop.columnName, drop.indexName, true); },
+                    [&](DropIndexIfExists& drop) {
+                        return ResolveIndex(schema, table, drop.columnName, drop.indexName, false);
+                    },
+                    [&](DropForeignKey& drop) { return ResolveDroppedKey(schema, table, drop); },
+                    [&](AddForeignKey& add) { return ResolveAddedKey(schema, table, add); },
+                    [](auto&) { return true; },
+                },
+                command);
+        }
+
+      private:
+        /// The entries of the query, whose rows name an object, one of its columns and more.
+        [[nodiscard]] std::vector<CatalogEntry> Read(std::string const& query, bool foreignKeys)
+        {
+            auto entries = std::vector<CatalogEntry> {};
+            if (query.empty())
+                return entries;
+            auto stmt = SqlStatement { _connection };
+            auto cursor = stmt.ExecuteDirect(query);
+            while (cursor.FetchRow())
+            {
+                auto const text = [&](SqlColumnIndex column) {
+                    return ::Lightweight::detail::GetTextColumn(cursor, column);
+                };
+                auto name = text(1);
+                if (entries.empty() || entries.back().name != name)
+                    entries.push_back({ .name = std::move(name) });
+                auto& entry = entries.back();
+                entry.columns.push_back(text(2));
+                if (!foreignKeys)
+                    continue;
+                entry.referencedTable = text(3);
+                if (auto referenced = text(4); !referenced.empty())
+                    entry.referencedColumns.push_back(std::move(referenced));
+                entry.referencesSameSchema = cursor.GetColumn<int>(5) != 0;
+            }
+            return entries;
+        }
+
+        [[nodiscard]] bool SameName(std::string_view a, std::string_view b) const
+        {
+            return _connection.QueryFormatter().IdentifiersAreCaseInsensitive() ? IEqualsAscii(a, b) : a == b;
+        }
+
+        [[nodiscard]] bool IsKeyOf(CatalogEntry const& entry, std::string_view column) const
+        {
+            return entry.columns.size() == 1 && SameName(entry.columns.front(), column);
+        }
+
+        [[nodiscard]] bool ResolveIndex(
+            std::string_view schema, std::string_view table, std::string_view column, std::string& name, bool required)
+        {
+            if (!name.empty())
+                return true;
+            auto const query = _connection.QueryFormatter().IndexColumnsQuery(schema, table);
+            if (query.empty())
+                return true;
+            auto const indexes = Read(query, false);
+            auto const canonical = SqlQueryFormatter::IndexName(
+                _connection.QueryFormatter().SupportsSchemas() ? schema : std::string_view {}, table, column);
+
+            auto const named = std::ranges::find_if(indexes, [&](auto const& e) { return SameName(e.name, canonical); });
+            auto const covers = [&](CatalogEntry const& entry) {
+                return std::ranges::any_of(entry.columns, [&](auto const& c) { return SameName(c, column); });
+            };
+            if (named != indexes.end() && covers(*named))
+                return true;
+            // An index that AddIndex or CreateTable gave to the column when it or the table had another name. Any
+            // other index was made under a name of its own, by which it is dropped.
+            auto const renamed = std::ranges::find_if(
+                indexes, [&](auto const& entry) { return IsKeyOf(entry, column) && entry.name.ends_with("_index"); });
+            if (renamed != indexes.end())
+            {
+                name = renamed->name;
+                return true;
+            }
+            if (named == indexes.end())
+                return true; // The statement reports the missing index, or accepts that there is none.
+            if (required)
+                throw std::runtime_error(std::format(
+                    "There is no index on column '{}' of table '{}' to drop: '{}' is an index on another column.",
+                    column,
+                    table,
+                    canonical));
+            return false;
+        }
+
+        [[nodiscard]] bool ResolveDroppedKey(std::string_view schema,
+                                             std::string_view table,
+                                             SqlAlterTableCommands::DropForeignKey& drop)
+        {
+            // SQLite reports no constraint names; the rebuild finds the clause by its column.
+            if (!drop.constraintName.empty() || _connection.RequiresTableRebuildForSchemaChange())
+                return true;
+            auto const keys = Read(_connection.QueryFormatter().ForeignKeyColumnsQuery(schema, table), true);
+            auto const canonical =
+                SqlQueryFormatter::BuildForeignKeyConstraintName(table, std::array { std::string_view { drop.columnName } });
+            auto const named = std::ranges::find_if(keys, [&](auto const& e) { return SameName(e.name, canonical); });
+            // The canonical name may also be that of a key of several columns, "a" and "b" for the column "a_b".
+            if (named != keys.end() && (named->columns.size() > 1 || IsKeyOf(*named, drop.columnName)))
+                return true;
+            auto const byColumn =
+                std::ranges::find_if(keys, [&](auto const& entry) { return IsKeyOf(entry, drop.columnName); });
+            if (byColumn != keys.end())
+                drop.constraintName = byColumn->name;
+            else if (named != keys.end())
+                throw std::runtime_error(std::format(
+                    "There is no foreign key on column '{}' of table '{}' to drop: '{}' is one on another column.",
+                    drop.columnName,
+                    table,
+                    canonical));
+            return true;
+        }
+
+        [[nodiscard]] bool ResolveAddedKey(std::string_view schema,
+                                           std::string_view table,
+                                           SqlAlterTableCommands::AddForeignKey& add)
+        {
+            auto const& formatter = _connection.QueryFormatter();
+            auto const keys = Read(formatter.ForeignKeyColumnsQuery(schema, table), true);
+            auto const isThere = std::ranges::any_of(keys, [&](CatalogEntry const& entry) {
+                return IsKeyOf(entry, add.columnName) && entry.referencesSameSchema
+                       && SameName(entry.referencedTable, add.referencedColumn.tableName)
+                       && (entry.referencedColumns.empty()
+                           || SameName(entry.referencedColumns.front(), add.referencedColumn.columnName));
+            });
+            if (isThere)
+                return false; // Applying a migration again must be a no-op.
+            if (!add.constraintName.empty())
+                return true;
+
+            auto const canonical =
+                SqlQueryFormatter::BuildForeignKeyConstraintName(table, std::array { std::string_view { add.columnName } });
+            auto name = canonical;
+            auto number = 2;
+            while (IsConstraintNameInUse(schema, table, name))
+                name = SqlQueryFormatter::ShortenConstraintName(std::format("{}_{}", canonical, number++));
+            if (name != canonical)
+                add.constraintName = std::move(name);
+            return true;
+        }
+
+        [[nodiscard]] bool IsConstraintNameInUse(std::string_view schema, std::string_view table, std::string_view name)
+        {
+            auto const query = _connection.QueryFormatter().ConstraintNameUseQuery(schema, table, name);
+            if (query.empty())
+                return false;
+            return SqlStatement { _connection }.ExecuteDirectScalar<int64_t>(query).value_or(0) != 0;
+        }
+
+        SqlConnection& _connection;
+    };
+
+    /// @brief Executes the steps of one migration on a connection.
+    ///
+    /// The commands of an `ALTER TABLE` step run one by one, each with the names of the constraint or index it is
+    /// about looked up in the catalog.
+    /// @param connection The connection, in the transaction of the migration.
+    /// @param migration The migration, for messages.
+    /// @param plan Its steps.
+    /// @param context The render context.
+    /// @param operation Whether the migration is applied or reverted.
+    /// @return The lines about rows that conditional inserts skipped.
+    std::vector<std::string> ExecuteMigrationPlan(SqlConnection& connection,
+                                                  MigrationBase const& migration,
+                                                  SqlMigrationPlan const& plan,
+                                                  MigrationRenderContext& context,
+                                                  MigrationException::Operation operation)
+    {
+        auto stmt = SqlStatement { connection };
+        auto skippedRows = std::vector<std::string> {};
+        ReportRowCountsFor(stmt, plan);
+
+        auto const executeStep = [&](std::size_t stepIndex, SqlMigrationPlanElement const& step) {
+            auto const sqlScripts =
+                RenderForMigration(migration, [&] { return ToSql(connection.QueryFormatter(), step, context); });
+            auto const bound = RenderForMigration(migration, [&] { return ToBoundSql(step, context); });
+            for (auto const& sqlScript: sqlScripts)
+            {
+                try
+                {
+                    if (ExecuteMigrationScript(stmt, connection, sqlScript, bound) == std::size_t { 0 } && bound)
+                        skippedRows.push_back(
+                            DescribeSkippedRow(std::get<SqlInsertDataPlan>(step), *bound, migration.GetTimestamp()));
+                }
+                catch (SqlException const& ex)
+                {
+                    throw MigrationException(operation,
+                                             migration.GetTimestamp(),
+                                             std::string { migration.GetTitle() },
+                                             stepIndex,
+                                             sqlScript,
+                                             ex.info());
+                }
+            }
+        };
+
+        auto resolver = CatalogNameResolver { connection };
+        for (auto const stepIndex: std::views::iota(std::size_t { 0 }, plan.steps.size()))
+        {
+            auto const& step = plan.steps[stepIndex];
+            auto const* alter = std::get_if<SqlAlterTablePlan>(&step);
+            if (!alter)
+            {
+                executeStep(stepIndex, step);
+                continue;
+            }
+            auto const adapted = std::get<SqlAlterTablePlan>(
+                ::Lightweight::detail::AdaptMigrationStep(connection.QueryFormatter(), context, step));
+            for (auto command: adapted.commands)
+                if (resolver.Resolve(adapted.schemaName, adapted.tableName, command))
+                    executeStep(stepIndex,
+                                SqlAlterTablePlan { .schemaName = adapted.schemaName,
+                                                    .tableName = adapted.tableName,
+                                                    .commands = { std::move(command) } });
+        }
+        return skippedRows;
+    }
 } // namespace
+
+void MigrationManager::AddMissingHistoryColumns()
+{
+    // Releases up to v0.20260303 made the table without these columns.
+    auto& connection = GetDataMapper().Connection();
+    auto const commands = std::vector<SqlAlterTableCommand> {
+        SqlAlterTableCommands::AddColumnIfNotExists { .columnName = "author",
+                                                      .columnType = SqlColumnTypeDefinitionOf<SqlString<128>> },
+        SqlAlterTableCommands::AddColumnIfNotExists { .columnName = "description",
+                                                      .columnType = SqlColumnTypeDefinitionOf<SqlString<1024>> },
+        SqlAlterTableCommands::AddColumnIfNotExists { .columnName = "execution_duration_ms",
+                                                      .columnType = SqlColumnTypeDefinitionOf<uint64_t> },
+    };
+    auto stmt = SqlStatement { connection };
+    for (auto const& script: connection.QueryFormatter().AlterTable({}, SchemaMigration::TableName, commands))
+        ExecuteScriptRespectingSqliteGuards(stmt, connection, script);
+}
 
 namespace
 {
@@ -2009,14 +2627,15 @@ namespace
     {
         return [&connection](MigrationRenderContext& ctx, std::string_view schema, std::string_view table) {
             auto const& formatter = connection.QueryFormatter();
-            auto const sql = schema.empty()
-                                 ? std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
-                                               "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = {}",
-                                               formatter.StringLiteral(table))
-                                 : std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
-                                               "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = {} AND TABLE_NAME = {}",
-                                               formatter.StringLiteral(schema),
-                                               formatter.StringLiteral(table));
+            // Without a schema, the one the name refers to here: another one may have a table of that name.
+            auto const schemaExpression =
+                schema.empty() ? formatter.SchemaOfTableExpression(table) : formatter.StringLiteral(schema);
+            if (schemaExpression.empty())
+                return; // SQLite has no INFORMATION_SCHEMA, and does not limit the length of a text.
+            auto const sql = std::format("SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
+                                         "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = {} AND TABLE_NAME = {}",
+                                         schemaExpression,
+                                         formatter.StringLiteral(table));
 
             auto stmt = SqlStatement { connection };
             try
@@ -2035,16 +2654,17 @@ namespace
                     auto const key = MigrationRenderContext::ColumnKey { .schema = std::string(schema),
                                                                          .table = std::string(table),
                                                                          .column = columnName };
+                    // What this run declared is newer than the database, which a dry run does not change.
+                    if (ctx.columnWidths.contains(key))
+                        continue;
                     if (auto textType = TextTypeFromDataType(dataType, length))
                     {
                         ctx.textColumnTypes[key] = *textType;
                         ctx.columnNullability[key] =
                             Lightweight::detail::GetTextColumn(cursor, 4) == "NO" ? SqlNullable::NotNull : SqlNullable::Null;
                     }
-                    auto const width = CharacterWidthFromDataType(dataType, length);
-                    if (width.value == 0)
-                        continue;
-                    ctx.columnWidths[key] = width;
+                    if (auto const width = CharacterWidthFromDataType(dataType, length); width.value != 0)
+                        ctx.columnWidths[key] = width;
                 }
             }
             catch (SqlException const&) // NOLINT(bugprone-empty-catch) — see function comment
@@ -2103,49 +2723,18 @@ void MigrationManager::ApplySingleMigration(MigrationBase const& migration, Migr
     }
 
     auto& dm = GetDataMapper();
-    // Disable SQLite FK enforcement around the transaction so a table rebuild's DROP TABLE cannot
-    // cascade or leave a referencing table's FK dangling (no-op off SQLite / when already disabled).
-    auto foreignKeysGuard = SqliteForeignKeysGuard { dm.Connection() };
-    auto transaction = SqlTransaction { dm.Connection(), SqlTransactionMode::ROLLBACK };
-
     SqlMigrationQueryBuilder migrationBuilder = dm.Connection().Migration();
     migration.Up(migrationBuilder);
-
     SqlMigrationPlan const plan = std::move(migrationBuilder).GetPlan();
 
-    auto stmt = SqlStatement { dm.Connection() };
-    size_t stepIndex = 0;
+    // Disable SQLite FK enforcement around the transaction so a table rebuild's DROP TABLE cannot
+    // cascade or leave a referencing table's FK dangling (no-op off SQLite / when already disabled).
+    auto const foreignKeysGuard = SqliteForeignKeysGuard { dm.Connection(), NeedsForeignKeysOff(plan) };
+    auto transaction = SqlTransaction { dm.Connection(), SqlTransactionMode::ROLLBACK };
 
     auto const startTime = std::chrono::steady_clock::now();
-
-    ReportRowCountsFor(stmt, plan);
-    auto skippedRows = std::vector<std::string> {};
-
-    for (SqlMigrationPlanElement const& step: plan.steps)
-    {
-        auto const sqlScripts =
-            RenderForMigration(migration, [&] { return ToSql(dm.Connection().QueryFormatter(), step, context); });
-        auto const bound = RenderForMigration(migration, [&] { return ToBoundSql(step, context); });
-        for (auto const& sqlScript: sqlScripts)
-        {
-            try
-            {
-                if (ExecuteMigrationScript(stmt, dm.Connection(), sqlScript, bound) == std::size_t { 0 } && bound)
-                    skippedRows.push_back(
-                        DescribeSkippedRow(std::get<SqlInsertDataPlan>(step), *bound, migration.GetTimestamp()));
-            }
-            catch (SqlException const& ex)
-            {
-                throw MigrationException(MigrationException::Operation::Apply,
-                                         migration.GetTimestamp(),
-                                         std::string { migration.GetTitle() },
-                                         stepIndex,
-                                         sqlScript,
-                                         ex.info());
-            }
-        }
-        ++stepIndex;
-    }
+    auto const skippedRows =
+        ExecuteMigrationPlan(dm.Connection(), migration, plan, context, MigrationException::Operation::Apply);
 
     auto const elapsedMs = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startTime).count());
@@ -2157,6 +2746,7 @@ void MigrationManager::ApplySingleMigration(MigrationBase const& migration, Migr
                                         .author = MakeOptionalSqlString128(migration.GetAuthor()),
                                         .description = MakeOptionalSqlString1024(migration.GetDescription()),
                                         .execution_duration_ms = elapsedMs });
+    foreignKeysGuard.CheckForeignKeys(CascadeDroppedTables(plan));
     transaction.Commit();
     // Reported only now: a migration that rolls back skipped nothing.
     ReportSkippedRows(skippedRows);
@@ -2171,6 +2761,17 @@ void MigrationManager::RevertSingleMigration(MigrationBase const& migration)
     // overlay-aware code path.
     PersistVirtualAppliedMigrations();
 
+    auto const applied = GetAppliedMigrationIds();
+    if (!std::ranges::contains(applied, migration.GetTimestamp()))
+    {
+        throw std::runtime_error(std::format("Migration '{}' (timestamp {}) cannot be reverted: it is not applied.",
+                                             migration.GetTitle(),
+                                             migration.GetTimestamp().value));
+    }
+    if (auto const dependent =
+            FindDependentLeftBehind(_migrations, ToTimestampSet(applied), { migration.GetTimestamp().value }))
+        throw std::runtime_error(DependentLeftBehindMessage(*dependent->first, dependent->second));
+
     // Check if Down() is implemented before attempting revert
     if (!migration.HasDownImplementation())
     {
@@ -2180,47 +2781,19 @@ void MigrationManager::RevertSingleMigration(MigrationBase const& migration)
     }
 
     auto& dm = GetDataMapper();
-    // Disable SQLite FK enforcement around the transaction so a table rebuild's DROP TABLE cannot
-    // cascade or leave a referencing table's FK dangling (no-op off SQLite / when already disabled).
-    auto foreignKeysGuard = SqliteForeignKeysGuard { dm.Connection() };
-    auto transaction = SqlTransaction { dm.Connection(), SqlTransactionMode::ROLLBACK };
-
     SqlMigrationQueryBuilder migrationBuilder = dm.Connection().Migration();
     migration.Down(migrationBuilder); // Use Down() to revert
-
     SqlMigrationPlan const plan = std::move(migrationBuilder).GetPlan();
 
-    auto stmt = SqlStatement { dm.Connection() };
-    size_t stepIndex = 0;
+    // See ApplySingleMigration.
+    auto const foreignKeysGuard = SqliteForeignKeysGuard { dm.Connection(), NeedsForeignKeysOff(plan) };
+    auto transaction = SqlTransaction { dm.Connection(), SqlTransactionMode::ROLLBACK };
 
-    ReportRowCountsFor(stmt, plan);
-    auto skippedRows = std::vector<std::string> {};
+    auto context = MigrationRenderContext {};
+    auto const skippedRows =
+        ExecuteMigrationPlan(dm.Connection(), migration, plan, context, MigrationException::Operation::Revert);
 
-    for (SqlMigrationPlanElement const& step: plan.steps)
-    {
-        auto const sqlScripts = RenderForMigration(migration, [&] { return ToSql(dm.Connection().QueryFormatter(), step); });
-        auto const bound = RenderForMigration(migration, [&] { return ToBoundSql(step); });
-        for (auto const& sqlScript: sqlScripts)
-        {
-            try
-            {
-                if (ExecuteMigrationScript(stmt, dm.Connection(), sqlScript, bound) == std::size_t { 0 } && bound)
-                    skippedRows.push_back(
-                        DescribeSkippedRow(std::get<SqlInsertDataPlan>(step), *bound, migration.GetTimestamp()));
-            }
-            catch (SqlException const& ex)
-            {
-                throw MigrationException(MigrationException::Operation::Revert,
-                                         migration.GetTimestamp(),
-                                         std::string { migration.GetTitle() },
-                                         stepIndex,
-                                         sqlScript,
-                                         ex.info());
-            }
-        }
-        ++stepIndex;
-    }
-
+    foreignKeysGuard.CheckForeignKeys(CascadeDroppedTables(plan));
     dm.Query<SchemaMigration>().Where("version", "=", migration.GetTimestamp().value).Delete();
     transaction.Commit();
     ReportSkippedRows(skippedRows);
@@ -2296,7 +2869,7 @@ size_t MigrationManager::ApplyPendingMigrations(ExecuteCallback const& feedbackC
     {
 #endif
         if (feedbackCallback)
-            feedbackCallback(*migration, static_cast<size_t>(index), _migrations.size());
+            feedbackCallback(*migration, static_cast<size_t>(index), pendingMigrations.size());
         ApplySingleMigration(*migration, context);
     }
 
@@ -2445,13 +3018,12 @@ MigrationManager::RewriteChecksumsResult MigrationManager::RewriteChecksums(bool
     result.wasDryRun = dryRun;
 
     auto& dm = GetDataMapper();
-    auto records = dm.Query<SchemaMigration>().OrderBy("version", SqlResultOrdering::ASCENDING).All();
+    auto const history = ReadMigrationHistory(dm.Connection()).value_or(std::vector<HistoryEntry> {});
 
     auto transaction = SqlTransaction { dm.Connection(), SqlTransactionMode::ROLLBACK };
 
-    for (auto& record: records)
+    for (auto const& [timestamp, stored]: history)
     {
-        auto const timestamp = MigrationTimestamp { record.version.Value() };
         auto const* migration = GetMigration(timestamp);
         if (!migration)
         {
@@ -2459,8 +3031,6 @@ MigrationManager::RewriteChecksumsResult MigrationManager::RewriteChecksums(bool
             continue;
         }
 
-        auto const& storedOpt = record.checksum.Value();
-        std::string const stored = storedOpt.has_value() ? std::string(storedOpt->str()) : std::string {};
         auto const computed = migration->ComputeChecksum(dm.Connection().QueryFormatter());
         if (stored == computed)
             continue;
@@ -2470,8 +3040,9 @@ MigrationManager::RewriteChecksumsResult MigrationManager::RewriteChecksums(bool
 
         if (!dryRun)
         {
-            record.checksum = computed;
-            dm.Update(record);
+            auto stmt = SqlStatement { dm.Connection() };
+            stmt.Prepare(std::format(R"(UPDATE "{}" SET "checksum" = ? WHERE "version" = ?)", SchemaMigration::TableName));
+            (void) stmt.Execute(computed, timestamp.value);
         }
     }
 
@@ -2488,30 +3059,14 @@ std::vector<ChecksumVerificationResult> MigrationManager::VerifyChecksums() cons
 
     // Get all applied migrations with their checksums. The table may not yet
     // exist — that's the legitimate "fresh DB / overlay-only" state in the
-    // post-overlay design, so swallow the missing-table error and return an
-    // empty result. Virtual-applied overlay entries are deliberately not
-    // checked here: they carry no stored checksum and behave like the
-    // pre-checksum legacy rows (storedChecksum empty ⇒ treated as match).
-    auto appliedMigrations = std::vector<SchemaMigration> {};
-    try
-    {
-        appliedMigrations = dm.Query<SchemaMigration>().OrderBy("version", SqlResultOrdering::ASCENDING).All();
-    }
-    catch (SqlException const&)
-    {
-        return results;
-    }
+    // post-overlay design, so the result is empty then. Virtual-applied overlay
+    // entries are deliberately not checked here: they carry no stored checksum and
+    // behave like the pre-checksum legacy rows (storedChecksum empty ⇒ treated as match).
+    auto const history = ReadMigrationHistory(dm.Connection()).value_or(std::vector<HistoryEntry> {});
 
-    for (auto const& record: appliedMigrations)
+    for (auto const& [timestamp, storedChecksum]: history)
     {
-        auto const timestamp = MigrationTimestamp { record.version.Value() };
         auto const* migration = GetMigration(timestamp);
-
-        // Get stored checksum, converting SqlFixedString to std::string
-        auto const& checksumOpt = record.checksum.Value();
-        std::string storedChecksum;
-        if (checksumOpt.has_value())
-            storedChecksum = std::string(checksumOpt->str());
 
         if (!migration)
         {
@@ -2578,33 +3133,41 @@ void MigrationManager::MarkMigrationAsApplied(MigrationBase const& migration)
     });
 }
 
-RevertResult MigrationManager::RevertToMigration(MigrationTimestamp target, ExecuteCallback const& feedbackCallback)
+RevertResult MigrationManager::RevertToMigration(MigrationTimestamp target,
+                                                 ExecuteCallback const& feedbackCallback,
+                                                 std::function<bool()> const& stopRequested)
 {
     RevertResult result;
 
     // Get all applied migrations
     auto appliedIds = GetAppliedMigrationIds();
 
-    // Filter to only migrations > target and sort in reverse order (newest first)
-    std::vector<MigrationTimestamp> toRevert;
-    for (auto const& id: appliedIds)
-    {
-        if (id > target)
-            toRevert.push_back(id);
-    }
-
-    // Sort in descending order (revert newest first)
-    std::ranges::sort(toRevert, std::greater<> {});
-
+    auto toRevert = std::vector<MigrationTimestamp> {};
+    std::ranges::copy_if(appliedIds, std::back_inserter(toRevert), [&](MigrationTimestamp id) { return id > target; });
     if (toRevert.empty())
-    {
         return result; // Nothing to revert
+
+    // A migration that stays must not lose one it depends on. Checked before anything is reverted.
+    if (auto const dependent = FindDependentLeftBehind(_migrations, ToTimestampSet(appliedIds), ToTimestampSet(toRevert)))
+    {
+        result.failedAt = dependent->second;
+        if (auto const* migration = GetMigration(dependent->second))
+            result.failedTitle = std::string { migration->GetTitle() };
+        result.errorMessage = DependentLeftBehindMessage(*dependent->first, dependent->second);
+        return result;
     }
+    toRevert = InRevertOrder(_migrations, std::move(toRevert));
 
     // Revert each migration
     size_t current = 0;
     for (auto const& timestamp: toRevert)
     {
+        if (stopRequested && stopRequested())
+        {
+            result.stopped = true;
+            return result;
+        }
+
         auto const* migration = GetMigration(timestamp);
 
         if (!migration)
@@ -2669,15 +3232,35 @@ namespace
         };
     }
 
-    /// @brief Drops the FK whose local column matches `columnName` from `state`'s
-    /// composite-FK list. Single-column-FK declarations carried inline on a column
-    /// declaration (`SqlColumnDeclaration::foreignKey`) are NOT touched here — the
-    /// caller is responsible for clearing those when the column itself is dropped.
+    /// @brief Drops the FK whose local column matches `columnName`: from `state`'s
+    /// composite-FK list, and from the column declaration that carries it inline.
     void DropFkByColumn(MigrationManager::PlanFoldingResult::TableState& state, std::string_view columnName)
     {
         std::erase_if(state.compositeForeignKeys, [&](SqlCompositeForeignKeyConstraint const& fk) {
             return fk.columns.size() == 1 && fk.columns.front() == columnName;
         });
+        for (auto& column: state.columns)
+            if (column.name == columnName)
+                column.foreignKey.reset();
+    }
+
+    /// @brief Drops the index of `columnName`: the one a separate step created, and the one its declaration asks for.
+    void DropIndexByColumn(MigrationManager::PlanFoldingResult::TableState& state,
+                           MigrationManager::PlanFoldingResult& result,
+                           std::string_view schema,
+                           std::string_view tableName,
+                           std::string_view columnName)
+    {
+        std::erase_if(result.indexes, [&](SqlCreateIndexPlan const& i) {
+            return i.schemaName == schema && i.tableName == tableName && i.columns.size() == 1
+                   && i.columns.front() == columnName;
+        });
+        for (auto& column: state.columns)
+            if (column.name == columnName && column.index && column.primaryKey == SqlPrimaryKeyType::NONE)
+            {
+                column.index = false;
+                column.unique = false; // was the uniqueness of the index
+            }
     }
 
     /// @brief Removes any column declaration whose name matches `columnName` and the
@@ -2703,6 +3286,30 @@ namespace
             for (auto& col: fk.columns)
                 if (col == oldName)
                     col = std::string(newName);
+    }
+
+    /// @brief Renames a column where other parts of the result name it: indexes and the FKs that refer to it.
+    void RenameColumnReferences(MigrationManager::PlanFoldingResult& result,
+                                std::string_view schema,
+                                std::string_view tableName,
+                                std::string_view oldName,
+                                std::string_view newName)
+    {
+        for (auto& index: result.indexes)
+            if (index.schemaName == schema && index.tableName == tableName)
+                std::ranges::replace(index.columns, oldName, std::string { newName });
+        for (auto& [key, other]: result.tables)
+        {
+            if (key.schema != schema)
+                continue;
+            for (auto& fk: other.compositeForeignKeys)
+                if (fk.referencedTableName == tableName)
+                    std::ranges::replace(fk.referencedColumns, oldName, std::string { newName });
+            for (auto& column: other.columns)
+                if (column.foreignKey && column.foreignKey->tableName == tableName
+                    && column.foreignKey->columnName == oldName)
+                    column.foreignKey->columnName = std::string { newName };
+        }
     }
 
     /// @brief Re-keys a table in `tables` and `creationOrder` from `oldName` → `newName`.
@@ -2819,29 +3426,24 @@ namespace
                        },
                        [&](SqlAlterTableCommands::RenameColumn const& c) {
                            RenameColumnInState(state, c.oldColumnName, c.newColumnName);
+                           RenameColumnReferences(result, schema, tableName, c.oldColumnName, c.newColumnName);
                        },
                        [&](SqlAlterTableCommands::DropColumn const& c) { (void) RemoveColumn(state, c.columnName); },
                        [&](SqlAlterTableCommands::DropColumnIfExists const& c) { (void) RemoveColumn(state, c.columnName); },
                        [&](SqlAlterTableCommands::AddIndex const& c) {
                            result.indexes.push_back(SqlCreateIndexPlan {
                                .schemaName = std::string(schema),
-                               .indexName = std::format("idx_{}_{}", tableName, c.columnName),
+                               .indexName = SqlQueryFormatter::IndexName(schema, tableName, c.columnName),
                                .tableName = std::string(tableName),
                                .columns = { std::string(c.columnName) },
                                .unique = c.unique,
                            });
                        },
                        [&](SqlAlterTableCommands::DropIndex const& c) {
-                           std::erase_if(result.indexes, [&](SqlCreateIndexPlan const& i) {
-                               return i.schemaName == schema && i.tableName == tableName && i.columns.size() == 1
-                                      && i.columns.front() == c.columnName;
-                           });
+                           DropIndexByColumn(state, result, schema, tableName, c.columnName);
                        },
                        [&](SqlAlterTableCommands::DropIndexIfExists const& c) {
-                           std::erase_if(result.indexes, [&](SqlCreateIndexPlan const& i) {
-                               return i.schemaName == schema && i.tableName == tableName && i.columns.size() == 1
-                                      && i.columns.front() == c.columnName;
-                           });
+                           DropIndexByColumn(state, result, schema, tableName, c.columnName);
                        },
                        [&](SqlAlterTableCommands::AddForeignKey const& c) {
                            // Promote single-column FK to composite list — same logical
@@ -2868,14 +3470,30 @@ namespace
 MigrationManager::PlanFoldingResult MigrationManager::FoldRegisteredMigrations(
     SqlQueryFormatter const& formatter, std::optional<MigrationTimestamp> upToInclusive) const
 {
+    auto migrations = MigrationList {};
+    std::ranges::copy_if(_migrations, std::back_inserter(migrations), [&](MigrationBase const* migration) {
+        return !upToInclusive.has_value() || migration->GetTimestamp() <= *upToInclusive;
+    });
+
+    auto result = FoldMigrations(formatter, migrations);
+
+    // Releases that fall within the fold range.
+    auto const cutoff = upToInclusive.value_or(MigrationTimestamp { std::numeric_limits<uint64_t>::max() });
+    for (auto const& release: _releases)
+        if (release.highestTimestamp <= cutoff)
+            result.releases.push_back(release);
+
+    return result;
+}
+
+MigrationManager::PlanFoldingResult MigrationManager::FoldMigrations(SqlQueryFormatter const& formatter,
+                                                                     MigrationList const& migrations)
+{
     PlanFoldingResult result;
 
-    // Walk migrations in timestamp order (already sorted by `AddMigration`).
-    for (auto const* migration: _migrations)
+    // Walk migrations in the order they are applied in.
+    for (auto const* migration: InDependencyOrder(migrations))
     {
-        if (upToInclusive.has_value() && migration->GetTimestamp() > *upToInclusive)
-            break;
-
         result.foldedMigrations.emplace_back(migration->GetTimestamp(), std::string(migration->GetTitle()));
 
         SqlMigrationQueryBuilder builder { formatter };
@@ -2890,17 +3508,22 @@ MigrationManager::PlanFoldingResult MigrationManager::FoldRegisteredMigrations(
                                auto [it, inserted] = result.tables.try_emplace(key);
                                if (inserted)
                                    result.creationOrder.push_back(key);
+                               else if (s.ifNotExists)
+                                   return; // The statement changes nothing.
                                it->second.columns = s.columns;
                                it->second.compositeForeignKeys = s.foreignKeys;
                                it->second.ifNotExists = s.ifNotExists;
                            },
                            [&](SqlAlterTablePlan const& s) {
                                auto const key = MakeFqtn(s.schemaName, s.tableName);
-                               auto it = result.tables.find(key);
-                               if (it == result.tables.end())
-                                   return;
                                for (auto const& cmd: s.commands)
+                               {
+                                   // Looked up each time: a rename takes the table away from this key.
+                                   auto const it = result.tables.find(key);
+                                   if (it == result.tables.end())
+                                       return;
                                    ApplyAlterCommand(it->second, result, s.schemaName, s.tableName, cmd);
+                               }
                            },
                            [&](SqlDropTablePlan const& s) { DropTableFromResult(result, s.schemaName, s.tableName); },
                            [&](SqlCreateIndexPlan const& s) { result.indexes.push_back(s); },
@@ -2937,12 +3560,6 @@ MigrationManager::PlanFoldingResult MigrationManager::FoldRegisteredMigrations(
         }
     }
 
-    // Releases that fall within the fold range.
-    auto const cutoff = upToInclusive.value_or(MigrationTimestamp { std::numeric_limits<uint64_t>::max() });
-    for (auto const& release: _releases)
-        if (release.highestTimestamp <= cutoff)
-            result.releases.push_back(release);
-
     return result;
 }
 
@@ -2965,6 +3582,30 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    /// The applied ones of @p migrations: those a hard reset undoes.
+    /// @param migrations The registered migrations.
+    /// @param appliedIds The migrations that are applied.
+    /// @param history The migrations the database records, or nothing without a history.
+    /// @return The applied migrations.
+    /// @throws std::runtime_error when the database records migrations and none of them is registered.
+    template <typename History>
+    [[nodiscard]] MigrationManager::MigrationList MigrationsToReset(MigrationManager::MigrationList const& migrations,
+                                                                    std::vector<MigrationTimestamp> const& appliedIds,
+                                                                    History const& history)
+    {
+        auto applied = MigrationManager::MigrationList {};
+        std::ranges::copy_if(migrations, std::back_inserter(applied), [&](MigrationBase const* migration) {
+            return std::ranges::contains(appliedIds, migration->GetTimestamp());
+        });
+        if (applied.empty() && history && !history->empty())
+            throw std::runtime_error("Refusing the hard reset: none of the applied migrations is registered, so the tables "
+                                     "to drop are not known. Check the plugins directory.");
+        return applied;
+    }
+} // namespace
+
 MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode)
 {
     auto const dryRun = mode == ExecutionMode::DryRun;
@@ -2973,7 +3614,10 @@ MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode
 
     auto& dm = GetDataMapper();
     auto const& formatter = dm.Connection().QueryFormatter();
-    auto const fold = FoldRegisteredMigrations(formatter);
+
+    // Only what is applied made tables: a pending migration may create one of the name of a user's table.
+    auto const applied = MigrationsToReset(_migrations, GetAppliedMigrationIds(), ReadMigrationHistory(dm.Connection()));
+    auto const fold = FoldMigrations(formatter, applied);
 
     // Discover live tables. SchemaMigration handling is separate.
     auto stmt = SqlStatement { dm.Connection() };
@@ -3038,6 +3682,9 @@ MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode
         for (auto const& sql: sqls)
             stmt.ExecuteDirect(sql).ConsumePendingResults();
     };
+
+    // SQLite: dropping a table with enforcement on deletes the rows of tables that refer to it, the user's included.
+    auto const foreignKeysGuard = SqliteForeignKeysGuard { dm.Connection(), /*rebuildsTables=*/true, /*isChecked=*/false };
 
     auto runBatch = [&](auto&& batch) {
         auto transaction = SqlTransaction { dm.Connection(), SqlTransactionMode::ROLLBACK };
@@ -3221,7 +3868,7 @@ namespace
         {
             auto key = std::string { name };
             if (_caseInsensitive)
-                std::ranges::transform(key, key.begin(), AsciiFold);
+                return ::Lightweight::detail::ToAsciiUpper(key);
             return key;
         }
 
@@ -3539,38 +4186,15 @@ namespace
         std::vector<Joined> _joins;
     };
 
-    /// @brief Rewrites every flagged column's type token inside one SQLite-stored
-    /// `CREATE TABLE` body. Single-pass: types we cannot locate are left at their old
-    /// declaration — the next migration touching that column will surface the drift.
-    ///
-    /// Type tokens may carry a parenthesised size (e.g. `VARCHAR(80)`); the scanner
-    /// tracks paren nesting so the column-list close paren after the size is not
-    /// mistaken for the end of the type token.
+    /// @brief Rewrites every flagged column's type inside one SQLite-stored `CREATE TABLE` body. Columns we
+    /// cannot locate are left at their old declaration — the next migration touching that column will
+    /// surface the drift.
     std::string RewriteSqliteCreateTableTypes(std::string createSql,
                                               std::map<std::string, std::string> const& newTypeByColumn)
     {
-        for (auto const& [col, newType]: newTypeByColumn)
-        {
-            auto const needle = SqlQueryFormatter::QuoteIdentifier(col) + ' ';
-            auto const pos = createSql.find(needle);
-            if (pos == std::string::npos)
-                continue;
-            auto const start = pos + needle.size();
-            auto end = start;
-            int parenDepth = 0;
-            while (end < createSql.size())
-            {
-                char const c = createSql[end];
-                if (parenDepth == 0 && (c == ' ' || c == ',' || c == ')'))
-                    break;
-                if (c == '(')
-                    ++parenDepth;
-                else if (c == ')')
-                    --parenDepth;
-                ++end;
-            }
-            createSql.replace(start, end - start, newType);
-        }
+        for (auto const& [column, newType]: newTypeByColumn)
+            if (auto const definition = LocateColumnDefinition(createSql, column))
+                createSql.replace(definition->afterName, definition->typeEnd - definition->afterName, " " + newType);
         return createSql;
     }
 
@@ -3949,6 +4573,7 @@ namespace
                      ::Lightweight::detail::UnicodeUpgradeProgress& progress)
     {
         auto& connection = stmt.Connection();
+        auto const foreignKeysGuard = SqliteForeignKeysGuard { connection };
         auto transaction = SqlTransaction { connection, SqlTransactionMode::ROLLBACK };
         if (connection.ServerType() == SqlServerType::SQLITE)
             ExecuteSqliteUpgrade(connection, formatter, unit, progress);
@@ -3962,6 +4587,7 @@ namespace
                                          progress);
         else
             ExecuteGenericUpgrade(stmt, formatter, unit, progress);
+        foreignKeysGuard.CheckForeignKeys();
         transaction.Commit();
     }
 

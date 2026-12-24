@@ -78,12 +78,14 @@ using Lightweight::DifferenceView;
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::EnsureSqliteDatabaseFileExists;
 #endif
+using Lightweight::Description;
 using Lightweight::Field;
 using Lightweight::FieldNameAt;
 using Lightweight::FieldNameOf;
 using Lightweight::FieldTimestamp;
 using Lightweight::FieldTimestampOf;
 using Lightweight::FieldWithStorage;
+using Lightweight::RecordMemberList;
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
 using Lightweight::FormatConnectionStringValue;
 using Lightweight::FormatEncryptionMode;
@@ -229,10 +231,12 @@ using Lightweight::SqlFailureAction;
 using Lightweight::SqlFieldExpression;
 using Lightweight::SqlFixedString;
 using Lightweight::SqlFixedStringMode;
+using Lightweight::SqlForeignKeyAction;
 using Lightweight::SqlForeignKeyReferenceDefinition;
 using Lightweight::SqlGetColumnNativeType;
 using Lightweight::SqlGuid;
 using Lightweight::SqlHandleOwnership;
+using Lightweight::SqlIdentityDefinition;
 using Lightweight::SqlIndicator;
 using Lightweight::SqlInputParameterBatchBinder;
 using Lightweight::SqlInputParameterBinder;
@@ -432,6 +436,7 @@ namespace Driver
     using Lightweight::Driver::IsAlive;
     using Lightweight::Driver::IsAllocated;
     using Lightweight::Driver::IsEnabled;
+    using Lightweight::Driver::Isolation;
     using Lightweight::Driver::LastError;
     using Lightweight::Driver::MoreResults;
     using Lightweight::Driver::NameOf;
@@ -509,6 +514,7 @@ namespace Driver
         using Lightweight::Driver::Odbc::GetFaultSource;
         using Lightweight::Driver::Odbc::IsAlive;
         using Lightweight::Driver::Odbc::IsAllocated;
+        using Lightweight::Driver::Odbc::Isolation;
         using Lightweight::Driver::Odbc::LastError;
         using Lightweight::Driver::Odbc::LogIfFailed;
         using Lightweight::Driver::Odbc::MoreResults;
@@ -592,6 +598,7 @@ namespace Driver
         using Lightweight::Driver::Sqlite3::Free;
         using Lightweight::Driver::Sqlite3::IsAlive;
         using Lightweight::Driver::Sqlite3::IsAllocated;
+        using Lightweight::Driver::Sqlite3::Isolation;
         using Lightweight::Driver::Sqlite3::LastError;
         using Lightweight::Driver::Sqlite3::LibraryVersion;
         using Lightweight::Driver::Sqlite3::LibraryVersionNumber;

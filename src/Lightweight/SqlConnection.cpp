@@ -335,6 +335,7 @@ void SqlConnection::SetDefaultStringTruncationMode(SqlStringTruncationMode mode)
 void SqlConnection::SetStringTruncationMode(SqlStringTruncationMode mode)
 {
     m_stringTruncationMode = mode;
+    m_data->chosenStringTruncationMode = mode;
     ApplyStringTruncationMode();
 }
 
@@ -549,7 +550,7 @@ std::expected<void, SqlErrorInfo> SqlConnection::EndCurrentSession() noexcept
     // if it was reported opened. Reported after the disconnect, since a refused one ends no session.
     if (std::exchange(m_data->openReported, false))
     {
-        SqlLogger::GetLogger().OnConnectionClosed(*this);
+        detail::ReportToLogger([this](SqlLogger& logger) { logger.OnConnectionClosed(*this); });
         LIGHTWEIGHT_STATS_CONNECTION_CLOSED();
     }
     return {};
@@ -592,6 +593,7 @@ std::expected<void, SqlErrorInfo> SqlConnection::PostConnect()
 {
     // A new session: statement handles allocated in an earlier one died with its disconnect.
     m_data->sessionId = detail::gNextSessionId++;
+    m_data->isolationToRestore.reset();
 
     DetectServer();
 
@@ -599,7 +601,8 @@ std::expected<void, SqlErrorInfo> SqlConnection::PostConnect()
 
     // The server type is likewise required before the truncation mode can be applied, since it decides
     // whether there is a session setting to issue at all.
-    m_stringTruncationMode = DefaultStringTruncationMode();
+    // A mode chosen for this connection survives a reconnect.
+    m_stringTruncationMode = m_data->chosenStringTruncationMode.value_or(DefaultStringTruncationMode());
     ApplyStringTruncationMode();
 
     // SQLite's busy timeout and journal mode (see SqliteConnectionSettings). A requested journal mode
@@ -653,14 +656,14 @@ void SqlConnection::Close() noexcept
 
     // A handle that never connected answers 08003 ("connection not open"): nothing to read or report.
     if (auto closed = CloseNativeHandle(wasOpened ? Driver::CloseDiagnostic::Read : Driver::CloseDiagnostic::Skip); !closed)
-        SqlLogger::GetLogger().OnError(closed.error());
+        detail::ReportToLogger([&closed](SqlLogger& logger) { logger.OnError(closed.error()); });
 
     // Reported once the session has ended, as a reconnect reports the session it replaces (it cannot report
     // earlier: a refused disconnect ends no session). The connection object is still whole for the logger: its
     // identity and connect info are those of the ended session.
     if (wasOpened)
     {
-        SqlLogger::GetLogger().OnConnectionClosed(*this);
+        detail::ReportToLogger([this](SqlLogger& logger) { logger.OnConnectionClosed(*this); });
         LIGHTWEIGHT_STATS_CONNECTION_CLOSED();
     }
 }
@@ -727,7 +730,29 @@ bool SqlConnection::RollbackOpenTransaction() noexcept
     if (!HasNativeHandle() || !TransactionActive())
         return true;
 
-    return Driver::RollbackOpenTransaction(MutableDriverHandle());
+    if (!Driver::RollbackOpenTransaction(MutableDriverHandle()))
+        return false;
+    RestoreIsolation();
+    return true;
+}
+
+void SqlConnection::SetTransactionIsolation(SqlIsolationMode mode) noexcept
+{
+    if (mode == SqlIsolationMode::DriverDefault)
+        return;
+
+    auto const previous = Driver::Isolation(m_handle);
+    // A driver rejecting the isolation level is not reported here, as it never was.
+    if (Succeeded(Driver::SetIsolation(MutableDriverHandle(), mode)) && m_data && !m_data->isolationToRestore)
+        m_data->isolationToRestore = previous;
+}
+
+void SqlConnection::RestoreIsolation() noexcept
+{
+    if (!m_data)
+        return;
+    if (auto const isolation = std::exchange(m_data->isolationToRestore, std::nullopt))
+        std::ignore = Driver::SetIsolation(MutableDriverHandle(), *isolation);
 }
 
 bool SqlConnection::TransactionsAllowed() const noexcept

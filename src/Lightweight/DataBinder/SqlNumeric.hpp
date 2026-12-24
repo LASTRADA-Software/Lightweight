@@ -12,6 +12,7 @@
 #include "Primitives.hpp"
 #include "SqlValueStorage.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <compare>
@@ -20,6 +21,8 @@
 #include <cstdint>
 #include <cstring>
 #include <format>
+#include <memory>
+#include <new>
 #include <source_location>
 #include <string>
 
@@ -123,9 +126,8 @@ struct SqlNumeric
     static_assert(Scale <= Precision, "Scale counts digits after the decimal point and cannot exceed Precision.");
 
     /// The SQL numeric struct for ODBC binding. A default-constructed numeric is zero with this type's
-    /// precision and scale: the accessors divide by @c sqlValue.scale, also where a driver fills only
-    /// @c nativeValue, such as in the rows a row-wise array fetch reads after the one it binds, or after a bound
-    /// variable was reset to @c SqlNumeric{} on a NULL row.
+    /// precision and scale. A driver may report another scale (PostgreSQL's gives the one of the server's text):
+    /// the magnitude always counts in units of @c 10^-sqlValue.scale, which @ref ToUnscaledValue converts.
     SqlNumericStorage sqlValue {
         .precision = static_cast<std::uint8_t>(Precision), .scale = static_cast<std::int8_t>(Scale), .sign = 1, .val = {}
     };
@@ -204,25 +206,50 @@ struct SqlNumeric
         auto magnitude = Int128 {};
         std::memcpy(&magnitude, sqlValue.val, sizeof(magnitude));
 
+        // The driver may have filled in a scale other than this type's.
+        if (sqlValue.scale != static_cast<std::int8_t>(Scale))
+            magnitude = detail::ScaleByPowerOfTen(magnitude, static_cast<int>(Scale) - sqlValue.scale);
+
         return sqlValue.sign ? magnitude : -magnitude;
+    }
+
+    /// Constructs a numeric from an integer, exactly (no floating-point step).
+    /// @param integer The value.
+    /// @return The numeric holding @p integer.
+    [[nodiscard]] static SqlNumeric FromInteger(std::int64_t integer) noexcept
+    {
+        return FromUnscaledValue(detail::ScaleByPowerOfTen(static_cast<Int128>(integer), static_cast<int>(Scale)));
+    }
+
+    /// Constructs a numeric from its unscaled value, exactly.
+    /// @param unscaledValue The value times `10^Scale`.
+    /// @return The numeric; only its @c sqlValue is filled.
+    [[nodiscard]] static SqlNumeric FromUnscaledValue(Int128 unscaledValue) noexcept
+    {
+        auto const negative = unscaledValue < Int128 {};
+        auto const magnitude = negative ? -unscaledValue : unscaledValue;
+        auto result = SqlNumeric {};
+        result.sqlValue.sign = negative ? 0 : 1;
+        std::memcpy(result.sqlValue.val, &magnitude, sizeof(magnitude));
+        return result;
     }
 
     /// Converts the numeric to a floating point value.
     [[nodiscard]] LIGHTWEIGHT_FORCE_INLINE float ToFloat() const noexcept
     {
-        return static_cast<float>(ToUnscaledValue()) / std::powf(10, sqlValue.scale);
+        return static_cast<float>(ToDouble());
     }
 
     /// Converts the numeric to a double precision floating point value.
     [[nodiscard]] LIGHTWEIGHT_FORCE_INLINE double ToDouble() const noexcept
     {
-        return static_cast<double>(ToUnscaledValue()) / std::pow(10, sqlValue.scale);
+        return static_cast<double>(ToUnscaledValue()) / std::pow(10.0, static_cast<int>(Scale));
     }
 
     /// Converts the numeric to a long double precision floating point value.
     [[nodiscard]] LIGHTWEIGHT_FORCE_INLINE long double ToLongDouble() const noexcept
     {
-        return static_cast<long double>(ToUnscaledValue()) / std::pow(10, sqlValue.scale);
+        return static_cast<long double>(ToUnscaledValue()) / std::powl(10.0L, static_cast<int>(Scale));
     }
 
     /// Converts the numeric to a floating point value.
@@ -275,20 +302,22 @@ struct SqlNumeric
 
     /// Three-way comparison operator.
     ///
-    /// Comparing two `SqlNumeric` values yields `std::partial_ordering` because the
-    /// underlying conversion to `double` admits NaN inputs. In practice every value
-    /// produced by this type is finite, so the result is totally ordered.
+    /// Compares the unscaled integers, exactly, and so agrees with @c operator==. The result type is
+    /// `std::partial_ordering` for source compatibility; the values are totally ordered.
     [[nodiscard]] LIGHTWEIGHT_FORCE_INLINE std::partial_ordering operator<=>(SqlNumeric const& other) const noexcept
     {
-        return ToDouble() <=> other.ToDouble();
+        return ToUnscaledValue() <=> other.ToUnscaledValue();
     }
 
-    /// Equality comparison operator.
+    /// Equality comparison operator: whether both hold the same number, compared exactly also when the scales differ.
     template <std::size_t OtherPrecision, std::size_t OtherScale>
     [[nodiscard]] LIGHTWEIGHT_FORCE_INLINE bool operator==(
         SqlNumeric<OtherPrecision, OtherScale> const& other) const noexcept
     {
-        return ToFloat() == other.ToFloat();
+        // 19 digits moved by at most 19 places stay within 128 bits.
+        constexpr auto commonScale = static_cast<int>((std::max) (Scale, OtherScale));
+        return detail::ScaleByPowerOfTen(ToUnscaledValue(), commonScale - static_cast<int>(Scale))
+               == detail::ScaleByPowerOfTen(other.ToUnscaledValue(), commonScale - static_cast<int>(OtherScale));
     }
 };
 
@@ -324,11 +353,39 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
     }
 
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    /// Whether @p value holds the representation @p serverType is bound with, so that it can be bound where it is.
+    ///
+    /// A value has two representations, and what filled it decides which one is set: a driver's read fills one of
+    /// them, an assignment from a floating-point value both. @ref InputParameter converts a value that lacks the one
+    /// needed; a native row-wise batch binds the caller's memory and cannot.
+    /// @param value The value.
+    /// @param serverType The server the value is bound for.
+    /// @return @c true when the value needs no conversion.
+    [[nodiscard]] static bool BindsInPlace(ValueType const& value, SqlServerType serverType) noexcept
+    {
+        auto const magnitudeIsZero = std::ranges::all_of(value.sqlValue.val, [](std::uint8_t byte) { return byte == 0; });
+        if (NativeNumericSupportIsBroken(serverType))
+            return value.nativeValue != 0.0 || magnitudeIsZero;
+        return value.sqlValue.scale == static_cast<std::int8_t>(Scale) && (value.nativeValue == 0.0 || !magnitudeIsZero);
+    }
+
     static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
                                                              SqlColumnIndex column,
-                                                             ValueType const& value,
+                                                             ValueType const& boundValue,
                                                              SqlDataBinderCallback& cb) noexcept
     {
+        // A value read from another kind of server lacks the representation this one is bound with.
+        auto const* source = &boundValue;
+        if (!BindsInPlace(boundValue, cb.ServerType()))
+        {
+            auto converted = ValueType::FromUnscaledValue(boundValue.ToUnscaledValue());
+            if (NativeNumericSupportIsBroken(cb.ServerType()))
+                converted.nativeValue = boundValue.ToDouble();
+            source = std::construct_at(
+                reinterpret_cast<ValueType*>(cb.ProvideBatchStagingBuffer(sizeof(ValueType))), converted);
+        }
+        auto const& value = *source;
+
         if (NativeNumericSupportIsBroken(cb.ServerType()))
         {
             return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
@@ -419,7 +476,8 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
                                                              ValueType const& value,
                                                              SqlDataBinderCallback& /*cb*/) noexcept
     {
-        return Driver::Sqlite3::BindDouble(stmt, column, value.nativeValue);
+        // Read from a server that fills only the other representation, nativeValue is 0 (see ToUnscaledValue()).
+        return Driver::Sqlite3::BindDouble(stmt, column, value.nativeValue != 0.0 ? value.nativeValue : value.ToDouble());
     }
 
     /// Registers the reader of @p column, filling @p result on every fetch.

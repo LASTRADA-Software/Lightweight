@@ -3248,8 +3248,8 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlVariant: ToString covers each alternative",
     CHECK(SqlVariant { 3.14F }.ToString().substr(0, 4) == "3.14");
     CHECK(SqlVariant { 2.5 }.ToString().substr(0, 3) == "2.5");
     using namespace std::chrono;
-    CHECK(SqlVariant { SqlDate { 2025y, January, 2d } }.ToString() == "2025-1-2");
-    CHECK(SqlVariant { SqlTime { 12h, 34min, 56s } }.ToString() == "12:34:56");
+    CHECK(SqlVariant { SqlDate { 2025y, January, 2d } }.ToString() == "2025-01-02");
+    CHECK(SqlVariant { SqlTime { 12h, 34min, 56s } }.ToString() == "12:34:56.000000");
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlVariant: equality and inequality operators", "[SqlVariant]")

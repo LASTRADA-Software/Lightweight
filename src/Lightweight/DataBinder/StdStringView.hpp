@@ -26,6 +26,39 @@ namespace detail
         static constexpr CharT emptyText {};
         return text.data() != nullptr ? text.data() : &emptyText;
     }
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+    /// @brief Binds text converted to UTF-16 with its length, keeping the converted text alive with the binding.
+    /// @param stmt The statement.
+    /// @param column The 1-based parameter index.
+    /// @param text The converted text.
+    /// @param cb Provides the length indicator and keeps @p text alive.
+    /// @return The result of the bind.
+    [[nodiscard]] inline SqlResult BindUtf16Converted(Driver::Odbc::Statement& stmt,
+                                                      SqlColumnIndex column,
+                                                      std::shared_ptr<std::u16string> const& text,
+                                                      SqlDataBinderCallback& cb) noexcept
+    {
+        auto const sizeInBytes = static_cast<SQLLEN>(text->size() * sizeof(char16_t));
+        auto const sqlType =
+            static_cast<SQLSMALLINT>(text->size() > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR);
+        SQLLEN* const indicator = cb.ProvideInputIndicator();
+        *indicator = sizeInBytes;
+        return KeepAliveIfBound(cb,
+                                column,
+                                text,
+                                Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
+                                                                        column,
+                                                                        SQL_PARAM_INPUT,
+                                                                        SQL_C_WCHAR,
+                                                                        sqlType,
+                                                                        NonZeroColumnSize(text->size()),
+                                                                        0,
+                                                                        (SQLPOINTER) text->data(),
+                                                                        sizeInBytes,
+                                                                        indicator)));
+    }
+#endif
 } // namespace detail
 
 template <>
@@ -33,7 +66,6 @@ struct SqlDataBinder<std::basic_string_view<char>>
 {
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
     static constexpr SQLSMALLINT CType = SQL_C_CHAR;
-    static constexpr SQLSMALLINT SqlType = SQL_VARCHAR;
 
     static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
                                                              SqlColumnIndex column,
@@ -47,16 +79,17 @@ struct SqlDataBinder<std::basic_string_view<char>>
 
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = static_cast<SQLLEN>(value.size());
-        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
-                                                       column,
-                                                       SQL_PARAM_INPUT,
-                                                       CType,
-                                                       SqlType,
-                                                       detail::NonZeroColumnSize(value.size()),
-                                                       0,
-                                                       (SQLPOINTER) detail::NonNullTextData(value),
-                                                       0,
-                                                       indicator));
+        return Driver::Odbc::ToResult(
+            SQLBindParameter(stmt.handle,
+                             column,
+                             SQL_PARAM_INPUT,
+                             CType,
+                             value.size() > SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR,
+                             detail::NonZeroColumnSize(value.size()),
+                             0,
+                             (SQLPOINTER) detail::NonNullTextData(value),
+                             0,
+                             indicator));
     }
 #endif
 
@@ -88,7 +121,6 @@ struct SqlDataBinder<std::basic_string_view<Char16Type>>
 {
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
     static constexpr SQLSMALLINT CType = SQL_C_WCHAR;
-    static constexpr SQLSMALLINT SqlType = SQL_WVARCHAR;
 
     static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
                                                              SqlColumnIndex column,
@@ -98,16 +130,17 @@ struct SqlDataBinder<std::basic_string_view<Char16Type>>
         auto const sizeInBytes = static_cast<SQLLEN>(value.size() * sizeof(Char16Type));
         SQLLEN* indicator = cb.ProvideInputIndicator();
         *indicator = sizeInBytes;
-        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
-                                                       column,
-                                                       SQL_PARAM_INPUT,
-                                                       CType,
-                                                       SqlType,
-                                                       detail::NonZeroColumnSize(value.size()),
-                                                       0,
-                                                       (SQLPOINTER) detail::NonNullTextData(value),
-                                                       sizeInBytes,
-                                                       indicator));
+        return Driver::Odbc::ToResult(
+            SQLBindParameter(stmt.handle,
+                             column,
+                             SQL_PARAM_INPUT,
+                             CType,
+                             value.size() > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR,
+                             detail::NonZeroColumnSize(value.size()),
+                             0,
+                             (SQLPOINTER) detail::NonNullTextData(value),
+                             sizeInBytes,
+                             indicator));
     }
 #endif
 
@@ -141,29 +174,13 @@ struct SqlDataBinder<std::basic_string_view<Char32Type>>
 {
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
     static constexpr SQLSMALLINT CType = SQL_C_WCHAR;
-    static constexpr SQLSMALLINT SqlType = SQL_WVARCHAR;
 
     static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
                                                              SqlColumnIndex column,
                                                              std::basic_string_view<Char32Type> value,
                                                              SqlDataBinderCallback& cb) noexcept
     {
-        auto u16String = std::make_shared<std::u16string>(ToUtf16(value));
-        auto const* data = u16String->data();
-        auto const sizeInBytes = u16String->size() * sizeof(Char32Type);
-        return detail::KeepAliveIfBound(cb,
-                                        column,
-                                        u16String,
-                                        Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
-                                                                                column,
-                                                                                SQL_PARAM_INPUT,
-                                                                                CType,
-                                                                                SqlType,
-                                                                                detail::NonZeroColumnSize(sizeInBytes),
-                                                                                0,
-                                                                                (SQLPOINTER) data,
-                                                                                0,
-                                                                                nullptr)));
+        return detail::BindUtf16Converted(stmt, column, std::make_shared<std::u16string>(ToUtf16(value)), cb);
     }
 #endif
 
@@ -195,29 +212,13 @@ struct SqlDataBinder<std::u8string_view>
 {
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
     static constexpr SQLSMALLINT CType = SQL_C_WCHAR;
-    static constexpr SQLSMALLINT SqlType = SQL_WVARCHAR;
 
     static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
                                                              SqlColumnIndex column,
                                                              std::u8string_view value,
                                                              SqlDataBinderCallback& cb) noexcept
     {
-        auto u16String = std::make_shared<std::u16string>(ToUtf16(value));
-        auto const* data = u16String->data();
-        auto const sizeInBytes = u16String->size() * sizeof(char8_t);
-        return detail::KeepAliveIfBound(cb,
-                                        column,
-                                        u16String,
-                                        Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
-                                                                                column,
-                                                                                SQL_PARAM_INPUT,
-                                                                                CType,
-                                                                                SqlType,
-                                                                                detail::NonZeroColumnSize(sizeInBytes),
-                                                                                0,
-                                                                                (SQLPOINTER) data,
-                                                                                0,
-                                                                                nullptr)));
+        return detail::BindUtf16Converted(stmt, column, std::make_shared<std::u16string>(ToUtf16(value)), cb);
     }
 #endif
 

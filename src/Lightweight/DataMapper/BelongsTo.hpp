@@ -188,7 +188,8 @@ class BelongsTo
     /// default-constructed `_modified` (false) would be copied over this field — leaving the
     /// change invisible to DataMapper::Update(), which gates its SET clause on IsModified().
     ///
-    /// Any previously loaded record is dropped, since it no longer corresponds to the new key.
+    /// Any previously loaded record is dropped, since it no longer corresponds to the new key. The
+    /// next access loads the record the new key references.
     ///
     /// @param value The referenced record's primary-key value to point at.
     /// @return Reference to this field.
@@ -207,23 +208,26 @@ class BelongsTo
     }
 
     /// Assigns a referenced record, updating the foreign key and loaded state.
+    ///
+    /// The relationship holds a copy of @p other afterwards, also when it had the same key before. The
+    /// field is only marked modified when the key changes.
     BelongsTo& operator=(ReferencedRecord& other)
     {
 #if defined(LIGHTWEIGHT_CXX26_REFLECTION)
-        if (_referencedFieldValue == (other.[:ReferencedField:]).Value())
+        auto const& key = (other.[:ReferencedField:]).Value();
 #else
-        if (_referencedFieldValue == (other.*ReferencedField).Value())
+        auto const& key = (other.*ReferencedField).Value();
 #endif
-            return *this;
+        // Copied before anything is replaced: `other` may be the record this relationship holds.
+        auto record = std::make_unique<ReferencedRecord>(other);
+        if (!(_referencedFieldValue == key))
+        {
+            _referencedFieldValue = key;
+            _modified = true;
+        }
+        _record = std::move(record);
         _loaded = true;
-        _record = std::make_unique<ReferencedRecord>(other);
         _loadError.reset();
-#if defined(LIGHTWEIGHT_CXX26_REFLECTION)
-        _referencedFieldValue = (other.[:ReferencedField:]).Value();
-#else
-        _referencedFieldValue = (other.*ReferencedField).Value();
-#endif
-        _modified = true;
         return *this;
     }
 
@@ -370,6 +374,14 @@ class BelongsTo
         return *_record;
     }
 
+    /// Discards the loaded record, so the next access loads it again. The foreign key is left as it is.
+    LIGHTWEIGHT_FORCE_INLINE void Unload() noexcept
+    {
+        _record.reset();
+        _loaded = false;
+        _loadError.reset();
+    }
+
     /// Adopts an eagerly fetched referenced record, marking the relationship loaded.
     ///
     /// This is the sink for a record that was already read from the database, as opposed to
@@ -442,8 +454,9 @@ class BelongsTo
     /// Carries the deferred load, installed by the DataMapper.
     struct Loader
     {
-        /// Loads the referenced record: @ref RelationError::NotFound when there is none.
-        std::function<RelationResult<ReferencedRecord>()> loadReference {};
+        /// Loads the record that the given foreign key references: @ref RelationError::NotFound when there
+        /// is none. The key is passed rather than captured, so a re-pointed relationship loads the right record.
+        std::function<RelationResult<ReferencedRecord>(ValueType const&)> loadReference {};
     };
 
     /// Used internally to configure on-demand loading of the record.
@@ -469,7 +482,7 @@ class BelongsTo
         if (!_loader.loadReference)
             return std::unexpected { RelationError::NotConfigured };
 
-        auto loaded = _loader.loadReference();
+        auto loaded = _loader.loadReference(_referencedFieldValue);
         if (!loaded)
         {
             if (loaded.error() != RelationError::QueryFailed)

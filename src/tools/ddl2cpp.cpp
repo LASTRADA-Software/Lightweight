@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include <Lightweight/AsciiCase.hpp>
 #include <Lightweight/DataMapper/Field.hpp>
 #include <Lightweight/SqlConnectInfo.hpp>
 #include <Lightweight/SqlConnection.hpp>
@@ -12,6 +13,7 @@
 #include <cassert>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <print>
 #include <utility>
 
@@ -145,8 +147,7 @@ void PrintInfo(Configuration const& config)
 
 std::expected<FormatType, std::string> ToFormatType(std::string_view formatType)
 {
-    auto lowerString = std::string(formatType);
-    std::ranges::transform(lowerString, lowerString.begin(), [](unsigned char c) { return std::tolower(c); });
+    auto const lowerString = Lightweight::detail::ToAsciiLower(formatType);
 
     if (lowerString == "none")
         return FormatType::preserve;
@@ -461,25 +462,31 @@ auto TimedExecution(std::string_view title, auto&& func)
 
 } // end namespace
 
-void GenerateExample(Configuration const& config,
-                     Lightweight::Tools::CxxModelPrinter const& cxxModelPrinter,
-                     std::vector<SqlSchema::Table> const& tables)
+/// Writes example.cpp, which reads a few rows of every table through the generated records.
+/// @return Whether the file could be written.
+[[nodiscard]] bool GenerateExample(Configuration const& config,
+                                   Lightweight::Tools::CxxModelPrinter const& cxxModelPrinter,
+                                   std::vector<SqlSchema::Table> const& tables)
 {
-    auto const normalizedOutputDir = config.outputDirectory.back() == '/' || config.outputDirectory.back() == '\\'
-                                         ? std::string(config.outputDirectory)
-                                         : std::string(config.outputDirectory) + '/';
-    auto const sourceFileName = normalizedOutputDir + "example.cpp";
-    auto file = std::ofstream(sourceFileName); // NOLINT(bugprone-suspicious-stringview-data-usage)
+    auto const sourceFileName = std::filesystem::path { config.outputDirectory } / "example.cpp";
+    auto file = std::ofstream(sourceFileName);
 
     file << cxxModelPrinter.TableIncludes();
+    file << "\n";
+    file << "#include <Lightweight/Lightweight.hpp>\n";
+    file << "\n";
     file << "#include <cstdlib>\n";
+    file << "#include <print>\n";
     file << "\n";
     file << "int main()\n";
     file << "{\n";
-    file << std::format("Lightweight::SqlConnection::SetDefaultConnectionString(SqlConnectionString {{ \"{}\" }});\n",
-                        std::string(config.connectionString));
+    if (!config.modelNamespace.empty())
+        file << std::format("using namespace {};\n\n", config.modelNamespace);
+    file << std::format(
+        "Lightweight::SqlConnection::SetDefaultConnectionString(Lightweight::SqlConnectionString {{ {} }});\n",
+        Lightweight::Tools::CxxModelPrinter::StringLiteral(config.connectionString));
     file << "\n";
-    file << "auto dm = Lightweight::DataMapper();";
+    file << "auto dm = Lightweight::DataMapper();\n";
     file << "\n";
     for (auto const& table: tables)
     {
@@ -488,6 +495,10 @@ void GenerateExample(Configuration const& config,
     file << "\n";
     file << "return EXIT_SUCCESS;\n";
     file << "}\n";
+    file.close();
+    if (!file)
+        std::println(std::cerr, "Failed to write file {}.", sourceFileName.string());
+    return static_cast<bool>(file);
 }
 
 int main(int argc, char const* argv[])
@@ -549,8 +560,16 @@ int main(int argc, char const* argv[])
     if (config.outputDirectory.empty() || config.outputDirectory == "-")
         std::println("{}", cxxModelPrinter.ToString(config.modelNamespace));
     else
-        TimedExecution(std::format("Writing to directory {}", config.outputDirectory),
-                       [&] { cxxModelPrinter.PrintToFiles(config.modelNamespace, config.outputDirectory); });
+    {
+        auto const written = TimedExecution(std::format("Writing to directory {}", config.outputDirectory), [&] {
+            return cxxModelPrinter.PrintToFiles(config.modelNamespace, config.outputDirectory);
+        });
+        if (!written)
+        {
+            std::println(std::cerr, "{}", written.error());
+            return EXIT_FAILURE;
+        }
+    }
 
     if (!config.cumulativeHeaderFile.empty())
     {
@@ -562,8 +581,8 @@ int main(int argc, char const* argv[])
         }
     }
 
-    if (config.generateExample)
-        GenerateExample(config, cxxModelPrinter, tables);
+    if (config.generateExample && !GenerateExample(config, cxxModelPrinter, tables))
+        return EXIT_FAILURE;
 
     return EXIT_SUCCESS;
 }

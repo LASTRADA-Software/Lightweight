@@ -4,7 +4,10 @@
 #include "QueryFormatter/SQLiteFormatter.hpp"
 #include "QueryFormatter/SqlServerFormatter.hpp"
 #include "SqlAdvisoryLock.hpp"
+#include "SqlBackup/Sha256.hpp"
 #include "SqlConnection.hpp"
+#include "SqlErrorDetection.hpp"
+#include "SqlLogger.hpp"
 #include "SqlQueryFormatter.hpp"
 #include "SqlStatement.hpp"
 #include "Utils.hpp"
@@ -13,10 +16,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <format>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <span>
+#include <thread>
 
 using namespace std::string_view_literals;
 
@@ -70,6 +76,45 @@ std::string SqlQueryFormatter::IndexName(std::string_view schema, std::string_vi
     if (schema.empty())
         return std::format("{}_{}_index", table, column);
     return std::format("{}_{}_{}_index", schema, table, column);
+}
+
+std::string SqlQueryFormatter::ForeignKeyActionClauses(SqlForeignKeyAction onDelete,
+                                                       SqlForeignKeyAction onUpdate,
+                                                       bool supportsRestrict)
+{
+    auto const clause = [supportsRestrict](std::string_view event, SqlForeignKeyAction action) -> std::string {
+        switch (action)
+        {
+            case SqlForeignKeyAction::NoAction:
+                return {};
+            case SqlForeignKeyAction::Restrict:
+                return supportsRestrict ? std::format(" ON {} RESTRICT", event) : std::string {};
+            case SqlForeignKeyAction::Cascade:
+                return std::format(" ON {} CASCADE", event);
+            case SqlForeignKeyAction::SetNull:
+                return std::format(" ON {} SET NULL", event);
+            case SqlForeignKeyAction::SetDefault:
+                return std::format(" ON {} SET DEFAULT", event);
+        }
+        return {};
+    };
+    return clause("DELETE", onDelete) + clause("UPDATE", onUpdate);
+}
+
+std::string SqlQueryFormatter::ShortenConstraintName(std::string name)
+{
+    if (name.size() <= MaxConstraintNameLength)
+        return name;
+    constexpr std::size_t HashLength = 16;
+    auto const hash = SqlBackup::Sha256::Hash(name).substr(0, HashLength);
+    auto length = MaxConstraintNameLength - HashLength - 1;
+    // Do not cut a UTF-8 sequence in two.
+    while (length > 0 && (static_cast<unsigned char>(name[length]) & 0xC0) == 0x80)
+        --length;
+    name.resize(length);
+    name += '_';
+    name += hash;
+    return name;
 }
 
 std::string SqlQueryFormatter::QuoteBracketIdentifier(std::string_view name)
@@ -622,6 +667,31 @@ std::string SqlQueryFormatter::FormatTableName(std::string_view schema, std::str
     return std::format("{}.{}", QuoteIdentifier(schema), QuoteIdentifier(table));
 }
 
+std::string SqlQueryFormatter::SelectCountDistinct(std::string_view fields,
+                                                   std::string_view fromTable,
+                                                   std::string_view fromTableAlias,
+                                                   std::string_view tableJoins,
+                                                   std::string_view whereCondition) const
+{
+    return std::format(R"(SELECT COUNT(*) FROM ({}) AS "distinct_rows")",
+                       SelectAll(true, fields, fromTable, fromTableAlias, tableJoins, whereCondition, {}, {}));
+}
+
+std::string SqlQueryFormatter::TemporalLiteral(SqlDate const& value) const
+{
+    return std::format("'{}'", value);
+}
+
+std::string SqlQueryFormatter::TemporalLiteral(SqlTime const& value) const
+{
+    return std::format("'{}'", value);
+}
+
+std::string SqlQueryFormatter::TemporalLiteral(SqlDateTime const& value) const
+{
+    return std::format("'{}'", value);
+}
+
 std::string SqlQueryFormatter::DoubleQuoteCharacter(std::string_view text, char quote)
 {
     std::string result;
@@ -683,6 +753,45 @@ SqlQueryFormatter const* SqlQueryFormatter::Get(SqlServerType serverType) noexce
 namespace
 {
 
+    /// Puts a setting of the database session back when a scope ends, however it ends.
+    class SessionSettingRestorer
+    {
+      public:
+        /// @param connection The connection whose session was changed.
+        /// @param restoreStatement The statement that sets the previous value again.
+        SessionSettingRestorer(SqlConnection& connection, std::string restoreStatement) noexcept:
+            _connection { connection },
+            _restoreStatement { std::move(restoreStatement) }
+        {
+        }
+
+        SessionSettingRestorer(SessionSettingRestorer const&) = delete;
+        SessionSettingRestorer& operator=(SessionSettingRestorer const&) = delete;
+        SessionSettingRestorer(SessionSettingRestorer&&) = delete;
+        SessionSettingRestorer& operator=(SessionSettingRestorer&&) = delete;
+
+        ~SessionSettingRestorer()
+        {
+            try
+            {
+                auto stmt = SqlStatement { _connection };
+                [[maybe_unused]] auto const cursor = stmt.ExecuteDirect(_restoreStatement);
+            }
+            catch (std::exception const& error)
+            {
+                // PostgreSQL refuses it in a transaction that has failed; its rollback restores the setting.
+                detail::ReportToLogger([&](SqlLogger& logger) {
+                    logger.OnWarning(
+                        std::format("Restoring a session setting with '{}' failed: {}", _restoreStatement, error.what()));
+                });
+            }
+        }
+
+      private:
+        SqlConnection& _connection;
+        std::string _restoreStatement;
+    };
+
     /// Internal table name for SQLite's lock-table implementation. Exposed
     /// to tooling (e.g. `dbtool hard-reset`) via
     /// `SqlAdvisoryLockHandler::BookkeepingTableNames()` so the table is
@@ -691,9 +800,13 @@ namespace
 
     /// SQLite advisory-lock implementation: maintain a `_lightweight_locks`
     /// table whose `lock_name` column has a UNIQUE / PRIMARY KEY constraint.
-    /// Acquiring is an `INSERT`; a duplicate insert throws and is mapped to a
-    /// `Timeout`. `PRAGMA busy_timeout` ensures the insert blocks (up to
-    /// `timeout`) when the database file is held by another connection.
+    /// Acquiring is an `INSERT` that does nothing when the name is there already;
+    /// it is repeated until it inserts the row or the timeout is over. `PRAGMA
+    /// busy_timeout` bounds the wait for the database file itself, and is put back
+    /// to what it was afterwards.
+    ///
+    /// The lock is a row, so unlike the locks of the other databases it stays when
+    /// the holding process dies. The failure message names the row to delete then.
     class SqliteAdvisoryLockHandler final: public SqlAdvisoryLockHandler
     {
       public:
@@ -701,44 +814,108 @@ namespace
                                                                    std::string_view lockName,
                                                                    std::chrono::milliseconds timeout) const override
         {
+            using Clock = std::chrono::steady_clock;
+            constexpr auto MaxRetryDelay = std::chrono::milliseconds { 50 };
+
+            auto const startedAt = Clock::now();
+            auto const remainingTime = [&] {
+                auto const elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - startedAt);
+                return (std::max) (std::chrono::milliseconds { 0 }, timeout - elapsed);
+            };
+
+            auto lastError = std::optional<SqlErrorInfo> {};
+            auto const failure = [&](SqlLockFailureReason reason, std::string message) {
+                return std::unexpected(SqlLockError {
+                    .reason = reason,
+                    .lockName = std::string { lockName },
+                    .timeout = timeout,
+                    .message = std::move(message),
+                    .info = lastError,
+                });
+            };
+
             try
             {
                 auto stmt = SqlStatement { connection };
+                auto const previousTimeout = stmt.ExecuteDirectScalar<int64_t>("PRAGMA busy_timeout;").value_or(0);
+                auto const restorer =
+                    SessionSettingRestorer { connection, std::format("PRAGMA busy_timeout = {};", previousTimeout) };
 
-                [[maybe_unused]] auto busyCursor =
-                    stmt.ExecuteDirect(std::format("PRAGMA busy_timeout = {};", timeout.count()));
+                for (auto delay = std::chrono::milliseconds { 1 };; delay = (std::min) (delay * 2, MaxRetryDelay))
+                {
+                    auto const inserted = TryInsertLockRow(stmt, lockName, remainingTime());
+                    if (inserted.value_or(false))
+                        return {};
+                    if (!inserted)
+                    {
+                        lastError = inserted.error();
+                        if (!IsTransientError(*lastError))
+                            return failure(SqlLockFailureReason::DriverError,
+                                           std::format("SqlScopedLock: SQLite acquire of '{}' failed: {}",
+                                                       lockName,
+                                                       lastError->message));
+                    }
+                    else
+                        lastError.reset();
 
-                [[maybe_unused]] auto createCursor =
-                    stmt.ExecuteDirect(std::format(R"(CREATE TABLE IF NOT EXISTS "{}" ()"
-                                                   R"("lock_name" VARCHAR(255) PRIMARY KEY, )"
-                                                   R"("acquired_at" TEXT DEFAULT CURRENT_TIMESTAMP);)",
-                                                   kSqliteLockTableName));
-
-                [[maybe_unused]] auto insertCursor =
-                    stmt.ExecuteDirect(std::format(R"(INSERT INTO "{}" ("lock_name") VALUES ({});)",
-                                                   kSqliteLockTableName,
-                                                   SqlQueryFormatter::Sqlite().StringLiteral(lockName)));
-                return {};
+                    if (remainingTime() == std::chrono::milliseconds { 0 })
+                        break;
+                    std::this_thread::sleep_for((std::min) (delay, remainingTime()));
+                }
             }
             catch (SqlException const& ex)
             {
-                // Duplicate-key collision is the SQLite signal for "lock is held".
-                // We can't always tell from SQLSTATE whether it was a busy_timeout
-                // or a constraint violation, so we report `Timeout` in either case
-                // (both mean "couldn't acquire within budget").
-                return std::unexpected(SqlLockError {
-                    .reason = SqlLockFailureReason::Timeout,
-                    .lockName = std::string { lockName },
-                    .timeout = timeout,
-                    .message = std::format("SqlScopedLock: SQLite database is locked, "
-                                           "could not acquire lock '{}' within {} ms",
-                                           lockName,
-                                           timeout.count()),
-                    .info = ex.info(),
-                });
+                lastError = ex.info();
+                return failure(SqlLockFailureReason::DriverError,
+                               std::format("SqlScopedLock: SQLite acquire of '{}' failed: {}", lockName, ex.info().message));
+            }
+
+            return failure(SqlLockFailureReason::Timeout,
+                           std::format("SqlScopedLock: SQLite database is locked, could not acquire lock '{}' within {} ms. "
+                                       "If the process that held it has died, delete its row from the table {}",
+                                       lockName,
+                                       timeout.count(),
+                                       kSqliteLockTableName));
+        }
+
+      private:
+        /// Tries once to insert the row of the lock, creating the table when needed.
+        ///
+        /// @param stmt The statement to use.
+        /// @param lockName The name of the lock.
+        /// @param busyTimeout How long to wait for another connection's write to the database file.
+        /// @return Whether the row was inserted, false if another holder's row is there; or the error.
+        [[nodiscard]] static std::expected<bool, SqlErrorInfo> TryInsertLockRow(SqlStatement& stmt,
+                                                                                std::string_view lockName,
+                                                                                std::chrono::milliseconds busyTimeout)
+        {
+            // SQLite keeps the timeout in an int.
+            constexpr auto MaxBusyTimeout = int64_t { (std::numeric_limits<int>::max)() };
+            try
+            {
+                {
+                    [[maybe_unused]] auto const cursor = stmt.ExecuteDirect(std::format(
+                        "PRAGMA busy_timeout = {};", (std::min) (int64_t { busyTimeout.count() }, MaxBusyTimeout)));
+                }
+                {
+                    [[maybe_unused]] auto const cursor =
+                        stmt.ExecuteDirect(std::format(R"(CREATE TABLE IF NOT EXISTS "{}" ()"
+                                                       R"("lock_name" VARCHAR(255) PRIMARY KEY, )"
+                                                       R"("acquired_at" TEXT DEFAULT CURRENT_TIMESTAMP);)",
+                                                       kSqliteLockTableName));
+                }
+                auto cursor = stmt.ExecuteDirect(std::format(R"(INSERT OR IGNORE INTO "{}" ("lock_name") VALUES ({});)",
+                                                             kSqliteLockTableName,
+                                                             SqlQueryFormatter::Sqlite().StringLiteral(lockName)));
+                return cursor.NumRowsAffected() > 0;
+            }
+            catch (SqlException const& ex)
+            {
+                return std::unexpected { ex.info() };
             }
         }
 
+      public:
         [[nodiscard]] std::expected<void, SqlLockError> Release(SqlConnection& connection,
                                                                 std::string_view lockName) const override
         {
@@ -928,10 +1105,17 @@ namespace
         {
             auto stmt = SqlStatement { connection };
 
+            // A lock_timeout of 0 means no limit, so "do not wait" needs the function that does not.
+            if (timeout <= std::chrono::milliseconds { 0 })
+                return TryAcquireWithoutWaiting(stmt, lockName);
+
             // SET lock_timeout: bound the wait. A separate try/catch so a setup failure
             // surfaces as DriverError and not Timeout.
+            auto restorer = std::optional<SessionSettingRestorer> {};
             try
             {
+                auto const previousTimeout = stmt.ExecuteDirectScalar<std::string>("SHOW lock_timeout;").value_or("0");
+                restorer.emplace(connection, std::format("SET lock_timeout = '{}';", previousTimeout));
                 [[maybe_unused]] auto timeoutCursor =
                     stmt.ExecuteDirect(std::format("SET lock_timeout = '{} ms';", timeout.count()));
             }
@@ -975,6 +1159,44 @@ namespace
             }
         }
 
+      private:
+        /// Takes the lock if it is free.
+        ///
+        /// @param stmt The statement to use.
+        /// @param lockName The name of the lock.
+        /// @return Nothing, or why the lock was not taken: Timeout when another session holds it.
+        [[nodiscard]] static std::expected<void, SqlLockError> TryAcquireWithoutWaiting(SqlStatement& stmt,
+                                                                                        std::string_view lockName)
+        {
+            try
+            {
+                auto const acquired =
+                    stmt.ExecuteDirectScalar<int64_t>(std::format("SELECT pg_try_advisory_lock(hashtext({})::bigint)::int;",
+                                                                  SqlQueryFormatter::PostgrSQL().StringLiteral(lockName)));
+                if (acquired.value_or(0) != 0)
+                    return {};
+                return std::unexpected(SqlLockError {
+                    .reason = SqlLockFailureReason::Timeout,
+                    .lockName = std::string { lockName },
+                    .timeout = {},
+                    .message = std::format("SqlScopedLock: PostgreSQL lock '{}' is held by another session", lockName),
+                    .info = std::nullopt,
+                });
+            }
+            catch (SqlException const& ex)
+            {
+                return std::unexpected(SqlLockError {
+                    .reason = SqlLockFailureReason::DriverError,
+                    .lockName = std::string { lockName },
+                    .timeout = {},
+                    .message =
+                        std::format("SqlScopedLock: PostgreSQL acquire of '{}' failed: {}", lockName, ex.info().message),
+                    .info = ex.info(),
+                });
+            }
+        }
+
+      public:
         [[nodiscard]] std::expected<void, SqlLockError> Release(SqlConnection& connection,
                                                                 std::string_view lockName) const override
         {

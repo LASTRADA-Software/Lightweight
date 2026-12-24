@@ -708,11 +708,13 @@ struct SqlDataBinder<AnsiStringType>
                                             SqlIndicator* indicators) noexcept
         requires requires { AnsiStringType::Capacity; }
     {
+        constexpr auto sqlType =
+            static_cast<SQLSMALLINT>(AnsiStringType::Capacity > SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR);
         return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
                                                        column,
                                                        SQL_PARAM_INPUT,
                                                        SQL_C_CHAR,
-                                                       SQL_VARCHAR,
+                                                       sqlType,
                                                        AnsiStringType::Capacity,
                                                        0,
                                                        (SQLPOINTER) StringTraits::Data(elem0),
@@ -940,8 +942,12 @@ struct SqlDataBinder<AnsiStringType>
                     SQLGetData(stmt.handle, column, SQL_C_CHAR, bufferStart, static_cast<SQLLEN>(bufferSize), indicator);
                 switch (rv)
                 {
-                    case SQL_SUCCESS:
                     case SQL_NO_DATA:
+                        // The parts read so far were all there is.
+                        StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex));
+                        *indicator = static_cast<SQLLEN>(StringTraits::Size(result));
+                        return SqlResult::Success;
+                    case SQL_SUCCESS:
                         // last successive call
                         if (*indicator != SQL_NULL_DATA)
                         {
@@ -954,19 +960,25 @@ struct SqlDataBinder<AnsiStringType>
                         if (*indicator == SQL_NO_TOTAL)
                         {
                             // We have a truncation and the server does not know how much data is left.
+                            // The buffer must grow by more than the terminator, or a one-byte buffer never fills.
                             writeIndex += bufferSize - 1;
-                            StringTraits::Resize(result, static_cast<SQLLEN>((2 * writeIndex) + 1));
+                            StringTraits::Resize(result, static_cast<SQLLEN>((2 * writeIndex) + 2));
                         }
-                        else if (std::cmp_greater_equal(*indicator, bufferSize))
+                        else if (std::cmp_greater_equal(*indicator, bufferSize - 1))
                         {
-                            // We have a truncation and the server knows how much data is left.
+                            // We have a truncation, and the driver tells how much data was left. It may count too
+                            // little: Microsoft's gives the length on the server, where a character of a code page
+                            // is one byte, and not that of the UTF-8 it delivers. So a full buffer is a truncation
+                            // too, and the next one holds a character more, with the terminator.
+                            constexpr SQLLEN RoomForCharacter = 4;
+                            auto const remaining = *indicator - static_cast<SQLLEN>(bufferSize - 1);
                             writeIndex += bufferSize - 1;
-                            StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex) + *indicator);
+                            StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex) + remaining + RoomForCharacter + 1);
                         }
                         else
                         {
                             // We have no truncation and the server knows how much data is left.
-                            StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex) + *indicator - 1);
+                            StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex) + *indicator);
                             return SqlResult::Success;
                         }
                         break;
@@ -1271,6 +1283,11 @@ struct SqlDataBinder<Utf32StringType>
         // A fixed-capacity target may hold fewer: copy only what Resize() gave room for.
         StringTraits::Resize(result, static_cast<SQLLEN>(u32String.size()));
         std::copy_n((CharType const*) u32String.data(), StringTraits::Size(result), StringTraits::Data(result));
+        // As in the bound path: SqlTrimmedWideFixedString strips the padding the server returned.
+        if constexpr (requires { StringTraits::PostProcessOutputColumn(result, *indicator); })
+            if (*indicator != SQL_NULL_DATA)
+                StringTraits::PostProcessOutputColumn(result,
+                                                      static_cast<SQLLEN>(StringTraits::Size(result) * sizeof(CharType)));
 
         return Driver::Odbc::ToResult(sqlResult);
     }

@@ -80,15 +80,18 @@ class BackupRunner: public QObject
     /// runner's bookkeeping can be driven without a database.
     /// @param archive The archive file written (backup) or read (restore).
     /// @param connectionString The connection string of the database.
+    /// @param schema The schema (or comma-separated schemas) of the run; empty means the connection's own.
     /// @param progress Receives per-table progress; must be used from the call's thread(s) only.
     using RunOperation = std::function<void(std::filesystem::path const& archive,
                                             std::string const& connectionString,
+                                            std::string const& schema,
                                             Lightweight::SqlBackup::ProgressManager& progress)>;
 
     /// The operation `runRestore` executes: like RunOperation, but it returns the restore's failure report.
     using RestoreOperation =
         std::function<Lightweight::SqlBackup::RestoreReport(std::filesystem::path const& archive,
                                                             std::string const& connectionString,
+                                                            std::string const& schema,
                                                             Lightweight::SqlBackup::ProgressManager& progress)>;
 
     /// Writes the `schema_backups` record of a finished run, so a backup can satisfy a migration
@@ -197,6 +200,11 @@ class BackupRunner: public QObject
     /// means the connection's default schema.
     /// @param schema The schema name.
     Q_INVOKABLE void setRecordSchema(QString const& schema);
+
+    /// Schema the runs save and restore: the one of the profile, data source or custom connection in use.
+    /// Empty means the connection's own.
+    /// @param schema The schema name, or several separated by commas.
+    void setSchema(std::string schema);
 
     /// Backs the database up into @p outputFile.
     ///
@@ -311,6 +319,7 @@ class BackupRunner: public QObject
     RestoreOperation _restoreOperation;
     Recorder _recorder;
     std::string _recordSchema;
+    std::string _schema;
 };
 
 } // namespace DbtoolGui

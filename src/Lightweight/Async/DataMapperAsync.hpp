@@ -47,6 +47,7 @@ Async::Task<void> DataMapper::UpdateAsync(Record& record)
 }
 
 template <typename Record>
+    requires HasPrimaryKey<Record>
 Async::Task<std::size_t> DataMapper::DeleteAsync(Record const& record)
 {
     return Async::RunAsync(_connection.AsyncBackend(), [this, &record]() -> std::size_t { return Delete(record); });

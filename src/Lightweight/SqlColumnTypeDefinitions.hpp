@@ -28,6 +28,11 @@ namespace SqlColumnTypeDefinitions
     // `legacyLob` on Varchar, NVarchar and VarBinary declares SQL Server's TEXT, NTEXT and IMAGE, and is what
     // SqlSchema reports for such a column. Other databases ignore it. It takes part in comparisons, so a live
     // TEXT column differs from a declared Varchar of the same size.
+    //
+    // `Timestamp::fractionDigits` is the number of digits kept after the second (empty: as many as the database keeps
+    // by default); `withTimeZone` declares SQL Server's DATETIMEOFFSET and PostgreSQL's TIMESTAMP WITH TIME ZONE.
+    //
+    // A `Decimal` with precision 0 declares PostgreSQL's NUMERIC without a precision, which keeps every digit.
     // clang-format off
 struct Bigint { auto operator<=>(Bigint const&) const = default; };
 struct Binary { std::size_t size = 255; auto operator<=>(Binary const&) const = default; };
@@ -44,7 +49,7 @@ struct Real { std::size_t precision = {}; auto operator<=>(Real const&) const = 
 struct Smallint { auto operator<=>(Smallint const&) const = default; };
 struct Text { std::size_t size {}; auto operator<=>(Text const&) const = default; };
 struct Time { auto operator<=>(Time const&) const = default; };
-struct Timestamp { auto operator<=>(Timestamp const&) const = default; };
+struct Timestamp { std::optional<std::uint8_t> fractionDigits {}; bool withTimeZone = false; auto operator<=>(Timestamp const&) const = default; };
 struct Tinyint { auto operator<=>(Tinyint const&) const = default; };
 struct VarBinary { std::size_t size = 255; bool legacyLob = false; auto operator<=>(VarBinary const&) const = default; };
 struct Varchar { std::size_t size = 255; bool legacyLob = false; auto operator<=>(Varchar const&) const = default; };

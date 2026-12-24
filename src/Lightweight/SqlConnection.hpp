@@ -810,6 +810,14 @@ class SqlConnection final
     friend class SqlTransaction;
     friend class SqlStatement;
 
+    /// Sets the isolation level of the transaction about to start, keeping the connection's own level for
+    /// RestoreIsolation(). Does nothing for @c SqlIsolationMode::DriverDefault; a refusal is not reported.
+    /// @param mode The isolation level.
+    void SetTransactionIsolation(SqlIsolationMode mode) noexcept;
+
+    /// Sets back the isolation level the connection had before SetTransactionIsolation(), if that changed it.
+    void RestoreIsolation() noexcept;
+
     /// @return The tagged driver handle, for driver operations that take the driver struct by
     ///         non-const reference (used by SqlTransaction). Such an operation leaves its own diagnostics
     ///         on the handle, so a kept connect error (see LastError()) is dropped here.

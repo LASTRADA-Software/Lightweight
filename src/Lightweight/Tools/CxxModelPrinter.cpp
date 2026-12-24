@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "../AsciiCase.hpp"
 #include "CxxModelPrinter.hpp"
 
 #include <Lightweight/DataBinder/SqlNumeric.hpp>
 
+#include <algorithm>
 #include <array>
 #include <fstream>
+#include <functional>
 #include <limits>
+#include <sstream>
 #include <tuple>
 #include <unordered_map>
 #include <variant>
@@ -16,14 +20,22 @@ using namespace std::string_view_literals;
 namespace Lightweight::Tools
 {
 
-static auto ToLower(std::string value) -> std::string
+namespace
 {
-    // Cast to unsigned char before std::tolower — passing a signed `char` with the
-    // high bit set is undefined behaviour per the standard.
-    std::ranges::transform(
-        value, value.begin(), [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
-    return value;
-}
+    /// Writes a generated file as a whole.
+    /// @return Nothing, or why the file is not there as it should be, such as for a full disk.
+    std::expected<void, std::string> WriteFile(std::filesystem::path const& path, std::string_view content)
+    {
+        auto file = std::ofstream(path);
+        if (!file)
+            return std::unexpected(std::format("Failed to create file {}.", path.string()));
+        file << content;
+        file.close();
+        if (!file)
+            return std::unexpected(std::format("Failed to write file {}.", path.string()));
+        return {};
+    }
+} // namespace
 
 CxxModelPrinter::CxxModelPrinter(Config config) noexcept:
     _config(std::move(std::move(config)))
@@ -32,7 +44,7 @@ CxxModelPrinter::CxxModelPrinter(Config config) noexcept:
 
 auto CxxModelPrinter::StripSuffix(std::string name) -> std::string
 {
-    std::string const lowerName = ToLower(name);
+    std::string const lowerName = detail::ToAsciiLower(name);
     for (auto const& suffix: _config.stripSuffixes)
     {
         if (lowerName.ends_with(suffix))
@@ -128,10 +140,34 @@ auto CxxModelPrinter::SanitizeName(std::string name) -> std::string
                      "wchar_t"sv,
                      "while"sv };
 
+    auto const isIdentifierCharacter = [](char c) {
+        return c == '_' || ('0' <= c && c <= '9') || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z')
+               || static_cast<unsigned char>(c) >= 0x80;
+    };
+    std::ranges::replace_if(name, std::not_fn(isIdentifierCharacter), '_');
+    if (name.empty() || ('0' <= name.front() && name.front() <= '9'))
+        name.insert(name.begin(), '_');
+
     if (std::ranges::contains(cxxKeywords, name))
         name += "_";
 
     return name;
+}
+
+std::string CxxModelPrinter::StringLiteral(std::string_view text)
+{
+    auto literal = std::string { '"' };
+    for (auto const c: text)
+    {
+        if (c == '"' || c == '\\')
+            literal += '\\';
+        if (static_cast<unsigned char>(c) < 0x20)
+            literal += std::format("\\{:03o}", static_cast<unsigned>(static_cast<unsigned char>(c)));
+        else
+            literal += c;
+    }
+    literal += '"';
+    return literal;
 }
 
 // "user_id" into "UserId"
@@ -154,12 +190,12 @@ std::string CxxModelPrinter::FormatTableName(std::string_view name)
         }
         if (makeUpper)
         {
-            result += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            result += detail::ToAsciiUpper(c);
             makeUpper = false;
         }
         else
         {
-            result += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            result += detail::ToAsciiLower(c);
         }
     }
 
@@ -168,24 +204,15 @@ std::string CxxModelPrinter::FormatTableName(std::string_view name)
 
 std::string CxxModelPrinter::AliasTableName(std::string_view name) const
 {
-    if (_config.makeAliases)
-        return FormatTableName(name);
-
-    return std::string { name };
+    return SanitizeName(_config.makeAliases ? FormatTableName(name) : std::string { name });
 }
 
 [[nodiscard]] std::expected<void, std::string> CxxModelPrinter::PrintCumulativeHeaderFile(
     std::filesystem::path const& outputDirectory, std::filesystem::path const& cumulativeHeaderFile)
 {
-    auto const headerFilePath = outputDirectory / cumulativeHeaderFile;
-
-    auto file = std::ofstream(headerFilePath.string());
-    if (!file)
-        return std::unexpected(std::format("Failed to create file {}.", headerFilePath.string()));
-
-    file << "// File is automatically generated using ddl2cpp.\n"
-         << "#pragma once\n"
-         << "\n";
+    auto content = std::string { "// File is automatically generated using ddl2cpp.\n"
+                                 "#pragma once\n"
+                                 "\n" };
 
     auto includes = std::vector<std::string> {};
     includes.reserve(_definitions.size());
@@ -195,58 +222,49 @@ std::string CxxModelPrinter::AliasTableName(std::string_view name) const
     std::ranges::sort(includes);
 
     for (auto const& include: includes)
-        file << std::format("#include \"{}\"\n", include);
+        content += std::format("#include \"{}\"\n", include);
 
-    return {};
+    return WriteFile(outputDirectory / cumulativeHeaderFile, content);
 }
 
-void CxxModelPrinter::PrintToFiles(std::string_view modelNamespace, std::string_view outputDirectory)
+std::expected<void, std::string> CxxModelPrinter::PrintToFiles(std::string_view modelNamespace,
+                                                               std::string_view outputDirectory)
 {
-    std::vector<std::string> instantiationSources;
+    auto const directory = std::filesystem::path { outputDirectory };
+    auto problems = std::string {};
+    auto const write = [&](std::string const& fileName, std::string_view content) {
+        auto const written = WriteFile(directory / fileName, content);
+        if (!written)
+            problems += std::format("{}{}", problems.empty() ? "" : "\n", written.error());
+        return written.has_value();
+    };
 
+    std::vector<std::string> instantiationSources;
     for (auto const& [tableName, definition]: _definitions)
     {
         auto const headerBase = AliasTableName(tableName);
-        auto const fileName = std::format("{}/{}.hpp", outputDirectory, headerBase);
-        auto file = std::ofstream(fileName);
-        if (!file)
-        {
-            std::println("Failed to create file {}.", fileName);
-            continue;
-        }
-        file << HeaderFileForTheTable(modelNamespace, tableName);
-
-        if (!_config.generateInstantiations)
+        auto const headerName = std::format("{}.hpp", headerBase);
+        if (!write(headerName, HeaderFileForTheTable(modelNamespace, tableName)) || !_config.generateInstantiations)
             continue;
 
         auto const sourceName = std::format("{}.cpp", headerBase);
-        auto sourceFile = std::ofstream(std::format("{}/{}", outputDirectory, sourceName));
-        if (!sourceFile)
-        {
-            std::println("Failed to create file {}/{}.", outputDirectory, sourceName);
-            continue;
-        }
-        sourceFile << InstantiationSourceFor(modelNamespace, std::format("{}.hpp", headerBase), definition);
-        instantiationSources.emplace_back(sourceName);
+        if (write(sourceName, InstantiationSourceFor(modelNamespace, headerName, definition)))
+            instantiationSources.emplace_back(sourceName);
     }
 
     if (_config.generateInstantiations && !instantiationSources.empty())
-        WriteInstantiationCMakeLists(outputDirectory, instantiationSources);
+        write("CMakeLists.txt", InstantiationCMakeLists(std::move(instantiationSources)));
+
+    if (!problems.empty())
+        return std::unexpected(std::move(problems));
+    return {};
 }
 
-void CxxModelPrinter::WriteInstantiationCMakeLists(std::string_view outputDirectory,
-                                                   std::vector<std::string> instantiationSources) const
+std::string CxxModelPrinter::InstantiationCMakeLists(std::vector<std::string> instantiationSources) const
 {
     std::ranges::sort(instantiationSources);
 
-    auto const cmakePath = std::format("{}/CMakeLists.txt", outputDirectory);
-    auto cmake = std::ofstream(cmakePath);
-    if (!cmake)
-    {
-        std::println("Failed to create file {}.", cmakePath);
-        return;
-    }
-
+    auto cmake = std::ostringstream {};
     auto const& target = _config.instantiationTargetName;
     cmake << "# File is automatically generated using ddl2cpp.\n"
              "# Builds the explicit template instantiations for the generated records so that consuming\n"
@@ -260,6 +278,7 @@ void CxxModelPrinter::WriteInstantiationCMakeLists(std::string_view outputDirect
     cmake << std::format("target_compile_features({} PUBLIC cxx_std_23)\n", target);
     cmake << std::format("target_link_libraries({} PUBLIC Lightweight::Lightweight)\n", target);
     cmake << std::format("target_include_directories({} PUBLIC ${{CMAKE_CURRENT_SOURCE_DIR}})\n", target);
+    return std::move(cmake).str();
 }
 
 std::string CxxModelPrinter::RecordDescriptorFor(std::string_view modelNamespace, TableInfo const& info)
@@ -280,7 +299,7 @@ std::string CxxModelPrinter::RecordDescriptorFor(std::string_view modelNamespace
             fieldNames += ", ";
         }
         memberPointers += std::format("&{}::{}", qualifiedName, memberId);
-        fieldNames += std::format("\"{}\"", sqlName);
+        fieldNames += StringLiteral(sqlName);
     }
 
     return std::format("template <>\n"
@@ -448,9 +467,9 @@ namespace
         });
     }
 
-    /// Whether the child side of @p constraint is emitted as a `BelongsTo` member rather than a plain
-    /// `Field`. Mirrors - and must stay in sync with - the guard at the column emission site in
-    /// `PrintTable`.
+    /// Whether the columns of @p table alone allow the child side of @p constraint to be a `BelongsTo` member
+    /// rather than a plain `Field`. @ref CxxModelPrinter::ForeignKeysWithoutBelongsTo adds what the other tables
+    /// decide.
     ///
     /// Every relation this planner can emit (`HasMany`, `HasOne`, `HasOneThrough`, `HasManyThrough`)
     /// resolves its other end through exactly that `BelongsTo`, so planning one for a foreign key that
@@ -461,7 +480,7 @@ namespace
     /// @param table The table declaring @p constraint.
     /// @param constraint The candidate foreign key.
     /// @return `true` when the foreign key column becomes a `BelongsTo` member.
-    bool IsEmittedAsBelongsTo(SqlSchema::Table const& table, SqlSchema::ForeignKeyConstraint const& constraint)
+    bool AllowsBelongsTo(SqlSchema::Table const& table, SqlSchema::ForeignKeyConstraint const& constraint)
     {
         // Composite: emitted as plain fields (with a warning), so there is no BelongsTo either.
         if (!IsSingleColumn(constraint))
@@ -488,6 +507,9 @@ namespace
         return child != table.columns.end() && referenced < child;
     }
 
+    /// Which foreign keys of a schema become `BelongsTo` members, for planning the relations that need one.
+    using EmittedAsBelongsToFn = std::function<bool(SqlSchema::Table const&, SqlSchema::ForeignKeyConstraint const&)>;
+
     /// Whether @p table is a pure join table: exactly two single-column foreign keys pointing at two
     /// distinct tables, and no columns of its own beyond those keys.
     ///
@@ -496,9 +518,10 @@ namespace
     /// `HasManyThrough` would hide the payload, so it keeps its plain record plus `BelongsTo` members.
     ///
     /// @param table Candidate join table.
+    /// @param isEmittedAsBelongsTo Whether a foreign key becomes a `BelongsTo` member.
     /// @return The two single-column foreign keys if it qualifies, `std::nullopt` otherwise.
     std::optional<std::pair<SqlSchema::ForeignKeyConstraint, SqlSchema::ForeignKeyConstraint>> AsJoinTable(
-        SqlSchema::Table const& table)
+        SqlSchema::Table const& table, EmittedAsBelongsToFn const& isEmittedAsBelongsTo)
     {
         auto singleColumnKeys = std::vector<SqlSchema::ForeignKeyConstraint> {};
         for (auto const& constraint: table.foreignKeys)
@@ -526,7 +549,7 @@ namespace
         // the relation it would otherwise imply - the generated code would not compile. The classic
         // composite-key join table (its primary key *is* its two foreign keys) is the common case here.
         // Skip it for the same reason EmitInverseRelation does: no BelongsTo, no relation (#556).
-        if (!IsEmittedAsBelongsTo(table, singleColumnKeys[0]) || !IsEmittedAsBelongsTo(table, singleColumnKeys[1]))
+        if (!isEmittedAsBelongsTo(table, singleColumnKeys[0]) || !isEmittedAsBelongsTo(table, singleColumnKeys[1]))
             return std::nullopt;
 
         return std::pair { singleColumnKeys[0], singleColumnKeys[1] };
@@ -573,25 +596,28 @@ namespace
     }
 
     /// Emits the inverse `HasOne`/`HasMany` relation implied by one single-column foreign key, unless it
-    /// does not become a `BelongsTo` (see @ref IsEmittedAsBelongsTo) or points outside the generated set.
+    /// does not become a `BelongsTo` (see @ref CxxModelPrinter::ForeignKeysWithoutBelongsTo) or points outside the generated
+    /// set.
     ///
     /// @param table The table declaring @p constraint.
     /// @param constraint The candidate foreign key.
+    /// @param isEmittedAsBelongsTo Whether a foreign key becomes a `BelongsTo` member.
     /// @param byName Resolves a table by name within the generated set.
     /// @param isAmbiguous Whether more than one foreign key runs between two given tables.
     /// @param plan The plan to add the relation to, keyed by owner table name.
     template <typename ByNameFn, typename IsAmbiguousFn>
     void EmitInverseRelation(SqlSchema::Table const& table,
                              SqlSchema::ForeignKeyConstraint const& constraint,
+                             EmittedAsBelongsToFn const& isEmittedAsBelongsTo,
                              ByNameFn const& byName,
                              IsAmbiguousFn const& isAmbiguous,
                              CxxModelPrinter::RelationPlan& plan)
     {
         // HasMany/HasOne resolves its inverse through the child's BelongsTo member. Where the column
         // emission site declines to emit one - a composite key, a column that is also a primary key, a
-        // self-reference that cannot name its target - the relation cannot be satisfied and the
+        // self-reference that cannot name its target, a key that closes a circle - the relation cannot be satisfied and the
         // generated record fails to compile (#556).
-        if (!IsEmittedAsBelongsTo(table, constraint))
+        if (!isEmittedAsBelongsTo(table, constraint))
             return;
 
         auto const& ownerTable = constraint.primaryKey.table.table;
@@ -620,7 +646,68 @@ namespace
         });
     }
 
+    /// The records each record needs complete, as far as decided.
+    using NeededRecords = std::unordered_map<std::string_view, std::vector<std::string_view>>;
+
+    /// @param needs The needs decided so far.
+    /// @param needed A record.
+    /// @param table Another record.
+    /// @return Whether @p table needs @p needed complete, itself or through others.
+    [[nodiscard]] bool IsNeededBy(NeededRecords const& needs, std::string_view needed, std::string_view table)
+    {
+        auto visited = std::unordered_set<std::string_view> { table };
+        auto open = std::vector { table };
+        while (!open.empty())
+        {
+            auto const current = open.back();
+            open.pop_back();
+            if (current == needed)
+                return true;
+            auto const next = needs.find(current);
+            if (next == needs.end())
+                continue;
+            std::ranges::copy_if(
+                next->second, std::back_inserter(open), [&](auto name) { return visited.insert(name).second; });
+        }
+        return false;
+    }
+
 } // namespace
+
+CxxModelPrinter::ForeignKeyColumns CxxModelPrinter::ForeignKeysWithoutBelongsTo(std::vector<SqlSchema::Table> const& tables)
+{
+    auto tablesByName = std::unordered_map<std::string_view, SqlSchema::Table const*> {};
+    for (auto const& table: tables)
+        tablesByName.emplace(table.name, &table);
+
+    auto needs = NeededRecords {};
+    auto const keepsBelongsTo = [&](SqlSchema::Table const& table, SqlSchema::ForeignKeyConstraint const& constraint) {
+        if (!AllowsBelongsTo(table, constraint))
+            return false;
+        auto const parent = tablesByName.find(constraint.primaryKey.table.table);
+        if (parent == tablesByName.end() || parent->second == &table)
+            return true;
+        auto const& columns = parent->second->columns;
+        auto const referenced = std::ranges::find(columns, constraint.primaryKey.columns.front(), &SqlSchema::Column::name);
+        if (referenced != columns.end() && !referenced->isPrimaryKey)
+            return false;
+        if (IsNeededBy(needs, table.name, parent->first))
+            return false;
+        needs[table.name].push_back(parent->first);
+        return true;
+    };
+
+    auto plain = ForeignKeyColumns {};
+    for (auto const& table: tables)
+    {
+        for (auto const& constraint: table.foreignKeys)
+        {
+            if (IsSingleColumn(constraint) && !keepsBelongsTo(table, constraint))
+                plain.emplace(table.name, constraint.foreignKey.columns.front());
+        }
+    }
+    return plain;
+}
 
 CxxModelPrinter::RelationPlan CxxModelPrinter::PlanRelations(std::vector<SqlSchema::Table> const& tables)
 {
@@ -637,6 +724,11 @@ CxxModelPrinter::RelationPlan CxxModelPrinter::PlanRelations(std::vector<SqlSche
     auto const byName = [&](std::string_view name) -> SqlSchema::Table const* {
         auto const it = tablesByName.find(name);
         return it != tablesByName.end() ? it->second : nullptr;
+    };
+
+    auto const isEmittedAsBelongsTo = [plainKeys = ForeignKeysWithoutBelongsTo(tables)](
+                                          SqlSchema::Table const& table, SqlSchema::ForeignKeyConstraint const& constraint) {
+        return IsSingleColumn(constraint) && !plainKeys.contains({ table.name, constraint.foreignKey.columns.front() });
     };
 
     // How many single-column foreign keys run from one table to another. A count above one makes the
@@ -658,7 +750,7 @@ CxxModelPrinter::RelationPlan CxxModelPrinter::PlanRelations(std::vector<SqlSche
 
     for (auto const& table: tables)
     {
-        auto const joinKeys = AsJoinTable(table);
+        auto const joinKeys = AsJoinTable(table, isEmittedAsBelongsTo);
         if (!joinKeys.has_value())
             continue;
 
@@ -677,7 +769,7 @@ CxxModelPrinter::RelationPlan CxxModelPrinter::PlanRelations(std::vector<SqlSche
             continue;
 
         for (auto const& constraint: table.foreignKeys)
-            EmitInverseRelation(table, constraint, byName, isAmbiguous, plan);
+            EmitInverseRelation(table, constraint, isEmittedAsBelongsTo, byName, isAmbiguous, plan);
     }
 
     return plan;
@@ -749,7 +841,8 @@ std::string CxxModelPrinter::MakeType(
     size_t sqlFixedStringMaxSize)
 {
     auto const optional = [&]<typename T>(T&& type) {
-        if (column.isNullable)
+        // SQLite reports a key it was not told to be NOT NULL as nullable; a record is still found by a key it has.
+        if (column.isNullable && !column.isPrimaryKey)
             return std::format("std::optional<{}>", type);
         return std::string { std::forward<T>(type) };
     };
@@ -779,7 +872,7 @@ std::string CxxModelPrinter::MakeType(
                     // CHAR(n) seems to be always right-side whitespace trimmed,
                     // so we use SqlTrimmedFixedString for it.
                     if (shouldForceUnicodeTextColumn())
-                        return std::format("Light::SqlTrimmedFixedString<{}, wchar_t>", type.size);
+                        return std::format("Light::SqlTrimmedWideFixedString<{}>", type.size);
                     else
                         return std::format("Light::SqlTrimmedFixedString<{}>", type.size);
                 }
@@ -802,6 +895,9 @@ std::string CxxModelPrinter::MakeType(
             [](Date const&) -> std::string { return "Light::SqlDate"; },
             [](DateTime const&) -> std::string { return "Light::SqlDateTime"; },
             [](Decimal const& type) -> std::string {
+                // PostgreSQL's NUMERIC without a precision: the most digits SqlNumeric has.
+                if (type.precision == 0)
+                    return "Light::SqlNumeric<38, 10>";
                 return std::format("Light::SqlNumeric<{}, {}>", type.precision, type.scale);
             },
             [](Guid const&) -> std::string { return "Light::SqlGuid"; },
@@ -812,7 +908,7 @@ std::string CxxModelPrinter::MakeType(
                 if (type.size == 1)
                     return "char16_t";
                 else if (type.size <= sqlFixedStringMaxSize)
-                    return std::format("Light::SqlTrimmedFixedString<{}, wchar_t>", type.size);
+                    return std::format("Light::SqlTrimmedWideFixedString<{}>", type.size);
                 else
                     return std::format("Light::SqlDynamicWideString<{}>", type.size);
             },
@@ -885,71 +981,60 @@ std::optional<std::string> CxxModelPrinter::MapColumnNameOverride(SqlSchema::Ful
     return std::nullopt;
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void CxxModelPrinter::ResolveOrderAndPrintTable(std::vector<SqlSchema::Table> const& tables)
 {
     // Inverse and through relations are a property of the whole schema, not of one table, so plan
-    // them once here and hand each table its own share below.
+    // them once here and hand each table its own share below. The same goes for the foreign keys that
+    // cannot be a relation at all.
     auto const relationPlan = PlanRelations(tables);
+    _plainForeignKeys = ForeignKeysWithoutBelongsTo(tables);
 
-    std::unordered_map<size_t, std::optional<int>> numberOfForeignKeys;
-    for (auto const idx: std::views::iota(static_cast<size_t>(0), tables.size()))
-        numberOfForeignKeys[idx] = static_cast<int>(tables[idx].foreignKeys.size());
+    auto tablesByName = std::unordered_map<std::string_view, SqlSchema::Table const*> {};
+    for (auto const& table: tables)
+        tablesByName.emplace(table.name, &table);
 
-    auto const updateForeignKeyCountAfterPrinted = [&](auto const& tablePrinted) {
-        for (auto const idx: std::views::iota(static_cast<size_t>(0), tables.size()))
-        {
-            auto const& table = tables[idx];
-            if (table.name == tablePrinted.name)
-                numberOfForeignKeys[idx] = std::nullopt;
-
-            for (auto const& foreignKey: table.foreignKeys)
-            {
-                if ((foreignKey.primaryKey.table.table == tablePrinted.name) && numberOfForeignKeys[idx].has_value())
-                    numberOfForeignKeys[idx] = numberOfForeignKeys[idx].value() - 1;
-            }
-        }
-    };
-
-    size_t numberOfPrintedTables = 0;
-
-    auto const printTable = [&, this](size_t index, auto const& table) {
-        static auto const noRelations = std::vector<PlannedRelation> {};
-        auto const planned = relationPlan.find(table.name);
-        PrintTable(table, planned != relationPlan.end() ? planned->second : noRelations);
-        numberOfPrintedTables++;
-        updateForeignKeyCountAfterPrinted(table);
-        numberOfForeignKeys[index] = std::nullopt;
-    };
-
-    while (numberOfPrintedTables < tables.size())
+    // A table comes after the ones its `BelongsTo` members name, whose member names it needs. That always ends,
+    // because the foreign key that would close a circle is a plain field.
+    auto started = std::unordered_set<SqlSchema::Table const*> {};
+    auto open = std::vector<SqlSchema::Table const*> {};
+    for (auto const& root: tables)
     {
-        for (auto const idx: std::views::iota(static_cast<size_t>(0), tables.size()))
+        open.push_back(&root);
+        while (!open.empty())
         {
-            auto const& table = tables[idx];
-            if (!numberOfForeignKeys[idx]) // NOLINT(bugprone-unchecked-optional-access)
-                continue;
-            if (numberOfForeignKeys[idx].value() == 0) //  NOLINT(bugprone-unchecked-optional-access)
+            auto const& table = *open.back();
+            if (started.insert(&table).second)
             {
-                printTable(idx, table);
-            }
-            else
-            {
-                // check all other tables and see if we have some with 0 foreign keys
-                // if we do NOT have them, we need to print this table anyway since
-                // there is some circular dependency that we cannot resolve
-                bool found = false;
-                for (auto const otherIdx: std::views::iota(static_cast<size_t>(0), tables.size()))
+                for (auto const& foreignKey: table.foreignKeys)
                 {
-                    if (numberOfForeignKeys[otherIdx] == 0)
-                        found = true;
+                    auto const parent = tablesByName.find(foreignKey.primaryKey.table.table);
+                    if (parent != tablesByName.end() && !started.contains(parent->second) && IsSingleColumn(foreignKey)
+                        && !_plainForeignKeys.contains({ table.name, foreignKey.foreignKey.columns.front() }))
+                        open.push_back(parent->second);
                 }
-                // we need to print this table so that we do not print it again
-                if (!found)
-                    printTable(idx, table);
+                continue;
             }
+            open.pop_back();
+            if (_definitions.contains(table.name))
+                continue;
+            auto const planned = relationPlan.find(table.name);
+            PrintTable(table, planned != relationPlan.end() ? planned->second : std::vector<PlannedRelation> {});
         }
     }
+}
+
+std::string CxxModelPrinter::ReferencedMemberName(std::string const& table, std::string const& column) const
+{
+    // The name may differ from what its column's name yields: by an override, for a keyword, or to be unique.
+    if (auto const definition = _definitions.find(table); definition != _definitions.end())
+    {
+        auto const& members = definition->second.members;
+        if (auto const member = std::ranges::find(members, column, &std::pair<std::string, std::string>::second);
+            member != members.end())
+            return member->first;
+    }
+    return MapColumnNameOverride({ .catalog = {}, .schema = {}, .table = table }, column)
+        .value_or(SanitizeName(FormatName(column, _config.formatType)));
 }
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
@@ -965,15 +1050,19 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
     }
 
     // corresponds to the column name in the sql table
+    auto const needsRealName = [&](std::string_view name) {
+        auto const formatted = FormatName(name, _config.formatType);
+        return _config.makeAliases || SanitizeName(formatted) != formatted || SanitizeName(std::string { name }) != name;
+    };
     auto aliasName = [&](std::string_view name) {
-        if (_config.makeAliases)
-            return std::format(", Light::SqlRealName {{ \"{}\" }}", name);
+        if (needsRealName(name))
+            return std::format(", Light::SqlRealName {{ {} }}", StringLiteral(name));
         return std::string {};
     };
 
     auto aliasNameOrNullopt = [&](std::string_view name) {
-        if (_config.makeAliases)
-            return std::format(", Light::SqlRealName {{ \"{}\" }}", name);
+        if (needsRealName(name))
+            return std::format(", Light::SqlRealName {{ {} }}", StringLiteral(name));
         return std::string { ", std::nullopt" };
     };
 
@@ -999,22 +1088,6 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
         return ""sv;
     };
 
-    auto aliasTableName = [&](std::string_view name) {
-        if (_config.makeAliases)
-        {
-            return FormatTableName(name);
-        }
-        return std::string { name };
-    };
-
-    auto aliasRealTableName = [&](std::string_view name) {
-        if (_config.makeAliases)
-        {
-            return std::format("    static constexpr std::string_view TableName = \"{}\";\n\n", name);
-        }
-        return std::string {};
-    };
-
     auto const selfReferencing = [&](auto const& column) {
         if (column.isForeignKey)
         {
@@ -1024,30 +1097,12 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
         return false;
     };
 
-    // A self-referencing foreign key can be modelled as a `BelongsTo` only when the primary key it
-    // points at is declared *before* it: the member pointer names a member of the very struct being
-    // defined, which the compiler only accepts for members already seen. When the column order does
-    // not allow it, the column falls back to a plain field (see the fallback at the end of the loop).
-    auto const columnPosition = [&](std::string_view columnName) {
-        return std::ranges::find(table.columns, columnName, &SqlSchema::Column::name) - table.columns.begin();
-    };
-    auto const selfReferenceIsDeclarable = [&](auto const& column) {
-        auto const& foreignKey = GetForeignKey(column, table.foreignKeys);
-        if (foreignKey.primaryKey.columns.size() != 1)
-            return false;
-        // `BelongsTo` static_asserts that the member it points at is a primary key, so a self-reference
-        // into a merely UNIQUE column cannot be modelled as one.
-        auto const referenced =
-            std::ranges::find(table.columns, foreignKey.primaryKey.columns.at(0), &SqlSchema::Column::name);
-        if (referenced == table.columns.end() || !referenced->isPrimaryKey)
-            return false;
-        return referenced - table.columns.begin() < columnPosition(column.name);
-    };
-
-    definition.structName = aliasTableName(table.name);
+    definition.structName = AliasTableName(table.name);
     definition.text << std::format("struct {} final\n", definition.structName);
     definition.text << std::format("{{\n");
-    definition.text << aliasRealTableName(table.name);
+    if (_config.makeAliases || definition.structName != table.name)
+        definition.text << std::format("    static constexpr std::string_view TableName = {};\n\n",
+                                       StringLiteral(table.name));
 
     UniqueNameBuilder uniqueMemberNameBuilder;
 
@@ -1067,13 +1122,14 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
 
         ++_numberOfColumnsListed;
 
-        if (column.isForeignKey && !column.isPrimaryKey && (!selfReferencing(column) || selfReferenceIsDeclarable(column)))
+        if (column.isForeignKey && !column.isPrimaryKey)
         {
             auto const& foreignKey = GetForeignKey(column, table.foreignKeys);
-            if (foreignKey.primaryKey.columns.size() == 1)
+            if (foreignKey.primaryKey.columns.size() == 1 && AllowsBelongsTo(table, foreignKey)
+                && !_plainForeignKeys.contains({ table.name, column.name }))
             {
                 auto foreignTableName =
-                    aliasTableName(foreignKey.primaryKey.table.table); // NOLINT(bugprone-unchecked-optional-access)
+                    AliasTableName(foreignKey.primaryKey.table.table); // NOLINT(bugprone-unchecked-optional-access)
                 auto const relationName =
                     MapColumnNameOverride(tableName, column.name) // NOLINT(bugprone-unchecked-optional-access)
                         .or_else([&] {
@@ -1082,18 +1138,8 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
                         })
                         .value();
                 auto const emittedName = uniqueMemberNameBuilder.DeclareName(relationName);
-                // For a self-reference the referenced primary key member was already emitted into this very
-                // struct, and sanitization or de-duplication may have changed its identifier - reuse the name
-                // it actually got instead of re-deriving it from the column name.
-                auto const referencedMemberName = [&] {
-                    auto const& referencedColumn = foreignKey.primaryKey.columns.at(0);
-                    if (selfReferencing(column))
-                        if (auto const member = std::ranges::find(
-                                definition.members, referencedColumn, &std::pair<std::string, std::string>::second);
-                            member != definition.members.end())
-                            return member->first;
-                    return FormatName(referencedColumn, _config.formatType);
-                }();
+                auto const referencedMemberName =
+                    ReferencedMemberName(foreignKey.primaryKey.table.table, foreignKey.primaryKey.columns.at(0));
                 definition.text << std::format(
                     "    Light::BelongsTo<&{}{}{}> {}{};\n",
                     std::format("{}::{}", foreignTableName, referencedMemberName),
@@ -1115,7 +1161,10 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
                 ++_numberOfForeignKeysListed;
                 continue;
             }
-            _warningOnUnsupportedMultiKeyForeignKey[foreignKey.foreignKey.table] = foreignKey;
+            if (IsSingleColumn(foreignKey))
+                _warningOnPlainForeignKey.push_back(foreignKey);
+            else
+                _warningOnUnsupportedMultiKeyForeignKey[foreignKey.foreignKey.table] = foreignKey;
         }
 
         if (column.isPrimaryKey)
@@ -1198,9 +1247,10 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
         // report its SQL name, so mirror that to keep both enumeration paths interchangeable.
         definition.members.emplace_back(memberName, memberName);
 
-        auto const ownerSelector = relation.ownerSelectorRequired
-                                       ? std::format(", Light::SqlRealName {{ \"{}\" }}", relation.ownerForeignKeyColumn)
-                                       : std::string {};
+        auto const ownerSelector =
+            relation.ownerSelectorRequired
+                ? std::format(", Light::SqlRealName {{ {} }}", StringLiteral(relation.ownerForeignKeyColumn))
+                : std::string {};
 
         switch (relation.kind)
         {
@@ -1234,7 +1284,7 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
                     throughStruct,
                     ownerSelector,
                     relation.referencedSelectorRequired
-                        ? std::format(", Light::SqlRealName {{ \"{}\" }}", relation.referencedForeignKeyColumn)
+                        ? std::format(", Light::SqlRealName {{ {} }}", StringLiteral(relation.referencedForeignKeyColumn))
                         : std::string {},
                     memberName,
                     InitializerUnlessNamedLikeStruct(memberName, definition.structName, OptionalMemberInitializer));
@@ -1268,6 +1318,17 @@ void CxxModelPrinter::PrintReport()
         for (auto const& fk: _warningOnUnsupportedMultiKeyForeignKey)
             std::println("  {} -> {}", fk.second.foreignKey, fk.second.primaryKey);
     }
+
+    if (!_warningOnPlainForeignKey.empty() && !_config.suppressWarnings)
+    {
+        std::println();
+        std::println(
+            "Warning: The following {} foreign keys are plain fields without a relation, because they do not refer to a "
+            "primary key declared before them, or would close a circle of tables that refer to each other.",
+            _warningOnPlainForeignKey.size());
+        for (auto const& foreignKey: _warningOnPlainForeignKey)
+            std::println("  {} -> {}", foreignKey.foreignKey, foreignKey.primaryKey);
+    }
 }
 
 std::string CxxModelPrinter::ToString(std::string_view modelNamespace)
@@ -1275,7 +1336,7 @@ std::string CxxModelPrinter::ToString(std::string_view modelNamespace)
     std::string result;
     for (auto const& [tableName, definition]: _definitions)
     {
-        result += std::format("// file: {}.hpp\n", tableName);
+        result += std::format("// file: {}.hpp\n", AliasTableName(tableName));
         result += HeaderFileForTheTable(modelNamespace, tableName);
     }
     return result;
@@ -1287,7 +1348,7 @@ std::string CxxModelPrinter::TableIncludes() const
     std::string result;
     for (auto const& [tableName, definition]: _definitions)
     {
-        result += std::format("#include \"{}.hpp\"\n", tableName);
+        result += std::format("#include \"{}.hpp\"\n", AliasTableName(tableName));
     }
     return result;
 }

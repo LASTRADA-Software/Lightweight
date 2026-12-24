@@ -29,14 +29,23 @@
 namespace Lightweight
 {
 
-using detail::MakeShortBatchError;
-
 SqlStatement::Data const SqlStatement::Data::NoData {};
 
 static auto MakeUnexpected(SqlErrorInfo info, std::string_view query, std::source_location location)
 {
-    SqlLogger::GetLogger().OnStatementError(info, query, location);
+    detail::ReportToLogger([&](SqlLogger& logger) { logger.OnStatementError(info, query, location); });
     return std::unexpected { std::move(info) };
+}
+
+/// @return @p query, moved into @p storage first when it views @p member, whose text the caller is about to drop.
+static std::string_view DetachedFrom(std::string const& member, std::string_view query, std::string& storage)
+{
+    auto const* const begin = member.data();
+    auto const* const end = begin + member.size();
+    if (query.empty() || std::less<> {}(query.data(), begin) || !std::less<> {}(query.data(), end))
+        return query;
+    storage = std::string { query };
+    return storage;
 }
 
 void SqlStatement::RequireIndicators()
@@ -187,20 +196,6 @@ void SqlStatement::RequireExecuteSucceededOrNoData(SqlResult result, std::source
     // statement executed, it simply changed nothing. Treat it as success, matching Execute().
     if (result != SqlResult::NoData && result != SqlResult::Success && result != SqlResult::SuccessWithInfo)
         throw SqlException(LastError(), sourceLocation);
-}
-
-void SqlStatement::RequireSuccessfulBatchExecute(SqlResult result,
-                                                 std::size_t processedCount,
-                                                 std::size_t expectedCount,
-                                                 std::source_location sourceLocation) const
-{
-    RequireExecuteSucceededOrNoData(result, sourceLocation);
-
-    // Guard against a driver that silently honours fewer parameter sets than requested. The caller
-    // initialises processedCount to expectedCount, so a driver that ignores SQL_ATTR_PARAMS_PROCESSED_PTR
-    // never trips this; only one that reports a short count does.
-    if (Succeeded(result) && processedCount != expectedCount)
-        throw SqlException(MakeShortBatchError(processedCount, expectedCount), sourceLocation);
 }
 
 void SqlStatement::PlanPostExecuteCallback(std::function<void()>&& cb)
@@ -379,6 +374,7 @@ SqlStatement::SqlStatement(SqlStatement&& other) noexcept:
     m_handle { std::move(other.m_handle) },
     m_sessionId { other.m_sessionId },
     m_preparedQuery { std::move(other.m_preparedQuery) },
+    m_numColumns { std::exchange(other.m_numColumns, std::nullopt) },
     m_projectedFieldNames { std::move(other.m_projectedFieldNames) },
     m_projectionHasWildcard { other.m_projectionHasWildcard },
     m_executeAttempts { other.m_executeAttempts },
@@ -412,6 +408,7 @@ SqlStatement& SqlStatement::operator=(SqlStatement&& other) noexcept
     m_projectedFieldNames = std::move(other.m_projectedFieldNames);
     m_projectionHasWildcard = other.m_projectionHasWildcard;
     m_executeAttempts = other.m_executeAttempts;
+    m_numColumns = std::exchange(other.m_numColumns, std::nullopt);
     m_parameterRoundBound = other.m_parameterRoundBound;
     m_preparedStatementCaching = other.m_preparedStatementCaching;
 
@@ -446,7 +443,7 @@ SqlStatement::SqlStatement(std::nullopt_t /*nullopt*/):
 
 SqlStatement::~SqlStatement() noexcept
 {
-    SqlLogger::GetLogger().OnFetchEnd();
+    detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchEnd(); });
     ReleaseHandle();
 }
 
@@ -720,8 +717,10 @@ bool SqlStatement::AcquirePreparedHandle(SqlPreparedStatementCache& cache, std::
 
 SqlStatement SqlStatement::Prepare(std::string_view query) &&
 {
+    auto detachedQuery = std::string {};
+    auto const queryText = DetachedFrom(m_preparedQuery, query, detachedQuery);
     auto resultStatement = SqlStatement { std::move(*this) };
-    resultStatement.Prepare(query);
+    resultStatement.Prepare(queryText);
     return resultStatement;
 }
 
@@ -732,7 +731,11 @@ void SqlStatement::Prepare(std::string_view query) &
     SqlLogger::GetLogger().OnPrepare(query);
     LIGHTWEIGHT_STATS_SCOPE(::Lightweight::SqlStatisticsOperation::Prepare);
 
-    // A handle that ended with an earlier session of the connection is replaced by a fresh one.
+    // A handle that ended with an earlier session of the connection is replaced by a fresh one, and the text it was
+    // prepared for is dropped, which `query` may view (e.g. stmt.Prepare(stmt.PreparedQuery())).
+    auto detachedQuery = std::string {};
+    if (!HasLiveHandle())
+        query = DetachedFrom(m_preparedQuery, query, detachedQuery);
     ForgetHandleOfEndedSession();
     EnsureStatementHandle();
 
@@ -961,12 +964,21 @@ std::string SqlStatement::DescribeProjectedFieldNames() const
     return description;
 }
 
-SqlResultCursor SqlStatement::ExecuteDirect(std::string_view const& query, std::source_location location)
+std::string_view SqlStatement::DetachedFromPreparedQuery(std::string_view query, std::string& storage) const
+{
+    return DetachedFrom(m_preparedQuery, query, storage);
+}
+
+SqlResultCursor SqlStatement::ExecuteDirect(std::string_view const& queryText, std::source_location location)
 {
     ZoneScopedN("SqlStatement::ExecuteDirect");
-    ZoneTextObject(query);
-    if (query.empty())
+    ZoneTextObject(queryText);
+    if (queryText.empty())
         return SqlResultCursor { *this };
+
+    // The text may be that of the prepared query itself, which is dropped below.
+    auto detachedQuery = std::string {};
+    auto const query = DetachedFromPreparedQuery(queryText, detachedQuery);
 
     auto const leavesPreparedQuery = !m_preparedQuery.empty();
     ReleasePreparedHandleForDirectExecution();
@@ -1262,8 +1274,8 @@ void SqlStatement::KeepVariantReadsPerRow() noexcept
 
 void SqlStatement::RecordPrefetchColumn(SqlColumnIndex column,
                                         PrefetchTarget target,
-                                        std::function<void()> scatter,
-                                        std::function<void()> deferredBind)
+                                        PrefetchColumnStep scatter,
+                                        PrefetchColumnStep deferredBind)
 {
     // Slots are indexed by (column - 1); re-binding a column overwrites its slot instead of appending.
     // The two vectors are resized independently: once prefetch is armed Active the deferred-bind vector
@@ -1458,12 +1470,10 @@ std::expected<bool, SqlErrorInfo> SqlStatement::FetchRowPrefetched() noexcept
         {
             return MakeUnexpected(ErrorOfCurrentException(*this), m_preparedQuery, std::source_location::current());
         }
-        SqlLogger::GetLogger().OnFetchBlock(m_data->prefetchBlockRows);
-        // The whole block is accounted for here, once per round-trip — the per-row hand-outs below must
-        // not count again, or rowsFetched would come out at twice the real row count. A zero-row block is
-        // the end-of-result-set probe, which materialized nothing and so is not a block fetch either.
-        if (m_data->prefetchBlockRows != 0)
-            LIGHTWEIGHT_STATS_ROWS(m_data->prefetchBlockRows, true);
+        detail::ReportToLogger([this](SqlLogger& logger) { logger.OnFetchBlock(m_data->prefetchBlockRows); });
+        // RowArrayCursor::FetchArray() already counted the rows of the block, once per round-trip — the
+        // per-row hand-outs below must not count again, or rowsFetched would come out at twice the real row
+        // count.
         if (m_data->prefetchBlockRows == 0)
         {
             // End of result set. Drop the array binding now and switch to Disabled so a stray fetch after
@@ -1476,7 +1486,7 @@ std::expected<bool, SqlErrorInfo> SqlStatement::FetchRowPrefetched() noexcept
             m_data->prefetchMode = Data::PrefetchMode::Disabled;
             m_data->prefetchDeferredBindsIssued = false;
             Driver::CloseCursor(m_handle);
-            SqlLogger::GetLogger().OnFetchEnd();
+            detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchEnd(); });
             return false;
         }
         m_data->prefetchRowInBlock = 0;
@@ -1491,13 +1501,13 @@ std::expected<bool, SqlErrorInfo> SqlStatement::FetchRowPrefetched() noexcept
     {
         for (auto const& scatter: m_data->prefetchScatters)
             if (scatter)
-                scatter();
+                scatter(*this);
     }
     catch (...)
     {
         return MakeUnexpected(ErrorOfCurrentException(*this), m_preparedQuery, std::source_location::current());
     }
-    SqlLogger::GetLogger().OnFetchRow();
+    detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchRow(); });
     // No LIGHTWEIGHT_STATS_ROWS here: this row was already counted as part of its block above.
     return true;
 }
@@ -1516,7 +1526,7 @@ std::expected<void, SqlErrorInfo> SqlStatement::IssueDeferredBinds(std::source_l
     {
         for (auto const& deferredBind: m_data->prefetchDeferredBinds)
             if (deferredBind)
-                deferredBind();
+                deferredBind(*this);
         return {};
     }
     catch (...)
@@ -1594,7 +1604,7 @@ std::expected<bool, SqlErrorInfo> SqlStatement::TryFetchRow(std::source_location
         case SqlResult::NoData:
             // Closing the cursor keeps the column bindings, so their callbacks stay for the next execution.
             Driver::CloseCursor(m_handle);
-            SqlLogger::GetLogger().OnFetchEnd();
+            detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchEnd(); });
             return false;
         default:
             if (!Succeeded(sqlResult))
@@ -1602,10 +1612,38 @@ std::expected<bool, SqlErrorInfo> SqlStatement::TryFetchRow(std::source_location
 
             if (auto processed = RunPostProcessCallbacks(location); !processed)
                 return std::unexpected(std::move(processed.error()));
-            SqlLogger::GetLogger().OnFetchRow();
+            detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchRow(); });
             LIGHTWEIGHT_STATS_ROWS(1, false);
             return true;
     }
+}
+
+bool SqlStatement::FetchRowOfResult(std::source_location location)
+{
+    RequireCurrentSession();
+    auto const result = Driver::Fetch(m_handle);
+    if (result == SqlResult::NoData)
+    {
+        detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchEnd(); });
+        return false;
+    }
+    RequireSuccess(result, location);
+    detail::ReportToLogger([](SqlLogger& logger) { logger.OnFetchRow(); });
+    LIGHTWEIGHT_STATS_ROWS(1, false);
+    return true;
+}
+
+bool SqlStatement::NextResult(std::source_location location)
+{
+    RequireCurrentSession();
+    m_data->ForgetResultColumnDescriptions(); // the next result set's columns may differ
+    m_numColumns.reset();
+    auto const result = Driver::MoreResults(m_handle);
+    if (result == SqlResult::NoData)
+        return false;
+    RequireSuccess(result, location);
+    RequireIndicators();
+    return true;
 }
 
 void SqlStatement::ConsumePendingResults(std::source_location location)

@@ -237,6 +237,8 @@ LIGHTWEIGHT_API void ApplyDatabaseConstraints(SqlConnectionString const& connect
 /// @param progress Progress manager for reporting errors and status updates.
 /// @param refusedDefault What to do with a column default the target dialect does not accept from an
 ///                       archive: fail that table (the default), or create the column without it.
+/// @param otherForeignKeys Receives, if given, the foreign keys that tables outside @p tableMap have on the tables of it.
+///                         They are dropped with those; see ReapplyForeignKeys(). None on SQLite, which keeps them.
 /// @return Set of table names that were successfully created. Tables that fail to create
 ///         (e.g., due to type incompatibilities, or a refused default) are excluded from the returned
 ///         set, allowing the caller to skip data restoration for those tables.
@@ -245,6 +247,29 @@ LIGHTWEIGHT_API std::set<std::string> RecreateDatabaseSchema(
     std::string const& schema,
     std::map<std::string, TableInfo> const& tableMap,
     ProgressManager& progress,
-    RefusedColumnDefault refusedDefault = RefusedColumnDefault::FailTable);
+    RefusedColumnDefault refusedDefault = RefusedColumnDefault::FailTable,
+    std::vector<SqlSchema::ForeignKeyConstraint>* otherForeignKeys = nullptr);
+
+/// Adds foreign keys again that were dropped with the tables they refer to, under their names and with their actions.
+/// A key that is there is left alone; for one that cannot be added, an error names it.
+///
+/// @param connectionString The connection string to use.
+/// @param foreignKeys The foreign keys.
+/// @param progress Progress manager for reporting errors.
+LIGHTWEIGHT_API void ReapplyForeignKeys(SqlConnectionString const& connectionString,
+                                        std::vector<SqlSchema::ForeignKeyConstraint> const& foreignKeys,
+                                        ProgressManager& progress);
+
+/// Finishes the columns that count themselves up after their rows were loaded, so that the next value is a new one (see
+/// SqlQueryFormatter::FinishLoadingIdentityColumn()).
+///
+/// @param connectionString The connection string to use.
+/// @param schema The schema name.
+/// @param tableMap Map of table names to their metadata.
+/// @param progress Progress manager for reporting errors.
+LIGHTWEIGHT_API void FinishLoadingIdentityColumns(SqlConnectionString const& connectionString,
+                                                  std::string const& schema,
+                                                  std::map<std::string, TableInfo> const& tableMap,
+                                                  ProgressManager& progress);
 
 } // namespace Lightweight::SqlBackup::detail

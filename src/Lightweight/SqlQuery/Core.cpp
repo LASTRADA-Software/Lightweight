@@ -45,6 +45,15 @@ std::string Lightweight::detail::ComposedQuery::ToSql() const
                                           offset,
                                           limit);
         case SelectType::Count:
+            // COUNT(*) is one row, which DISTINCT does not change: the distinct rows are counted over a sub-select.
+            // Grouped, it is one row per group, and DISTINCT applies to those.
+            if (distinct && groupBy.empty())
+                return formatter->SelectCountDistinct(fields.empty() ? std::string_view { "*" }
+                                                                     : std::string_view { fields },
+                                                      searchCondition.tableName,
+                                                      searchCondition.tableAlias,
+                                                      tableJoins,
+                                                      searchCondition.condition);
             return formatter->SelectCount(distinct,
                                           searchCondition.tableName,
                                           searchCondition.tableAlias,

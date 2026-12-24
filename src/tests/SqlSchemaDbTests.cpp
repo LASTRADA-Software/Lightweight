@@ -508,9 +508,9 @@ TEST_CASE("MakeColumnTypeFromMssqlSysType maps identifier and temporal types", "
     CHECK(Map("date", 3) == SqlColumnTypeDefinition { Date {} });
     CHECK(Map("time", 5) == SqlColumnTypeDefinition { Time {} });
     CHECK(Map("datetime", 8) == SqlColumnTypeDefinition { DateTime {} });
-    CHECK(Map("datetime2", 8) == SqlColumnTypeDefinition { DateTime {} });
+    CHECK(std::holds_alternative<Timestamp>(Map("datetime2", 8)));
     CHECK(Map("smalldatetime", 4) == SqlColumnTypeDefinition { DateTime {} });
-    CHECK(Map("datetimeoffset", 10) == SqlColumnTypeDefinition { DateTime {} });
+    CHECK(std::get<Timestamp>(Map("datetimeoffset", 10)).withTimeZone);
     // timestamp/rowversion are 8-byte binary stamps.
     CHECK(Map("timestamp", 8) == SqlColumnTypeDefinition { VarBinary { .size = 8 } });
     CHECK(Map("rowversion", 8) == SqlColumnTypeDefinition { VarBinary { .size = 8 } });

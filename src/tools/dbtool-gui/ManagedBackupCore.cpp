@@ -2,10 +2,16 @@
 
 #include "ManagedBackupCore.hpp"
 
+#include <Lightweight/AsciiCase.hpp>
+#include <Lightweight/SqlBackup.hpp>
 #include <Lightweight/SqlConnectInfo.hpp>
+#include <Lightweight/SqlConnection.hpp>
+#include <Lightweight/SqlQueryFormatter.hpp>
 
 #include <format>
 #include <fstream>
+#include <optional>
+#include <ranges>
 #include <system_error>
 #include <unordered_set>
 
@@ -85,7 +91,8 @@ std::vector<ArchivePlanEntry> PlanArchiveNames(std::vector<std::string> const& p
     for (auto const& name: profileNames)
     {
         auto fileName = SanitizeArchiveName(name) + ".zip";
-        auto const collision = !seen.insert(fileName).second;
+        // File systems on Windows and macOS take names that differ only in case for the same file.
+        auto const collision = !seen.insert(Lightweight::detail::ToAsciiLower(fileName)).second;
         plan.push_back(ArchivePlanEntry { .profileName = name, .fileName = std::move(fileName), .collision = collision });
     }
     return plan;
@@ -176,6 +183,18 @@ std::expected<std::string, std::string> ResolveConnectionString(Lightweight::Con
     // connection string with no resolved password is returned unmodified by
     // ToConnectInfo, preserving the "used as-is" contract).
     return std::format("{}", profile.ToConnectInfo(password->value));
+}
+
+std::string RestoreSchemaFor(std::filesystem::path const& archiveFile,
+                             std::string const& connectionString,
+                             std::string const& schema)
+{
+    if (schema.empty())
+        return schema;
+    auto probe = Lightweight::SqlConnection { std::nullopt };
+    bool const caseInsensitive = probe.Connect(Lightweight::SqlConnectionString { connectionString })
+                                 && probe.QueryFormatter().IdentifiersAreCaseInsensitive();
+    return Lightweight::SqlBackup::DefaultRestoreSchema(archiveFile, schema, caseInsensitive);
 }
 
 } // namespace DbtoolGui::ManagedBackup

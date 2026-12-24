@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "AsciiCase.hpp"
 #include "Utils.hpp"
 
 namespace Lightweight
@@ -40,14 +41,12 @@ std::string FormatName(std::string_view name, FormatType formatType)
         }
         if (makeUpper)
         {
-            // Cast to unsigned char before std::toupper/tolower — passing a signed `char`
-            // with the high bit set is undefined behaviour per the standard.
-            result += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            result += detail::ToAsciiUpper(c);
             makeUpper = false;
         }
         else
         {
-            result += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            result += detail::ToAsciiLower(c);
         }
     }
 

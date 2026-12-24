@@ -51,7 +51,9 @@ namespace
                                              LoadedPlugin const& incoming,
                                              PluginIngestOptions const& options)
     {
-        if (seen.insert(incoming.handle.get()).second)
+        // A `PluginLoader` is a new object for every file, so its address says nothing about the library.
+        auto const* const identity = incoming.nativeHandle != nullptr ? incoming.nativeHandle : incoming.handle.get();
+        if (seen.insert(identity).second)
             return false;
 
         auto const msg = std::format("Failed to load plugin {}: duplicate handle", incoming.path.string());
@@ -159,6 +161,7 @@ PluginLoaderFn DefaultPluginLoader()
         return LoadedPlugin {
             .path = path,
             .handle = std::static_pointer_cast<void>(loader),
+            .nativeHandle = loader->GetNativeHandle(),
             .pluginManager = acquire(),
             .tryGetSymbol = [loader](std::string const& name) { return loader->TryGetSymbol(name); },
         };

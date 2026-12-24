@@ -376,6 +376,11 @@ SqlResult SetIsolation(Connection& connection, SqlIsolationMode mode) noexcept
     return SqlResult::Error;
 }
 
+std::optional<SqlIsolationMode> Isolation(Connection const& /*connection*/) noexcept
+{
+    return std::nullopt;
+}
+
 bool RollbackOpenTransaction(Connection& connection) noexcept
 {
     if (!connection.state || !connection.state->database)

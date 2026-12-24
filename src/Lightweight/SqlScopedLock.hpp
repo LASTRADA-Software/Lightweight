@@ -24,6 +24,10 @@ namespace Lightweight
 /// - PostgreSQL: `pg_advisory_lock` / `pg_advisory_unlock`
 /// - SQLite:     `_lightweight_locks` table guarded by a unique constraint
 ///
+/// On SQL Server and PostgreSQL the lock belongs to the session, so it is gone when the holding process
+/// dies. On SQLite it is a row, which then stays until it is deleted from `_lightweight_locks`, e.g. by
+/// `dbtool hard-reset`.
+///
 /// `SqlScopedLock` itself contains zero per-DBMS branching — adding a new
 /// dialect only requires implementing a `SqlAdvisoryLockHandler` and wiring
 /// it to the new formatter's `AdvisoryLockOps()`.
@@ -44,7 +48,8 @@ class SqlScopedLock
     ///
     /// @param connection Database connection to use for locking.
     /// @param lockName Name of the lock (cooperative; any string).
-    /// @param timeout Maximum time to wait for lock acquisition.
+    /// @param timeout Maximum time to wait for lock acquisition; zero means not to wait. The session's own
+    ///                lock timeout is the same afterwards as before.
     /// @throws std::runtime_error if the lock cannot be acquired (timeout, deadlock,
     ///         or driver error). The thrown exception's `what()` contains a
     ///         human-readable explanation. For programmatic access to the failure
