@@ -147,7 +147,7 @@ Static Public Attributes</h2></td></tr>
 <p>This is the dynamic counterpart to <a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>. Where <code><a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>&lt;Precision, Scale&gt;</code> fixes both at compile time, a value fetched into a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html">SqlVariant</a> learns its precision and scale from the result-set metadata, so they have to travel with the value.</p>
 <p>The number is held exactly, as the unscaled integer <code>value * 10^scale</code>, and never passes through a binary floating-point type. That is the point of the type: <code>DECIMAL(19, 4)</code> — what MS SQL Server's <code>money</code> maps to — carries more significant digits than a <code>double</code> can represent, so reading such a column as <code>double</code> loses cents on large amounts. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00276">276</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00277">277</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="a0a161e5e98d4a854826bd19343f04d3f" name="a0a161e5e98d4a854826bd19343f04d3f"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a0a161e5e98d4a854826bd19343f04d3f">&#9670;&#160;</a></span>operator==()</h2>
@@ -174,9 +174,9 @@ Static Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Compares two values by mathematical magnitude, so the same number at different scales compares equal (<code>1.50</code> at scale 2 equals <code>1.5</code> at scale 1). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00289">289</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00290">290</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00285">scale</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00279">unscaledValue</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00286">scale</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00280">unscaledValue</a>.</p>
 
 </div>
 </div>
@@ -206,7 +206,7 @@ Static Public Attributes</h2></td></tr>
 
 <p>Inequality, derived from <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a0a161e5e98d4a854826bd19343f04d3f">operator==</a>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00308">308</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00309">309</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -235,9 +235,9 @@ Static Public Attributes</h2></td></tr>
 <p>Converts to a floating-point approximation.</p>
 <dl class="section note"><dt>Note</dt><dd>Lossy for values needing more significant digits than a <code>double</code> carries; read <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a382ccb6256488ea32a9346b418d0fdea">unscaledValue</a> together with <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a3cb6255578d6d5fe15ac528409497d7e">scale</a> when exactness matters. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00317">317</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00318">318</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00285">scale</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00279">unscaledValue</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00286">scale</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00280">unscaledValue</a>.</p>
 
 </div>
 </div>
@@ -272,11 +272,11 @@ Static Public Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The number of characters written. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00338">338</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00339">339</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00285">scale</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00279">unscaledValue</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00286">scale</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00280">unscaledValue</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00377">ToString()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00378">ToString()</a>.</p>
 
 </div>
 </div>
@@ -305,11 +305,11 @@ Static Public Attributes</h2></td></tr>
 
 <p>Renders the exact decimal representation, including the trailing zeros implied by <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a3cb6255578d6d5fe15ac528409497d7e">scale</a>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00377">377</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00378">378</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00338">FormatTo()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00339">FormatTo()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00749">Lightweight::SqlDataBinder&lt; SqlDynamicNumeric &gt;::Inspect()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00814">Lightweight::SqlDataBinder&lt; SqlDynamicNumeric &gt;::Inspect()</a>.</p>
 
 </div>
 </div>
@@ -368,9 +368,9 @@ Static Public Attributes</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00389">389</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00390">390</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00282">precision</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00285">scale</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00279">unscaledValue</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00283">precision</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00286">scale</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00280">unscaledValue</a>.</p>
 
 </div>
 </div>
@@ -389,9 +389,9 @@ Static Public Attributes</h2></td></tr>
 
 <p>The value, scaled by <code>10^scale</code>. <code>12.34</code> at scale 2 is stored as <code>1234</code>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00279">279</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00280">280</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00224">Lightweight::SqlVariant::ExactNumeric()</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00338">FormatTo()</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00389">FromString()</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00289">operator==()</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00317">ToDouble()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d5/de3/SqlVariant_8hpp_source.html#l00224">Lightweight::SqlVariant::ExactNumeric()</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00339">FormatTo()</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00390">FromString()</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00290">operator==()</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00318">ToDouble()</a>.</p>
 
 </div>
 </div>
@@ -409,9 +409,9 @@ Static Public Attributes</h2></td></tr>
 
 <p>Total number of decimal digits the source column holds. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00282">282</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00283">283</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00389">FromString()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00390">FromString()</a>.</p>
 
 </div>
 </div>
@@ -429,9 +429,9 @@ Static Public Attributes</h2></td></tr>
 
 <p>Number of digits after the decimal point. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00285">285</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00286">286</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00338">FormatTo()</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00389">FromString()</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00289">operator==()</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00317">ToDouble()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00339">FormatTo()</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00390">FromString()</a>, <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00290">operator==()</a>, and <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00318">ToDouble()</a>.</p>
 
 </div>
 </div>
@@ -456,9 +456,9 @@ Static Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>The longest literal <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a62263da5080cc1b16132265655259bff">FormatTo()</a> writes: a sign, a decimal point, and <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a3cb6255578d6d5fe15ac528409497d7e">scale</a> + 1 digits for the largest scale (or the 20 digits of the largest magnitude, which is fewer). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00332">332</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00333">333</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00416">Lightweight::SqlDataBinder&lt; SqlDynamicNumeric &gt;::InputParameter()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00417">Lightweight::SqlDataBinder&lt; SqlDynamicNumeric &gt;::InputParameter()</a>.</p>
 
 </div>
 </div>

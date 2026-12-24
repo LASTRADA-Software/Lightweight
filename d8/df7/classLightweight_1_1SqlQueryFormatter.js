@@ -71,7 +71,7 @@ var classLightweight_1_1SqlQueryFormatter =
     [ "RestoreSessionStatements", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#ac0b3e3b4f7c24cbe843ad9132990a2fd", null ],
     [ "SqliteSettingsStatements", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a8aad2dcdc6cd722dd563c42799acba49", null ],
     [ "OpenCursorsBlockWriters", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a5b1a5516cda7fafdcf3c14a994cbc1ba", null ],
-    [ "LostTransactionQuery", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#aa1f538b0196d1238deccf0a6d36f2e4a", null ],
+    [ "LostTransactionQuery", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a8e2d7a05138e35c2425620857af22ca8", null ],
     [ "ResyncEndedTransactionStatement", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a447a6a179a2543ff9ce16808ef0fb63e", null ],
     [ "AdvisoryLockOps", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a2f3e6e88b1fb6af51bf4d0d65c5a52e6", null ],
     [ "RetryOps", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#acae3c697bec8a0d4d6e356b8cb7c2c4b", null ],

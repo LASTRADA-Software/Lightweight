@@ -117,6 +117,8 @@ Static Public Member Functions</h2></td></tr>
 <tr class="separator:a2f938a482d86d066736ef6a372850dbd"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a66c59a60e0241b522653279793aa6f47" id="r_a66c59a60e0241b522653279793aa6f47"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE Literal&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#a66c59a60e0241b522653279793aa6f47">ReadLiteral</a> (<a class="el" href="../../d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement.html">Driver::Odbc::Statement</a> &amp;stmt, SqlColumnIndex column, SqlIndicator *indicator, std::span&lt; char &gt; buffer) noexcept</td></tr>
 <tr class="separator:a66c59a60e0241b522653279793aa6f47"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3f8dbebaf60e7f9e8f718bca3772788e" id="r_a3f8dbebaf60e7f9e8f718bca3772788e"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE Literal&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#a3f8dbebaf60e7f9e8f718bca3772788e">InterpretLiteral</a> (SQLRETURN returnCode, SqlIndicator length, std::span&lt; char &gt; buffer) noexcept</td></tr>
+<tr class="separator:a3f8dbebaf60e7f9e8f718bca3772788e"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a6d8e5f437a42928dad48423df8efea90" id="r_a6d8e5f437a42928dad48423df8efea90"><td class="memTemplParams" colspan="2">template&lt;typename Statement &gt; </td></tr>
 <tr class="memitem:a6d8e5f437a42928dad48423df8efea90"><td class="memTemplItemLeft" align="right" valign="top">static DeclaredDigits&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#a6d8e5f437a42928dad48423df8efea90">ColumnDigits</a> (Statement const &amp;, SqlColumnIndex) noexcept=delete</td></tr>
 <tr class="separator:a6d8e5f437a42928dad48423df8efea90"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -130,6 +132,10 @@ Static Public Member Functions</h2></td></tr>
 <tr class="separator:ab160420af9655d14e4cecae1b700bdeb"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ae8d36529eec20207ed17ba95e05b06ad" id="r_ae8d36529eec20207ed17ba95e05b06ad"><td class="memItemLeft" align="right" valign="top">static LIGHTWEIGHT_FORCE_INLINE SqlResult&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#ae8d36529eec20207ed17ba95e05b06ad">GetColumn</a> (<a class="el" href="../../d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement.html">Driver::Odbc::Statement</a> &amp;stmt, SqlColumnIndex column, <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> *result, SqlIndicator *indicator, <a class="el" href="../../d9/dbb/classLightweight_1_1SqlDataBinderCallback.html">SqlDataBinderCallback</a> const &amp;cb)</td></tr>
 <tr class="separator:ae8d36529eec20207ed17ba95e05b06ad"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a603950d3b5700e95f66154eb219a8b1c" id="r_a603950d3b5700e95f66154eb219a8b1c"><td class="memItemLeft" align="right" valign="top">static SqlResult&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#a603950d3b5700e95f66154eb219a8b1c">OutputColumn</a> (<a class="el" href="../../d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement.html">Driver::Odbc::Statement</a> &amp;stmt, SqlColumnIndex column, <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> *result, SqlIndicator *indicator, <a class="el" href="../../d9/dbb/classLightweight_1_1SqlDataBinderCallback.html">SqlDataBinderCallback</a> &amp;cb) noexcept</td></tr>
+<tr class="separator:a603950d3b5700e95f66154eb219a8b1c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a93c80c7d7c4d448b24b7bd64ad300d18" id="r_a93c80c7d7c4d448b24b7bd64ad300d18"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#a93c80c7d7c4d448b24b7bd64ad300d18">ThrowUnrepresentable</a> (SqlColumnIndex column)</td></tr>
+<tr class="separator:a93c80c7d7c4d448b24b7bd64ad300d18"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a8658f005ac107def5107bcb0c890e08f" id="r_a8658f005ac107def5107bcb0c890e08f"><td class="memItemLeft" align="right" valign="top">static SqlResult&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#a8658f005ac107def5107bcb0c890e08f">InputParameter</a> (<a class="el" href="../../db/db6/structLightweight_1_1Driver_1_1Sqlite3_1_1Statement.html">Driver::Sqlite3::Statement</a> &amp;stmt, SqlColumnIndex column, <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> const &amp;value, <a class="el" href="../../d9/dbb/classLightweight_1_1SqlDataBinderCallback.html">SqlDataBinderCallback</a> &amp;cb) noexcept</td></tr>
 <tr class="separator:a8658f005ac107def5107bcb0c890e08f"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a398ea15a2e84397e8d52e5f8cf28830b" id="r_a398ea15a2e84397e8d52e5f8cf28830b"><td class="memItemLeft" align="right" valign="top">static SqlResult&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#a398ea15a2e84397e8d52e5f8cf28830b">OutputColumn</a> (<a class="el" href="../../db/db6/structLightweight_1_1Driver_1_1Sqlite3_1_1Statement.html">Driver::Sqlite3::Statement</a> &amp;stmt, SqlColumnIndex column, <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> *result, SqlIndicator *indicator, <a class="el" href="../../d9/dbb/classLightweight_1_1SqlDataBinderCallback.html">SqlDataBinderCallback</a> &amp;) noexcept</td></tr>
@@ -150,7 +156,7 @@ Static Public Attributes</h2></td></tr>
 <div class="textblock"><p>Binds <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> as an exact decimal literal.</p>
 <p>Text is deliberately the wire format in both directions. <code>SQL_C_NUMERIC</code> needs the application to publish precision and scale on the descriptor before each call and is honoured inconsistently — the SQL Server driver returns scale-0 values without it and the SQLite driver has no native support at all, which is why <code>SqlDataBinder&lt;<a class="el" href="../../d6/d1b/structLightweight_1_1SqlNumeric.html">SqlNumeric</a>&lt;P, S&gt;&gt;</code> routes both backends around it. Every supported driver converts between a decimal column and its literal exactly, with no binary floating-point step, so this path keeps all digits on all backends. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00409">409</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00410">410</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="a2f938a482d86d066736ef6a372850dbd" name="a2f938a482d86d066736ef6a372850dbd"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a2f938a482d86d066736ef6a372850dbd">&#9670;&#160;</a></span>InputParameter() <span class="overload">[1/2]</span></h2>
@@ -200,9 +206,9 @@ Static Public Attributes</h2></td></tr>
 
 <p>Binds the value as an input parameter, rendered as an exact decimal literal. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00416">416</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00417">417</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00332">Lightweight::SqlDynamicNumeric::MaxLiteralLength</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00333">Lightweight::SqlDynamicNumeric::MaxLiteralLength</a>.</p>
 
 </div>
 </div>
@@ -263,7 +269,60 @@ Static Public Attributes</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00474">474</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00475">475</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a3f8dbebaf60e7f9e8f718bca3772788e" name="a3f8dbebaf60e7f9e8f718bca3772788e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3f8dbebaf60e7f9e8f718bca3772788e">&#9670;&#160;</a></span>InterpretLiteral()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">static LIGHTWEIGHT_FORCE_INLINE Literal Lightweight::SqlDataBinder&lt; <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> &gt;::InterpretLiteral </td>
+          <td>(</td>
+          <td class="paramtype">SQLRETURN&#160;</td>
+          <td class="paramname"><em>returnCode</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">SqlIndicator&#160;</td>
+          <td class="paramname"><em>length</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::span&lt; char &gt;&#160;</td>
+          <td class="paramname"><em>buffer</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Tells what the driver delivered into <code>buffer</code> as a column's decimal text. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">returnCode</td><td>What the read returned. </td></tr>
+    <tr><td class="paramname">length</td><td>The length indicator the driver reported. </td></tr>
+    <tr><td class="paramname">buffer</td><td>The storage the driver wrote to; <code><a class="el" href="../../db/d29/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4_1_1Literal.html#af9dd1ca2ebae50443d4c503cd7bc199e" title="The literal, or empty when the column is NULL, the read failed, or the text was truncated.">Literal::text</a></code> points into it. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The literal. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00496">496</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -354,7 +413,7 @@ template&lt;typename Statement &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The declared digits; 0 for what the driver does not report. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00530">530</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00542">542</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -405,7 +464,7 @@ template&lt;typename Statement &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00553">553</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00565">565</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -456,7 +515,7 @@ template&lt;typename Statement &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00569">569</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00581">581</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -519,7 +578,7 @@ template&lt;typename Statement &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00583">583</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00595">595</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -582,7 +641,116 @@ template&lt;typename Statement &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00612">612</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00624">624</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a603950d3b5700e95f66154eb219a8b1c" name="a603950d3b5700e95f66154eb219a8b1c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a603950d3b5700e95f66154eb219a8b1c">&#9670;&#160;</a></span>OutputColumn() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">static SqlResult Lightweight::SqlDataBinder&lt; <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> &gt;::OutputColumn </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement.html">Driver::Odbc::Statement</a> &amp;&#160;</td>
+          <td class="paramname"><em>stmt</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramname"><em>column</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> *&#160;</td>
+          <td class="paramname"><em>result</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">SqlIndicator *&#160;</td>
+          <td class="paramname"><em>indicator</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d9/dbb/classLightweight_1_1SqlDataBinderCallback.html">SqlDataBinderCallback</a> &amp;&#160;</td>
+          <td class="paramname"><em>cb</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Binds <code>result</code> as the output column <code>column</code>, filled in on every fetch.</p>
+<p>The driver writes the decimal text into a staging buffer, which a post-process callback parses into <code>result</code>. A NULL resets <code>result</code> to zero. A value that cannot be represented exactly fails the fetch as it fails <a class="el" href="../../da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html#ae8d36529eec20207ed17ba95e05b06ad">GetColumn</a>.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">stmt</td><td>The ODBC statement. </td></tr>
+    <tr><td class="paramname">column</td><td>The 1-based column index. </td></tr>
+    <tr><td class="paramname">result</td><td>Receives the value; it must outlive the fetches. </td></tr>
+    <tr><td class="paramname">indicator</td><td>Receives the length, or <code>SQL_NULL_DATA</code>. </td></tr>
+    <tr><td class="paramname">cb</td><td>Holds the staging buffer and runs the conversion after each fetch. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The result of <code>SQLBindCol</code>. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00649">649</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a93c80c7d7c4d448b24b7bd64ad300d18" name="a93c80c7d7c4d448b24b7bd64ad300d18"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a93c80c7d7c4d448b24b7bd64ad300d18">&#9670;&#160;</a></span>ThrowUnrepresentable()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">static void Lightweight::SqlDataBinder&lt; <a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html">SqlDynamicNumeric</a> &gt;::ThrowUnrepresentable </td>
+          <td>(</td>
+          <td class="paramtype">SqlColumnIndex&#160;</td>
+          <td class="paramname"><em>column</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Reports a value of result column <code>column</code> that cannot be represented exactly. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">column</td><td>The 1-based column index. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">SqlException</td><td>Always, with SQLSTATE 22003. </td></tr>
+  </table>
+  </dd>
+</dl>
+
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00685">685</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d9/d02/SqlError_8hpp_source.html#l00031">Lightweight::SqlErrorInfo::nativeErrorCode</a>.</p>
 
@@ -646,12 +814,12 @@ template&lt;typename Statement &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The result of the bind. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00648">648</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00713">713</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>
 <a id="a398ea15a2e84397e8d52e5f8cf28830b" name="a398ea15a2e84397e8d52e5f8cf28830b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a398ea15a2e84397e8d52e5f8cf28830b">&#9670;&#160;</a></span>OutputColumn()</h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a398ea15a2e84397e8d52e5f8cf28830b">&#9670;&#160;</a></span>OutputColumn() <span class="overload">[2/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -712,7 +880,7 @@ template&lt;typename Statement &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The result of the registration. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00665">665</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00730">730</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -780,7 +948,7 @@ template&lt;typename Statement &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><code>Success</code>, or <code>Error</code> (<code>22003</code> when the value does not fit <code><a class="el" href="../../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html" title="A fixed-point decimal whose precision and scale are known only at run time.">SqlDynamicNumeric</a></code> exactly). </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00688">688</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00753">753</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>
@@ -810,9 +978,9 @@ template&lt;typename Statement &gt; </div>
 
 <p>Renders the value for SQL trace logs. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00749">749</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00814">814</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00377">Lightweight::SqlDynamicNumeric::ToString()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00378">Lightweight::SqlDynamicNumeric::ToString()</a>.</p>
 
 </div>
 </div>
@@ -839,7 +1007,7 @@ template&lt;typename Statement &gt; </div>
 
 <p>Widest decimal ODBC admits, so no supported backend can overflow the bind buffer. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00412">412</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html#l00413">413</a> of file <a class="el" href="../../d7/dbe/SqlDynamicNumeric_8hpp_source.html">SqlDynamicNumeric.hpp</a>.</p>
 
 </div>
 </div>

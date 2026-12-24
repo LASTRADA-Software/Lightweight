@@ -327,9 +327,9 @@ virtual <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.h
 <tr class="memitem:a5b1a5516cda7fafdcf3c14a994cbc1ba" id="r_a5b1a5516cda7fafdcf3c14a994cbc1ba"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a5b1a5516cda7fafdcf3c14a994cbc1ba">OpenCursorsBlockWriters</a> () const noexcept</td></tr>
 <tr class="memdesc:a5b1a5516cda7fafdcf3c14a994cbc1ba"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether an open cursor of one connection keeps other connections from writing.  <br /></td></tr>
 <tr class="separator:a5b1a5516cda7fafdcf3c14a994cbc1ba"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:aa1f538b0196d1238deccf0a6d36f2e4a" id="r_aa1f538b0196d1238deccf0a6d36f2e4a"><td class="memItemLeft" align="right" valign="top">virtual std::string_view&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#aa1f538b0196d1238deccf0a6d36f2e4a">LostTransactionQuery</a> (<a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> const &amp;) const noexcept</td></tr>
-<tr class="memdesc:aa1f538b0196d1238deccf0a6d36f2e4a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns a query that tells whether the server rolled the whole transaction back because of an error.  <br /></td></tr>
-<tr class="separator:aa1f538b0196d1238deccf0a6d36f2e4a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a8e2d7a05138e35c2425620857af22ca8" id="r_a8e2d7a05138e35c2425620857af22ca8"><td class="memItemLeft" align="right" valign="top">virtual std::string_view&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a8e2d7a05138e35c2425620857af22ca8">LostTransactionQuery</a> (<a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> const &amp;error) const noexcept</td></tr>
+<tr class="memdesc:a8e2d7a05138e35c2425620857af22ca8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns a query that tells whether the server rolled the whole transaction back because of an error.  <br /></td></tr>
+<tr class="separator:a8e2d7a05138e35c2425620857af22ca8"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a447a6a179a2543ff9ce16808ef0fb63e" id="r_a447a6a179a2543ff9ce16808ef0fb63e"><td class="memItemLeft" align="right" valign="top">virtual std::string_view&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a447a6a179a2543ff9ce16808ef0fb63e">ResyncEndedTransactionStatement</a> () const noexcept</td></tr>
 <tr class="memdesc:a447a6a179a2543ff9ce16808ef0fb63e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns a statement that opens a transaction on the database directly, bypassing the driver's own transaction bookkeeping.  <br /></td></tr>
 <tr class="separator:a447a6a179a2543ff9ce16808ef0fb63e"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -2965,8 +2965,8 @@ template&lt;typename Range &gt; </div>
 
 </div>
 </div>
-<a id="aa1f538b0196d1238deccf0a6d36f2e4a" name="aa1f538b0196d1238deccf0a6d36f2e4a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa1f538b0196d1238deccf0a6d36f2e4a">&#9670;&#160;</a></span>LostTransactionQuery()</h2>
+<a id="a8e2d7a05138e35c2425620857af22ca8" name="a8e2d7a05138e35c2425620857af22ca8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8e2d7a05138e35c2425620857af22ca8">&#9670;&#160;</a></span>LostTransactionQuery()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -2978,7 +2978,7 @@ template&lt;typename Range &gt; </div>
           <td class="memname">virtual std::string_view Lightweight::SqlQueryFormatter::LostTransactionQuery </td>
           <td>(</td>
           <td class="paramtype"><a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> const &amp;&#160;</td>
-          <td class="paramname"></td><td>)</td>
+          <td class="paramname"><em>error</em></td><td>)</td>
           <td> const</td>
         </tr>
       </table>
@@ -3032,7 +3032,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Only a formatter that answers for itself returns a statement: this base class returns none, and the SQLite formatter returns one only as the SQLite formatter, not as the base of another dialect (a BEGIN on MySQL or MariaDB would implicitly commit). A derived dialect opts in by overriding.</p>
 <dl class="section return"><dt>Returns</dt><dd>The statement; empty for a dialect whose driver needs no such resynchronisation. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00927">927</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00928">928</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3067,7 +3067,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The statement, or empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00936">936</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00937">937</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3154,7 +3154,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>New hooks are appended at the end of the class: that keeps the slots of the earlier ones for callers, but a subclass outside this library must still be rebuilt.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if identifiers differing only in ASCII letter case name the same object. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00971">971</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00972">972</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3185,7 +3185,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>true</code>. SQLite returns <code>false</code>: it has no schemas, only attached databases.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if a table can be created in a named schema. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00981">981</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00982">982</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3223,7 +3223,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The statement to execute, or an empty string when there is nothing to execute. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00992">992</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00993">993</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3254,7 +3254,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to an empty string, meaning the dialect always reports them. SQL Server returns <code>SET NOCOUNT OFF</code>: under <code>NOCOUNT ON</code> the driver may report 0 rows for a statement that changed rows. The setting stays in effect for the session after the statement ran.</p>
 <dl class="section return"><dt>Returns</dt><dd>The statement to execute, or an empty string when there is nothing to execute. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01005">1005</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01006">1006</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3284,7 +3284,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>A query estimating a table's row count from the catalog's statistics, without reading the table. It takes two parameters, the schema name and then the table name, and yields one integer. </p>
 <dl class="section return"><dt>Returns</dt><dd>The query, or empty when the dialect keeps no such statistics; callers then count with <code>SELECT COUNT(*)</code>, which reads the whole table. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01015">1015</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01016">1016</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3315,7 +3315,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>false</code>. SQL Server (<code>UNIQUEIDENTIFIER</code>) and PostgreSQL (<code>UUID</code>) return <code>true</code>.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if GUID columns are stored in a dedicated binary type. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01025">1025</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01026">1026</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3346,7 +3346,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>true</code>. SQLite returns <code>false</code>: it stores CHAR(n) as plain text and compares it verbatim.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if trailing spaces of CHAR(n) values are insignificant in comparisons. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01035">1035</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01036">1036</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3384,7 +3384,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The identifier as the catalog stores it. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01047">1047</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01048">1048</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3415,7 +3415,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>false</code>. SQL Server returns <code>true</code>: ODBC Driver 18 executes every parameter set and marks only the failing ones <code>SQL_PARAM_ERROR</code>. PostgreSQL's psqlodbc marks every parameter set of a failed array <code>SQL_PARAM_ERROR</code>, and the SQLite ODBC driver does not fill the array at all, so their failing rows are found by bisection instead.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if the rows marked <code>SQL_PARAM_ERROR</code> may be trusted to be the failing ones. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01061">1061</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01062">1062</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3446,7 +3446,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>false</code>. SQLite returns <code>true</code>: its write-ahead log grows with the open transaction, so a restore commits every <code>RestoreSettings::maxRowsPerCommit</code> rows of a chunk.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if a bulk load bounds the rows per transaction. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01073">1073</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01074">1074</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3477,7 +3477,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>true</code>. SQLite returns <code>false</code>: its driver stores an <code>SQL_C_STINYINT</code> -1 as 255 and an <code>SQL_C_ULONG</code> above <code>INT32_MAX</code> as a negative number, and reads such a value back as <code>INT32_MAX</code>. The binders of those two types then stage each value through a wider C type.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if those C types round-trip their full range on this backend. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01086">1086</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01087">1087</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3515,7 +3515,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The attributes by upper-case key; empty when the driver needs none. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01102">1102</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01103">1103</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3545,7 +3545,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Whether the driver reports a cell whose stored value its declared column type cannot convert (text in an INTEGER or DATE column) as NULL when the cell is read as that type. </p>
 <p>Defaults to <code>false</code>. SQLite returns <code>true</code>: its columns' types are declarations only, and its driver answers such a typed read with <code>SQL_NULL_DATA</code>, so a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> reads the cell again as text. </p><dl class="section return"><dt>Returns</dt><dd><code>true</code> if a typed read's NULL may hide a value of another type. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01115">1115</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01116">1116</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3575,7 +3575,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Whether the driver may report a boolean true as -1. </p>
 <p>Defaults to <code>false</code>. PostgreSQL returns <code>true</code>: psqlODBC with the connection option <code>TrueIsMinus1=1</code> reports a boolean true as -1 (through <code>SQL_C_BIT</code> the byte 0xFF), so a <code>bool</code> read there takes -1 as <code>true</code>. </p><dl class="section return"><dt>Returns</dt><dd><code>true</code> if -1 is a form of a boolean true on this backend. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01125">1125</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01126">1126</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3618,7 +3618,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
   </tr>
 </table>
 </div><div class="memdoc">
-<p>The name of the index AddIndex creates on <code>column:</code> <code>&lt;table&gt;_&lt;column&gt;_index</code>, prefixed with <code>&lt;schema&gt;_</code> when a schema is given. The part before <code>_index</code> is shortened as by <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a42857d03b33ef7ac56b98713bc09a55f">ShortenName</a> when the name is longer than MaxConstraintNameLength: PostgreSQL cuts such a name, and two of them can end up equal. </p><dl class="params"><dt>Parameters</dt><dd>
+<p>The name of the index AddIndex creates on <code>column:</code> <code>&lt;table&gt;_&lt;column&gt;_index</code>, prefixed with <code>&lt;schema&gt;_</code> when a schema is given. The part before <code>_index</code> is shortened as by <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a42857d03b33ef7ac56b98713bc09a55f">ShortenName</a> when the name is longer than <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a705a03162465de7deab9b32274bfcc3e">MaxConstraintNameLength</a> : PostgreSQL cuts such a name, and two of them can end up equal. </p><dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">schema</td><td>The schema, or empty. </td></tr>
     <tr><td class="paramname">table</td><td>The table. </td></tr>
@@ -3707,7 +3707,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>True for CHAR, NCHAR, VARCHAR, NVARCHAR and TEXT. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01148">1148</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01149">1149</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3789,7 +3789,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><code>count</code>, or <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a69829b1426a4f98958a7d39a757ad0f3">MaxRowCount</a> when it is greater. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01176">1176</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01177">1177</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4041,7 +4041,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 
 <p>The most rows a statement can ask for or skip: every database takes a signed 64-bit number. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01171">1171</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01172">1172</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>

@@ -448,8 +448,10 @@ When a column does not fit</h2>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><code>GetColumn</code>   </td><td class="markdownTableBodyNone">Throws <code>SqlException</code> with a synthesized <code>SQLSTATE 22003</code> and a message naming the limit. Reading the statement's last error instead would yield an empty — or stale — diagnostic. Consequently it is <b>not</b> <code>noexcept</code>.    </td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><code>TryGetColumn</code>   </td><td class="markdownTableBodyNone">Returns <code>SQL_ERROR</code> and posts nothing. For callers that can degrade.    </td></tr>
+<td class="markdownTableBodyNone">A bound column (<code>BindOutputColumns</code>, a <code>Field&lt;SqlDynamicNumeric&gt;</code> of a record)   </td><td class="markdownTableBodyNone">The fetch throws the same <code>SqlException</code> as <code>GetColumn</code>.    </td></tr>
 <tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><code>TryGetColumn</code>   </td><td class="markdownTableBodyNone">Returns <code>SQL_ERROR</code> and posts nothing. For callers that can degrade.    </td></tr>
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><code>SqlVariant</code>   </td><td class="markdownTableBodyNone">Falls back to <code>double</code>, so such a column stays readable (approximately) exactly as it was before this arm became exact.   </td></tr>
 </table>
 <p>Retrieving the column is split from interpreting it — <code>ReadLiteral</code> and <code>FromColumnLiteral</code> — because <b>ODBC does not let you read the same column twice.</b> A second <code>SQLGetData</code> is permitted only while a character or binary value is still being delivered in parts; once it has arrived in full, a conforming driver answers <code>SQL_NO_DATA</code>, and SQL Server's and PostgreSQL's both do. So <code>SqlVariant</code> derives the exact value <em>and</em> its <code>double</code> fallback from one retrieved literal rather than re-reading the column.</p>

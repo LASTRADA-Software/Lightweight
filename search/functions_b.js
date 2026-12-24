@@ -13,5 +13,5 @@ var searchData=
   ['locateentry_10',['LocateEntry',['../d4/d8a/classLightweight_1_1Zip_1_1ZipArchive.html#ad890fbbd6aadf8a5a2ceb6204a57a299',1,'Lightweight::Zip::ZipArchive']]],
   ['log_11',['log',['../d2/d3e/classLightweight_1_1ProgressTask.html#a135c65e8dd89dd8999f6435e8883e213',1,'Lightweight::ProgressTask::Log()'],['../d0/db8/classLightweight_1_1NullProgressTask.html#a75f7535a937bad7a790372353c29e687',1,'Lightweight::NullProgressTask::Log()'],['../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#ad118fa0bc45f292869406719db3f2cdc',1,'Lightweight::SqlMigration::MigrationManager::Log()']]],
   ['losslesscolumnexpression_12',['LosslessColumnExpression',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ad0e088a6ca7348baf264ca6c63fbb690',1,'Lightweight::SqlQueryFormatter']]],
-  ['losttransactionquery_13',['LostTransactionQuery',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#aa1f538b0196d1238deccf0a6d36f2e4a',1,'Lightweight::SqlQueryFormatter']]]
+  ['losttransactionquery_13',['LostTransactionQuery',['../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a8e2d7a05138e35c2425620857af22ca8',1,'Lightweight::SqlQueryFormatter']]]
 ];
