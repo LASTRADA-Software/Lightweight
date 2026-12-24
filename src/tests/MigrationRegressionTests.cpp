@@ -482,6 +482,38 @@ TEST_CASE_METHOD(MigrationRegressionFixture, "SQLite drops the whole clause of a
                               [](auto const& key) { return key.onDelete == SqlForeignKeyAction::NoAction; }));
 }
 
+TEST_CASE_METHOD(MigrationRegressionFixture, "An added foreign key keeps its name and actions", "[SqlMigration][regression]")
+{
+    using AddForeignKey = SqlAlterTableCommands::AddForeignKey;
+    auto const plan = SqlAlterTablePlan {
+        .schemaName = {},
+        .tableName = "FC",
+        .commands = { AddForeignKey { .columnName = "p",
+                                      .referencedColumn = { .tableName = "FP",
+                                                            .columnName = "id",
+                                                            .onDelete = SqlForeignKeyAction::Cascade,
+                                                            .onUpdate = SqlForeignKeyAction::Restrict },
+                                      .constraintName = "FK_own" } },
+    };
+    auto const sql = Joined(ToSql(SqlQueryFormatter::SqlServer(), SqlMigrationPlanElement { plan }));
+    CHECK(sql.contains("[FK_own]") != sql.contains("\"FK_own\""));
+    CHECK(sql.contains("ON DELETE CASCADE"));
+    CHECK_FALSE(sql.contains("RESTRICT")); // SQL Server does not know it
+
+    Execute(R"(CREATE TABLE "FP" ("id" INTEGER NOT NULL PRIMARY KEY))");
+    Execute(R"(CREATE TABLE "FC" ("p" INTEGER))");
+    auto const& formatter = Manager().GetDataMapper().Connection().QueryFormatter();
+    auto const add = Migration<20260101000001>("add", [&](SqlMigrationQueryBuilder& builder) {
+        builder.RawSql(ToSql(formatter, SqlMigrationPlanElement { plan }).front());
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    auto const table = Read("FC");
+    REQUIRE(table.foreignKeys.size() == 1);
+    CHECK(table.foreignKeys.front().onDelete == SqlForeignKeyAction::Cascade);
+    if (Server() == SqlServerType::SQLITE)
+        CHECK(Scalar<std::string>(R"(SELECT "sql" FROM sqlite_master WHERE "name" = 'FC')").contains("\"FK_own\""));
+}
+
 // Findings 82, 128
 TEST_CASE_METHOD(MigrationRegressionFixture,
                  "The Unicode upgrade on SQLite keeps child rows and checks",

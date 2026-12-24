@@ -2,6 +2,7 @@
 
 #include "ManagedBackupCore.hpp"
 
+#include <Lightweight/AsciiCase.hpp>
 #include <Lightweight/SqlBackup.hpp>
 #include <Lightweight/SqlConnectInfo.hpp>
 #include <Lightweight/SqlConnection.hpp>
@@ -82,16 +83,6 @@ std::string SanitizeArchiveName(std::string_view profileName)
     return sanitized;
 }
 
-namespace
-{
-    /// @return @p fileName in lower case; a sanitized name holds ASCII only.
-    std::string FoldedFileName(std::string_view fileName)
-    {
-        return fileName | std::views::transform([](char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; })
-               | std::ranges::to<std::string>();
-    }
-} // namespace
-
 std::vector<ArchivePlanEntry> PlanArchiveNames(std::vector<std::string> const& profileNames)
 {
     auto plan = std::vector<ArchivePlanEntry> {};
@@ -101,7 +92,7 @@ std::vector<ArchivePlanEntry> PlanArchiveNames(std::vector<std::string> const& p
     {
         auto fileName = SanitizeArchiveName(name) + ".zip";
         // File systems on Windows and macOS take names that differ only in case for the same file.
-        auto const collision = !seen.insert(FoldedFileName(fileName)).second;
+        auto const collision = !seen.insert(Lightweight::detail::ToAsciiLower(fileName)).second;
         plan.push_back(ArchivePlanEntry { .profileName = name, .fileName = std::move(fileName), .collision = collision });
     }
     return plan;

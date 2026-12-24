@@ -712,7 +712,7 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
     // failing the whole table on a misclassification. A text longer than its column was reported to be shows
     // only when its row is read (RowArrayCursorTruncated): the chunk is then read again from its first row.
     auto const runChunk = [&](std::string const& selectQuery) {
-        if (chunk.arrayFetchable)
+        if (chunk.arrayFetchable && !state.hasOverlongText.load(std::memory_order_relaxed))
         {
             try
             {
@@ -731,6 +731,7 @@ void ProcessChunkBackup(BackupContext& ctx, SqlConnection& conn, detail::Chunk c
             catch (RowArrayCursorTruncated const&)
             {
                 // Not worth a warning: nothing is lost, and the table may hold such a text in every chunk.
+                state.hasOverlongText.store(true, std::memory_order_relaxed);
                 restartChunk();
             }
         }

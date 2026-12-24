@@ -440,3 +440,23 @@ TEST_CASE_METHOD(SqlTestFixture, "A trimmed wide string is trimmed however it is
     auto stmt = SqlStatement {};
     CHECK(stmt.ExecuteDirectScalar<SqlTrimmedWideFixedString<10>>("SELECT 'ab   '")->size() == 2);
 }
+
+TEST_CASE_METHOD(SqlTestFixture, "Long text of a code page is read whole, row by row", "[SqlDataBinder][regression]")
+{
+    // SQL Server counts a character of its code page as one byte, whereas UTF-8 has two for this one.
+    auto stmt = SqlStatement {};
+    if (stmt.Connection().ServerType() != SqlServerType::MICROSOFT_SQL)
+        SKIP("this is about text that the server keeps in a code page");
+
+    auto const umlaut = std::string { "\xC3\xA4" };
+    auto const umlauts = std::views::repeat(umlaut, 9000) | std::views::join | std::ranges::to<std::string>();
+    auto cursor = stmt.ExecuteDirect("SELECT 1, REPLICATE(CAST(CHAR(228) AS varchar(max)), 9000) "
+                                     "UNION ALL SELECT 2, REPLICATE(CAST('a' AS varchar(max)), 9000) + CHAR(228) "
+                                     "UNION ALL SELECT 3, REPLICATE('b', 14) UNION ALL SELECT 4, 'c' ORDER BY 1");
+    for (auto const& expected: { umlauts, std::string(9000, 'a') + umlaut, std::string(14, 'b'), std::string { "c" } })
+    {
+        REQUIRE(cursor.FetchRow());
+        CHECK(cursor.GetColumn<int>(1) > 0);
+        CHECK(cursor.GetColumn<std::string>(2) == expected);
+    }
+}

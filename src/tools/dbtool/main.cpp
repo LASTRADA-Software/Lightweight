@@ -14,6 +14,7 @@
 #include <Lightweight/DataMapper/DataMapper.hpp>
 #include <Lightweight/SqlBackup.hpp>
 #include <Lightweight/SqlBackup/Common.hpp>
+#include <Lightweight/SqlColumnText.hpp>
 #include <Lightweight/SqlError.hpp>
 #include <Lightweight/SqlLogger.hpp>
 #include <Lightweight/SqlMigration.hpp>
@@ -3804,15 +3805,9 @@ void PrintResultRows(SqlResultCursor& cursor, std::size_t numColumns)
         {
             if (column != 1)
                 std::print("\t");
-            // Read as UTF-16: a narrow read returns the server's code page, not the UTF-8 the console expects.
-            auto const value = cursor.GetNullableColumn<std::u16string>(static_cast<SQLUSMALLINT>(column));
-            if (value)
-            {
-                auto const utf8 = ToUtf8(std::u16string_view { *value });
-                std::print("{}", std::string_view { reinterpret_cast<char const*>(utf8.data()), utf8.size() });
-            }
-            else
-                std::print("(null)");
+            std::print(
+                "{}",
+                Lightweight::detail::GetNullableTextColumn(cursor, static_cast<SqlColumnIndex>(column)).value_or("(null)"));
         }
         std::println("");
         ++rowCount;

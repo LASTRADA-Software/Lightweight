@@ -942,8 +942,12 @@ struct SqlDataBinder<AnsiStringType>
                     SQLGetData(stmt.handle, column, SQL_C_CHAR, bufferStart, static_cast<SQLLEN>(bufferSize), indicator);
                 switch (rv)
                 {
-                    case SQL_SUCCESS:
                     case SQL_NO_DATA:
+                        // The parts read so far were all there is.
+                        StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex));
+                        *indicator = static_cast<SQLLEN>(StringTraits::Size(result));
+                        return SqlResult::Success;
+                    case SQL_SUCCESS:
                         // last successive call
                         if (*indicator != SQL_NULL_DATA)
                         {
@@ -960,18 +964,21 @@ struct SqlDataBinder<AnsiStringType>
                             writeIndex += bufferSize - 1;
                             StringTraits::Resize(result, static_cast<SQLLEN>((2 * writeIndex) + 2));
                         }
-                        else if (std::cmp_greater_equal(*indicator, bufferSize))
+                        else if (std::cmp_greater_equal(*indicator, bufferSize - 1))
                         {
-                            // We have a truncation and the server knows how much data is left.
-                            // What is left is the length minus what was delivered, plus the terminator.
-                            auto const delivered = bufferSize - 1;
-                            writeIndex += delivered;
-                            StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex - delivered) + *indicator + 1);
+                            // We have a truncation, and the driver tells how much data was left. It may count too
+                            // little: Microsoft's gives the length on the server, where a character of a code page
+                            // is one byte, and not that of the UTF-8 it delivers. So a full buffer is a truncation
+                            // too, and the next one holds a character more, with the terminator.
+                            constexpr SQLLEN RoomForCharacter = 4;
+                            auto const remaining = *indicator - static_cast<SQLLEN>(bufferSize - 1);
+                            writeIndex += bufferSize - 1;
+                            StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex) + remaining + RoomForCharacter + 1);
                         }
                         else
                         {
                             // We have no truncation and the server knows how much data is left.
-                            StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex) + *indicator - 1);
+                            StringTraits::Resize(result, static_cast<SQLLEN>(writeIndex) + *indicator);
                             return SqlResult::Success;
                         }
                         break;

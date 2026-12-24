@@ -39,6 +39,8 @@ struct TableBackupState
     std::atomic<bool> started { false };
     /// Set when any chunk of this table failed; suppresses the Finished progress event.
     std::atomic<bool> failed { false };
+    /// Set once a text did not fit the bulk path's buffers: the other chunks go straight to the row-by-row path.
+    std::atomic<bool> hasOverlongText { false };
     /// PK-range: plan-time estimate (pkMax - pkMin + 1). OFFSET: set by the worker after COUNT(*).
     std::atomic<size_t> totalRows { 0 };
 };

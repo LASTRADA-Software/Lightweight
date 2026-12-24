@@ -1531,8 +1531,11 @@ namespace
         }
     }
 
+    /// The size SQL Server's ODBC driver reports for `ntext` and `nvarchar(max)`.
+    constexpr std::size_t LobSizeUnicode = 1073741823;
+
     /// The type of a column that holds text of any length: what `nvarchar(max)` is on SQL Server.
-    constexpr auto UnlimitedText = SqlColumnTypeDefinitions::NVarchar { .size = 1'073'741'823 };
+    constexpr auto UnlimitedText = SqlColumnTypeDefinitions::NVarchar { .size = LobSizeUnicode };
 
     /// Corrects @p column by what the driver's column catalog does not tell.
     /// @param column The column to correct in place.
@@ -1636,11 +1639,10 @@ namespace detail
     {
         // LOB sentinel sizes: the MS SQL Server ODBC driver reports these COLUMN_SIZE values via
         // SQLColumns for max/LOB types, and the legacy reader stores them verbatim. To stay
-        // byte-identical we reproduce the same magic sizes for text/varchar(max)/image and for
-        // ntext/nvarchar(max). (sys.columns.max_length is just -1 for all of these, so the type
+        // byte-identical we reproduce the same magic sizes for text/varchar(max)/image and, with
+        // LobSizeUnicode above, for ntext/nvarchar(max). (sys.columns.max_length is just -1 for all of these, so the type
         // name plus the -1 sentinel is what selects the LOB form.)
         constexpr std::size_t LobSizeNonUnicode = 2147483647; // text, varchar(max), image, varbinary(max)
-        constexpr std::size_t LobSizeUnicode = 1073741823;    // ntext, nvarchar(max)
 
         // sys.columns.max_length is in BYTES. max_length == -1 is the MAX/LOB sentinel, which the
         // legacy path represents as size == 0.

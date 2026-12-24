@@ -15,6 +15,7 @@
 #include <format>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace Lightweight
@@ -533,9 +534,22 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                                                       std::string_view tableName,
                                                       std::string_view columnName)
     {
+        return ForeignKeyNameOr(constraintName, tableName, std::span { &columnName, 1 });
+    }
+
+    /// @brief The name of a foreign key: @p constraintName when given, else the canonical one.
+    /// @param constraintName The name, or empty.
+    /// @param tableName The table that has the key.
+    /// @param columns The columns of the key.
+    /// @return The name.
+    template <typename T, std::size_t Extent>
+    [[nodiscard]] static std::string ForeignKeyNameOr(std::string_view constraintName,
+                                                      std::string_view tableName,
+                                                      std::span<T, Extent> columns)
+    {
         if (!constraintName.empty())
             return std::string { constraintName };
-        return BuildForeignKeyConstraintName(tableName, std::array { columnName });
+        return BuildForeignKeyConstraintName(tableName, columns);
     }
 
     /// @brief The name of the index of one column: @p indexName when given, else the one AddIndex gives it.
@@ -558,12 +572,14 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
     /// @param columnName The column of the key.
     /// @param referencedColumn The table and column it refers to.
     /// @param constraintName The name of the constraint; empty for the canonical one.
+    /// @param supportsRestrict See ForeignKeyActionClauses().
     /// @return The clause, `CONSTRAINT ... FOREIGN KEY ... REFERENCES ...`.
     [[nodiscard]] static std::string BuildForeignKeyConstraint(std::string_view schemaName,
                                                                std::string_view tableName,
                                                                std::string_view columnName,
                                                                SqlForeignKeyReferenceDefinition const& referencedColumn,
-                                                               std::string_view constraintName = {})
+                                                               std::string_view constraintName = {},
+                                                               bool supportsRestrict = true)
     {
         // Double-quote the constraint name so PostgreSQL preserves its case (otherwise
         // PG would fold to lowercase, breaking the matching `DROP CONSTRAINT "FK_<…>"`
@@ -575,7 +591,7 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                            QuoteIdentifier(columnName),
                            FormatTableName(schemaName, referencedColumn.tableName),
                            QuoteIdentifier(referencedColumn.columnName),
-                           ForeignKeyActionClauses(referencedColumn.onDelete, referencedColumn.onUpdate));
+                           ForeignKeyActionClauses(referencedColumn.onDelete, referencedColumn.onUpdate, supportsRestrict));
     }
 
     /// @brief The columns as their definitions are written.
@@ -650,8 +666,8 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                 // instead of relying on the backend's auto-generated identifier (PostgreSQL
                 // would otherwise pick `<table>_<col>_fkey`).
                 foreignKeyConstraints += ",\n    CONSTRAINT ";
-                foreignKeyConstraints += QuoteIdentifier(
-                    fk.constraintName.empty() ? BuildForeignKeyConstraintName(tableName, fk.columns) : fk.constraintName);
+                foreignKeyConstraints +=
+                    QuoteIdentifier(ForeignKeyNameOr(fk.constraintName, tableName, std::span { fk.columns }));
                 foreignKeyConstraints += " FOREIGN KEY (";
                 for (size_t i = 0; i < fk.columns.size(); ++i)
                 {
@@ -744,6 +760,17 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         return out;
     }
 
+    /// @brief The fields that a foreign-key sentinel has only for a key that is not the default one.
+    /// @param constraintName The name of the constraint; empty for the canonical one.
+    /// @param actions The clauses of ForeignKeyActionClauses().
+    /// @return Two more fields, or nothing when both are empty, so that the SQL of a plain key stays the same.
+    [[nodiscard]] static std::string SentinelForeignKeyOptions(std::string_view constraintName, std::string_view actions)
+    {
+        if (constraintName.empty() && actions.empty())
+            return {};
+        return std::format(R"( "{}" "{}")", EscapeSentinelField(constraintName), EscapeSentinelField(actions));
+    }
+
     [[nodiscard]] std::string FormatAlterTableCommand(std::string_view tableName, SqlAlterTableCommand const& command) const
     {
         auto const formatTable = [tableName]() {
@@ -812,14 +839,21 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                     // a commented-out equivalent MSSQL-style ALTER below so dry-run output
                     // stays readable.
                     return std::format(
-                        R"(-- LIGHTWEIGHT_SQLITE_GUARD: ADD_FOREIGN_KEY "{0}" "{1}" "{2}" "{3}"
+                        R"(-- LIGHTWEIGHT_SQLITE_GUARD: ADD_FOREIGN_KEY "{0}" "{1}" "{2}" "{3}"{6}
 -- ALTER TABLE {4} ADD {5};)",
                         EscapeSentinelField(tableName),
                         EscapeSentinelField(actualCommand.columnName),
                         EscapeSentinelField(actualCommand.referencedColumn.tableName),
                         EscapeSentinelField(actualCommand.referencedColumn.columnName),
                         QuoteIdentifier(tableName),
-                        BuildForeignKeyConstraint({}, tableName, actualCommand.columnName, actualCommand.referencedColumn));
+                        BuildForeignKeyConstraint({},
+                                                  tableName,
+                                                  actualCommand.columnName,
+                                                  actualCommand.referencedColumn,
+                                                  actualCommand.constraintName),
+                        SentinelForeignKeyOptions(actualCommand.constraintName,
+                                                  ForeignKeyActionClauses(actualCommand.referencedColumn.onDelete,
+                                                                          actualCommand.referencedColumn.onUpdate)));
                 },
                 [tableName](DropForeignKey const& actualCommand) -> std::string {
                     // SQLite has no `DROP CONSTRAINT`. Executor rebuilds the table without
@@ -860,10 +894,12 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                         }
                         return out;
                     };
-                    auto const fkName = BuildForeignKeyConstraintName(tableName, actualCommand.columns);
+                    auto const fkName =
+                        ForeignKeyNameOr(actualCommand.constraintName, tableName, std::span { actualCommand.columns });
+                    auto const actions = ForeignKeyActionClauses(actualCommand.onDelete, actualCommand.onUpdate);
                     return std::format(
-                        R"(-- LIGHTWEIGHT_SQLITE_GUARD: ADD_COMPOSITE_FOREIGN_KEY "{0}" "{1}" "{2}" "{3}"
--- ALTER TABLE {4} ADD CONSTRAINT {5} FOREIGN KEY ({6}) REFERENCES {7}({8});)",
+                        R"(-- LIGHTWEIGHT_SQLITE_GUARD: ADD_COMPOSITE_FOREIGN_KEY "{0}" "{1}" "{2}" "{3}"{9}
+-- ALTER TABLE {4} ADD CONSTRAINT {5} FOREIGN KEY ({6}) REFERENCES {7}({8}){10};)",
                         EscapeSentinelField(tableName),
                         EscapeSentinelField(joinComma(actualCommand.columns)),
                         EscapeSentinelField(actualCommand.referencedTableName),
@@ -872,7 +908,9 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                         QuoteIdentifier(fkName),
                         joinQuoted(actualCommand.columns),
                         QuoteIdentifier(actualCommand.referencedTableName),
-                        joinQuoted(actualCommand.referencedColumns));
+                        joinQuoted(actualCommand.referencedColumns),
+                        SentinelForeignKeyOptions(actualCommand.constraintName, actions),
+                        actions);
                 },
                 [&formatTable, tableName, this](AddColumnIfNotExists const& actualCommand) -> std::string {
                     // SQLite doesn't support IF NOT EXISTS for ADD COLUMN.

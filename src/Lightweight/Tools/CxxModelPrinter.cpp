@@ -834,7 +834,8 @@ std::string CxxModelPrinter::MakeType(
     size_t sqlFixedStringMaxSize)
 {
     auto const optional = [&]<typename T>(T&& type) {
-        if (column.isNullable)
+        // SQLite reports a key it was not told to be NOT NULL as nullable; a record is still found by a key it has.
+        if (column.isNullable && !column.isPrimaryKey)
             return std::format("std::optional<{}>", type);
         return std::string { std::forward<T>(type) };
     };

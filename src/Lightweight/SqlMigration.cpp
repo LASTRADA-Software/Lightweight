@@ -980,12 +980,13 @@ namespace
         Kind kind;
         std::string tableName;
         std::string columnName;
-        // Only populated for Kind::AddForeignKey. Empty otherwise.
+        // Only populated for the kinds that add a foreign key. Empty otherwise.
         std::string referencedTable;
-        std::string referencedColumn;
-        // Only populated for Kind::AddCompositeForeignKey. Empty otherwise.
         std::vector<std::string> columns;
         std::vector<std::string> referencedColumns;
+        // Set for both kinds of foreign keys when they are not the default: the name and the ON ... clauses.
+        std::string constraintName;
+        std::string foreignKeyActions;
         // Only populated for Kind::AlterColumn. Empty / false otherwise.
         std::string columnType;
         bool notNull = false;
@@ -1074,16 +1075,18 @@ namespace
             .tableName = std::string { quoted[0] },
             .columnName = std::string { quoted[1] },
             .referencedTable = {},
-            .referencedColumn = {},
             .columns = {},
             .referencedColumns = {},
+            .constraintName = {},
+            .foreignKeyActions = {},
             .columnType = {},
             .notNull = false,
         };
         if (kind == SqliteGuard::Kind::AddForeignKey)
         {
+            guard.columns = { quoted[1] };
             guard.referencedTable = std::string { quoted[2] };
-            guard.referencedColumn = std::string { quoted[3] };
+            guard.referencedColumns = { quoted[3] };
         }
         else if (kind == SqliteGuard::Kind::AddCompositeForeignKey)
         {
@@ -1096,6 +1099,11 @@ namespace
         {
             guard.columnType = std::string { quoted[2] };
             guard.notNull = quoted[3] == "NOT NULL";
+        }
+        if (quoted.size() == 6)
+        {
+            guard.constraintName = quoted[4];
+            guard.foreignKeyActions = quoted[5];
         }
         return guard;
     }
@@ -1133,12 +1141,13 @@ namespace
         // table, referenced column); AddCompositeForeignKey also takes 4 but the 2nd
         // and 4th are comma-joined column lists split by the consumer; AlterColumn takes
         // 4 (adds the new column type and the NULL/NOT NULL token).
-        size_t const expectedStrings =
-            (*kind == SqliteGuard::Kind::AddForeignKey || *kind == SqliteGuard::Kind::AddCompositeForeignKey
-             || *kind == SqliteGuard::Kind::AlterColumn)
-                ? 4
-                : 2;
-        auto const quoted = ExtractQuotedStrings(directive, kindEnd, expectedStrings);
+        // A foreign key with a name or actions of its own has two more: the name and the clauses.
+        bool const isForeignKey =
+            *kind == SqliteGuard::Kind::AddForeignKey || *kind == SqliteGuard::Kind::AddCompositeForeignKey;
+        size_t const expectedStrings = isForeignKey || *kind == SqliteGuard::Kind::AlterColumn ? 4 : 2;
+        auto quoted = isForeignKey ? ExtractQuotedStrings(directive, kindEnd, expectedStrings + 2) : std::nullopt;
+        if (!quoted)
+            quoted = ExtractQuotedStrings(directive, kindEnd, expectedStrings);
         if (!quoted)
             return std::nullopt;
 
@@ -1815,28 +1824,11 @@ namespace
             exec(dependentObjectSql, "recreate dependent object");
     }
 
-    /// Rebuild a SQLite table to add a new foreign key constraint.
-    void SqliteRebuildAddForeignKey(SqlConnection& connection, SqliteGuard const& guard)
-    {
-        auto const fkName = SqlQueryFormatter::BuildForeignKeyConstraintName(
-            guard.tableName, std::array { std::string_view { guard.columnName } });
-        auto const fk = std::format("CONSTRAINT {0} FOREIGN KEY ({1}) REFERENCES {2}({3})",
-                                    SqlQueryFormatter::QuoteIdentifier(fkName),
-                                    SqlQueryFormatter::QuoteIdentifier(guard.columnName),
-                                    SqlQueryFormatter::QuoteIdentifier(guard.referencedTable),
-                                    SqlQueryFormatter::QuoteIdentifier(guard.referencedColumn));
-
-        RebuildSqliteTable(connection, guard.tableName, [&](std::string createSql) {
-            return AppendTableConstraint(std::move(createSql), fk);
-        });
-    }
-
-    /// Rebuild a SQLite table to add a new composite foreign key constraint.
+    /// Rebuild a SQLite table to add a new foreign key constraint of one or more columns.
     ///
-    /// Mirrors `SqliteRebuildAddForeignKey` but emits a multi-column FOREIGN KEY clause.
     /// The constraint name is shared with the CREATE TABLE path
     /// (`SqlQueryFormatter::BuildForeignKeyConstraintName`) so DROP lookups remain consistent.
-    void SqliteRebuildAddCompositeForeignKey(SqlConnection& connection, SqliteGuard const& guard)
+    void SqliteRebuildAddForeignKey(SqlConnection& connection, SqliteGuard const& guard)
     {
         auto const joinQuoted = [](std::vector<std::string> const& names) {
             std::string out;
@@ -1848,12 +1840,15 @@ namespace
             }
             return out;
         };
-        auto const fkName = SqlQueryFormatter::BuildForeignKeyConstraintName(guard.tableName, guard.columns);
-        auto const fk = std::format("CONSTRAINT {0} FOREIGN KEY ({1}) REFERENCES {2}({3})",
+        auto const fkName = guard.constraintName.empty()
+                                ? SqlQueryFormatter::BuildForeignKeyConstraintName(guard.tableName, guard.columns)
+                                : guard.constraintName;
+        auto const fk = std::format("CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({}){}",
                                     SqlQueryFormatter::QuoteIdentifier(fkName),
                                     joinQuoted(guard.columns),
                                     SqlQueryFormatter::QuoteIdentifier(guard.referencedTable),
-                                    joinQuoted(guard.referencedColumns));
+                                    joinQuoted(guard.referencedColumns),
+                                    guard.foreignKeyActions);
 
         RebuildSqliteTable(connection, guard.tableName, [&](std::string createSql) {
             return AppendTableConstraint(std::move(createSql), fk);
@@ -2085,14 +2080,16 @@ namespace
       public:
         /// @param connection The connection whose foreign-key enforcement to toggle.
         /// @param rebuildsTables Whether the work ahead rebuilds tables; if not, enforcement stays as it is.
-        explicit SqliteForeignKeysGuard(SqlConnection& connection, bool rebuildsTables = true):
+        /// @param isChecked Whether CheckForeignKeys() will be called; finding what is violated already reads every table.
+        explicit SqliteForeignKeysGuard(SqlConnection& connection, bool rebuildsTables = true, bool isChecked = true):
             _connection { connection }
         {
             if (!rebuildsTables || !connection.RequiresTableRebuildForSchemaChange())
                 return;
             if (!IsSqlitePragmaOn(connection, Pragma))
                 return;
-            _violationsBefore = ReadSqliteForeignKeyViolations(connection);
+            if (isChecked)
+                _violationsBefore = ReadSqliteForeignKeyViolations(connection);
             SetSqlitePragma(connection, Pragma, false);
             _restore = true;
         }
@@ -2214,7 +2211,7 @@ namespace
                 SqliteRebuildDropForeignKey(connection, guard);
                 return;
             case SqliteGuard::Kind::AddCompositeForeignKey:
-                SqliteRebuildAddCompositeForeignKey(connection, guard);
+                SqliteRebuildAddForeignKey(connection, guard);
                 return;
             case SqliteGuard::Kind::AlterColumn:
                 SqliteRebuildAlterColumn(connection, guard);
@@ -2327,7 +2324,7 @@ namespace
             while (cursor.FetchRow())
             {
                 auto const text = [&](SqlColumnIndex column) {
-                    return cursor.GetNullableColumn<std::string>(column).value_or(std::string {});
+                    return ::Lightweight::detail::GetTextColumn(cursor, column);
                 };
                 auto name = text(1);
                 if (entries.empty() || entries.back().name != name)
@@ -2452,9 +2449,7 @@ namespace
             auto const query = _connection.QueryFormatter().ConstraintNameUseQuery(schema, table, name);
             if (query.empty())
                 return false;
-            auto stmt = SqlStatement { _connection };
-            auto cursor = stmt.ExecuteDirect(query);
-            return cursor.FetchRow() && cursor.GetColumn<int64_t>(1) != 0;
+            return SqlStatement { _connection }.ExecuteDirectScalar<int64_t>(query).value_or(0) != 0;
         }
 
         SqlConnection& _connection;
@@ -3639,7 +3634,7 @@ MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode
     };
 
     // SQLite: dropping a table with enforcement on deletes the rows of tables that refer to it, the user's included.
-    auto const foreignKeysGuard = SqliteForeignKeysGuard { dm.Connection() };
+    auto const foreignKeysGuard = SqliteForeignKeysGuard { dm.Connection(), /*rebuildsTables=*/true, /*isChecked=*/false };
 
     auto runBatch = [&](auto&& batch) {
         auto transaction = SqlTransaction { dm.Connection(), SqlTransactionMode::ROLLBACK };

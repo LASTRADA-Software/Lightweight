@@ -2,6 +2,7 @@
 
 #include "../AsciiCase.hpp"
 #include "../Driver/Odbc/Diagnostics.hpp"
+#include "../SqlColumnText.hpp"
 #include "../SqlErrorDetection.hpp"
 #include "../SqlQueryFormatter.hpp"
 #include "../SqlStatement.hpp"
@@ -15,7 +16,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -1362,7 +1362,7 @@ static void WarnAboutDependentViews(SqlConnection& conn,
               .currentRows = 0,
               .totalRows = std::nullopt,
               .message = std::format("The view {} reads this table and is dropped with it; it must be created again",
-                                     QuotedName(cursor.GetColumn<std::string>(1))) });
+                                     QuotedName(Lightweight::detail::GetTextColumn(cursor, 1))) });
 }
 
 /// Reads the foreign keys that tables outside a restore have on the tables of it.

@@ -121,6 +121,14 @@ TEST_CASE("Column names that are no identifiers get a member name of their own",
     CHECK_FALSE(header.contains("> 1st"));
 }
 
+// Finding 167
+TEST_CASE("A primary key is no optional member", "[CxxModelPrinter][regression]")
+{
+    auto key = Id();
+    key.isNullable = true;
+    CHECK(CxxModelPrinter::MakeType(key, "t", false, {}, 100) == "int32_t");
+}
+
 // Finding 163
 TEST_CASE("Files that cannot be written are an error", "[CxxModelPrinter][regression]")
 {

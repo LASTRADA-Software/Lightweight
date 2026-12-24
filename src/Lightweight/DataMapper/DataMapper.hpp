@@ -2114,7 +2114,8 @@ std::string DataMapper::Inspect(Record const& record)
 
         if constexpr (FieldWithStorage<Value>)
         {
-            if constexpr (Value::IsOptional)
+            // A relation to a record whose key may be NULL holds an optional key as well.
+            if constexpr (IsSpecializationOf<std::optional, std::remove_cvref_t<decltype(value.Value())>>)
             {
                 if (!value.Value().has_value())
                 {
@@ -2344,15 +2345,13 @@ RecordPrimaryKeyType<Record> DataMapper::CreateInternal(
 
     // Where the statement itself can return the key that the database generated, it does. Asking afterwards
     // is wrong when a trigger inserted into another table with generated keys in the meantime.
+    auto const insertSql = query.ToSql();
     auto insertReturningKey = std::string {};
     if constexpr (HasAutoIncrementPrimaryKey<Record>)
-        insertReturningKey = _connection.QueryFormatter().InsertReturningKey(
-            query.ToSql(), FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>);
+        insertReturningKey =
+            _connection.QueryFormatter().InsertReturningKey(insertSql, FieldNameAt<RecordPrimaryKeyIndex<Record>, Record>);
 
-    if (insertReturningKey.empty())
-        _stmt.Prepare(query);
-    else
-        _stmt.Prepare(insertReturningKey);
+    _stmt.Prepare(insertReturningKey.empty() ? insertSql : insertReturningKey);
 
     // The time generated timestamps are inserted with: read once, and alive until the statement has run,
     // as the driver reads the bound parameter on execution.

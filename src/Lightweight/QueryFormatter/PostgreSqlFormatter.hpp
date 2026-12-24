@@ -545,9 +545,8 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                     [schemaName, tableName](AddCompositeForeignKey const& actualCommand) -> std::string {
                         std::stringstream ss;
                         ss << "ALTER TABLE " << FormatTableName(schemaName, tableName) << " ADD CONSTRAINT "
-                           << QuoteIdentifier(actualCommand.constraintName.empty()
-                                                  ? BuildForeignKeyConstraintName(tableName, actualCommand.columns)
-                                                  : actualCommand.constraintName)
+                           << QuoteIdentifier(ForeignKeyNameOr(
+                                  actualCommand.constraintName, tableName, std::span { actualCommand.columns }))
                            << " FOREIGN KEY (";
 
                         size_t i = 0;

@@ -20,6 +20,9 @@ class SqlServerQueryFormatter final: public SQLiteQueryFormatter
         return false;
     }
 
+    /// SQL Server has no RESTRICT; its default, NO ACTION, refuses the change just the same.
+    static constexpr bool SupportsRestrict = false;
+
   public:
     [[nodiscard]] bool RequiresTableRebuildForSchemaChange() const noexcept override
     {
@@ -686,8 +689,7 @@ EXEC sp_executesql @sql;)",
             for (auto const& fk: foreignKeys)
             {
                 ss << ",\n    CONSTRAINT "
-                   << QuoteIdentifier(fk.constraintName.empty() ? BuildForeignKeyConstraintName(tableName, fk.columns)
-                                                                : fk.constraintName)
+                   << QuoteIdentifier(ForeignKeyNameOr(fk.constraintName, tableName, std::span { fk.columns }))
                    << " FOREIGN KEY (";
 
                 size_t i = 0;
@@ -707,7 +709,7 @@ EXEC sp_executesql @sql;)",
                         ss << ", ";
                     ss << QuoteIdentifier(col);
                 }
-                ss << ")" << ForeignKeyActionClauses(fk.onDelete, fk.onUpdate, /*supportsRestrict=*/false);
+                ss << ")" << ForeignKeyActionClauses(fk.onDelete, fk.onUpdate, SupportsRestrict);
             }
         }
 
@@ -717,12 +719,8 @@ EXEC sp_executesql @sql;)",
         {
             if (column.foreignKey)
             {
-                auto reference = *column.foreignKey;
-                // SQL Server has no RESTRICT; its NO ACTION refuses the change just the same.
-                for (auto* const action: { &reference.onDelete, &reference.onUpdate })
-                    if (*action == SqlForeignKeyAction::Restrict)
-                        *action = SqlForeignKeyAction::NoAction;
-                ss << ",\n    " << BuildForeignKeyConstraint(schema, tableName, column.name, reference);
+                ss << ",\n    "
+                   << BuildForeignKeyConstraint(schema, tableName, column.name, *column.foreignKey, {}, SupportsRestrict);
             }
         }
 
@@ -837,8 +835,12 @@ EXEC sp_executesql @sql;)",
                             "OBJECT_ID({3})) ALTER TABLE {1} ADD {2};",
                             StringLiteral(fkName),
                             FormatTableName(schemaName, tableName),
-                            BuildForeignKeyConstraint(
-                                schemaName, tableName, actualCommand.columnName, actualCommand.referencedColumn, fkName),
+                            BuildForeignKeyConstraint(schemaName,
+                                                      tableName,
+                                                      actualCommand.columnName,
+                                                      actualCommand.referencedColumn,
+                                                      fkName,
+                                                      SupportsRestrict),
                             StringLiteral(FormatTableName(schemaName, tableName)));
                     },
                     [schemaName, tableName](DropForeignKey const& actualCommand) -> std::string {
@@ -850,9 +852,8 @@ EXEC sp_executesql @sql;)",
                     [schemaName, tableName](AddCompositeForeignKey const& actualCommand) -> std::string {
                         std::stringstream ss;
                         ss << "ALTER TABLE " << FormatTableName(schemaName, tableName) << " ADD CONSTRAINT "
-                           << QuoteIdentifier(actualCommand.constraintName.empty()
-                                                  ? BuildForeignKeyConstraintName(tableName, actualCommand.columns)
-                                                  : actualCommand.constraintName)
+                           << QuoteIdentifier(ForeignKeyNameOr(
+                                  actualCommand.constraintName, tableName, std::span { actualCommand.columns }))
                            << " FOREIGN KEY (";
 
                         size_t i = 0;
@@ -876,8 +877,7 @@ EXEC sp_executesql @sql;)",
                             ss << QuoteIdentifier(col);
                         }
                         ss << ")"
-                           << ForeignKeyActionClauses(
-                                  actualCommand.onDelete, actualCommand.onUpdate, /*supportsRestrict=*/false)
+                           << ForeignKeyActionClauses(actualCommand.onDelete, actualCommand.onUpdate, SupportsRestrict)
                            << ";";
                         return ss.str();
                     },

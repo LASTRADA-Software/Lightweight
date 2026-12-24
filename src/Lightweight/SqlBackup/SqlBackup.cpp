@@ -2038,6 +2038,19 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
     auto const finishOtherForeignKeys = [&] {
         detail::ReapplyForeignKeys(connectionString, std::exchange(otherForeignKeys, {}), progress);
     };
+    // They come back when the restore ends with an exception, too. A failure here must not hide that one.
+    auto const finishOnException = Lightweight::detail::Finally([&]() noexcept {
+        try
+        {
+            finishOtherForeignKeys();
+        }
+        catch (std::exception const& error)
+        {
+            Lightweight::detail::ReportToLogger([&](SqlLogger& logger) {
+                logger.OnWarning(std::format("Creating the foreign keys of other tables again failed: {}", error.what()));
+            });
+        }
+    });
 
     // Report summary of schema creation
     size_t const failedTables = tableMap.size() - createdTables.size();
@@ -2224,11 +2237,8 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         auto conn = std::make_unique<SqlConnection>(std::nullopt);
         if (!detail::ConnectWithRetry(
                 *conn, connectionString, retrySettings, progress, std::format("RestoreWorker {}", i + 1)))
-        {
-            finishOtherForeignKeys();
             throw std::runtime_error(
                 std::format("Failed to create restore worker connection {}: {}", i + 1, conn->LastError().message));
-        }
         workerConnections.push_back(std::move(conn));
     }
 

@@ -780,8 +780,10 @@ namespace
             catch (std::exception const& error)
             {
                 // PostgreSQL refuses it in a transaction that has failed; its rollback restores the setting.
-                SqlLogger::GetLogger().OnWarning(
-                    std::format("Restoring a session setting with '{}' failed: {}", _restoreStatement, error.what()));
+                detail::ReportToLogger([&](SqlLogger& logger) {
+                    logger.OnWarning(
+                        std::format("Restoring a session setting with '{}' failed: {}", _restoreStatement, error.what()));
+                });
             }
         }
 
