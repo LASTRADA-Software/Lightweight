@@ -85,11 +85,10 @@ namespace detail
     /// digit, @c '-' or @c '.' (no blank, no @c '+'), is no hexadecimal number (no @c 'x'), and is read in full as an
     /// integer (@c std::from_chars) or else as a real (@c detail::ParseFloat) that is finite and normal or zero.
     /// Anything else ('', 'abc', '12abc', 'nan', 'INF', ' 5', '+5', '0x10', '1e400') holds no number, nor does a real
-    /// below the normal range ('1e-310', '1e-400'): @c std::from_chars reads a subnormal where the @c strtod_l
-    /// fallback reports a range error, so both are refused alike. All-digit text (an optional '-') outside the 64-bit
-    /// signed range is a @c WideInteger: read exactly by an unsigned 64-bit type where it fits, refused with @c 22003
-    /// by any other integral type, never through a double. Text with a fraction or an exponent is a @c Real, so
-    /// '12345678901234567890.0' read into an integral type is its nearest double, truncated.
+    /// below the normal range ('1e-310', '1e-400'): a subnormal is refused as what is still smaller is. All-digit text (an
+    /// optional '-') outside the 64-bit signed range is a @c WideInteger: read exactly by an unsigned 64-bit type where it
+    /// fits, refused with @c 22003 by any other integral type, never through a double. Text with a fraction or an exponent
+    /// is a @c Real, so '12345678901234567890.0' read into an integral type is its nearest double, truncated.
     /// @param text The text.
     /// @return The number; @c Kind::Null where the text holds none.
     [[nodiscard]] inline Sqlite3StoredNumber Sqlite3ParseNumberText(std::string_view text) noexcept
