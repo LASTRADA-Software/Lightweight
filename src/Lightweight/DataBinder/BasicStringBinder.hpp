@@ -486,23 +486,30 @@ namespace detail
     ///
     /// SQL Server and PostgreSQL's driver otherwise read it in a code page: the character is replaced when that page
     /// lacks it, also for a Unicode column.
+    ///
+    /// On Windows, narrow text for SQL Server is in the code page of the process, and its driver converts it from there
+    /// and back into it when it is read. Binding it as UTF-8 would not match the reads, nor the rows stored before.
     /// @param serverType The server.
-    /// @return True for SQL Server and PostgreSQL.
+    /// @return True for PostgreSQL, and for SQL Server except on Windows.
     [[nodiscard]] constexpr bool NeedsWideBindingUnlessAscii(SqlServerType serverType) noexcept
     {
+#if defined(_WIN32)
+        return serverType == SqlServerType::POSTGRESQL;
+#else
         return serverType == SqlServerType::MICROSOFT_SQL || serverType == SqlServerType::POSTGRESQL;
+#endif
     }
 
     /// How the narrow text @p text is bound: as the connection prescribes, except that SQL Server gets UTF-8 text that
-    /// is not ASCII as UTF-16. Text that is not UTF-8 stays as it is, in the code page of its author. ASCII text stays
-    /// narrow too, which leaves the index of a @c VARCHAR column usable.
+    /// is not ASCII as UTF-16 (see NeedsWideBindingUnlessAscii()). Text that is not UTF-8 stays as it is, in the code page
+    /// of its author. ASCII text stays narrow too, which leaves the index of a @c VARCHAR column usable.
     /// @param text The text.
     /// @param cb The binder callback.
     /// @return The binding.
     [[nodiscard]] inline NarrowTextBinding NarrowTextBindingFor(std::string_view text, SqlDataBinderCallback const& cb)
     {
         auto const binding = cb.NarrowTextBindingMode();
-        if (binding == NarrowTextBinding::Narrow && cb.ServerType() == SqlServerType::MICROSOFT_SQL && !IsAscii(text)
+        if (binding == NarrowTextBinding::Narrow && NeedsWideBindingUnlessAscii(cb.ServerType()) && !IsAscii(text)
             && IsValidUtf8(text))
             return NarrowTextBinding::WideFromUtf8;
         return binding;

@@ -428,6 +428,16 @@ natively. The block prefetch of an `INTEGER` column converts a cell that is no
 integer (a real such as 1.5, text such as `'12abc'`) through `SQL_C_SBIGINT`, which depends on the driver's build: the
 Windows build reads such a cell as NULL; another build may give the number truncated toward zero (1, 12).
 
+## Narrow text on SQL Server
+
+A `std::string`, `SqlText`, `SqlAnsiString` or another narrow text that holds UTF-8 is sent to SQL Server as UTF-16 when it
+has characters outside ASCII, so a column of a Unicode type such as `NVARCHAR` stores every one of them.
+
+**On Windows** narrow text is in the code page of the process instead: the driver converts it from there, and back when
+it is read. UTF-8 text in a `std::string` therefore comes back as it was written, but other programs see other
+characters in the column. A `SqlVariant` reads an `NVARCHAR` value as UTF-8, so writing it back changes characters outside
+ASCII. Use `std::u8string`, `std::u16string` or `std::wstring` for such text there.
+
 ## `bool`
 
 A `bool` is never written by the driver into the `bool` itself: a `bool` holding any byte but 0 or 1 is undefined

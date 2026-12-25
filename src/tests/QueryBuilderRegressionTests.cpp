@@ -534,7 +534,8 @@ TEST_CASE_METHOD(SqlTestFixture, "A long literal beyond ASCII reaches the databa
         migration.CreateTable("LongText").Column("v", SqlColumnTypeDefinitions::NVarchar { .size = 0 });
         migration.Insert("LongText").Set("v", text);
     });
-    CHECK(stmt.ExecuteDirectScalar<std::string>(R"(SELECT "v" FROM "LongText")") == text);
+    CHECK(stmt.ExecuteDirectScalar<std::u16string>(R"(SELECT "v" FROM "LongText")")
+          == ToUtf16(std::u8string_view { reinterpret_cast<char8_t const*>(text.data()), text.size() }));
 }
 
 // Finding 33 of #734
