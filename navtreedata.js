@@ -185,6 +185,7 @@ var NAVTREE =
       [ "A NULL row in a bound variable", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#a-null-row-in-a-bound-variable", null ],
       [ "<tt>SqlGuid</tt> and <tt>SqlTime</tt>: what a read returns", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#sqlguid-and-sqltime-what-a-read-returns", null ],
       [ "Integer types: full range on every database", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#integer-types-full-range-on-every-database", null ],
+      [ "Narrow text on SQL Server", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#narrow-text-on-sql-server", null ],
       [ "<tt>bool</tt>", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#bool", null ],
       [ "<tt>SqlNumeric<Precision, Scale></tt> precision limits", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#sqlnumericprecision-scale-precision-limits", [
         [ "What each accessor delivers", "de/db0/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2data-binder.html#what-each-accessor-delivers", null ],
@@ -504,7 +505,7 @@ var NAVTREEINDEX =
 "db/dad/classLightweight_1_1SqlStatement.html#a1e5572123ab0d006d3ae3defee9c4f89",
 "dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a22f0cff41af2b13c21aaeb2091c72046",
 "de/d87/structLightweight_1_1SqlBackup_1_1FailureReason.html#a526b8c8e365739d82c279aa85787c404",
-"df/d49/classLightweight_1_1SqlRetryPolicy.html#ae651a297dedb9e10e1cc29d1c7b11f7e"
+"df/d49/classLightweight_1_1SqlRetryPolicy.html#ac0c6d548882c4336434d020265b14577"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';

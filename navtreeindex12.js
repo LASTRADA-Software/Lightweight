@@ -1,5 +1,6 @@
 var NAVTREEINDEX12 =
 {
+"df/d49/classLightweight_1_1SqlRetryPolicy.html#ac0c6d548882c4336434d020265b14577":[21,9,6,3],
 "df/d49/classLightweight_1_1SqlRetryPolicy.html#ae651a297dedb9e10e1cc29d1c7b11f7e":[21,9,6,7],
 "df/d49/classLightweight_1_1SqlRetryPolicy.html#af00ac4ab739b78c22ff0af5061e71f31":[21,9,6,0],
 "df/d49/classLightweight_1_1SqlRetryPolicy.html#af205f1a6c81ed8ecea6abd51214d059c":[21,9,6,2],
@@ -121,8 +122,8 @@ var NAVTREEINDEX12 =
 "functions_e.html":[24,2,0,5],
 "functions_enum.html":[24,2,4],
 "functions_f.html":[24,2,0,6],
-"functions_func.html":[24,2,1,0],
 "functions_func.html":[24,2,1],
+"functions_func.html":[24,2,1,0],
 "functions_func_b.html":[24,2,1,1],
 "functions_func_c.html":[24,2,1,2],
 "functions_func_d.html":[24,2,1,3],
