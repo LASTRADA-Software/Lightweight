@@ -265,10 +265,14 @@ TEST_CASE_METHOD(BackupRegressionFixture, "SQLite REAL values keep every digit",
     Execute({ R"(CREATE TABLE "pi" ("id" INTEGER PRIMARY KEY, "x" REAL))",
               R"(INSERT INTO "pi" VALUES (1, 3.141592653589793), (2, 1.7976931348623157e308), (3, 5e-324), (4, 0.1))" });
     RoundTrip();
-    CHECK(Scalar(R"(SELECT COUNT(*) FROM "pi" WHERE typeof("x") = 'real' AND
-                    (("id" = 1 AND "x" = 3.141592653589793) OR ("id" = 2 AND "x" = 1.7976931348623157e308)
-                    OR ("id" = 3 AND "x" = 5e-324) OR ("id" = 4 AND "x" = 0.1)))")
-          == 4);
+    for (auto const* const condition: { R"("id" = 1 AND "x" = 3.141592653589793)",
+                                        R"("id" = 2 AND "x" = 1.7976931348623157e308)",
+                                        R"("id" = 3 AND "x" = 5e-324)",
+                                        R"("id" = 4 AND "x" = 0.1)" })
+    {
+        CAPTURE(condition);
+        CHECK(Scalar(std::format(R"(SELECT COUNT(*) FROM "pi" WHERE typeof("x") = 'real' AND {})", condition)) == 1);
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ PostgreSQL

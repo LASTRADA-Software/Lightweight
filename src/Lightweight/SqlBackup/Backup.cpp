@@ -257,6 +257,10 @@ BackupValue DecodeVerbatimValue(SqlSchema::Column const& column, std::string tex
     {
         if (auto const value = Lightweight::detail::ParseFloat<double>(text.data(), text.data() + text.size()))
             return *value;
+        // The SQLite of some ODBC driver builds computes the digits of the largest values imprecisely, and renders one
+        // that is beyond the range of a double. An infinite value is rendered as "Inf", so this one was finite.
+        if (text.ends_with("e+308"))
+            return text.starts_with('-') ? std::numeric_limits<double>::lowest() : (std::numeric_limits<double>::max)();
         return text;
     }
     auto const isInteger = std::holds_alternative<Integer>(column.type) || std::holds_alternative<Bigint>(column.type)

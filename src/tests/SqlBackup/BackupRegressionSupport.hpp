@@ -99,8 +99,12 @@ class BackupRegressionFixture: public SqlTestFixture
     /// Backs up everything and restores it over the original tables; both must succeed.
     void RoundTrip() const
     {
-        CHECK(Backup().empty());
-        CHECK(Restore().empty());
+        auto const backupErrors = Backup();
+        CAPTURE(backupErrors);
+        CHECK(backupErrors.empty());
+        auto const restoreErrors = Restore();
+        CAPTURE(restoreErrors);
+        CHECK(restoreErrors.empty());
     }
 
     [[nodiscard]] static SqlSchema::Table Read(std::string_view name)
