@@ -16,7 +16,7 @@ struct Invoice final
 {
     static constexpr std::string_view TableName = "Invoice";
 
-    Light::Field<int32_t, Light::PrimaryKey::ServerSideAutoIncrement, Light::SqlRealName { "InvoiceId" }> InvoiceId {};
+    Light::Field<int32_t, Light::PrimaryKey::AutoAssign, Light::SqlRealName { "InvoiceId" }> InvoiceId {};
     Light::BelongsTo<&Customer::CustomerId, Light::SqlRealName { "CustomerId" }> CustomerId;
     Light::Field<Light::SqlDateTime, Light::SqlRealName { "InvoiceDate" }> InvoiceDate;
     Light::Field<std::optional<Light::SqlDynamicUtf16String<70>>, Light::SqlRealName { "BillingAddress" }> BillingAddress {};

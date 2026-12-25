@@ -16,7 +16,7 @@ struct Customer final
 {
     static constexpr std::string_view TableName = "Customer";
 
-    Light::Field<int32_t, Light::PrimaryKey::ServerSideAutoIncrement, Light::SqlRealName { "CustomerId" }> CustomerId {};
+    Light::Field<int32_t, Light::PrimaryKey::AutoAssign, Light::SqlRealName { "CustomerId" }> CustomerId {};
     Light::Field<Light::SqlDynamicUtf16String<40>, Light::SqlRealName { "FirstName" }> FirstName;
     Light::Field<Light::SqlDynamicUtf16String<20>, Light::SqlRealName { "LastName" }> LastName;
     Light::Field<std::optional<Light::SqlDynamicUtf16String<80>>, Light::SqlRealName { "Company" }> Company {};

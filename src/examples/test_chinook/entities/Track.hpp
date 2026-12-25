@@ -18,7 +18,7 @@ struct Track final
 {
     static constexpr std::string_view TableName = "Track";
 
-    Light::Field<int32_t, Light::PrimaryKey::ServerSideAutoIncrement, Light::SqlRealName { "TrackId" }> TrackId {};
+    Light::Field<int32_t, Light::PrimaryKey::AutoAssign, Light::SqlRealName { "TrackId" }> TrackId {};
     Light::Field<Light::SqlDynamicUtf16String<200>, Light::SqlRealName { "Name" }> Name;
     Light::BelongsTo<&Album::AlbumId, Light::SqlRealName { "AlbumId" }, Light::SqlNullable::Null> AlbumId {};
     Light::BelongsTo<&Mediatype::MediaTypeId, Light::SqlRealName { "MediaTypeId" }> MediaTypeId;
