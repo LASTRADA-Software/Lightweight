@@ -131,7 +131,7 @@ Static Public Attributes</h2></td></tr>
 <div class="textblock"><p>Binds a <code>bool</code> as <code>SQL_BIT</code>. A read goes through a value the statement stages, never straight into the <code>bool</code>, and applies the rule of the block prefetch, so a read gives the same with and without it: a number reads 0 as <code>false</code> and 1 as <code>true</code>, -1 as <code>true</code> where the driver reports a boolean true so (<code><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ab0bc358f93fca71227fe152bf346c25d" title="Whether the driver may report a boolean true as -1.">SqlQueryFormatter::BooleanTrueMayBeMinusOne</a></code>, PostgreSQL), and fails with SQLSTATE 22003 otherwise; a floating-point number reads as its integral part where it is in [0, 2). The C type follows the column's described SQL type: <code>SQL_C_SBIGINT</code> for an integer or bit column (the drivers write the number itself, where <code>SQL_C_BIT</code> gets PostgreSQL's low byte and SQLite's "positive is 1"), <code>SQL_C_DOUBLE</code> for a floating-point or decimal column (SQLite answers a fraction through <code>SQL_C_SBIGINT</code> as NULL), and <code>SQL_C_BIT</code> for text and any other type (the drivers parse 'true' only there). A NULL read into a bound <code>bool</code> sets it to <code>false</code>, as the block prefetch does.</p>
 <p>The SQLite3 driver applies the same rule by the value's storage class, with nothing to stage: an integer 0/1, a real in [0, 2), and anything else 22003 (see <a class="el" href="../../df/db8/structLightweight_1_1SqlDataBinder_3_01bool_01_4.html#a422dcdf160dc7aa5c7625c8d0a1fd3eb">GetColumn</a> for text). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00714">714</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00713">713</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="a0f1d2c78a0af5a90410ba11b7dc753d4" name="a0f1d2c78a0af5a90410ba11b7dc753d4"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a0f1d2c78a0af5a90410ba11b7dc753d4">&#9670;&#160;</a></span>InputParameter() <span class="overload">[1/2]</span></h2>
@@ -180,7 +180,7 @@ Static Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Binds <code>value</code> as an input parameter. </p><dl class="section return"><dt>Returns</dt><dd>The driver's result. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00722">722</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00721">721</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 
 </div>
 </div>
@@ -243,7 +243,7 @@ Static Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Binds a contiguous (column-wise) or row-strided (row-wise) array of values as an input parameter. </p><dl class="section return"><dt>Returns</dt><dd>The driver's result. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00733">733</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00732">732</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>.</p>
 
@@ -302,7 +302,7 @@ Static Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Binds <code>result</code> as an output column, through the statement's staging of <code>column</code>. </p><dl class="section return"><dt>Returns</dt><dd>The driver's result. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00746">746</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00745">745</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00144">Lightweight::SqlOutputColumnStaging::value</a>.</p>
 
@@ -355,7 +355,7 @@ Static Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <p>Binds <code>result</code> in place as <code>SQL_C_BIT</code>, for the row-wise array fetch, which strides the bound address per row and so cannot stage; the fetch checks each byte the driver wrote (<code>SqlStatement::CheckRowWiseBool</code>). Not named <code>OutputColumnInPlace:</code> that name marks a binder that stages (see <code>SqlColumnMayStage</code>). </p><dl class="section return"><dt>Returns</dt><dd>The driver's result. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00770">770</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00769">769</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 
 </div>
 </div>
@@ -418,7 +418,7 @@ Static Public Attributes</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00781">781</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00780">780</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00353">Lightweight::SqlDataBinderCallback::BooleanTrueMayBeMinusOne()</a>, <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>, and <a class="el" href="../../d7/d0f/DataBinder_2Core_8hpp_source.html#l00144">Lightweight::SqlOutputColumnStaging::value</a>.</p>
 
@@ -479,7 +479,7 @@ Static Public Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The result of the bind. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00809">809</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00808">808</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 
 </div>
 </div>
@@ -545,7 +545,7 @@ Static Public Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The result of the registration. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00824">824</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00823">823</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 
 </div>
 </div>
@@ -611,7 +611,7 @@ Static Public Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><code>Success</code>, or <code>Error</code> (<code>22003</code> for a number that stands for neither <code>false</code> nor <code>true</code>). </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00845">845</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00844">844</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 
 </div>
 </div>
@@ -640,7 +640,7 @@ Static Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <dl class="section return"><dt>Returns</dt><dd><code>value</code> as text. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00889">889</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00888">888</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 
 </div>
 </div>
@@ -667,7 +667,7 @@ Static Public Attributes</h2></td></tr>
 
 <p>The column type the <a class="el" href="../../de/d61/classLightweight_1_1DataMapper.html" title="Main API for mapping records to and from the database using high level C++ syntax.">DataMapper</a> creates for <code>bool</code>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00717">717</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html#l00716">716</a> of file <a class="el" href="../../d2/d5e/Primitives_8hpp_source.html">Primitives.hpp</a>.</p>
 
 </div>
 </div>
