@@ -132,6 +132,35 @@ var group__SqlMigration =
         [ "unregisteredTimestamps", "d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html#ae327530829a97b255f081ef739871aee", null ],
         [ "wasDryRun", "d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html#a62e14af3a4f6e7049850c42c5a5e519b", null ]
       ] ],
+      [ "SchemaComparison", "d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html", [
+        [ "differences", "d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html#a2a987bb76a5ebfb1fe9a76b1ca8b944f", null ],
+        [ "comparedMigrationCount", "d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html#ae3540b5681400ee6f4036b3f397b02e5", null ],
+        [ "pendingMigrations", "d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html#a5b24651968c12285e1b133e451afff37", null ],
+        [ "unregisteredMigrations", "d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html#a2f77768057de1d46ace8e840e78a1603", null ],
+        [ "rawSqlMigrations", "d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html#ad0178c0e25efe130bcfccf1b91376cfd", null ],
+        [ "ignoredSchemas", "d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html#a20ffcc96c2cc7fc1933b238096206e3d", null ],
+        [ "notCompared", "d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html#a24a4ff2c56f7962df0f04f303a938d03", null ]
+      ] ],
+      [ "SchemaDifference", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html", [
+        [ "Kind", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#a3692e114367e245844635fd75d1acefd", [
+          [ "OnlyInDatabase", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#a3692e114367e245844635fd75d1acefdafba349494cf90dea80ebf57dfc656957", null ],
+          [ "OnlyInMigrations", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#a3692e114367e245844635fd75d1acefda839f035aa31cd3fdae2f0c8bdbc29d51", null ],
+          [ "Changed", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#a3692e114367e245844635fd75d1acefda820dbd2b8f606aff866c0bbfb6b737c1", null ]
+        ] ],
+        [ "Part", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#ab4e06bd108c78836ead3ca200d92090a", [
+          [ "Table", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#ab4e06bd108c78836ead3ca200d92090aa51c45b795d5d18a3e4e0c37e8b20a141", null ],
+          [ "Column", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#ab4e06bd108c78836ead3ca200d92090aa1976d7f704de389d9fe064e08ea35b2d", null ],
+          [ "PrimaryKey", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#ab4e06bd108c78836ead3ca200d92090aa29d1af362ab973271770de185604cae2", null ],
+          [ "Index", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#ab4e06bd108c78836ead3ca200d92090aa88fa71f0a6e0dfedbb46d91cc0b37a50", null ],
+          [ "ForeignKey", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#ab4e06bd108c78836ead3ca200d92090aa7e74eb738ee51f3276cb80b1711a4140", null ]
+        ] ],
+        [ "kind", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#a9ee032b2f65e856e4bf504de1a63723d", null ],
+        [ "part", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#ae9bd8e956467b5d196ac8459c311e14e", null ],
+        [ "table", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#ad41aceed37ef76b9476c61ead91caa08", null ],
+        [ "column", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#a4d8bf3e35b7f6081a7f01a6cf40614cc", null ],
+        [ "declared", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#a66b963de3b253275186445148a0caf96", null ],
+        [ "existing", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#ab9dfd49a9974240f64397c406221733e", null ]
+      ] ],
       [ "UnicodeUpgradeResult", "d2/d18/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1UnicodeUpgradeResult.html", [
         [ "wasDryRun", "d2/d18/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1UnicodeUpgradeResult.html#a706afa7f5b94115ad9f9f41b51facf37", null ],
         [ "columns", "d2/d18/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1UnicodeUpgradeResult.html#aa7e5278c2c378b5f0c42885abb3c487d", null ],
@@ -180,6 +209,7 @@ var group__SqlMigration =
       [ "PreviewMigration", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a9b64d3bec74b85d054215a4321cbcad8", null ],
       [ "PreviewMigrationWithContext", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#adf183eced0544b95b04e8cc85623c9cd", null ],
       [ "FoldRegisteredMigrations", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a500e17dc06f73a877dc7e7a99342feaa", null ],
+      [ "CompareWithDatabase", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#ac3284a9606b5809e8d84fd106006a26a", null ],
       [ "HardReset", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a7bff8cdde7593a286e4f9c3cb2dbba80", null ],
       [ "UnicodeUpgradeTables", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#aa615760b0b39716aa7036660f39b380d", null ],
       [ "RewriteChecksums", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a70539241ba2c17c1ce40ce89ec177f55", null ],

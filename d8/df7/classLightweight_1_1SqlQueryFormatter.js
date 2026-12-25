@@ -88,5 +88,8 @@ var classLightweight_1_1SqlQueryFormatter =
     [ "ConvertsNarrowIntegerCTypes", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a8ac7b33550dea498d70b6b9e15668c48", null ],
     [ "DriverConnectionAttributes", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a94153b2a179cf78fd25c4f061dffa9d1", null ],
     [ "ReportsUnconvertibleCellsAsNull", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#afec9ab58a6e0cff80972ab2893df371a", null ],
-    [ "BooleanTrueMayBeMinusOne", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#ab0bc358f93fca71227fe152bf346c25d", null ]
+    [ "BooleanTrueMayBeMinusOne", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#ab0bc358f93fca71227fe152bf346c25d", null ],
+    [ "CreatedColumnType", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a099715c3b88650c7aecb58a1888c4838", null ],
+    [ "ExistingColumnType", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a3887a48c9c4c9d939112677a27b968e8", null ],
+    [ "SupportsForeignKeyRestrict", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a9bd30a8ac688c6e02fef6bfd911e7712", null ]
 ];

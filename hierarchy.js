@@ -199,6 +199,8 @@ var hierarchy =
     [ "Lightweight::SqlMigration::MigrationManager::PlanFoldingResult::DataStep", "d8/d8b/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1PlanFoldingResult_1_1DataStep.html", null ],
     [ "Lightweight::SqlMigration::MigrationManager::PlanFoldingResult::TableState", "d9/d80/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1PlanFoldingResult_1_1TableState.html", null ],
     [ "Lightweight::SqlMigration::MigrationManager::RewriteChecksumsResult", "d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html", null ],
+    [ "Lightweight::SqlMigration::MigrationManager::SchemaComparison", "d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html", null ],
+    [ "Lightweight::SqlMigration::MigrationManager::SchemaDifference", "d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html", null ],
     [ "Lightweight::SqlMigration::MigrationManager::UnicodeUpgradeResult", "d2/d18/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1UnicodeUpgradeResult.html", null ],
     [ "Lightweight::SqlMigration::MigrationMetadata", "dc/d0c/structLightweight_1_1SqlMigration_1_1MigrationMetadata.html", null ],
     [ "Lightweight::SqlMigration::MigrationRelease", "d1/d4f/structLightweight_1_1SqlMigration_1_1MigrationRelease.html", null ],

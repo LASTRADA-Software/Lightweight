@@ -10,6 +10,7 @@ var searchData=
   ['error_7',['error',['../d6/d00/structLightweight_1_1SqlRetryAttempt.html#ab9f8325956f217473c5a997674d0b87f',1,'Lightweight::SqlRetryAttempt']]],
   ['errormessage_8',['errorMessage',['../d1/de7/structLightweight_1_1SqlMigration_1_1RevertResult.html#aadae093f5fac7dd9ffe41f7be93ca0e5',1,'Lightweight::SqlMigration::RevertResult']]],
   ['evictions_9',['evictions',['../d7/dd3/structLightweight_1_1SqlPreparedStatementCache_1_1Statistics.html#a48e33ee569ea9c06d844acb8a81fd7b8',1,'Lightweight::SqlPreparedStatementCache::Statistics']]],
-  ['expression_10',['expression',['../d8/dd2/structLightweight_1_1SqlFieldExpression.html#afe87625542faab00a7af2b26a45849f5',1,'Lightweight::SqlFieldExpression']]],
-  ['externalforeignkeys_11',['externalForeignKeys',['../d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#adcc20146f5ad58c2aa8848920a8d6124',1,'Lightweight::SqlSchema::Table']]]
+  ['existing_10',['existing',['../d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#ab9dfd49a9974240f64397c406221733e',1,'Lightweight::SqlMigration::MigrationManager::SchemaDifference']]],
+  ['expression_11',['expression',['../d8/dd2/structLightweight_1_1SqlFieldExpression.html#afe87625542faab00a7af2b26a45849f5',1,'Lightweight::SqlFieldExpression']]],
+  ['externalforeignkeys_12',['externalForeignKeys',['../d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#adcc20146f5ad58c2aa8848920a8d6124',1,'Lightweight::SqlSchema::Table']]]
 ];

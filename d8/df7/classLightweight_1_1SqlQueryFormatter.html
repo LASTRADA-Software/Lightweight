@@ -380,6 +380,15 @@ virtual <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.h
 <tr class="memitem:ab0bc358f93fca71227fe152bf346c25d" id="r_ab0bc358f93fca71227fe152bf346c25d"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ab0bc358f93fca71227fe152bf346c25d">BooleanTrueMayBeMinusOne</a> () const noexcept</td></tr>
 <tr class="memdesc:ab0bc358f93fca71227fe152bf346c25d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether the driver may report a boolean true as -1.  <br /></td></tr>
 <tr class="separator:ab0bc358f93fca71227fe152bf346c25d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a099715c3b88650c7aecb58a1888c4838" id="r_a099715c3b88650c7aecb58a1888c4838"><td class="memItemLeft" align="right" valign="top">virtual std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a099715c3b88650c7aecb58a1888c4838">CreatedColumnType</a> (<a class="el" href="../../dd/d71/structLightweight_1_1SqlColumnDeclaration.html">SqlColumnDeclaration</a> const &amp;column) const</td></tr>
+<tr class="memdesc:a099715c3b88650c7aecb58a1888c4838"><td class="mdescLeft">&#160;</td><td class="mdescRight">The type a column gets when it is created from <code>column</code>, as <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a9d7c9b20efff3182019134922431f9dd">ColumnType()</a> spells it.  <br /></td></tr>
+<tr class="separator:a099715c3b88650c7aecb58a1888c4838"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a3887a48c9c4c9d939112677a27b968e8" id="r_a3887a48c9c4c9d939112677a27b968e8"><td class="memItemLeft" align="right" valign="top">virtual std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a3887a48c9c4c9d939112677a27b968e8">ExistingColumnType</a> (SqlColumnTypeDefinition const &amp;type, std::string_view dialectTypeName) const</td></tr>
+<tr class="memdesc:a3887a48c9c4c9d939112677a27b968e8"><td class="mdescLeft">&#160;</td><td class="mdescRight">The type of an existing column, as <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a9d7c9b20efff3182019134922431f9dd">ColumnType()</a> spells it, for a comparison with <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a099715c3b88650c7aecb58a1888c4838">CreatedColumnType()</a>.  <br /></td></tr>
+<tr class="separator:a3887a48c9c4c9d939112677a27b968e8"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a9bd30a8ac688c6e02fef6bfd911e7712" id="r_a9bd30a8ac688c6e02fef6bfd911e7712"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a9bd30a8ac688c6e02fef6bfd911e7712">SupportsForeignKeyRestrict</a> () const noexcept</td></tr>
+<tr class="memdesc:a9bd30a8ac688c6e02fef6bfd911e7712"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether a foreign key can have the action <a class="el" href="../../d6/daa/group__QueryBuilder.html#gga8e4c19df36bb008eb2b598c757026903a034d70b46e41ec9d0306b0001e04cae7" title="As NoAction, checked at once. SQL Server has no such action and gets none.">SqlForeignKeyAction::Restrict</a>.  <br /></td></tr>
+<tr class="separator:a9bd30a8ac688c6e02fef6bfd911e7712"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
 Static Public Member Functions</h2></td></tr>
@@ -3579,6 +3588,123 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 
 </div>
 </div>
+<a id="a099715c3b88650c7aecb58a1888c4838" name="a099715c3b88650c7aecb58a1888c4838"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a099715c3b88650c7aecb58a1888c4838">&#9670;&#160;</a></span>CreatedColumnType()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual std::string Lightweight::SqlQueryFormatter::CreatedColumnType </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../dd/d71/structLightweight_1_1SqlColumnDeclaration.html">SqlColumnDeclaration</a> const &amp;&#160;</td>
+          <td class="paramname"><em>column</em></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>The type a column gets when it is created from <code>column</code>, as <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a9d7c9b20efff3182019134922431f9dd">ColumnType()</a> spells it. </p>
+<p>Defaults to <code>ColumnType(column.type)</code>. SQLite and PostgreSQL give a column that counts itself up an integer type of their own choice, whatever type is declared. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">column</td><td>The declaration. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The type as SQL text. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01137">1137</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+
+<p class="reference">References <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00287">Lightweight::SqlColumnDeclaration::type</a>.</p>
+
+</div>
+</div>
+<a id="a3887a48c9c4c9d939112677a27b968e8" name="a3887a48c9c4c9d939112677a27b968e8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3887a48c9c4c9d939112677a27b968e8">&#9670;&#160;</a></span>ExistingColumnType()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual std::string Lightweight::SqlQueryFormatter::ExistingColumnType </td>
+          <td>(</td>
+          <td class="paramtype">SqlColumnTypeDefinition const &amp;&#160;</td>
+          <td class="paramname"><em>type</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::string_view&#160;</td>
+          <td class="paramname"><em>dialectTypeName</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>The type of an existing column, as <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a9d7c9b20efff3182019134922431f9dd">ColumnType()</a> spells it, for a comparison with <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a099715c3b88650c7aecb58a1888c4838">CreatedColumnType()</a>. </p>
+<p>Defaults to <code>ColumnType(type)</code>. SQLite keeps the text a column was declared with, which tells more than the type its drivers report (they describe <code>CHAR(5)</code> and <code>VARCHAR(5)</code> alike), and returns that text in upper case. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">type</td><td>The type SqlSchema reports. </td></tr>
+    <tr><td class="paramname">dialectTypeName</td><td>The type name the catalog reports (<a class="el" href="../../d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a79e8994c6ba75988730278e4e2d3db73" title="The dialect-dependent type string.">SqlSchema::Column::dialectDependantTypeString</a>). </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The type as SQL text. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01150">1150</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a9bd30a8ac688c6e02fef6bfd911e7712" name="a9bd30a8ac688c6e02fef6bfd911e7712"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9bd30a8ac688c6e02fef6bfd911e7712">&#9670;&#160;</a></span>SupportsForeignKeyRestrict()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual bool Lightweight::SqlQueryFormatter::SupportsForeignKeyRestrict </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">virtual</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Whether a foreign key can have the action <a class="el" href="../../d6/daa/group__QueryBuilder.html#gga8e4c19df36bb008eb2b598c757026903a034d70b46e41ec9d0306b0001e04cae7" title="As NoAction, checked at once. SQL Server has no such action and gets none.">SqlForeignKeyAction::Restrict</a>. </p>
+<p>Defaults to <code>true</code>. SQL Server returns <code>false</code>: a key declared with it gets no action. </p><dl class="section return"><dt>Returns</dt><dd><code>true</code> if the dialect has <code>RESTRICT</code>. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01160">1160</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+
+</div>
+</div>
 <a id="aa83584eacafcb0296de1030a8cb3a95d" name="aa83584eacafcb0296de1030a8cb3a95d"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aa83584eacafcb0296de1030a8cb3a95d">&#9670;&#160;</a></span>IndexName()</h2>
 
@@ -3707,7 +3833,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>True for CHAR, NCHAR, VARCHAR, NVARCHAR and TEXT. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01149">1149</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01183">1183</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3789,7 +3915,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><code>count</code>, or <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a69829b1426a4f98958a7d39a757ad0f3">MaxRowCount</a> when it is greater. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01177">1177</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01211">1211</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4041,7 +4167,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 
 <p>The most rows a statement can ask for or skip: every database takes a signed 64-bit number. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01172">1172</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01206">1206</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>

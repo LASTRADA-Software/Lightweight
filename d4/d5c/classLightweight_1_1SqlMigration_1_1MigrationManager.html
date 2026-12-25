@@ -119,6 +119,12 @@ Classes</h2></td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html">RewriteChecksumsResult</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Result of a <code>RewriteChecksums</code> call.  <a href="../../d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html#details">More...</a><br /></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html">SchemaComparison</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Result of a <code>CompareWithDatabase</code> call.  <a href="../../d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html#details">More...</a><br /></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html">SchemaDifference</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">One way in which the database is not what the applied migrations produce.  <a href="../../d8/d25/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaDifference.html#details">More...</a><br /></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/d18/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1UnicodeUpgradeResult.html">UnicodeUpgradeResult</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Result of an <code>UnicodeUpgradeTables</code> call.  <a href="../../d2/d18/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1UnicodeUpgradeResult.html#details">More...</a><br /></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -230,6 +236,9 @@ LIGHTWEIGHT_API std::vector&lt; std::string &gt;&#160;</td><td class="memItemRig
 <tr class="memitem:a500e17dc06f73a877dc7e7a99342feaa" id="r_a500e17dc06f73a877dc7e7a99342feaa"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../df/d89/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1PlanFoldingResult.html">PlanFoldingResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a500e17dc06f73a877dc7e7a99342feaa">FoldRegisteredMigrations</a> (<a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html">SqlQueryFormatter</a> const &amp;formatter, std::optional&lt; <a class="el" href="../../d3/d3b/structLightweight_1_1SqlMigration_1_1MigrationTimestamp.html">MigrationTimestamp</a> &gt; upToInclusive=std::nullopt) const</td></tr>
 <tr class="memdesc:a500e17dc06f73a877dc7e7a99342feaa"><td class="mdescLeft">&#160;</td><td class="mdescRight">Pure plan-walk that folds the effect of every registered migration.  <br /></td></tr>
 <tr class="separator:a500e17dc06f73a877dc7e7a99342feaa"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ac3284a9606b5809e8d84fd106006a26a" id="r_ac3284a9606b5809e8d84fd106006a26a"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html">SchemaComparison</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#ac3284a9606b5809e8d84fd106006a26a">CompareWithDatabase</a> () const</td></tr>
+<tr class="memdesc:ac3284a9606b5809e8d84fd106006a26a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Compares the schema the applied migrations produce with the one the database has. Changes nothing.  <br /></td></tr>
+<tr class="separator:ac3284a9606b5809e8d84fd106006a26a"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a7bff8cdde7593a286e4f9c3cb2dbba80" id="r_a7bff8cdde7593a286e4f9c3cb2dbba80"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult.html">HardResetResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a7bff8cdde7593a286e4f9c3cb2dbba80">HardReset</a> (<a class="el" href="../../db/df6/group__SqlMigration.html#ga5af50b883bf2abc7126d3944fd4a99c5">ExecutionMode</a> mode=<a class="el" href="../../db/df6/group__SqlMigration.html#gga5af50b883bf2abc7126d3944fd4a99c5a40cd014b7b6251e3a22e6a45a73a64e1">ExecutionMode::Execute</a>)</td></tr>
 <tr class="memdesc:a7bff8cdde7593a286e4f9c3cb2dbba80"><td class="mdescLeft">&#160;</td><td class="mdescRight">Drops every table the registered migrations would create (incl. <code>schema_migrations</code>), preserving any user-created tables.  <br /></td></tr>
 <tr class="separator:a7bff8cdde7593a286e4f9c3cb2dbba80"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -383,7 +392,7 @@ Static Public Member Functions</h2></td></tr>
 <dd>
 Reference to the migration manager. </dd></dl>
 
-<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01317">Lightweight::SqlMigration::MigrationBase::MigrationBase()</a>, and <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01330">Lightweight::SqlMigration::MigrationBase::~MigrationBase()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01393">Lightweight::SqlMigration::MigrationBase::MigrationBase()</a>, and <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01406">Lightweight::SqlMigration::MigrationBase::~MigrationBase()</a>.</p>
 
 </div>
 </div>
@@ -410,7 +419,7 @@ Reference to the migration manager. </dd></dl>
   </dd>
 </dl>
 
-<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01317">Lightweight::SqlMigration::MigrationBase::MigrationBase()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01393">Lightweight::SqlMigration::MigrationBase::MigrationBase()</a>.</p>
 
 </div>
 </div>
@@ -507,7 +516,7 @@ Reference to the migration manager. </dd></dl>
   </dd>
 </dl>
 
-<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01330">Lightweight::SqlMigration::MigrationBase::~MigrationBase()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01406">Lightweight::SqlMigration::MigrationBase::~MigrationBase()</a>.</p>
 
 </div>
 </div>
@@ -1139,6 +1148,34 @@ Reference to the migration manager. </dd></dl>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The folded snapshot. Safe to call without a <code><a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html">MigrationManager</a></code>-attached data mapper. </dd></dl>
+
+</div>
+</div>
+<a id="ac3284a9606b5809e8d84fd106006a26a" name="ac3284a9606b5809e8d84fd106006a26a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac3284a9606b5809e8d84fd106006a26a">&#9670;&#160;</a></span>CompareWithDatabase()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_API <a class="el" href="../../d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html">SchemaComparison</a> Lightweight::SqlMigration::MigrationManager::CompareWithDatabase </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Compares the schema the applied migrations produce with the one the database has. Changes nothing. </p>
+<p>Folds the applied migrations and compares tables, columns (type, nullability, default, whether they count themselves up), primary keys, indexes (columns, order and uniqueness) and foreign keys (columns, actions) with the catalog. Types are compared as the database spells them, so a declared type that it stores as another one is no difference. The names of indexes and constraints, collations, and the conditions of partial indexes are not compared, nor are views, triggers and check constraints, nor SQLite's <code>AUTOINCREMENT</code>, which SqlSchema does not report.</p>
+<p>Declared names are resolved as by <a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#aa615760b0b39716aa7036660f39b380d">UnicodeUpgradeTables</a>. Tables that no migration declares are reported where they are in a schema the migrations use or unqualified names resolve through. Lightweight's own tables are left out.</p>
+<dl class="section return"><dt>Returns</dt><dd>The differences, empty when there are none, and what was not compared. </dd></dl>
+<dl class="exception"><dt>Exceptions</dt><dd>
+  <table class="exception">
+    <tr><td class="paramname">std::runtime_error</td><td>when several schemas hold a declared table and none of them is preferred. </td></tr>
+  </table>
+  </dd>
+</dl>
 
 </div>
 </div>

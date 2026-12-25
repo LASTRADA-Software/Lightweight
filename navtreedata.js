@@ -270,6 +270,7 @@ var NAVTREE =
         [ "list-pending", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#list-pending", null ],
         [ "list-applied", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#list-applied", null ],
         [ "status", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#status", null ],
+        [ "diff", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#diff", null ],
         [ "apply <TIMESTAMP>", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#apply-timestamp", null ],
         [ "rollback <TIMESTAMP>", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#rollback-timestamp", null ],
         [ "rollback-to <TIMESTAMP>", "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#rollback-to-timestamp", null ],
@@ -357,6 +358,7 @@ var NAVTREE =
         [ "Backup requirement", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#backup-requirement-1", null ],
         [ "Applying Migrations Programmatically", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#applying-migrations-programmatically", null ],
         [ "Status & Verification", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#status--verification", null ],
+        [ "Comparing with the database", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#comparing-with-the-database", null ],
         [ "Compatibility Flags", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#compatibility-flags", null ],
         [ "Preview (Dry-Run)", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#preview-dry-run", null ],
         [ "Rollback", "d7/d9a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-migrations.html#rollback", null ],
@@ -494,18 +496,19 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "annotated.html",
-"d2/d3a/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2composite-keys-design.html#navigation",
-"d3/d4b/Async_8hpp_source.html",
-"d4/dbe/classLightweight_1_1Async_1_1ManualExecutor.html",
-"d6/db6/classLightweight_1_1SqlDynamicBinary.html#a8433646a803e35c67d9e8947ff8dedac",
-"d7/d97/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-to-lightweight.html#having",
-"d8/d0c/classLightweight_1_1Async_1_1Task.html#a6d6d9ae50c57b4026b9cc30357a16c72",
-"d9/d7e/structLightweight_1_1SqlRetrySettings.html#a509583cce773d9b887e14ec485b07dde",
-"da/d15/classLightweight_1_1UniqueNameBuilder.html#ae617f589c4e2314b8ca94c3113cd3f44",
-"db/dad/classLightweight_1_1SqlStatement.html#a1e5572123ab0d006d3ae3defee9c4f89",
-"dd/d71/structLightweight_1_1SqlColumnDeclaration.html#a22f0cff41af2b13c21aaeb2091c72046",
-"de/d87/structLightweight_1_1SqlBackup_1_1FailureReason.html#a526b8c8e365739d82c279aa85787c404",
-"df/d49/classLightweight_1_1SqlRetryPolicy.html#ac0c6d548882c4336434d020265b14577"
+"d2/d2f/structLightweight_1_1Driver_1_1Sqlite3_1_1BoundColumn.html#a35e3668ed95603865956674ca46f07d9",
+"d3/d37/structLightweight_1_1SqlCatalogQueries.html#a9bb07da4b4ae9a90680f2bc2724f1330",
+"d4/db0/structLightweight_1_1SqlUpdateDataPlan.html",
+"d6/db6/classLightweight_1_1SqlDynamicBinary.html#a2ac16b3d4821ffe871c224d2d945bc12",
+"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#ae796e20258b1a97854151211d71cc52c",
+"d7/de8/Odbc_2Connection_8hpp.html#ad939fe5740d6204c66296df1938cffad",
+"d9/d1a/structLightweight_1_1SqlIdentityDefinition.html#aaf784e4a8add3f28cb16fbea0bfa2811",
+"d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#ac5078f37747a5a12b4d3d7e8df8b7595",
+"db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#interop-with-stdexecution",
+"dd/d39/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup.html",
+"de/d61/classLightweight_1_1DataMapper.html#ac8cfda8ec587a1c2007646116c426441a35e0c8c0b180c95d4e122e55ed62cc64",
+"df/d3f/structLightweight_1_1SqlVariant.html#a35fad0a0c13e0e56c3411d9ec848d621",
+"index.html#supported-platforms"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';

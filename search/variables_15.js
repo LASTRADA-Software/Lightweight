@@ -8,7 +8,8 @@ var searchData=
   ['unknownappliedcount_5',['unknownAppliedCount',['../d8/d37/structLightweight_1_1SqlMigration_1_1MigrationStatus.html#add9ed9d433afd954d99e936d1d3e0367',1,'Lightweight::SqlMigration::MigrationStatus']]],
   ['unknownparametertype_6',['UnknownParameterType',['../d2/d87/Odbc_2Statement_8hpp.html#aa38d4ba6f8a419d5dd7b332e9f5642d6',1,'Lightweight::Driver::Odbc']]],
   ['unreadablechunks_7',['unreadableChunks',['../d7/d37/structLightweight_1_1SqlBackup_1_1TableRestoreReport.html#aa578ebfb0caf2dc774438b6a96954ff3',1,'Lightweight::SqlBackup::TableRestoreReport']]],
-  ['unregisteredtimestamps_8',['unregisteredTimestamps',['../d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html#ae327530829a97b255f081ef739871aee',1,'Lightweight::SqlMigration::MigrationManager::RewriteChecksumsResult']]],
-  ['unscaledvalue_9',['unscaledValue',['../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a382ccb6256488ea32a9346b418d0fdea',1,'Lightweight::SqlDynamicNumeric']]],
-  ['username_10',['username',['../d6/d8d/structLightweight_1_1SqlConnectionDataSource.html#ae5c6b2a8de16cb5c82d6d82040f9de37',1,'Lightweight::SqlConnectionDataSource']]]
+  ['unregisteredmigrations_8',['unregisteredMigrations',['../d2/d13/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1SchemaComparison.html#a2f77768057de1d46ace8e840e78a1603',1,'Lightweight::SqlMigration::MigrationManager::SchemaComparison']]],
+  ['unregisteredtimestamps_9',['unregisteredTimestamps',['../d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html#ae327530829a97b255f081ef739871aee',1,'Lightweight::SqlMigration::MigrationManager::RewriteChecksumsResult']]],
+  ['unscaledvalue_10',['unscaledValue',['../d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a382ccb6256488ea32a9346b418d0fdea',1,'Lightweight::SqlDynamicNumeric']]],
+  ['username_11',['username',['../d6/d8d/structLightweight_1_1SqlConnectionDataSource.html#ae5c6b2a8de16cb5c82d6d82040f9de37',1,'Lightweight::SqlConnectionDataSource']]]
 ];
