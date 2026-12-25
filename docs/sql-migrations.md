@@ -72,7 +72,8 @@ MigrationTimestamp { 20260126143052 }  // 2026-01-26 14:30:52
 ```
 
 `dbtool new-migration <title>` creates a source file with the current UTC time filled in (see
-[dbtool.md](dbtool.md#new-migration-title)).
+[dbtool.md](dbtool.md#new-migration-title)). `dbtool generate <title>` also fills in the steps, from changes made to a
+database by hand.
 
 Timestamps must be:
 - **Unique** across all migrations
@@ -635,6 +636,10 @@ for (auto const& difference: comparison.differences)
     std::println("{} {}: declared '{}', database has '{}'",
         difference.table.table, difference.column, difference.declared, difference.existing);
 ```
+
+`PlanDatabaseChanges()` returns the comparison together with the migration steps that make another database follow
+these changes, and with notes about what the steps cannot express. `dbtool generate` writes them as a migration
+source file (see [dbtool.md](dbtool.md#generate-title)).
 
 ### Compatibility Flags
 

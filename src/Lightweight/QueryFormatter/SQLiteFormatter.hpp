@@ -1107,6 +1107,21 @@ ALTER TABLE {2} DROP COLUMN {3};)",
         return detail::ToAsciiUpper(dialectTypeName);
     }
 
+    /// The type that is spelled like the text the column was declared with, else @p type.
+    [[nodiscard]] SqlColumnTypeDefinition ExistingColumnDefinition(SqlColumnTypeDefinition const& type,
+                                                                   std::string_view dialectTypeName) const override
+    {
+        using namespace SqlColumnTypeDefinitions;
+        auto const size = detail::SqliteSizeOf(dialectTypeName).size.value_or(0);
+        auto const candidates = std::array<SqlColumnTypeDefinition, 7> {
+            type, Char { size }, NChar { size }, Varchar { .size = size }, NVarchar { .size = size }, Text {}, Timestamp {},
+        };
+        auto const declared = ExistingColumnType(type, dialectTypeName);
+        auto const* const match = std::ranges::find_if(
+            candidates, [&](SqlColumnTypeDefinition const& candidate) { return ColumnType(candidate) == declared; });
+        return match == candidates.end() ? type : *match;
+    }
+
     [[nodiscard]] StringList DropTable(std::string_view /*schemaName*/,
                                        std::string_view const& tableName,
                                        bool ifExists = false,

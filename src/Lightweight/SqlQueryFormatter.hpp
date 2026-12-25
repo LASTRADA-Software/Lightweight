@@ -1153,6 +1153,19 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
         return ColumnType(type);
     }
 
+    /// @brief The type to declare a column with so that it becomes like an existing one.
+    ///
+    /// Defaults to @p type. SQLite reads it from the text the column was declared with, for the types its drivers
+    /// report as another one (see @ref ExistingColumnType()).
+    /// @param type The type SqlSchema reports.
+    /// @param dialectTypeName The type name the catalog reports (SqlSchema::Column::dialectDependantTypeString).
+    /// @return The type.
+    [[nodiscard]] virtual SqlColumnTypeDefinition ExistingColumnDefinition(
+        SqlColumnTypeDefinition const& type, [[maybe_unused]] std::string_view dialectTypeName) const
+    {
+        return type;
+    }
+
     /// @brief Whether a foreign key can have the action SqlForeignKeyAction::Restrict.
     ///
     /// Defaults to `true`. SQL Server returns `false`: a key declared with it gets no action.

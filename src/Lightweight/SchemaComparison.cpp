@@ -2,12 +2,14 @@
 
 #include "AsciiCase.hpp"
 #include "ColumnDefaults.hpp"
+#include "SchemaChangeSteps.hpp"
 #include "SchemaComparison.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <format>
+#include <functional>
 #include <map>
 #include <optional>
 #include <ranges>
@@ -28,8 +30,17 @@ namespace
     using Difference = SqlMigration::MigrationManager::SchemaDifference;
     using Fold = SqlMigration::MigrationManager::PlanFoldingResult;
 
+    /// The definition of an index or foreign key.
+    struct Definition
+    {
+        /// The definition, as it is shown.
+        std::string text;
+        /// Adds the migration step for a definition that only one side has: a declared one is dropped, a live one created.
+        std::function<void()> addStep;
+    };
+
     /// The definitions of the indexes or foreign keys of a table, by the form they are matched under.
-    using Definitions = std::map<std::string, std::string>;
+    using Definitions = std::map<std::string, Definition>;
 
     /// A column as it is compared, whichever side it comes from.
     struct ColumnShape
@@ -132,11 +143,13 @@ namespace
     {
       public:
         TableComparer(Comparison& result,
+                      SchemaChangeSteps& steps,
                       LiveSchemaIndex const& schema,
                       SqlQueryFormatter const& formatter,
                       SqlSchema::FullyQualifiedTableName const& declaredName,
                       SqlSchema::Table const& live):
             _result { result },
+            _steps { steps },
             _schema { schema },
             _formatter { formatter },
             _declaredName { declaredName },
@@ -152,11 +165,18 @@ namespace
 
             CompareColumns(columns);
             if (_schema.Key(Joined(primaryKey)) != _schema.Key(Joined(_live.primaryKeys)))
+            {
                 Add(Difference::Part::PrimaryKey, {}, Parenthesized(primaryKey), Parenthesized(_live.primaryKeys));
-            CompareDefinitions(Difference::Part::Index, DeclaredIndexes(fold.indexes, columns, primaryKey), LiveIndexes());
+                _steps.ByHand(_declaredName,
+                              _live.primaryKeys.empty()
+                                  ? std::string { "the primary key is gone" }
+                                  : std::format("the primary key is now {}", Parenthesized(_live.primaryKeys)));
+            }
+            CompareDefinitions(
+                Difference::Part::Index, DeclaredIndexes(fold.indexes, columns, primaryKey), LiveIndexes(columns));
             CompareDefinitions(Difference::Part::ForeignKey,
                                DeclaredForeignKeys(columns, declared.compositeForeignKeys),
-                               LiveForeignKeys());
+                               LiveForeignKeys(columns));
             for (auto const& description: _live.undescribed)
                 _result.notCompared.push_back(std::format("{}: {}", _live.name, description));
         }
@@ -188,11 +208,19 @@ namespace
         void CompareDefinitions(Difference::Part part, Definitions const& declared, Definitions const& existing)
         {
             for (auto const& [key, definition]: declared)
-                if (!existing.contains(key))
-                    Add(part, {}, definition, {});
+            {
+                if (existing.contains(key))
+                    continue;
+                Add(part, {}, definition.text, {});
+                definition.addStep();
+            }
             for (auto const& [key, definition]: existing)
-                if (!declared.contains(key))
-                    Add(part, {}, {}, definition);
+            {
+                if (declared.contains(key))
+                    continue;
+                Add(part, {}, {}, definition.text);
+                definition.addStep();
+            }
         }
 
         [[nodiscard]] ColumnShape ShapeOf(SqlColumnDeclaration const& column) const
@@ -230,29 +258,71 @@ namespace
                 if (!live)
                 {
                     Add(Difference::Part::Column, column.name, Describe(declared), {});
+                    _steps.DropColumn(_declaredName, column.name);
                     continue;
                 }
                 matched.insert(live);
                 auto const existing = ShapeOf(*live);
-                auto const isSame = WithoutSpaces(declared.type) == WithoutSpaces(existing.type)
-                                    && declared.isRequired == existing.isRequired
-                                    && (declared.countsUp == existing.countsUp || !reportsCounting)
-                                    && ComparableDefault(_formatter, column.type, declared.defaultValue)
-                                           == ComparableDefault(_formatter, column.type, existing.defaultValue);
-                if (!isSame)
-                    Add(Difference::Part::Column, live->name, Describe(declared), Describe(existing));
+                auto const sameType = WithoutSpaces(declared.type) == WithoutSpaces(existing.type)
+                                      && declared.isRequired == existing.isRequired;
+                auto const sameCounting = declared.countsUp == existing.countsUp || !reportsCounting;
+                auto const sameDefault = ComparableDefault(_formatter, column.type, declared.defaultValue)
+                                         == ComparableDefault(_formatter, column.type, existing.defaultValue);
+                if (sameType && sameCounting && sameDefault)
+                    continue;
+                Add(Difference::Part::Column, live->name, Describe(declared), Describe(existing));
+                if (!sameType)
+                    _steps.AlterColumn(_declaredName, column.name, *live);
+                if (!sameCounting)
+                    _steps.ByHand(_declaredName,
+                                  std::format("the column {} {} itself up",
+                                              column.name,
+                                              existing.countsUp ? "now counts" : "no longer counts"));
+                if (!sameDefault)
+                    _steps.ByHand(
+                        _declaredName,
+                        existing.defaultValue.empty()
+                            ? std::format("the default of the column {} is gone", column.name)
+                            : std::format("the default of the column {} is now {}", column.name, existing.defaultValue));
             }
             for (auto const& live: _live.columns)
-                if (!matched.contains(&live))
-                    Add(Difference::Part::Column, live.name, {}, Describe(ShapeOf(live)));
+            {
+                if (matched.contains(&live))
+                    continue;
+                Add(Difference::Part::Column, live.name, {}, Describe(ShapeOf(live)));
+                _steps.AddColumn(_declaredName, live);
+            }
         }
 
-        void AddIndex(Definitions& definitions, std::string const& columns, bool isUnique, bool isPartial) const
+        /// The live @p names as the migrations spell them; a name they do not declare stays as it is.
+        [[nodiscard]] std::vector<std::string> DeclaredSpelling(std::vector<SqlColumnDeclaration> const& columns,
+                                                                std::vector<std::string> names) const
         {
-            auto definition =
+            for (auto& name: names)
+                if (auto const it = std::ranges::find_if(
+                        columns, [&](auto const& column) { return _schema.Key(column.name) == _schema.Key(name); });
+                    it != columns.end())
+                    name = it->name;
+            return names;
+        }
+
+        void AddIndex(Definitions& definitions,
+                      std::string const& columns,
+                      bool isUnique,
+                      bool isPartial,
+                      std::function<void()> addStep) const
+        {
+            auto text =
                 std::format("{}({}){}", isUnique ? "UNIQUE " : "", columns, isPartial ? " for some of the rows" : "");
-            auto key = _schema.Key(definition);
-            definitions.emplace(std::move(key), std::move(definition));
+            auto key = _schema.Key(text);
+            definitions.emplace(std::move(key), Definition { .text = std::move(text), .addStep = std::move(addStep) });
+        }
+
+        void AddDeclaredIndex(Definitions& definitions, SqlCreateIndexPlan const& index) const
+        {
+            AddIndex(definitions, Joined(index.columns), index.unique, !index.whereExpression.empty(), [this, index] {
+                _steps.DropIndex(_declaredName, index);
+            });
         }
 
         [[nodiscard]] Definitions DeclaredIndexes(std::vector<SqlCreateIndexPlan> const& indexes,
@@ -262,36 +332,45 @@ namespace
             auto definitions = Definitions {};
             for (auto const& column: columns)
                 if (column.primaryKey == SqlPrimaryKeyType::NONE && (column.index || column.unique))
-                    AddIndex(definitions, column.name, column.unique, /*isPartial=*/false);
+                    AddDeclaredIndex(definitions,
+                                     { .schemaName = _declaredName.schema,
+                                       .indexName = column.index ? SqlQueryFormatter::IndexName(_declaredName.schema,
+                                                                                                _declaredName.table,
+                                                                                                column.name)
+                                                                 : std::string {},
+                                       .tableName = _declaredName.table,
+                                       .columns = { column.name },
+                                       .unique = column.unique });
             for (auto const& index: indexes)
             {
                 if (_schema.Key(index.tableName) != _schema.Key(_declaredName.table)
                     || _schema.Key(index.schemaName) != _schema.Key(_declaredName.schema))
                     continue;
-                auto const columnNames = Joined(index.columns);
-                auto const isPartial = !index.whereExpression.empty();
                 // SqlSchema reports no index on the columns of the primary key.
-                if (isPartial || _schema.Key(columnNames) != _schema.Key(Joined(primaryKey)))
-                    AddIndex(definitions, columnNames, index.unique, isPartial);
+                if (!index.whereExpression.empty() || _schema.Key(Joined(index.columns)) != _schema.Key(Joined(primaryKey)))
+                    AddDeclaredIndex(definitions, index);
             }
             return definitions;
         }
 
-        [[nodiscard]] Definitions LiveIndexes() const
+        [[nodiscard]] Definitions LiveIndexes(std::vector<SqlColumnDeclaration> const& declaredColumns) const
         {
             auto definitions = Definitions {};
-            for (auto const& index: _live.indexes)
-            {
+            auto const add = [&](SqlSchema::IndexDefinition index) {
                 auto columns = index.columns;
                 for (auto& column: columns)
                     if (std::ranges::contains(index.descendingColumns, column))
                         column += " DESC";
-                AddIndex(definitions, Joined(columns), index.isUnique, index.isPartial);
-            }
+                index.columns = DeclaredSpelling(declaredColumns, std::move(index.columns));
+                AddIndex(definitions, Joined(columns), index.isUnique, index.isPartial, [this, index] {
+                    _steps.CreateIndex(_declaredName, index);
+                });
+            };
+            std::ranges::for_each(_live.indexes, add);
             // The index of a UNIQUE constraint on one column is reported at the column alone.
             for (auto const& column: _live.columns)
                 if (column.isUnique && !std::ranges::equal(_live.primaryKeys, std::array { column.name }))
-                    AddIndex(definitions, column.name, /*isUnique=*/true, /*isPartial=*/false);
+                    add({ .name = {}, .columns = { column.name }, .isUnique = true });
             return definitions;
         }
 
@@ -313,23 +392,24 @@ namespace
             return {};
         }
 
-        void AddForeignKey(Definitions& definitions, SqlCompositeForeignKeyConstraint const& foreignKey) const
+        void AddForeignKey(Definitions& definitions,
+                           SqlCompositeForeignKeyConstraint const& foreignKey,
+                           std::function<void()> addStep) const
         {
             // Both sides name the live table, so that a schema left out on one side makes no difference.
             auto const referencedSchema = UsedSchema(_formatter, foreignKey.referencedSchemaName);
             auto const* const referenced = _schema.LiveTable(referencedSchema, foreignKey.referencedTableName);
             auto const& schemaName = referenced ? referenced->schema : referencedSchema;
             auto const& tableName = referenced ? referenced->name : foreignKey.referencedTableName;
-            auto definition =
-                std::format("({}) -> {}{}({}){}{}",
-                            Joined(foreignKey.columns),
-                            schemaName.empty() || schemaName == _live.schema ? std::string {} : schemaName + ".",
-                            tableName,
-                            Joined(foreignKey.referencedColumns),
-                            ActionClause("DELETE", foreignKey.onDelete),
-                            ActionClause("UPDATE", foreignKey.onUpdate));
-            auto key = _schema.Key(definition);
-            definitions.emplace(std::move(key), std::move(definition));
+            auto text = std::format("({}) -> {}{}({}){}{}",
+                                    Joined(foreignKey.columns),
+                                    schemaName.empty() || schemaName == _live.schema ? std::string {} : schemaName + ".",
+                                    tableName,
+                                    Joined(foreignKey.referencedColumns),
+                                    ActionClause("DELETE", foreignKey.onDelete),
+                                    ActionClause("UPDATE", foreignKey.onUpdate));
+            auto key = _schema.Key(text);
+            definitions.emplace(std::move(key), Definition { .text = std::move(text), .addStep = std::move(addStep) });
         }
 
         [[nodiscard]] Definitions DeclaredForeignKeys(
@@ -340,7 +420,8 @@ namespace
             auto const add = [&](SqlCompositeForeignKeyConstraint foreignKey) {
                 if (foreignKey.referencedSchemaName.empty())
                     foreignKey.referencedSchemaName = _declaredName.schema;
-                AddForeignKey(definitions, foreignKey);
+                AddForeignKey(
+                    definitions, foreignKey, [this, foreignKey] { _steps.DropForeignKey(_declaredName, foreignKey); });
             };
             for (auto const& column: columns)
                 if (column.foreignKey)
@@ -354,21 +435,26 @@ namespace
             return definitions;
         }
 
-        [[nodiscard]] Definitions LiveForeignKeys() const
+        [[nodiscard]] Definitions LiveForeignKeys(std::vector<SqlColumnDeclaration> const& declaredColumns) const
         {
             auto definitions = Definitions {};
             for (auto const& foreignKey: _live.foreignKeys)
-                AddForeignKey(definitions,
-                              { .columns = foreignKey.foreignKey.columns,
-                                .referencedTableName = foreignKey.primaryKey.table.table,
-                                .referencedColumns = foreignKey.primaryKey.columns,
-                                .onDelete = foreignKey.onDelete,
-                                .onUpdate = foreignKey.onUpdate,
-                                .referencedSchemaName = foreignKey.primaryKey.table.schema });
+                AddForeignKey(
+                    definitions,
+                    { .columns = foreignKey.foreignKey.columns,
+                      .referencedTableName = foreignKey.primaryKey.table.table,
+                      .referencedColumns = foreignKey.primaryKey.columns,
+                      .onDelete = foreignKey.onDelete,
+                      .onUpdate = foreignKey.onUpdate,
+                      .referencedSchemaName = foreignKey.primaryKey.table.schema },
+                    [this, &foreignKey, columns = DeclaredSpelling(declaredColumns, foreignKey.foreignKey.columns)] {
+                        _steps.AddForeignKey(_declaredName, columns, foreignKey);
+                    });
             return definitions;
         }
 
         Comparison& _result;
+        SchemaChangeSteps& _steps;
         LiveSchemaIndex const& _schema;
         SqlQueryFormatter const& _formatter;
         SqlSchema::FullyQualifiedTableName const& _declaredName;
@@ -376,12 +462,14 @@ namespace
     };
 } // namespace
 
-Comparison CompareSchema(Fold const& fold,
-                         SqlSchema::TableList const& liveTables,
-                         LiveSchemaIndex const& schema,
-                         SqlQueryFormatter const& formatter)
+SqlMigration::MigrationManager::DatabaseChanges PlanSchemaChanges(Fold const& fold,
+                                                                  SqlSchema::TableList const& liveTables,
+                                                                  LiveSchemaIndex const& schema,
+                                                                  SqlQueryFormatter const& formatter)
 {
-    auto result = Comparison {};
+    auto changes = SqlMigration::MigrationManager::DatabaseChanges {};
+    auto& result = changes.comparison;
+    auto steps = SchemaChangeSteps { schema, formatter };
     auto declaredTables = std::set<SqlSchema::Table const*> {};
     auto usedSchemas = std::set<std::string> {};
     for (auto const& name: schema.ResolutionSchemas())
@@ -401,11 +489,13 @@ Comparison CompareSchema(Fold const& fold,
                 .part = Difference::Part::Table,
                 .table = declared,
             });
+            steps.DropTable(declared);
             continue;
         }
         declaredTables.insert(resolution.table);
+        steps.Match(declared, *resolution.table);
         usedSchemas.insert(schema.Key(resolution.table->schema));
-        TableComparer { result, schema, formatter, declared, *resolution.table }.Run(fold);
+        TableComparer { result, steps, schema, formatter, declared, *resolution.table }.Run(fold);
     }
 
     auto ignoredSchemas = std::set<std::string> {};
@@ -423,9 +513,11 @@ Comparison CompareSchema(Fold const& fold,
             .part = Difference::Part::Table,
             .table = { .catalog = {}, .schema = table.schema, .table = table.name },
         });
+        steps.CreateTable(table);
     }
     result.ignoredSchemas.assign(ignoredSchemas.begin(), ignoredSchemas.end());
-    return result;
+    std::move(steps).MoveInto(changes);
+    return changes;
 }
 
 } // namespace Lightweight::detail

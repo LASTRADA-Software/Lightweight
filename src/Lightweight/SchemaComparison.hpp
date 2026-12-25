@@ -13,16 +13,17 @@
 namespace Lightweight::detail
 {
 
-/// Compares the tables migrations declare with those a database has.
+/// Compares the tables migrations declare with those a database has, and plans the steps from the ones to the others.
 ///
-/// Fills the differences, the ignored schemas and what cannot be compared; the members about migrations stay empty.
+/// Of the comparison, fills the differences, the ignored schemas and what cannot be compared; the members about
+/// migrations stay empty.
 /// @param fold The declared tables.
 /// @param liveTables The tables of the database, without Lightweight's own.
 /// @param schema The index over @p fold and @p liveTables.
 /// @param formatter The formatter of the database.
-/// @return The comparison.
+/// @return The comparison and the steps.
 /// @throws std::runtime_error when a declared name leads to tables in several schemas.
-[[nodiscard]] LIGHTWEIGHT_API SqlMigration::MigrationManager::SchemaComparison CompareSchema(
+[[nodiscard]] LIGHTWEIGHT_API SqlMigration::MigrationManager::DatabaseChanges PlanSchemaChanges(
     SqlMigration::MigrationManager::PlanFoldingResult const& fold,
     SqlSchema::TableList const& liveTables,
     LiveSchemaIndex const& schema,

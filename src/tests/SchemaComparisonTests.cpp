@@ -129,7 +129,7 @@ MigrationManager::SchemaComparison Compare(MigrationManager::PlanFoldingResult c
     auto const index = Lightweight::detail::LiveSchemaIndex {
         liveTables, fold, formatter.IdentifiersAreCaseInsensitive(), std::move(resolutionSchemas)
     };
-    return Lightweight::detail::CompareSchema(fold, liveTables, index, formatter);
+    return Lightweight::detail::PlanSchemaChanges(fold, liveTables, index, formatter).comparison;
 }
 
 } // namespace

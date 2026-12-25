@@ -4,6 +4,7 @@
 #include "BackupRequirementReport.hpp"
 #include "CommandAccess.hpp"
 #include "Lightweight/SqlConnectInfo.hpp"
+#include "MigrationSource.hpp"
 #include "NewMigration.hpp"
 #include "ProgressText.hpp"
 #include "SchemaDiffReport.hpp"
@@ -219,6 +220,9 @@ void PrintUsage()
     std::println("  {}diff{}                     Compares the schema the applied migrations produce with the database",
                  c.command, c.reset);
     std::println("                            (reads only; exits with 1 when they differ)");
+    std::println("  {}generate{} {}<TITLE>{}         Writes these differences as a new migration source file",
+                 c.command, c.reset, c.param, c.reset);
+    std::println("                            in the current directory or --output-dir (the database is only read)");
     std::println("  {}releases{}                 Lists declared releases and their migration counts/status",
                  c.command, c.reset);
     std::println("  {}mark-applied{} {}<TIMESTAMP>{} Marks a migration as applied without executing",
@@ -288,7 +292,7 @@ void PrintUsage()
     std::println("  {}--profile{} {}<NAME>{}          Named profile from the config file (default: the file's",
                  c.option, c.reset, c.param, c.reset);
     std::println("                            defaultProfile, see --connection-string for when it applies)");
-    std::println("  {}--output-dir{} {}<DIR>{}        Directory new-migration creates its file in (default: current directory)",
+    std::println("  {}--output-dir{} {}<DIR>{}        Directory new-migration and generate create their file in (default: .)",
                  c.option, c.reset, c.param, c.reset);
     std::println("  {}--output{} {}<FILE>{}           Output file for backup. A bare file name, or no --output at all",
                  c.option, c.reset, c.param, c.reset);
@@ -2276,6 +2280,77 @@ int DiffCommand(MigrationManager const& manager)
     return comparison.differences.empty() ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
+/// Prints `heading (count):` and the timestamps to stderr.
+void PrintTimestampsToStderr(std::string_view heading, std::vector<MigrationTimestamp> const& timestamps)
+{
+    std::println(std::cerr, "{} ({}):", heading, timestamps.size());
+    for (auto const& timestamp: timestamps)
+        std::println(std::cerr, "  {}", timestamp.value);
+}
+
+/// Implements the `generate` command: writes the differences between the database and the applied migrations as the
+/// source file of a new migration. Changes nothing in the database.
+/// @param manager The migration manager, with every migration registered.
+/// @param options The parsed options; `argument` holds the title and `outputDirectory` the target directory.
+/// @return EXIT_SUCCESS, also when there is no difference and thus no file, or EXIT_FAILURE with a message on stderr.
+int GenerateCommand(MigrationManager const& manager, Options const& options)
+{
+    if (options.argument.empty())
+    {
+        std::println(std::cerr, "Error: generate requires a title.");
+        return EXIT_FAILURE;
+    }
+
+    auto const changes = manager.PlanDatabaseChanges();
+    auto const& comparison = changes.comparison;
+    // Either would falsify the steps: what these migrations do is missing on one of the sides.
+    if (!comparison.pendingMigrations.empty())
+    {
+        PrintTimestampsToStderr("Error: apply the pending migrations first", comparison.pendingMigrations);
+        return EXIT_FAILURE;
+    }
+    if (!comparison.unregisteredMigrations.empty())
+    {
+        PrintTimestampsToStderr("Error: these applied migrations are not registered. Load their plugins with --plugins-dir",
+                                comparison.unregisteredMigrations);
+        return EXIT_FAILURE;
+    }
+    if (comparison.differences.empty())
+    {
+        std::println(std::cerr, "No differences: there is nothing to generate.");
+        return EXIT_SUCCESS;
+    }
+
+    auto known = std::vector<std::chrono::sys_seconds> {};
+    for (auto const* const migration: manager.GetAllMigrations())
+        if (auto const time = Tools::ParseMigrationFileTimestamp(std::to_string(migration->GetTimestamp().value)))
+            known.push_back(*time);
+
+    auto const directory = options.outputDirectory.empty() ? std::filesystem::current_path() : options.outputDirectory;
+    auto const path =
+        Tools::WriteNewMigrationFile(options.argument,
+                                     directory,
+                                     std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()),
+                                     known,
+                                     Tools::RenderMigrationBody(changes));
+    if (!path)
+    {
+        std::println(std::cerr, "Error: {}", path.error());
+        return EXIT_FAILURE;
+    }
+
+    std::println("{}", path->string());
+    if (!changes.byHand.empty())
+        std::println(std::cerr, "{} note(s) at the top of the file need your attention.", changes.byHand.size());
+    if (!comparison.rawSqlMigrations.empty())
+        PrintTimestampsToStderr("Migrations with raw SQL. Remove from the file what they already do",
+                                comparison.rawSqlMigrations);
+    std::println(std::cerr,
+                 "This database already has the changes: once the migration is built, run `dbtool mark-applied {}` for it.",
+                 path->filename().string().substr(0, 14));
+    return EXIT_SUCCESS;
+}
+
 /// Marks a migration as applied without executing its Up() method.
 ///
 /// @param manager The migration manager instance.
@@ -4030,6 +4105,8 @@ int DispatchDbCommand(Options const& options)
         return Releases(GetMigrationManager(options));
     if (options.command == "diff")
         return DiffCommand(GetMigrationManager(options));
+    if (options.command == "generate")
+        return GenerateCommand(GetMigrationManager(options), options);
 
     if (options.command == "migrate")
     {

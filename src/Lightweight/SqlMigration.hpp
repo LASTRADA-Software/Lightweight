@@ -926,6 +926,37 @@ namespace SqlMigration
         /// @throws std::runtime_error when several schemas hold a declared table and none of them is preferred.
         [[nodiscard]] LIGHTWEIGHT_API SchemaComparison CompareWithDatabase() const;
 
+        /// @brief Result of a `PlanDatabaseChanges` call.
+        struct DatabaseChanges
+        {
+            /// The comparison the steps come from.
+            SchemaComparison comparison;
+            /// The steps that lead from the schema the applied migrations produce to the one the database has, in the
+            /// order to run them in.
+            std::vector<SqlMigrationPlanElement> steps;
+            /// Sentences about what the steps leave out, because the migration builders cannot express it or the catalog
+            /// does not tell it, and about steps to check.
+            std::vector<std::string> byHand;
+        };
+
+        /// @brief Plans the migration that declares what was changed in the database without one. Changes nothing.
+        ///
+        /// Compares as @ref CompareWithDatabase does, and makes a step of each difference: what only the database has is
+        /// created, what only the migrations declare is dropped. The steps are for the databases that lack the changes;
+        /// in the compared one, mark the migration as applied (@ref MarkMigrationAsApplied). `dbtool generate` writes the
+        /// steps as the source file of a migration.
+        ///
+        /// Not expressed as steps, but listed in `byHand`: the default of a new or changed column, a changed primary key,
+        /// a changed auto increment, partial and descending indexes, dropping an index that has a name of its own or a
+        /// UNIQUE constraint, and foreign keys of several columns that have actions or are dropped.
+        ///
+        /// Registered migrations that are not applied, and applied ones that are not registered, falsify the steps: they
+        /// are listed in the comparison, and so are those with raw SQL, whose effect shows as a change.
+        ///
+        /// @return The steps, empty when there are no differences.
+        /// @throws std::runtime_error when several schemas hold a declared table and none of them is preferred.
+        [[nodiscard]] LIGHTWEIGHT_API DatabaseChanges PlanDatabaseChanges() const;
+
         /// @brief Result of a `HardReset` call.
         struct HardResetResult
         {

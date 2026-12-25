@@ -4762,6 +4762,11 @@ MigrationManager::UnicodeUpgradeResult MigrationManager::UnicodeUpgradeTables(Ex
 
 MigrationManager::SchemaComparison MigrationManager::CompareWithDatabase() const
 {
+    return PlanDatabaseChanges().comparison;
+}
+
+MigrationManager::DatabaseChanges MigrationManager::PlanDatabaseChanges() const
+{
     auto& connection = GetDataMapper().Connection();
     auto const& formatter = connection.QueryFormatter();
     auto const appliedIds = GetAppliedMigrationIds();
@@ -4787,7 +4792,8 @@ MigrationManager::SchemaComparison MigrationManager::CompareWithDatabase() const
 
     auto const schema =
         LiveSchemaIndex { liveTables, fold, formatter.IdentifiersAreCaseInsensitive(), NameResolutionSchemas(stmt) };
-    auto result = ::Lightweight::detail::CompareSchema(fold, liveTables, schema, formatter);
+    auto changes = ::Lightweight::detail::PlanSchemaChanges(fold, liveTables, schema, formatter);
+    auto& result = changes.comparison;
     result.comparedMigrationCount = applied.size();
     result.pendingMigrations = std::move(pending);
     std::ranges::copy_if(appliedIds, std::back_inserter(result.unregisteredMigrations), [this](MigrationTimestamp id) {
@@ -4797,7 +4803,7 @@ MigrationManager::SchemaComparison MigrationManager::CompareWithDatabase() const
         if (std::holds_alternative<SqlRawSqlPlan>(step.element)
             && !std::ranges::contains(result.rawSqlMigrations, step.sourceTimestamp))
             result.rawSqlMigrations.push_back(step.sourceTimestamp);
-    return result;
+    return changes;
 }
 
 MigrationStatus MigrationManager::GetMigrationStatus() const
