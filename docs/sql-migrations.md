@@ -624,6 +624,18 @@ for (auto const& result : mismatches) {
 }
 ```
 
+### Comparing with the database
+
+`CompareWithDatabase()` returns how the database differs from what the applied migrations produce, without
+changing anything. `dbtool diff` prints it (see [dbtool.md](dbtool.md#diff), which also lists what is not compared).
+
+```cpp
+auto const comparison = manager.CompareWithDatabase();
+for (auto const& difference: comparison.differences)
+    std::println("{} {}: declared '{}', database has '{}'",
+        difference.table.table, difference.column, difference.declared, difference.existing);
+```
+
 ### Compatibility Flags
 
 Some databases predate the migration set — they were created by older tooling and differ from

@@ -1694,6 +1694,19 @@ def main():
         print("Failed to list applied migrations (Plugin 2)")
         sys.exit(1)
 
+    # Only the table of the migrations is looked at: a server database may hold tables of other tests.
+    print("--- 3a. Diff ---")
+    output = run_command(base_cmd + ["diff"], check=False).stdout
+    if "applied migration(s)" not in output or "dummy_users" in output:
+        print(f"diff reported a difference in a table just migrated:\n{output}")
+        sys.exit(1)
+    run_command(base_cmd + ["exec", 'ALTER TABLE "dummy_users" ADD "by_hand" INTEGER'])
+    result = run_command(base_cmd + ["diff"], check=False)
+    if result.returncode != 1 or "+ column by_hand: INTEGER" not in result.stdout:
+        print(f"diff did not report the added column (exit code {result.returncode}):\n{result.stdout}")
+        sys.exit(1)
+    run_command(base_cmd + ["exec", 'ALTER TABLE "dummy_users" DROP COLUMN "by_hand"'])
+
     print("--- 4. Rollback ---")
     run_command(base_cmd + ["rollback", "20230102000000"])
 

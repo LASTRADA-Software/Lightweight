@@ -718,6 +718,24 @@ END;)",
         return size == 0 || size > limit ? std::format("{}(MAX)", name) : std::format("{}({})", name, size);
     }
 
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] std::string CreatedColumnType(SqlColumnDeclaration const& column) const override
+    {
+        return ColumnType(column.type);
+    }
+
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] std::string ExistingColumnType(SqlColumnTypeDefinition const& type,
+                                                 std::string_view /*dialectTypeName*/) const override
+    {
+        return ColumnType(type);
+    }
+
+    [[nodiscard]] bool SupportsForeignKeyRestrict() const noexcept override
+    {
+        return SupportsRestrict;
+    }
+
     [[nodiscard]] std::string ColumnType(SqlColumnTypeDefinition const& type) const override
     {
         using namespace SqlColumnTypeDefinitions;

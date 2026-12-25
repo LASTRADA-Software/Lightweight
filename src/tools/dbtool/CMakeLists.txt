@@ -9,6 +9,8 @@ add_library(dbtool_lib STATIC
     NewMigration.hpp
     ProgressText.cpp
     ProgressText.hpp
+    SchemaDiffReport.cpp
+    SchemaDiffReport.hpp
     StandardProgressManager.cpp
     StandardProgressManager.hpp
     TaskProgressRenderer.cpp

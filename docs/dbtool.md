@@ -95,10 +95,10 @@ are `migrate`, `migrate-to-release`, `apply`, `rollback`, `rollback-to`, `rollba
 `mark-applied`, `rewrite-checksums`, `hard-reset`, `unicode-upgrade-tables`, `restore` and `exec`.
 With `--dry-run`, `migrate`, `migrate-to-release`, `rewrite-checksums`, `hard-reset`,
 `unicode-upgrade-tables` and `restore` only read, and `status`, `list-pending`, `list-applied`,
-`releases` and `backup` always do.
+`releases`, `diff` and `backup` always do.
 
 **A plugin post-init hook counts as writing.** Every command that loads migration plugins
-(`status`, `list-pending`, `list-applied`, `releases` and every migration command, `--dry-run`
+(`status`, `list-pending`, `list-applied`, `releases`, `diff` and every migration command, `--dry-run`
 included) runs each plugin's `LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT` hook against the database
 first, and a hook may write (for example, one that seeds reference data). So a read-only
 command uses a discovered `defaultProfile` only when no loaded plugin exports a post-init hook;
@@ -620,6 +620,48 @@ Outputs:
 - Total registered migrations
 - Applied and pending counts
 - Checksum mismatches (if any migrations were modified after application)
+
+### diff
+
+Compares the schema that the applied migrations produce with the one the database has, for example to
+find what someone changed by hand:
+
+```bash
+dbtool diff
+```
+
+```
+~ table users
+  ~ column name:
+      migrations: VARCHAR(50)
+      database:   VARCHAR(80) NOT NULL
+  + column note: INTEGER
+  - index: (email)
++ table audit (only in the database)
+
+4 difference(s) between the 12 applied migration(s) and the database.
+```
+
+`+` marks what only the database has, `-` what only the migrations declare, and `~` what both define
+differently. The command exits with 0 when there is no difference and with 1 when there is one (or on an
+error), and changes nothing.
+
+It compares tables, columns (type, `NOT NULL`, default, auto increment), primary keys, indexes (columns, order,
+uniqueness) and foreign keys (columns, `ON DELETE` / `ON UPDATE`). Types are compared as the database
+spells them, so a declared `TINYINT` that PostgreSQL stores as `SMALLINT` is no difference.
+
+It does not compare:
+
+- pending migrations, which are listed below the differences;
+- what a migration does with raw SQL, or a migration that is applied but not registered. A table made that way
+  shows as only in the database, and the migrations are listed;
+- the names of indexes and constraints, collations, the conditions of partial indexes, check constraints, views
+  and triggers, and on SQLite `AUTOINCREMENT`;
+- tables in schemas that no migration uses; these schemas are listed. `dbtool`'s own tables are left out.
+
+A renamed column or table shows as one that is missing and one that is new. With the compatibility flag
+`fk-match-referenced-text`, a foreign-key column that took the text type of the column it refers to shows as
+different, because the migration declares the other type.
 
 ### apply \<TIMESTAMP\>
 

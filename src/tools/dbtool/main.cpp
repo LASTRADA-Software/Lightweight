@@ -6,6 +6,7 @@
 #include "Lightweight/SqlConnectInfo.hpp"
 #include "NewMigration.hpp"
 #include "ProgressText.hpp"
+#include "SchemaDiffReport.hpp"
 #include "StandardProgressManager.hpp"
 #include "TaskProgressRenderer.hpp"
 #include "UnicodeUpgradeReport.hpp"
@@ -215,6 +216,9 @@ void PrintUsage()
     std::println("  {}rollback-to-release{} {}<VERSION>{}  Rolls back all migrations after the given release",
                  c.command, c.reset, c.param, c.reset);
     std::println("  {}status{}                   Shows migration status summary", c.command, c.reset);
+    std::println("  {}diff{}                     Compares the schema the applied migrations produce with the database",
+                 c.command, c.reset);
+    std::println("                            (reads only; exits with 1 when they differ)");
     std::println("  {}releases{}                 Lists declared releases and their migration counts/status",
                  c.command, c.reset);
     std::println("  {}mark-applied{} {}<TIMESTAMP>{} Marks a migration as applied without executing",
@@ -2262,6 +2266,16 @@ int UnicodeUpgradeTables(MigrationManager& manager, Options const& options)
         });
 }
 
+/// @brief Implements the `diff` command: prints how the database differs from what the applied migrations produce.
+/// @param manager The migration manager.
+/// @return EXIT_SUCCESS when there is no difference, else EXIT_FAILURE, like `backup-diff`.
+int DiffCommand(MigrationManager const& manager)
+{
+    auto const comparison = manager.CompareWithDatabase();
+    Tools::PrintSchemaDiff(std::cout, comparison);
+    return comparison.differences.empty() ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
 /// Marks a migration as applied without executing its Up() method.
 ///
 /// @param manager The migration manager instance.
@@ -4014,6 +4028,8 @@ int DispatchDbCommand(Options const& options)
         return Status(GetMigrationManager(options));
     if (options.command == "releases")
         return Releases(GetMigrationManager(options));
+    if (options.command == "diff")
+        return DiffCommand(GetMigrationManager(options));
 
     if (options.command == "migrate")
     {

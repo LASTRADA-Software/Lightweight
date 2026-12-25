@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "../AsciiCase.hpp"
 #include "../SqlAdvisoryLock.hpp"
 #include "../SqlQueryFormatter.hpp"
 #include "../SqlRetryClassifier.hpp"
@@ -1089,6 +1090,21 @@ ALTER TABLE {2} DROP COLUMN {3};)",
                               [](Varchar const& type) -> std::string { return std::format("VARCHAR({})", type.size); },
                           },
                           type);
+    }
+
+    /// SQLite counts only a column whose type is exactly `INTEGER`.
+    [[nodiscard]] std::string CreatedColumnType(SqlColumnDeclaration const& column) const override
+    {
+        if (column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT)
+            return ColumnType(SqlColumnTypeDefinitions::Integer {});
+        return ColumnType(column.type);
+    }
+
+    /// The text the column was declared with.
+    [[nodiscard]] std::string ExistingColumnType(SqlColumnTypeDefinition const& /*type*/,
+                                                 std::string_view dialectTypeName) const override
+    {
+        return detail::ToAsciiUpper(dialectTypeName);
     }
 
     [[nodiscard]] StringList DropTable(std::string_view /*schemaName*/,

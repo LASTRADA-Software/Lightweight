@@ -111,6 +111,7 @@ set(SOURCE_FILES
     LegacySqlServerDriverTests.cpp
     MigrationRegressionTests.cpp
     MigrationTests.cpp
+    SchemaComparisonTests.cpp
     MigrationReflectionTests.cpp
     QueryBuilderRegressionTests.cpp
     QueryBuilderTests.cpp
@@ -196,6 +197,7 @@ set(SOURCE_FILES
     dbtool/BackupRequirementReportTests.cpp
     dbtool/CommandAccessTests.cpp
     dbtool/NewMigrationTests.cpp
+    dbtool/SchemaDiffReportTests.cpp
     dbtool/TaskProgressRendererTests.cpp
     dbtool/TextColumnsTests.cpp
     dbtool/UnicodeUpgradeReportTests.cpp
@@ -274,6 +276,7 @@ set(ODBC_ONLY_TEST_SOURCES
     dbtool/BackupRequirementReportTests.cpp
     dbtool/CommandAccessTests.cpp
     dbtool/NewMigrationTests.cpp
+    dbtool/SchemaDiffReportTests.cpp
     dbtool/TaskProgressRendererTests.cpp
     dbtool/TextColumnsTests.cpp
     dbtool/UnicodeUpgradeReportTests.cpp

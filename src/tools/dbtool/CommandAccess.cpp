@@ -12,8 +12,8 @@ namespace
 {
 
     /// Commands that only read the database. `backup` writes an archive file, not the database.
-    constexpr auto ReadOnlyCommands = std::array<std::string_view, 5> {
-        "list-pending", "list-applied", "status", "releases", "backup",
+    constexpr auto ReadOnlyCommands = std::array<std::string_view, 6> {
+        "list-pending", "list-applied", "status", "releases", "diff", "backup",
     };
 
     /// Commands whose `--dry-run` previews without writing.
