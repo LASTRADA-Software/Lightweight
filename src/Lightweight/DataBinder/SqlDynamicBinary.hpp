@@ -218,18 +218,7 @@ struct std::formatter<Lightweight::SqlDynamicBinary<N>>: std::formatter<std::str
 {
     auto format(Lightweight::SqlDynamicBinary<N> const& text, format_context& ctx) const
     {
-        // SqlDynamicBinary<N> exposes data()/size(), not begin()/end() — it is a raw-byte buffer,
-        // not an iterable range. Views it as a std::span instead of range-for'ing over the type
-        // directly, keeping the loop itself range-based.
-        std::string humanReadableText;
-        for (auto const byte: std::span { text.data(), text.size() })
-        {
-            if (byte >= 0x20 && byte <= 0x7E)
-                humanReadableText += static_cast<char>(byte);
-            else
-                humanReadableText += std::format("\\x{:02X}", byte);
-        }
-        return std::formatter<std::string>::format(humanReadableText.data(), ctx);
+        return std::formatter<std::string>::format(Lightweight::detail::PrintableBytes({ text.data(), text.size() }), ctx);
     }
 };
 

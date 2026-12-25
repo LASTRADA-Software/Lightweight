@@ -2,6 +2,7 @@
 
 #include "Driver/Dispatch.hpp"
 #include "SqlConnection.hpp"
+#include "SqlConnectionData.hpp"
 #include "SqlQueryFormatter.hpp"
 #include "SqlStatement.hpp"
 #include "SqlTransaction.hpp"
@@ -82,6 +83,7 @@ SqlTransaction::SqlTransaction(SqlConnection& connection,
 {
     connection.SetTransactionIsolation(isolationMode);
     connection.RequireSuccess(Driver::SetAutoCommit(connection.MutableDriverHandle(), false), m_location);
+    connection.WatchTransaction();
 }
 
 SqlTransaction::SqlTransaction(SqlTransaction&& other) noexcept:
@@ -174,6 +176,17 @@ bool SqlTransaction::TryCommit() noexcept
 {
     ZoneScopedN("SqlTransaction::TryCommit");
     m_lastError.reset();
+
+    // The server ended the transaction by itself, with everything done in it; what ran afterwards ran in another one.
+    // Committing that one would report work as stored that is gone.
+    if (m_connection->m_data && m_connection->m_data->transactionLostBy)
+    {
+        m_lastError = m_connection->m_data->transactionLostBy;
+        if (m_defaultMode == SqlTransactionMode::COMMIT)
+            m_defaultMode = SqlTransactionMode::ROLLBACK;
+        return false;
+    }
+
     if (!Check(Driver::Commit(m_connection->MutableDriverHandle()), std::source_location::current()))
     {
         // The transaction stays with the caller, to retry the commit or roll back. Should it do
@@ -209,6 +222,7 @@ bool SqlTransaction::RestoreAutoCommit() noexcept
     if (!Check(Driver::SetAutoCommit(m_connection->MutableDriverHandle(), true), std::source_location::current()))
         return false;
     m_connection->RestoreIsolation();
+    m_connection->WatchTransaction();
     return true;
 }
 

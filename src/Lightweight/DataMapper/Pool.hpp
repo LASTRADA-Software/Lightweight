@@ -193,6 +193,8 @@ class Pool
         Clock::time_point createdAt {};
         Clock::time_point idleSince {};
         std::uint32_t generation {};
+        /// The string-truncation mode the connection was opened with, which every borrower gets.
+        SqlStringTruncationMode stringTruncationMode = SqlStringTruncationMode::Truncate;
         /// Set on return when the connection could not be brought back to a clean state; such an
         /// entry is retired rather than idled or handed to a waiter.
         bool unusable = false;
@@ -280,7 +282,9 @@ class Pool
     /// - Rolls back a transaction left open on it, so the next, unrelated caller does not silently run
     ///   inside it (#583). A connection where that fails is marked @c unusable and retired.
     ///
-    /// Both run on the returning thread, after the caller awaited every async operation: the
+    /// - Puts back the string-truncation mode the connection was opened with, which the caller may have changed.
+    ///
+    /// All of it runs on the returning thread, after the caller awaited every async operation: the
     /// connection, its statements and their destruction are used by one thread at a time, and this
     /// thread is the one using it now.
     ///
@@ -294,6 +298,16 @@ class Pool
         connection.DisableAsync();
         if (!connection.RollbackOpenTransaction())
             entry.unusable = true;
+        if (entry.unusable || connection.StringTruncationMode() == entry.stringTruncationMode)
+            return;
+        try
+        {
+            connection.SetStringTruncationMode(entry.stringTruncationMode);
+        }
+        catch (...)
+        {
+            entry.unusable = true; // the connection is retired, and the next borrower gets a new one
+        }
     }
 
     /// @return The current time, or a default-constructed time point when this configuration enables
@@ -344,7 +358,12 @@ class Pool
         // Records read through this mapper load their relations from this pool, not from the mapper
         // itself, which goes back to the pool (and to other callers) long before a record dies.
         detail::AdoptRelationLoadSource(*mapper, RelationLoadSourceOf(*mapper, _relationLoadSource, generation));
-        return Entry { .mapper = std::move(mapper), .createdAt = now, .idleSince = now, .generation = generation };
+        auto const stringTruncationMode = mapper->Connection().StringTruncationMode();
+        return Entry { .mapper = std::move(mapper),
+                       .createdAt = now,
+                       .idleSince = now,
+                       .generation = generation,
+                       .stringTruncationMode = stringTruncationMode };
     }
 
     /// Decides whether an idle connection may still be handed to a caller.

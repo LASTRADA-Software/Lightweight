@@ -384,7 +384,7 @@ void TaskProgressRenderer::State::PaintLocked()
     {
         output->carriageReturn();
         output->clearToEndOfLine();
-        output->writeRaw(line);
+        output->WriteFittingLine(line);
         output->linefeed();
     }
     auto const lineCount = static_cast<int>(lines.size());

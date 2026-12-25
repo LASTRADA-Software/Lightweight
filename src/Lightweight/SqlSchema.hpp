@@ -267,6 +267,19 @@ namespace SqlSchema
     }
 
     /// @ingroup CoreApi
+    /// Which bound of a row's validity a column of a system-versioned table holds (SQL Server's
+    /// `GENERATED ALWAYS AS ROW START` / `END`).
+    enum class SystemPeriod : std::uint8_t
+    {
+        /// The column is no such bound.
+        None,
+        /// The time from which on the row is valid.
+        RowStart,
+        /// The time until which the row is valid.
+        RowEnd,
+    };
+
+    /// @ingroup CoreApi
     /// Holds the definition of a column in a SQL table as read from the database schema.
     struct Column
     {
@@ -296,6 +309,13 @@ namespace SqlSchema
         std::string defaultValue = {};
         /// How the column counts itself up, where the catalog tells it (SQL Server and PostgreSQL identity columns).
         std::optional<SqlIdentityDefinition> identity {};
+        /// The collation of the column where it is another one than that of the database (SQL Server); otherwise empty.
+        std::string collation {};
+        /// Whether the database fills the column with a bound of the row's validity (SQL Server).
+        SystemPeriod systemPeriod = SystemPeriod::None;
+        /// Whether the column holds values its type cannot represent, such as a text in an INTEGER column of SQLite or
+        /// the date `infinity` of PostgreSQL, so that its values are to be read as text. Only a backup looks for them.
+        bool holdsForeignValues = false;
     };
 
     /// Callback interface for handling events while reading a database schema.
@@ -389,6 +409,10 @@ namespace SqlSchema
         /// What the table has that this description cannot hold, one sentence each, such as a computed column or a type
         /// that is described as another one. A table created from the description lacks it.
         std::vector<std::string> undescribed {};
+
+        /// Whether other tables inherit from this one, whose rows a query of it reads too (PostgreSQL). Only a backup
+        /// looks for them.
+        bool hasInheritingTables = false;
     };
 
     /// A list of tables.

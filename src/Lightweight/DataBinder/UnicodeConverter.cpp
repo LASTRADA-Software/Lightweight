@@ -94,6 +94,21 @@ std::u16string ToUtf16(std::string const& localeInputString)
 #endif
 }
 
+bool detail::IsValidUtf8(std::string_view text) noexcept
+{
+    auto rest = std::u8string_view { reinterpret_cast<char8_t const*>(text.data()), text.size() };
+    while (!rest.empty())
+    {
+        auto const* const rule = Utf32Converter::FindSequenceRule(rest.front());
+        // An ill-formed sequence is decoded up to the byte that spoils it.
+        auto const length = Utf32Converter::Decode(rest).length;
+        if (rest.front() >= 0x80 && (rule == nullptr || length != rule->length))
+            return false;
+        rest.remove_prefix(length);
+    }
+    return true;
+}
+
 std::string ToLocaleString(std::u16string_view u16InputString)
 {
 #if defined(_WIN32) || defined(_WIN64)
@@ -145,17 +160,9 @@ std::wstring ToStdWideString(std::string const& localeInputString)
                         static_cast<int>(wideString.size()));
     return wideString;
 #else
-    // Get the system locale.
-    std::wstring wideString;
-    wideString.reserve(localeInputString.size());
-
-    // Convert each character to wide character
-    for (char ch: localeInputString)
-    {
-        wideString.push_back(static_cast<wchar_t>(ch));
-    }
-
-    return wideString;
+    // Narrow text is UTF-8 here, as for ToUtf16(std::string const&).
+    return ToStdWideString(
+        std::u8string_view { reinterpret_cast<char8_t const*>(localeInputString.data()), localeInputString.size() });
 #endif
 }
 

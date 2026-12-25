@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <iosfwd>
 #include <string>
+#include <string_view>
 
 #include <core/tui/TerminalOutput.hpp>
 
@@ -27,6 +28,11 @@ class OStreamTerminalOutput final: public core::tui::TerminalOutput
 
     /// @return True when the destination is a terminal.
     [[nodiscard]] bool isTerminal() const noexcept override;
+
+    /// Writes one line of a block that is painted again: cut to the width of the terminal, because a line that wraps
+    /// takes two rows, and the block is then painted over the wrong ones.
+    /// @param line The line, without its line feed.
+    void WriteFittingLine(std::string_view line);
 
   protected:
     /// Writes @p bytes to the stream and flushes it.

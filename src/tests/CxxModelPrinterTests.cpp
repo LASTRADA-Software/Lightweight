@@ -415,11 +415,9 @@ TEST_CASE("CxxModelPrinter::MakeType: money maps to a type SqlNumeric accepts", 
     // supplies a software 128-bit carrier where the compiler has no native one.
     STATIC_CHECK(Lightweight::SqlNumeric<19, 4>::Precision <= Lightweight::SqlMaxNumericPrecision);
 
-    // ddl2cpp still emits the column's declared precision verbatim, even where that is wider than
-    // SqlNumeric accepts: truncating it here would silently misdescribe the schema, and the note
-    // emitted alongside the member explains what the transfer actually delivers.
+    // More digits than SqlNumeric accepts: SqlDynamicNumeric has no fixed precision.
     CHECK(CxxTypeName({ .name = "huge", .type = Decimal { .precision = 38, .scale = 10 }, .isNullable = false })
-          == "Light::SqlNumeric<38, 10>");
+          == "Light::SqlDynamicNumeric");
 }
 
 TEST_CASE("CxxModelPrinter::MakeDecimalPrecisionNote", "[CxxModelPrinter],[MakeType]")
@@ -449,11 +447,11 @@ TEST_CASE("CxxModelPrinter::MakeDecimalPrecisionNote", "[CxxModelPrinter],[MakeT
     CHECK(money.contains("922337203685477.6250"));
     CHECK(!money.contains("does not compile"));
 
-    // Past the bound both hazards apply: the column cannot be expressed as a SqlNumeric at all.
+    // Past the bound the column cannot be expressed as a SqlNumeric, and a SqlDynamicNumeric has a limit, too.
     auto const huge = CxxModelPrinter::MakeDecimalPrecisionNote(
         { .name = "huge", .type = Decimal { .precision = 38, .scale = 10 }, .isNullable = false });
-    CHECK(huge.contains("SQL_C_DOUBLE"));
-    CHECK(huge.contains("SqlNumeric<38, 10> does not compile"));
+    CHECK_FALSE(huge.contains("does not compile"));
+    CHECK(huge.contains("DECIMAL(38, 10) may hold more digits"));
     CHECK(huge.contains("Read this column as a string"));
 
     // Every emitted line is a properly indented comment, so it can be dropped into a struct body.
@@ -517,7 +515,8 @@ TEST_CASE("CxxModelPrinter::MakeType: Char(1) and Char(N)", "[CxxModelPrinter],[
 TEST_CASE("CxxModelPrinter::MakeType: NChar(1) and NChar(N)", "[CxxModelPrinter],[MakeType]")
 {
     using namespace Lightweight::SqlColumnTypeDefinitions;
-    CHECK(CxxTypeName({ .name = "x", .type = NChar { .size = 1 }, .isNullable = false }) == "char16_t");
+    CHECK(CxxTypeName({ .name = "x", .type = NChar { .size = 1 }, .isNullable = false })
+          == "Light::SqlTrimmedWideFixedString<1>");
     CHECK(CxxTypeName({ .name = "x", .type = NChar { .size = 16 }, .isNullable = false })
           == "Light::SqlTrimmedWideFixedString<16>");
 }
@@ -557,7 +556,7 @@ TEST_CASE("CxxModelPrinter::MakeType: forceUnicodeTextColumn flips Char/Varchar/
         return CxxModelPrinter::MakeType(c, "T", true, {}, Lightweight::SqlOptimalMaxColumnSize);
     };
 
-    CHECK(force({ .name = "x", .type = Char { .size = 1 }, .isNullable = false }) == "wchar_t");
+    CHECK(force({ .name = "x", .type = Char { .size = 1 }, .isNullable = false }) == "Light::SqlTrimmedWideFixedString<1>");
     CHECK(force({ .name = "x", .type = Char { .size = 16 }, .isNullable = false })
           == "Light::SqlTrimmedWideFixedString<16>");
     CHECK(force({ .name = "x", .type = Varchar { .size = 64 }, .isNullable = false }) == "Light::SqlWideString<64>");
@@ -625,7 +624,8 @@ TEST_CASE("CxxModelPrinter: table with primary key and several columns", "[CxxMo
         .schema = "",
         .name = "users",
         .columns = {
-            Lightweight::SqlSchema::Column { .name = "id", .type = Integer {}, .isNullable = false, .isPrimaryKey = true },
+            Lightweight::SqlSchema::Column {
+                .name = "id", .type = Integer {}, .isNullable = false, .isAutoIncrement = true, .isPrimaryKey = true },
             Lightweight::SqlSchema::Column { .name = "name", .type = Varchar { .size = 50 }, .isNullable = false },
             Lightweight::SqlSchema::Column { .name = "balance", .type = Decimal { .precision = 10, .scale = 2 } },
         },

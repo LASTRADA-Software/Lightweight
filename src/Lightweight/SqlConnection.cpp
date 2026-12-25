@@ -755,6 +755,48 @@ void SqlConnection::RestoreIsolation() noexcept
         std::ignore = Driver::SetIsolation(MutableDriverHandle(), *isolation);
 }
 
+void SqlConnection::WatchTransaction() noexcept
+{
+    if (!m_data)
+        return;
+    m_data->transactionHasWork = false;
+    m_data->transactionLostBy.reset();
+}
+
+void SqlConnection::NoteExecutedStatement() noexcept
+{
+    if (m_data)
+        m_data->transactionHasWork = true;
+}
+
+void SqlConnection::NoteFailedStatement(SqlErrorInfo const& error) noexcept
+{
+    if (!m_data || !m_data->transactionHasWork || m_data->transactionLostBy)
+        return;
+    // Not QueryFormatter(): a server type without a formatter (MySQL, an unrecognised one) has none.
+    auto const* const formatter = SqlQueryFormatter::Get(m_serverType);
+    auto const query = formatter ? formatter->LostTransactionQuery(error) : std::string_view {};
+    if (query.empty() || !TransactionActive())
+        return;
+
+    try
+    {
+        // Not while asking: a failure of this query is no reason to ask again.
+        m_data->transactionHasWork = false;
+        if (SqlStatement { *this }.ExecuteDirectScalar<int>(query).value_or(0) != 0)
+            m_data->transactionLostBy = error;
+    }
+    catch (std::exception const& failure)
+    {
+        // Another open result set keeps the connection busy, or the connection is gone.
+        detail::ReportToLogger([&](SqlLogger& logger) {
+            logger.OnWarning(
+                std::format("Whether the transaction survived an error could not be determined: {}", failure.what()));
+        });
+    }
+    m_data->transactionHasWork = true;
+}
+
 bool SqlConnection::TransactionsAllowed() const noexcept
 {
     return Driver::TransactionsAllowed(m_handle);

@@ -307,14 +307,16 @@ TEST_CASE("SqlQueryFormatter::DropTable on PostgreSQL appends CASCADE only when 
     CHECK(cascaded.front().contains("CASCADE"));
 }
 
-TEST_CASE("SqlQueryFormatter::DropTable on SQL Server with cascade emits a two-statement plan", "[SqlQueryFormatter]")
+TEST_CASE("SqlQueryFormatter::DropTable on SQL Server with cascade drops what holds the table first", "[SqlQueryFormatter]")
 {
     // SQL Server can't express FK cascade inline — the formatter emits a separate
-    // dynamic SQL statement that drops referencing FKs before the table itself.
+    // dynamic SQL statement that drops referencing FKs before the table itself, and one that
+    // parts a system-versioned table from its history.
     auto const sqls = SqlQueryFormatter::SqlServer().DropTable({}, "Posts", /*ifExists=*/true, /*cascade=*/true);
-    REQUIRE(sqls.size() == 2);
+    REQUIRE(sqls.size() == 3);
     CHECK(sqls[0].contains("sys.foreign_keys"));
-    CHECK(sqls[1].starts_with("DROP TABLE IF EXISTS"));
+    CHECK(sqls[1].contains("SYSTEM_VERSIONING = OFF"));
+    CHECK(sqls[2].starts_with("DROP TABLE IF EXISTS"));
 }
 
 TEST_CASE("TableRowCountEstimateQuery reads the catalog on SQL Server and PostgreSQL only", "[SqlQueryFormatter]")

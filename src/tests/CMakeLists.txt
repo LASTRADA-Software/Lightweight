@@ -149,6 +149,7 @@ set(SOURCE_FILES
     SqlVariantAccessorTests.cpp
     SqlVariantDbTests.cpp
     SqlBackup/ArchivePathTests.cpp
+    SqlBackup/BackupFidelityTests.cpp
     SqlBackup/BackupRegressionTests.cpp
     SqlBackup/ArchiveVerificationTests.cpp
     SqlBackup/AttachmentsTests.cpp
@@ -196,6 +197,7 @@ set(SOURCE_FILES
     dbtool/CommandAccessTests.cpp
     dbtool/NewMigrationTests.cpp
     dbtool/TaskProgressRendererTests.cpp
+    dbtool/TextColumnsTests.cpp
     dbtool/UnicodeUpgradeReportTests.cpp
     UnicodeConverterTests.cpp
     Utils.cpp
@@ -210,6 +212,7 @@ set(ODBC_ONLY_TEST_SOURCES
     BackupRecordingTests.cpp
     RestoreReportFormatTests.cpp
     SqlBackup/ArchivePathTests.cpp
+    SqlBackup/BackupFidelityTests.cpp
     SqlBackup/BackupRegressionTests.cpp
     SqlBackup/ArchiveVerificationTests.cpp
     SqlBackup/AttachmentsTests.cpp
@@ -272,6 +275,7 @@ set(ODBC_ONLY_TEST_SOURCES
     dbtool/CommandAccessTests.cpp
     dbtool/NewMigrationTests.cpp
     dbtool/TaskProgressRendererTests.cpp
+    dbtool/TextColumnsTests.cpp
     dbtool/UnicodeUpgradeReportTests.cpp
     # The ODBC driver itself: its API, handles, diagnostics, data sources, fault seams and block cursor.
     NarrowTextCodePageTests.cpp
@@ -482,6 +486,14 @@ add_test(NAME DbToolIntegrationTest
         --connection-string "DRIVER=${SQLITE_DRIVER_NAME};Database=test_dbtool_ctest.db"
         ${LIGHTWEIGHT_TEST_ARGS_LIST}
 )
+
+# An output directory that cannot be created, here one below a file, is an error message and no crash.
+add_test(NAME Ddl2CppUncreatableOutputDirectoryTest
+    COMMAND ddl2cpp --connection-string "DRIVER=${SQLITE_DRIVER_NAME};Database=:memory:"
+        --output "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt/generated"
+)
+set_tests_properties(Ddl2CppUncreatableOutputDirectoryTest PROPERTIES
+    PASS_REGULAR_EXPRESSION "Cannot create the output directory")
 
 # Script-mode tests for the dbtool master key ring resolution (cmake/DbtoolKeyRing.cmake).
 add_test(NAME DbtoolKeyRingConfigTest

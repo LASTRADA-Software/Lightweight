@@ -26,7 +26,8 @@ namespace Lightweight
 ///
 /// On SQL Server and PostgreSQL the lock belongs to the session, so it is gone when the holding process
 /// dies. On SQLite it is a row, which then stays until it is deleted from `_lightweight_locks`, e.g. by
-/// `dbtool hard-reset`.
+/// `dbtool hard-reset`. For the same reason SQLite refuses to take the lock inside a transaction
+/// (`SqlLockFailureReason::ParameterError`): the row would vanish with the transaction's rollback.
 ///
 /// `SqlScopedLock` itself contains zero per-DBMS branching — adding a new
 /// dialect only requires implementing a `SqlAdvisoryLockHandler` and wiring

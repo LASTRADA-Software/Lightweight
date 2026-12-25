@@ -476,4 +476,254 @@ TEST_CASE_METHOD(SqlTestFixture,
     CHECK(owners.front().orders.Count().value() == 1);
 }
 
+// The findings of the second bug review (#734) start here.
+
+// Finding 26 of #734
+TEST_CASE_METHOD(SqlTestFixture, "Update writes a changed key of a record", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<RegressionManual>();
+    auto created = RegressionManual { .id = 1, .amount = 5 };
+    dm.Create(created);
+
+    auto record = dm.QuerySingle<RegressionManual>(1).value();
+    CHECK(record.id.StoredKey() == 1);
+    record.id = 2;
+    record.id = 3;
+    CHECK(record.id.StoredKey() == 1);
+    dm.Update(record);
+    CHECK(record.id.StoredKey() == 3);
+    CHECK_FALSE(dm.QuerySingle<RegressionManual>(1).has_value());
+    CHECK(dm.QuerySingle<RegressionManual>(3).value().amount.Value() == 5);
+
+    // The next change starts from the key the row has now.
+    record.id = 4;
+    dm.Update(record);
+    CHECK(dm.Query<RegressionManual>().Count() == 1);
+    CHECK(dm.QuerySingle<RegressionManual>(4).has_value());
+}
+
+// Finding 26 of #734
+TEST_CASE_METHOD(SqlTestFixture, "Delete and UpdateAll find a record whose key was changed", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<RegressionManual>();
+    for (auto const id: { 1, 2, 3 })
+    {
+        auto created = RegressionManual { .id = id, .amount = id };
+        dm.Create(created);
+    }
+
+    // Each record takes the key of another row, which must stay as it is.
+    auto records = dm.Query<RegressionManual>().Where(FieldNameOf<Member(RegressionManual::id)>, "<", 3).All();
+    REQUIRE(records.size() == 2);
+    for (auto& record: records)
+    {
+        record.amount = record.id.Value() * 10;
+        record.id = 3;
+    }
+    dm.UpdateAll(records);
+    CHECK(dm.QuerySingle<RegressionManual>(1).value().amount.Value() == 10);
+    CHECK(dm.QuerySingle<RegressionManual>(2).value().amount.Value() == 20);
+    CHECK(dm.QuerySingle<RegressionManual>(3).value().amount.Value() == 3);
+
+    CHECK(dm.Delete(records.front()) == 1);
+    CHECK(dm.QuerySingle<RegressionManual>(3).has_value());
+    CHECK(dm.Query<RegressionManual>().Count() == 2);
+}
+
+struct RegressionSupplier;
+struct RegressionSupplierAccount;
+struct RegressionSupplierHistory;
+
+struct RegressionSupplier
+{
+    static constexpr std::string_view TableName = "RegressionSupplier";
+
+    Field<uint64_t, PrimaryKey::ServerSideAutoIncrement> id {};
+    Field<int> number;
+    HasOneThrough<RegressionSupplierHistory, Through<RegressionSupplierAccount>> history {};
+};
+
+struct RegressionSupplierAccount
+{
+    static constexpr std::string_view TableName = "RegressionSupplierAccount";
+
+    Field<uint64_t, PrimaryKey::ServerSideAutoIncrement> id {};
+    Field<int> iban;
+    BelongsTo<Member(RegressionSupplier::id)> supplier;
+};
+
+struct RegressionSupplierHistory
+{
+    static constexpr std::string_view TableName = "RegressionSupplierHistory";
+
+    Field<uint64_t, PrimaryKey::ServerSideAutoIncrement> id {};
+    BelongsTo<Member(RegressionSupplierAccount::id)> account;
+};
+
+// Finding 27 of #734
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A record reached through HasOneThrough loads its relations",
+                 "[DataMapper][relations][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTables<RegressionSupplier, RegressionSupplierAccount, RegressionSupplierHistory>();
+    auto supplier = RegressionSupplier { .number = 1 };
+    dm.Create(supplier);
+    auto account = RegressionSupplierAccount { .iban = 77, .supplier = supplier };
+    dm.Create(account);
+    auto history = RegressionSupplierHistory { .account = account };
+    dm.Create(history);
+
+    auto loaded = dm.QuerySingle<RegressionSupplier>(supplier.id.Value()).value();
+    CHECK(loaded.history->account->iban.Value() == 77);
+}
+
+struct RegressionLine;
+
+struct RegressionBasket
+{
+    static constexpr std::string_view TableName = "RegressionBasket";
+
+    Field<uint64_t, PrimaryKey::ServerSideAutoIncrement> id {};
+    Field<int> number;
+    HasMany<RegressionLine> lines {};
+};
+
+struct RegressionLine
+{
+    static constexpr std::string_view TableName = "RegressionLine";
+
+    Field<uint64_t, PrimaryKey::ServerSideAutoIncrement> id {};
+    BelongsTo<Member(RegressionBasket::id)> basket;
+    Field<int> amount;
+};
+
+// Finding 52 of #734
+TEST_CASE_METHOD(SqlTestFixture, "The callback of HasMany::Each can write", "[DataMapper][relations][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTables<RegressionBasket, RegressionLine>();
+    auto basket = RegressionBasket { .number = 1 };
+    dm.Create(basket);
+    for (auto const amount: { 1, 2, 3 })
+    {
+        auto line = RegressionLine { .basket = basket, .amount = amount };
+        dm.Create(line);
+    }
+    auto loaded = dm.QuerySingle<RegressionBasket>(basket.id.Value()).value();
+    CHECK(loaded.lines
+              .Each([&](RegressionLine const& line) {
+                  auto changed = line;
+                  changed.amount = line.amount.Value() * 10;
+                  dm.Update(changed);
+              })
+              .has_value());
+    CHECK(dm.Query<RegressionLine>().Where(FieldNameOf<Member(RegressionLine::amount)>, ">=", 10).Count() == 3);
+}
+
+// Finding 51 of #734
+TEST_CASE_METHOD(SqlTestFixture, "A borrower's truncation mode ends with the borrowing", "[DataMapper][Pool][regression]")
+{
+    constexpr auto Config = PoolConfig {
+        .initialSize = 1,
+        .maxSize = 1,
+        .growthStrategy = GrowthStrategy::BoundedWait,
+    };
+    auto pool = Pool<Config> {};
+    auto usual = SqlStringTruncationMode::Truncate;
+    {
+        auto mapper = pool.Acquire(1000ms);
+        REQUIRE(mapper.has_value());
+        usual = (*mapper)->Connection().StringTruncationMode();
+        (*mapper)->Connection().SetStringTruncationMode(
+            usual == SqlStringTruncationMode::Error ? SqlStringTruncationMode::Truncate : SqlStringTruncationMode::Error);
+    }
+    auto mapper = pool.Acquire(1000ms);
+    REQUIRE(mapper.has_value());
+    CHECK((*mapper)->Connection().StringTruncationMode() == usual);
+}
+
+// Finding 62 of #734
+TEST_CASE_METHOD(SqlTestFixture, "Locks whose long names differ at the end are two", "[SqlScopedLock][regression]")
+{
+    auto first = SqlConnection {};
+    auto second = SqlConnection {};
+    auto const common = std::string(300, 'n');
+    auto const held = SqlScopedLock::TryConstruct(first, common + "1", 0ms);
+    REQUIRE(held.has_value());
+    CHECK(SqlScopedLock::TryConstruct(second, common + "2", 0ms).has_value());
+    CHECK_FALSE(SqlScopedLock::TryConstruct(second, common + "1", 0ms).has_value());
+}
+
+// Finding 63 of #734
+TEST_CASE_METHOD(SqlTestFixture, "SQLite takes no lock that a rollback would undo", "[SqlScopedLock][regression]")
+{
+    auto connection = SqlConnection {};
+    if (connection.ServerType() != SqlServerType::SQLITE)
+        SKIP("only on SQLite a lock is a row");
+    {
+        auto const transaction = SqlTransaction { connection, SqlTransactionMode::ROLLBACK };
+        auto const lock = SqlScopedLock::TryConstruct(connection, "inside", 0ms);
+        REQUIRE_FALSE(lock.has_value());
+        CHECK(lock.error().reason == SqlLockFailureReason::ParameterError);
+    }
+    CHECK(SqlScopedLock::TryConstruct(connection, "inside", 0ms).has_value());
+}
+
+// What ddl2cpp generates for a decimal wider than SqlNumeric holds.
+struct RegressionWideDecimal
+{
+    static constexpr std::string_view TableName = "RegressionWideDecimal";
+
+    Field<int, PrimaryKey::Manual, SqlRealName { "id" }> id;
+    Field<SqlDynamicNumeric, SqlRealName { "amount" }> amount;
+    Field<std::optional<SqlDynamicNumeric>, SqlRealName { "discount" }> discount;
+};
+
+// Finding 37 of #734
+TEST_CASE_METHOD(SqlTestFixture, "A record reads and writes decimals of any precision", "[DataMapper][regression]")
+{
+    using namespace SqlColumnTypeDefinitions;
+
+    auto dm = DataMapper {};
+    auto stmt = SqlStatement { dm.Connection() };
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("RegressionWideDecimal")
+            .PrimaryKey("id", Integer {})
+            .RequiredColumn("amount", Decimal { .precision = 38, .scale = 4 })
+            .Column("discount", Decimal { .precision = 38, .scale = 4 });
+    });
+    auto const decimal = [](std::string_view text) {
+        return SqlDynamicNumeric::FromString(text, 19, 4).value();
+    };
+
+    auto record = RegressionWideDecimal { .id = 1, .amount = decimal("12345.6789"), .discount = decimal("-0.25") };
+    dm.CreateExplicit(record);
+    record.id = 2;
+    record.amount = decimal("7");
+    record.discount = std::nullopt;
+    dm.CreateExplicit(record);
+    record.id = 3;
+    record.discount = decimal("3.5");
+    dm.CreateExplicit(record);
+
+    auto const records = dm.Query<RegressionWideDecimal>().OrderBy("id").All();
+    REQUIRE(records.size() == 3);
+    CHECK(records[0].amount.Value() == decimal("12345.6789"));
+    CHECK(records[0].discount.Value() == decimal("-0.25"));
+    CHECK(records[1].amount.Value() == decimal("7"));
+    CHECK_FALSE(records[1].discount.Value().has_value());
+    CHECK(records[2].discount.Value() == decimal("3.5"));
+
+    auto const single = dm.QuerySingle<RegressionWideDecimal>(1);
+    REQUIRE(single.has_value());
+    CHECK(single->amount.Value() == decimal("12345.6789"));
+
+    // More digits than the type holds: refused, not rounded.
+    (void) stmt.ExecuteDirect(R"(UPDATE "RegressionWideDecimal" SET "amount" = 1234567890123456789012345 WHERE "id" = 1)");
+    CHECK_THROWS_AS(dm.QuerySingle<RegressionWideDecimal>(1), SqlException);
+}
+
 // NOLINTEND(bugprone-unchecked-optional-access)

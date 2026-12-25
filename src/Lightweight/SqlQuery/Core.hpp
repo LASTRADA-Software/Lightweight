@@ -1410,10 +1410,11 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::Where(C
                                                                                std::string_view binaryOp,
                                                                                T const& value)
 {
-    // A comparison with NULL is never true: an empty optional or a NULL variant is tested for with IS, as nullopt is.
-    if constexpr (IsSpecializationOf<std::optional, T> || std::same_as<T, SqlVariant>)
+    // A comparison with NULL is never true: NULL, an empty optional and a NULL variant are tested for with IS.
+    constexpr auto IsNullLiteral = detail::OneOf<T, SqlNullType, std::nullopt_t>;
+    if constexpr (IsNullLiteral || IsSpecializationOf<std::optional, T> || std::same_as<T, SqlVariant>)
     {
-        if (detail::IsNullAtRuntime(value))
+        if (IsNullLiteral || detail::IsNullAtRuntime(value))
         {
             if (binaryOp == "=")
                 return Where(columnName, "IS", detail::RawSqlCondition { "NULL" });

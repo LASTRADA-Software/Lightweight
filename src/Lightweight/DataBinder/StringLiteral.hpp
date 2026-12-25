@@ -29,19 +29,15 @@ struct SqlDataBinder<char[N]>
     {
         // Converts with the process code page where the driver would use the thread one (see
         // SqlConnection::NarrowTextBindingMode). PostgreSQL keeps this narrow bind.
-        if (auto const binding = cb.NarrowTextBindingMode(); binding == detail::NarrowTextBinding::WideFromProcessCodePage)
+        // SQL Server gets text that is not ASCII as UTF-16; see detail::NarrowTextBindingFor().
+        if (auto const binding = detail::NarrowTextBindingFor(std::string_view { value }, cb);
+            binding == detail::NarrowTextBinding::WideFromProcessCodePage
+            || (binding == detail::NarrowTextBinding::WideFromUtf8 && cb.ServerType() == SqlServerType::MICROSOFT_SQL))
             return detail::BindNarrowTextAsUtf16(stmt, column, std::string_view { value }, binding, cb);
 
-        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
-                                                       column,
-                                                       SQL_PARAM_INPUT,
-                                                       SQL_C_CHAR,
-                                                       N - 1 > SqlOptimalMaxColumnSize ? SQL_LONGVARCHAR : SQL_VARCHAR,
-                                                       detail::NonZeroColumnSize(N - 1),
-                                                       0,
-                                                       (SQLPOINTER) value,
-                                                       0,
-                                                       nullptr));
+        auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), N - 1, false);
+        return Driver::Odbc::ToResult(SQLBindParameter(
+            stmt.handle, column, SQL_PARAM_INPUT, SQL_C_CHAR, sqlType, columnSize, 0, (SQLPOINTER) value, 0, nullptr));
     }
 #endif
 
@@ -80,18 +76,11 @@ struct SqlDataBinder<T[N]>
     static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
                                                              SqlColumnIndex column,
                                                              T const* value,
-                                                             SqlDataBinderCallback& /*cb*/) noexcept
+                                                             SqlDataBinderCallback& cb) noexcept
     {
-        return Driver::Odbc::ToResult(SQLBindParameter(stmt.handle,
-                                                       column,
-                                                       SQL_PARAM_INPUT,
-                                                       SQL_C_WCHAR,
-                                                       N - 1 > SqlOptimalMaxColumnSize ? SQL_WLONGVARCHAR : SQL_WVARCHAR,
-                                                       detail::NonZeroColumnSize(N - 1),
-                                                       0,
-                                                       (SQLPOINTER) value,
-                                                       0,
-                                                       nullptr));
+        auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), N - 1, true);
+        return Driver::Odbc::ToResult(SQLBindParameter(
+            stmt.handle, column, SQL_PARAM_INPUT, SQL_C_WCHAR, sqlType, columnSize, 0, (SQLPOINTER) value, 0, nullptr));
     }
 #endif
 

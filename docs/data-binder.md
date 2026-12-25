@@ -428,6 +428,16 @@ natively. The block prefetch of an `INTEGER` column converts a cell that is no
 integer (a real such as 1.5, text such as `'12abc'`) through `SQL_C_SBIGINT`, which depends on the driver's build: the
 Windows build reads such a cell as NULL; another build may give the number truncated toward zero (1, 12).
 
+## Narrow text on SQL Server
+
+A `std::string`, `SqlText`, `SqlAnsiString` or another narrow text that holds UTF-8 is sent to SQL Server as UTF-16 when it
+has characters outside ASCII, so a column of a Unicode type such as `NVARCHAR` stores every one of them.
+
+**On Windows** narrow text is in the code page of the process instead: the driver converts it from there, and back when
+it is read. UTF-8 text in a `std::string` therefore comes back as it was written, but other programs see other
+characters in the column. A `SqlVariant` reads an `NVARCHAR` value as UTF-8, so writing it back changes characters outside
+ASCII. Use `std::u8string`, `std::u16string` or `std::wstring` for such text there.
+
 ## `bool`
 
 A `bool` is never written by the driver into the `bool` itself: a `bool` holding any byte but 0 or 1 is undefined
@@ -535,10 +545,11 @@ value obtained by fetching (i.e. one whose mantissa arrived intact):
 | `ToUnscaledValue()` | up to `Precision` | Returns `Lightweight::Int128`. The only accessor that yields the raw integer. |
 | `ToString()` | up to `Precision` | Rendered from the unscaled integer, not by formatting a `long double`, so every digit survives on every toolchain. |
 | `ToLongDouble()` | 15 guaranteed; up to 19 in practice | Bounded by `long double`: at most 19 (x87 80-bit); **15 where `long double` is a `double`** (MSVC, Clang on Apple Silicon). |
-| `ToDouble()`, `operator<=>` | 15 | `std::numeric_limits<double>::digits10`. |
-| `ToFloat()`, `operator==` | **7** | `std::numeric_limits<float>::digits10`. `operator==` compares via `ToFloat()`, so `SqlNumeric<19, 4>` values `1234567890.1234` and `1234567890.9999` compare **equal**. Compare `ToUnscaledValue()` if you need exactness. |
+| `ToDouble()` | 15 | `std::numeric_limits<double>::digits10`. |
+| `ToFloat()` | **7** | `std::numeric_limits<float>::digits10`. |
+| `operator==`, `operator<=>` | up to `Precision` | Compare the unscaled integers, so different numbers never compare equal. `operator==` also takes a `SqlNumeric` of another scale: `1.5` equals `1.50`. |
 
-So `ToUnscaledValue()` and `ToString()` are exact to the declared precision everywhere,
+So the comparisons, `ToUnscaledValue()` and `ToString()` are exact to the declared precision everywhere,
 including MSVC; the floating-point accessors are not. If you need more than 15 digits out
 of a `SqlNumeric`, use one of those two rather than `ToDouble()`.
 
@@ -670,6 +681,7 @@ number. The driver does not fail in that case, so no ODBC diagnostic exists to r
 | Entry point                   | On an unrepresentable value                                            |
 |-------------------------------|------------------------------------------------------------------------|
 | `GetColumn`                   | Throws `SqlException` with a synthesized `SQLSTATE 22003` and a message naming the limit. Reading the statement's last error instead would yield an empty — or stale — diagnostic. Consequently it is **not** `noexcept`. |
+| A bound column (`BindOutputColumns`, a `Field<SqlDynamicNumeric>` of a record) | The fetch throws the same `SqlException` as `GetColumn`. |
 | `TryGetColumn`                | Returns `SQL_ERROR` and posts nothing. For callers that can degrade.    |
 | `SqlVariant`                  | Falls back to `double`, so such a column stays readable (approximately) exactly as it was before this arm became exact. |
 

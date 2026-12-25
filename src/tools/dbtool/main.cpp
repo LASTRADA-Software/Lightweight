@@ -3291,17 +3291,7 @@ std::expected<std::vector<std::string>, std::string> ResolveBackupToSchemas(Opti
         return std::vector { std::string { manager.DefaultSchema() } };
 
     auto stmt = SqlStatement { manager.GetDataMapper().Connection() };
-    auto const query = [&]() -> std::string_view {
-        switch (stmt.Connection().ServerType())
-        {
-            case SqlServerType::MICROSOFT_SQL:
-                return "SELECT SCHEMA_NAME()";
-            case SqlServerType::POSTGRESQL:
-                return "SELECT current_schema()";
-            default:
-                return {};
-        }
-    }();
+    auto const query = stmt.Connection().QueryFormatter().CurrentSchemaQuery();
     if (query.empty())
         return std::vector { std::string {} };
     return std::vector { stmt.ExecuteDirectScalar<std::string>(query).value_or(std::string {}) };

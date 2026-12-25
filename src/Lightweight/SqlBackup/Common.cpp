@@ -168,66 +168,6 @@ namespace
         auto const value = static_cast<unsigned char>(byte);
         return value < 0x20 || value == 0x7F;
     }
-
-    /// The lead bytes of one kind of well-formed UTF-8 sequence, the range of its second byte, and its length.
-    struct Utf8SequenceKind
-    {
-        unsigned char leadLow;
-        unsigned char leadHigh;
-        unsigned char secondLow;
-        unsigned char secondHigh;
-        std::size_t length;
-    };
-
-    /// The well-formed UTF-8 sequences of the Unicode standard (table 3-7), which leave out overlong forms,
-    /// surrogates and code points above U+10FFFF; later bytes of a sequence lie in 0x80-0xBF.
-    constexpr auto Utf8SequenceKinds = std::array {
-        Utf8SequenceKind { .leadLow = 0x00, .leadHigh = 0x7F, .secondLow = 0x80, .secondHigh = 0xBF, .length = 1 },
-        Utf8SequenceKind { .leadLow = 0xC2, .leadHigh = 0xDF, .secondLow = 0x80, .secondHigh = 0xBF, .length = 2 },
-        Utf8SequenceKind { .leadLow = 0xE0, .leadHigh = 0xE0, .secondLow = 0xA0, .secondHigh = 0xBF, .length = 3 },
-        Utf8SequenceKind { .leadLow = 0xE1, .leadHigh = 0xEC, .secondLow = 0x80, .secondHigh = 0xBF, .length = 3 },
-        Utf8SequenceKind { .leadLow = 0xED, .leadHigh = 0xED, .secondLow = 0x80, .secondHigh = 0x9F, .length = 3 },
-        Utf8SequenceKind { .leadLow = 0xEE, .leadHigh = 0xEF, .secondLow = 0x80, .secondHigh = 0xBF, .length = 3 },
-        Utf8SequenceKind { .leadLow = 0xF0, .leadHigh = 0xF0, .secondLow = 0x90, .secondHigh = 0xBF, .length = 4 },
-        Utf8SequenceKind { .leadLow = 0xF1, .leadHigh = 0xF3, .secondLow = 0x80, .secondHigh = 0xBF, .length = 4 },
-        Utf8SequenceKind { .leadLow = 0xF4, .leadHigh = 0xF4, .secondLow = 0x80, .secondHigh = 0x8F, .length = 4 },
-    };
-
-    /// Whether @p byte lies in [@p low, @p high].
-    constexpr bool IsByteInRange(char byte, unsigned char low, unsigned char high) noexcept
-    {
-        auto const value = static_cast<unsigned char>(byte);
-        return value >= low && value <= high;
-    }
-
-    /// The kind of UTF-8 sequence that @p lead starts, or std::nullopt when no well-formed sequence starts with it.
-    std::optional<Utf8SequenceKind> FindUtf8SequenceKind(char lead) noexcept
-    {
-        for (auto const& kind: Utf8SequenceKinds)
-            if (IsByteInRange(lead, kind.leadLow, kind.leadHigh))
-                return kind;
-        return std::nullopt;
-    }
-
-    /// Whether @p text is well-formed UTF-8.
-    bool IsWellFormedUtf8(std::string_view text) noexcept
-    {
-        while (!text.empty())
-        {
-            auto const kind = FindUtf8SequenceKind(text.front());
-            if (!kind || text.size() < kind->length)
-                return false;
-            auto const followers = text.substr(1, kind->length - 1);
-            if (!followers.empty() && !IsByteInRange(followers.front(), kind->secondLow, kind->secondHigh))
-                return false;
-            if (!std::ranges::all_of(followers | std::views::drop(1),
-                                     [](char byte) { return IsByteInRange(byte, 0x80, 0xBF); }))
-                return false;
-            text.remove_prefix(kind->length);
-        }
-        return true;
-    }
-
 } // namespace
 
 std::string QuotedName(std::string_view name)
@@ -237,7 +177,7 @@ std::string QuotedName(std::string_view name)
 
 std::string EscapedName(std::string_view name)
 {
-    auto const escapeHighBytes = !IsWellFormedUtf8(name);
+    auto const escapeHighBytes = !Lightweight::detail::IsValidUtf8(name);
     auto quoted = std::string {};
     while (!name.empty())
     {
@@ -290,7 +230,7 @@ namespace
         AttachmentNameRule { .isViolatedBy = [](std::string_view name) { return name.empty(); }, .problem = "is empty" },
         AttachmentNameRule { .isViolatedBy = [](std::string_view name) { return std::ranges::any_of(name, IsControlByte); },
                              .problem = "contains a control character" },
-        AttachmentNameRule { .isViolatedBy = [](std::string_view name) { return !IsWellFormedUtf8(name); },
+        AttachmentNameRule { .isViolatedBy = [](std::string_view name) { return !Lightweight::detail::IsValidUtf8(name); },
                              .problem = "is not well-formed UTF-8" },
         AttachmentNameRule { .isViolatedBy = [](std::string_view name) { return name.starts_with('/'); },
                              .problem = "starts with '/'" },

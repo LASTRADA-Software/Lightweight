@@ -109,6 +109,10 @@ struct SqlConnection::Data
     std::optional<SqlStringTruncationMode> chosenStringTruncationMode;
     // The isolation level the connection had before a transaction chose its own (see SetTransactionIsolation()).
     std::optional<SqlIsolationMode> isolationToRestore;
+    // Whether a statement was executed since the last SqlTransaction began, i.e. whether that one has work to lose.
+    bool transactionHasWork = false;
+    // The error with which the server ended the current SqlTransaction by itself; none while it exists.
+    std::optional<SqlErrorInfo> transactionLostBy;
     SqliteConnectionSettings sqliteSettings; // Applied on every Connect() to a SQLite database.
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
     // The dialect that chose the driver attributes of the last connect by connection string, and the attributes it

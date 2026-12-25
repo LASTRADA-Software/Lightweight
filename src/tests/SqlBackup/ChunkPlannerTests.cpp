@@ -227,7 +227,9 @@ TEST_CASE("TableIsArrayFetchable accepts only the safe simple-column type set", 
         t.columns.push_back(makeColumn("id", Integer {}));
         t.columns.push_back(makeColumn("s", Varchar { .size = 50 }));
         t.columns.push_back(makeColumn("d", Decimal { .precision = 18, .scale = 4 }));
-        CHECK(TableIsArrayFetchable(t, SqlServerType::SQLITE));
+        CHECK(TableIsArrayFetchable(t, SqlServerType::MICROSOFT_SQL));
+        // Read as text there, whose length the driver does not know.
+        CHECK_FALSE(TableIsArrayFetchable(t, SqlServerType::SQLITE));
     }
 
     SECTION("integer family + Real + Bool + Char are all safe")
@@ -240,7 +242,8 @@ TEST_CASE("TableIsArrayFetchable accepts only the safe simple-column type set", 
         t.columns.push_back(makeColumn("r", Real {}));
         t.columns.push_back(makeColumn("flag", Bool {}));
         t.columns.push_back(makeColumn("ch", Char { .size = 4 }));
-        CHECK(TableIsArrayFetchable(t, SqlServerType::SQLITE));
+        CHECK(TableIsArrayFetchable(t, SqlServerType::POSTGRESQL));
+        CHECK_FALSE(TableIsArrayFetchable(t, SqlServerType::SQLITE)); // because of the Real
     }
 
     SECTION("a Text column is a LOB, so the table is NOT array-fetchable")
@@ -292,9 +295,19 @@ TEST_CASE("TableIsArrayFetchable accepts only the safe simple-column type set", 
         t.columns.push_back(makeColumn("d", Date {}));
         t.columns.push_back(makeColumn("when", DateTime {}));
         t.columns.push_back(makeColumn("at", Timestamp {}));
-        CHECK(TableIsArrayFetchable(t, SqlServerType::SQLITE));
+        CHECK_FALSE(TableIsArrayFetchable(t, SqlServerType::SQLITE)); // no value there has to be a date
         CHECK(TableIsArrayFetchable(t, SqlServerType::MICROSOFT_SQL));
         CHECK(TableIsArrayFetchable(t, SqlServerType::POSTGRESQL));
+    }
+
+    SECTION("a column with values of another type is not array-fetchable")
+    {
+        SqlSchema::Table t;
+        t.name = "Foreign";
+        t.columns.push_back(makeColumn("id", Integer {}));
+        CHECK(TableIsArrayFetchable(t, SqlServerType::SQLITE));
+        t.columns.front().holdsForeignValues = true;
+        CHECK_FALSE(TableIsArrayFetchable(t, SqlServerType::SQLITE));
     }
 
     SECTION("a Guid column is array-fetchable on MSSQL/PG (SQL_C_GUID) but not on SQLite (text)")

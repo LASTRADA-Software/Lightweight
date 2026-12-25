@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -484,9 +485,21 @@ struct SqlDataBinder<SqlDynamicNumeric>
 
         auto const returnCode =
             SQLGetData(stmt.handle, column, SQL_C_CHAR, buffer.data(), static_cast<SQLLEN>(buffer.size()), lengthIndicator);
+        return InterpretLiteral(returnCode, *lengthIndicator, buffer);
+    }
+
+    /// Tells what the driver delivered into @p buffer as a column's decimal text.
+    /// @param returnCode What the read returned.
+    /// @param length The length indicator the driver reported.
+    /// @param buffer The storage the driver wrote to; @c Literal::text points into it.
+    /// @return The literal.
+    [[nodiscard]] static LIGHTWEIGHT_FORCE_INLINE Literal InterpretLiteral(SQLRETURN returnCode,
+                                                                           SqlIndicator length,
+                                                                           std::span<char> buffer) noexcept
+    {
         if (!SQL_SUCCEEDED(returnCode))
             return { .returnCode = returnCode, .text = {}, .isNull = false };
-        if (*lengthIndicator == SQL_NULL_DATA)
+        if (length == SQL_NULL_DATA)
             return { .returnCode = returnCode, .text = {}, .isNull = true };
 
         // The indicator reports the bytes *available*, not the bytes written: on truncation it
@@ -494,8 +507,7 @@ struct SqlDataBinder<SqlDynamicNumeric>
         // is SQL_NO_TOTAL when the driver cannot say. Neither is a usable length, so measure the
         // NUL-terminated text the driver actually wrote, and refuse a value that did not fit rather
         // than parsing a truncated literal into a plausible-looking wrong number.
-        auto const truncated = *lengthIndicator == SQL_NO_TOTAL
-                               || (*lengthIndicator >= 0 && static_cast<std::size_t>(*lengthIndicator) >= buffer.size());
+        auto const truncated = length == SQL_NO_TOTAL || (length >= 0 && static_cast<std::size_t>(length) >= buffer.size());
         if (truncated)
             return { .returnCode = SQL_ERROR, .text = {}, .isNull = false };
 
@@ -619,6 +631,59 @@ struct SqlDataBinder<SqlDynamicNumeric>
         if (returnCode != SQL_ERROR)
             return Driver::Odbc::ToResult(returnCode);
 
+        ThrowUnrepresentable(column);
+    }
+
+    /// Binds @p result as the output column @p column, filled in on every fetch.
+    ///
+    /// The driver writes the decimal text into a staging buffer, which a post-process callback parses into
+    /// @p result. A NULL resets @p result to zero. A value that cannot be represented exactly fails the fetch
+    /// as it fails @ref GetColumn.
+    ///
+    /// @param stmt The ODBC statement.
+    /// @param column The 1-based column index.
+    /// @param result Receives the value; it must outlive the fetches.
+    /// @param indicator Receives the length, or @c SQL_NULL_DATA.
+    /// @param cb Holds the staging buffer and runs the conversion after each fetch.
+    /// @return The result of @c SQLBindCol.
+    static SqlResult OutputColumn(Driver::Odbc::Statement& stmt,
+                                  SqlColumnIndex column,
+                                  SqlDynamicNumeric* result,
+                                  SqlIndicator* indicator,
+                                  SqlDataBinderCallback& cb) noexcept
+    {
+        struct Staging
+        {
+            std::array<char, 128> text {};
+            // Asked of the driver at the first row and kept: the binding never outlives the prepared query.
+            std::optional<DeclaredDigits> declared {};
+        };
+        auto staging = std::make_shared<Staging>();
+        auto const bound = SQLBindCol(
+            stmt.handle, column, SQL_C_CHAR, staging->text.data(), static_cast<SQLLEN>(staging->text.size()), indicator);
+        cb.PlanPostProcessOutputColumn([staging = std::move(staging), stmt, column, result, indicator] {
+            auto const literal = InterpretLiteral(SQL_SUCCESS, *indicator, staging->text);
+            if (literal.text.empty() && SQL_SUCCEEDED(literal.returnCode)) // NULL, or empty text in a SQLite cell
+            {
+                *result = SqlDynamicNumeric {};
+                return;
+            }
+            if (!staging->declared)
+                staging->declared = ColumnDigits(stmt, column);
+            auto const parsed = SQL_SUCCEEDED(literal.returnCode) ? FromLiteral(literal.text, *staging->declared)
+                                                                  : std::optional<SqlDynamicNumeric> {};
+            if (!parsed)
+                ThrowUnrepresentable(column);
+            *result = *parsed;
+        });
+        return Driver::Odbc::ToResult(bound);
+    }
+
+    /// Reports a value of result column @p column that cannot be represented exactly.
+    /// @param column The 1-based column index.
+    /// @throws SqlException Always, with SQLSTATE 22003.
+    [[noreturn]] static void ThrowUnrepresentable(SqlColumnIndex column)
+    {
         throw SqlException(SqlErrorInfo {
             .nativeErrorCode = 0,
             .sqlState = "22003", // numeric value out of range

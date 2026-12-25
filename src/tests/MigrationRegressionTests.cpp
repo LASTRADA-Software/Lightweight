@@ -556,3 +556,236 @@ TEST_CASE("lup-truncate forgets the width of a column that becomes unlimited", "
     CHECK(sql.contains("a note that is much longer than that"));
     CHECK_FALSE(sql.contains("uvwxyz"));
 }
+
+// The findings of the second bug review (#734) start here.
+
+// Finding 31 of #734
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "Columns with a default and an index are changed and dropped",
+                 "[SqlMigration][regression]")
+{
+    auto const create = Migration<20260101000001>("create", [](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("Kept")
+            .PrimaryKey("id", Integer {})
+            .Column(
+                SqlColumnDeclaration { .name = "a", .type = Varchar { .size = 10 }, .defaultValue = "'x'", .index = true })
+            .Column(SqlColumnDeclaration { .name = "b", .type = Integer {}, .defaultValue = "5", .index = true })
+            .Column("c", Integer {})
+            .Index();
+    });
+    auto const change = Migration<20260101000002>("change", [](SqlMigrationQueryBuilder& plan) {
+        plan.AlterTable("Kept").AlterColumn("a", Varchar { .size = 30 }, SqlNullable::Null);
+        plan.AlterTable("Kept").DropColumn("b");
+        plan.AlterTable("Kept").DropColumnIfExists("c").DropColumnIfExists("never");
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 2);
+    auto const table = Read("Kept");
+    CHECK(table.columns.size() == 2);
+    // The default and the index are still those of the changed column.
+    REQUIRE(table.indexes.size() == 1);
+    CHECK(table.indexes.front().columns == std::vector { "a"s });
+    Execute(R"(INSERT INTO "Kept" ("id") VALUES (1))");
+    CHECK(Scalar<std::string>(R"(SELECT "a" FROM "Kept")") == "x");
+}
+
+// Finding 31 of #734
+TEST_CASE_METHOD(MigrationRegressionFixture, "SQL Server puts back an index as it was", "[SqlMigration][regression]")
+{
+    if (Server() != SqlServerType::MICROSOFT_SQL)
+        SKIP("the other databases keep the index of a column whose type changes");
+    Execute("CREATE TABLE ix (id INT NOT NULL PRIMARY KEY, a VARCHAR(10), b INT, CONSTRAINT uq_a UNIQUE (a, id))");
+    Execute("CREATE UNIQUE INDEX ix_a ON ix (a DESC, id) INCLUDE (b) WITH (IGNORE_DUP_KEY = ON, FILLFACTOR = 70)");
+    // Only created with this setting, which the migration below then lacks.
+    Execute("SET ANSI_WARNINGS ON");
+    Execute("CREATE INDEX ix_filtered ON ix (a) WHERE b > 0");
+    Execute("SET ANSI_WARNINGS OFF");
+    Execute("CREATE INDEX ix_off ON ix (a)");
+    Execute("ALTER INDEX ix_off ON ix DISABLE");
+    auto const alter = Migration<20260101000001>("alter", [](SqlMigrationQueryBuilder& plan) {
+        plan.AlterTable("ix").AlterColumn("a", Varchar { .size = 5 }, SqlNullable::NotNull);
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    CHECK(Scalar("SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('ix') AND name = 'ix_a' AND is_unique = 1 "
+                 "AND ignore_dup_key = 1 AND fill_factor = 70")
+          == 1);
+    CHECK(Scalar("SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('ix') AND name = 'ix_filtered' "
+                 "AND filter_definition = '([b]>(0))'")
+          == 1);
+    CHECK(Scalar("SELECT COUNT(*) FROM sys.index_columns AS c JOIN sys.indexes AS i ON i.object_id = c.object_id "
+                 "AND i.index_id = c.index_id WHERE i.object_id = OBJECT_ID('ix') AND i.name = 'ix_a' "
+                 "AND (c.is_descending_key = 1 OR c.is_included_column = 1)")
+          == 2);
+    CHECK(
+        Scalar("SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('ix') AND name = 'ix_off' AND is_disabled = 1")
+        == 1);
+    CHECK(Scalar("SELECT COUNT(*) FROM sys.key_constraints WHERE name = 'uq_a' AND type = 'UQ'") == 1);
+}
+
+// Finding 35 of #734
+TEST_CASE_METHOD(MigrationRegressionFixture, "A changed column keeps its collation", "[SqlMigration][regression]")
+{
+    if (Server() != SqlServerType::MICROSOFT_SQL)
+        SKIP("only SQL Server changes the collation along with the type");
+    Execute("CREATE TABLE cs (id INT NOT NULL PRIMARY KEY, k VARCHAR(10) COLLATE Latin1_General_BIN2 NOT NULL UNIQUE)");
+    Execute("INSERT INTO cs VALUES (1, 'a'), (2, 'A')");
+    auto const* const collation = "SELECT collation_name FROM sys.columns WHERE object_id = OBJECT_ID('cs') AND name = 'k'";
+
+    auto const alter = Migration<20260101000001>("alter", [](SqlMigrationQueryBuilder& plan) {
+        plan.AlterTable("cs").AlterColumn("k", Varchar { .size = 20 }, SqlNullable::NotNull);
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    CHECK(Scalar<std::string>(collation) == "Latin1_General_BIN2");
+
+    auto const declare = Migration<20260101000002>("declare", [](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("cs").PrimaryKey("id", Integer {}).RequiredColumn("k", NVarchar { .size = 20 });
+    });
+    Manager().MarkMigrationAsApplied(declare);
+    CHECK(Manager().UnicodeUpgradeTables(ExecutionMode::Execute).columns.size() == 1);
+    CHECK(Scalar<std::string>(collation) == "Latin1_General_BIN2");
+    CHECK(Scalar<std::string>("SELECT TYPE_NAME(user_type_id) FROM sys.columns WHERE object_id = OBJECT_ID('cs') "
+                              "AND name = 'k'")
+          == "nvarchar");
+}
+
+// Findings 56, 57 of #734
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "The Unicode upgrade keeps index options and tells schemas apart",
+                 "[SqlMigration][regression]")
+{
+    if (Server() != SqlServerType::MICROSOFT_SQL)
+        SKIP("this finding is about SQL Server");
+    auto const dropAll = [] {
+        Execute("DROP TABLE IF EXISTS lw_other.uu");
+        Execute("DROP SCHEMA IF EXISTS lw_other");
+    };
+    dropAll();
+    Execute("CREATE SCHEMA lw_other");
+    for (auto const* const schema: { "dbo", "lw_other" })
+    {
+        // Constraints are named within their schema, so both tables can have the same ones.
+        Execute(std::format("CREATE TABLE {}.uu (id INT NOT NULL CONSTRAINT pk_uu PRIMARY KEY, k VARCHAR(10) NOT NULL, "
+                            "CONSTRAINT uq_uu UNIQUE (k) WITH (FILLFACTOR = 60))",
+                            schema));
+        Execute(std::format("CREATE UNIQUE INDEX ix_uu ON {}.uu (k) WITH (IGNORE_DUP_KEY = ON, FILLFACTOR = 70)", schema));
+        Execute(std::format("CREATE INDEX ix_off ON {}.uu (k)", schema));
+        Execute(std::format("ALTER INDEX ix_off ON {}.uu DISABLE", schema));
+    }
+    auto const declare = Migration<20260101000001>("declare", [](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("uu").PrimaryKey("id", Integer {}).RequiredColumn("k", NVarchar { .size = 10 });
+        plan.WithSchema("lw_other")
+            .CreateTable("uu")
+            .PrimaryKey("id", Integer {})
+            .RequiredColumn("k", NVarchar { .size = 10 });
+    });
+    Manager().CreateMigrationHistory();
+    Manager().MarkMigrationAsApplied(declare);
+    CHECK(Manager().UnicodeUpgradeTables(ExecutionMode::Execute).columns.size() == 2);
+    auto const count = [](std::string_view condition) {
+        return Scalar(std::format("SELECT COUNT(*) FROM sys.indexes WHERE object_id IN (OBJECT_ID('dbo.uu'), "
+                                  "OBJECT_ID('lw_other.uu')) AND {}",
+                                  condition));
+    };
+    CHECK(count("name = 'uq_uu' AND is_unique_constraint = 1 AND fill_factor = 60") == 2);
+    CHECK(count("name = 'ix_uu' AND ignore_dup_key = 1 AND fill_factor = 70") == 2);
+    CHECK(count("name = 'ix_off' AND is_disabled = 1") == 2);
+    Execute("DROP TABLE dbo.uu");
+    dropAll();
+}
+
+// Finding 32 of #734
+TEST_CASE_METHOD(MigrationRegressionFixture, "Text becomes a number where it holds one", "[SqlMigration][regression]")
+{
+    auto const migration = Migration<20260101000001>("text to number", [](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("TN").PrimaryKey("id", Integer {}).Column("n", Varchar { .size = 10 });
+        plan.Insert("TN").Set("id", 1).Set("n", "42");
+        plan.AlterTable("TN").AlterColumn("n", Integer {}, SqlNullable::Null);
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    CHECK(Scalar(R"(SELECT "n" + 1 FROM "TN")") == 43);
+}
+
+// Findings 34, 55 of #734
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "Values a migration inserts are found by a bound one",
+                 "[SqlMigration][regression]")
+{
+    using namespace std::chrono;
+    using namespace std::chrono_literals;
+    auto const at = SqlDateTime { 2024y, February, 29d, 1h, 2min, 3s, 120ms };
+    auto const time = SqlTime { 1h, 2min, 3s };
+    auto const migration = Migration<20260101000001>("seed", [&](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("Seeded")
+            .PrimaryKey("id", Integer {})
+            .Column("at", Timestamp {})
+            .Column("t", Time {})
+            .Column("price", Decimal { .precision = 10, .scale = 2 });
+        plan.Insert("Seeded").Set("id", 1).Set("at", at).Set("t", time).Set("price", SqlNumeric<10, 2>(1.5));
+        plan.Insert("Seeded").Set("id", 2).Set("at", at).Set("t", time).IfNotExists({ "id" });
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    auto stmt = SqlStatement { Manager().GetDataMapper().Connection() };
+    stmt.Prepare(R"(INSERT INTO "Seeded" ("id", "at", "t") VALUES (3, ?, ?))");
+    (void) stmt.Execute(at, time);
+    // The same values, whoever wrote them.
+    CHECK(Scalar(R"(SELECT COUNT(DISTINCT "at") FROM "Seeded")") == 1);
+    CHECK(Scalar(R"(SELECT COUNT(DISTINCT "t") FROM "Seeded")") == 1);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "Seeded" WHERE "price" = 1.5)") == 1);
+}
+
+// Finding 58 of #734
+TEST_CASE_METHOD(MigrationRegressionFixture, "Folding carries renames and drops over", "[SqlMigration][regression]")
+{
+    auto const create = Migration<20260101000001>("create", [](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("Old").PrimaryKey("id", Integer {}).Column("a", Integer {}).Column("b", Integer {});
+        plan.CreateTable("Other").PrimaryKey("id", Integer {});
+        plan.CreateIndex("ix_b", "Old", { "b" });
+        plan.Insert("Old").Set("id", 1).Set("a", 7).Set("b", 8);
+    });
+    auto const change = Migration<20260101000002>("change", [](SqlMigrationQueryBuilder& plan) {
+        plan.AlterTable("Old").RenameColumn("a", "c").DropColumn("b");
+        plan.AlterTable("Old").RenameTo("New");
+    });
+    auto const folded = Manager().FoldRegisteredMigrations(SqlQueryFormatter::Sqlite());
+    CHECK(folded.indexes.empty());
+    REQUIRE(folded.dataSteps.size() == 1);
+    auto const* const insert = std::get_if<SqlInsertDataPlan>(&folded.dataSteps.front().element);
+    REQUIRE(insert != nullptr);
+    CHECK(insert->tableName == "New");
+    REQUIRE(insert->columns.size() == 2);
+    CHECK(insert->columns.at(0).first == "id");
+    CHECK(insert->columns.at(1).first == "c");
+}
+
+// Finding 59 of #734
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "SQLite rebuilds a table whose name is written in another case",
+                 "[SqlMigration][regression]")
+{
+    if (Server() != SqlServerType::SQLITE)
+        SKIP("only SQLite rebuilds a table");
+    Execute(R"(CREATE TABLE "g_c" ("id" INTEGER PRIMARY KEY, "v" INTEGER))");
+    auto const alter = Migration<20260101000001>("alter", [](SqlMigrationQueryBuilder& plan) {
+        plan.AlterTable("G_C").AlterColumn("v", Varchar { .size = 10 }, SqlNullable::Null);
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    CHECK(Scalar<std::string>(R"(SELECT "sql" FROM sqlite_master WHERE "name" = 'g_c')").contains("VARCHAR(10)"));
+}
+
+// Finding 40 of #734
+TEST_CASE("A plan made from a table keeps its schema and that of its keys", "[SqlSchema][regression]")
+{
+    auto table = SqlSchema::Table {};
+    table.schema = "Sales";
+    table.name = "Orders";
+    table.columns = { SqlSchema::Column { .name = "id", .type = Integer {}, .isNullable = false, .isPrimaryKey = true },
+                      SqlSchema::Column { .name = "c", .type = Integer {} } };
+    table.primaryKeys = { "id" };
+    table.foreignKeys = { SqlSchema::ForeignKeyConstraint {
+        .foreignKey = { .table = { .catalog = {}, .schema = "Sales", .table = "Orders" }, .columns = { "c" } },
+        .primaryKey = { .table = { .catalog = {}, .schema = "Core", .table = "Customer" }, .columns = { "id" } },
+        .name = "fk" } };
+    auto const sql = Joined(ToSql(SqlQueryFormatter::PostgrSQL(), SqlMigrationPlanElement { MakeCreateTablePlan(table) }));
+    CAPTURE(sql);
+    CHECK(sql.contains(R"("Sales"."Orders")"));
+    CHECK(sql.contains(R"("Core"."Customer")"));
+}

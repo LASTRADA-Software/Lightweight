@@ -6,9 +6,11 @@
 #include <Lightweight/SqlConnection.hpp>
 #include <Lightweight/SqlError.hpp>
 #include <Lightweight/SqlStatement.hpp>
+#include <Lightweight/Utils.hpp>
 
 #include <exception>
 #include <functional>
+#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -166,8 +168,11 @@ void SqlQueryRunner::execute(QString const& sql)
             Lightweight::SqlStatement stmt(conn);
 
             // Publish the native handle so `cancel()` (GUI thread) can call
-            // `SQLCancel` against it. Cleared in every exit path below.
-            runner->_activeStmt.store(Lightweight::Driver::Odbc::NativeHandle(stmt), std::memory_order_release);
+            // `SQLCancel` against it. Declared after the statement, so that
+            // it is withdrawn before the statement is freed, on every way out.
+            runner->PublishActiveStatement(Lightweight::Driver::Odbc::NativeHandle(stmt));
+            auto const withdraw =
+                Lightweight::detail::Finally([runner]() noexcept { runner->PublishActiveStatement(nullptr); });
 
             auto cursor = stmt.ExecuteDirect(queryStd);
             auto const numColumns = static_cast<SQLSMALLINT>(cursor.NumColumnsAffected());
@@ -180,7 +185,6 @@ void SqlQueryRunner::execute(QString const& sql)
                 auto const affected = static_cast<int>(cursor.NumRowsAffected());
                 PostResetModel(model, QStringList {}, {});
                 PostFinished(runner, affected, timer.elapsed(), QStringLiteral("%1 row(s) affected").arg(affected));
-                runner->_activeStmt.store(nullptr, std::memory_order_release);
                 runner->SetBusy(false);
                 return;
             }
@@ -250,7 +254,6 @@ void SqlQueryRunner::execute(QString const& sql)
         {
             PostError(runner, QString::fromUtf8(ex.what()), {}, 0);
         }
-        runner->_activeStmt.store(nullptr, std::memory_order_release);
         runner->SetBusy(false);
     }));
 }
@@ -262,11 +265,16 @@ void SqlQueryRunner::cancel()
     _stopSource.request_stop();
     // `SQLCancel` is documented as safe to call from another thread on a
     // statement handle that is currently executing — that is, in fact, its
-    // primary use case. Acquire pairs with the worker's release store of
-    // the handle.
-    auto* const native = _activeStmt.load(std::memory_order_acquire);
-    if (native != nullptr)
-        SQLCancel(static_cast<SQLHSTMT>(native));
+    // primary use case. The lock keeps the worker from freeing it meanwhile.
+    auto const lock = std::scoped_lock { _activeStmtMutex };
+    if (_activeStmt != nullptr)
+        SQLCancel(static_cast<SQLHSTMT>(_activeStmt));
+}
+
+void SqlQueryRunner::PublishActiveStatement(void* handle) noexcept
+{
+    auto const lock = std::scoped_lock { _activeStmtMutex };
+    _activeStmt = handle;
 }
 
 bool SqlQueryRunner::WaitForDone(std::chrono::milliseconds timeout)

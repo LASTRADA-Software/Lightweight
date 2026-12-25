@@ -138,6 +138,21 @@ concept FieldElementType = SqlInputParameterBinder<T> && SqlOutputColumnBinder<T
         else
             return value.sqlValue.month == 0;
     }
+
+    /// The value a primary key field had before it was assigned anew: that is the key the row still has in the
+    /// database, until the record is written. Empty for a field that is no primary key.
+    template <typename T, bool IsPrimaryKeyField>
+    struct FieldStoredKey
+    {
+    };
+
+    /// The value a primary key field had before it was assigned anew.
+    template <typename T>
+    struct FieldStoredKey<T, true>
+    {
+        /// The key of the row in the database; none while the field still holds it.
+        std::optional<T> storedKey {};
+    };
 } // namespace detail
 
 /// @brief Represents a single column in a table.
@@ -150,7 +165,7 @@ concept FieldElementType = SqlInputParameterBinder<T> && SqlOutputColumnBinder<T
 /// @see DataMapper
 /// @ingroup DataMapper, DataTypes
 template <detail::FieldElementType T, auto P1 = std::nullopt, auto P2 = std::nullopt>
-struct Field
+struct Field: private detail::FieldStoredKey<T, detail::Choose<PrimaryKey>(PrimaryKey::No, P1, P2) != PrimaryKey::No>
 {
     /// The underlying value type of this field.
     using ValueType = T;
@@ -264,6 +279,16 @@ struct Field
     /// Returns the value of the field.
     [[nodiscard]] constexpr T const& Value() const noexcept;
 
+    /// Returns the primary key the row of a loaded record has in the database: the value that was loaded, also after
+    /// another one was assigned to the field, until the record is written.
+    ///
+    /// @note As for the modified state, a value changed through @ref MutableValue is not noticed.
+    [[nodiscard]] constexpr T const& StoredKey() const noexcept
+        requires IsPrimaryKey
+    {
+        return this->storedKey ? *this->storedKey : _value;
+    }
+
     /// When the field type is optional, returns the value or the given default value.
     [[nodiscard]] constexpr auto ValueOr(auto&& defaultValue) const noexcept
         requires IsOptional
@@ -353,6 +378,9 @@ template <typename S>
     requires std::constructible_from<T, S> && (!std::same_as<std::remove_cvref_t<S>, Field<T, P1, P2>>)
 constexpr LIGHTWEIGHT_FORCE_INLINE Field<T, P1, P2>& Field<T, P1, P2>::operator=(S&& value) noexcept
 {
+    if constexpr (IsPrimaryKey)
+        if (!_modified && !this->storedKey)
+            this->storedKey.emplace(std::move(_value));
     _value = std::forward<S>(value);
     SetModified(true);
     return *this;
@@ -427,6 +455,9 @@ inline LIGHTWEIGHT_FORCE_INLINE std::string Field<T, P1, P2>::InspectValue() con
 template <detail::FieldElementType T, auto P1, auto P2>
 constexpr LIGHTWEIGHT_FORCE_INLINE void Field<T, P1, P2>::SetModified(bool value) noexcept
 {
+    if constexpr (IsPrimaryKey)
+        if (!value)
+            this->storedKey.reset();
     _modified = value;
 }
 

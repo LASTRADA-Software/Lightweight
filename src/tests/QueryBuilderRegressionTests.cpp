@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <locale>
 #include <ranges>
 #include <stdexcept>
@@ -444,6 +445,137 @@ TEST_CASE_METHOD(SqlTestFixture, "A bound char is sent as text", "[SqlQueryBuild
     stmt.Prepare(update);
     (void) stmt.ExecuteWithVariants(bindings);
     CHECK(stmt.ExecuteDirectScalar<std::string>(R"(SELECT "flag" FROM "Flags")") == "Y");
+}
+
+// The findings of the second bug review (#734) start here.
+
+// Finding 28 of #734
+TEST_CASE("A comparison with a NULL literal is IS NULL", "[SqlQueryBuilder][regression]")
+{
+    auto const* const isNull = R"(SELECT "id" FROM "T" WHERE "d" IS NULL)";
+    CheckEveryDialect(
+        [](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("d", "=", std::nullopt).All(); },
+        isNull);
+    CheckEveryDialect(
+        [](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("d", "=", SqlNullValue).All(); },
+        isNull);
+    CheckEveryDialect(
+        [](SqlQueryBuilder& q) { return q.FromTable("T").Select().Field("id").Where("d", "!=", std::nullopt).All(); },
+        R"(SELECT "id" FROM "T" WHERE "d" IS NOT NULL)");
+}
+
+// Findings 47, 48, 49 of #734
+TEST_CASE_METHOD(SqlTestFixture,
+                 "Limits that no database takes as they are still select rows",
+                 "[SqlQueryBuilder][regression]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("Limited").PrimaryKey("id", SqlColumnTypeDefinitions::Integer {});
+    });
+    for (auto const id: { 1, 2, 3 })
+    {
+        stmt.Prepare(R"(INSERT INTO "Limited" ("id") VALUES (?))");
+        (void) stmt.Execute(id);
+    }
+    auto const countRows = [&](auto const& query) {
+        auto rows = 0;
+        auto cursor = stmt.ExecuteDirect(query.ToSql());
+        while (cursor.FetchRow())
+            ++rows;
+        return rows;
+    };
+    constexpr auto Unlimited = (std::numeric_limits<std::size_t>::max)();
+    auto const select = [&] {
+        return stmt.Query("Limited").Select().Field("id");
+    };
+    CHECK(countRows(select().OrderBy("id").Range(1, 0)) == 0);
+    CHECK(countRows(select().Range(1, 1)) == 1);
+    CHECK(countRows(select().First(Unlimited)) == 3);
+    CHECK(countRows(select().OrderBy("id").Range(1, Unlimited)) == 2);
+    CHECK(countRows(select().OrderBy("id").Range(Unlimited, 1)) == 0);
+}
+
+// Finding 30 of #734
+TEST_CASE_METHOD(SqlTestFixture, "Distinct rows with two columns of one name are counted", "[SqlQueryBuilder][regression]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        using SqlColumnTypeDefinitions::Integer;
+        migration.CreateTable("DA").PrimaryKey("id", Integer {}).Column("n", Integer {});
+        migration.CreateTable("DB").PrimaryKey("id", Integer {}).Column("n", Integer {});
+        for (auto const id: { 1, 2, 3 })
+        {
+            migration.Insert("DA").Set("id", id).Set("n", id / 2);
+            migration.Insert("DB").Set("id", id).Set("n", id / 2);
+        }
+    });
+    auto const sql = stmt.Query("DA")
+                         .Select()
+                         .Distinct()
+                         .Field(SqlQualifiedTableColumnName { .tableName = "DA", .columnName = "n" })
+                         .Field(SqlQualifiedTableColumnName { .tableName = "DB", .columnName = "n" })
+                         .InnerJoin("DB", "id", "id")
+                         .Count()
+                         .ToSql();
+    CAPTURE(sql);
+    CHECK(stmt.ExecuteDirectScalar<int>(sql) == 2);
+}
+
+// Finding 29 of #734
+TEST_CASE_METHOD(SqlTestFixture, "A long literal beyond ASCII reaches the database", "[SqlQueryBuilder][regression]")
+{
+    constexpr auto Count = 12000;
+    auto text = std::string {};
+    for ([[maybe_unused]] auto const _: std::views::iota(0, Count))
+        text += "漢'x";
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([&](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("LongText").Column("v", SqlColumnTypeDefinitions::NVarchar { .size = 0 });
+        migration.Insert("LongText").Set("v", text);
+    });
+    CHECK(stmt.ExecuteDirectScalar<std::u16string>(R"(SELECT "v" FROM "LongText")")
+          == ToUtf16(std::u8string_view { reinterpret_cast<char8_t const*>(text.data()), text.size() }));
+}
+
+// Finding 33 of #734
+TEST_CASE_METHOD(SqlTestFixture, "Long index names stay different", "[SqlQueryBuilder][Migration][regression]")
+{
+    auto const table = std::string(40, 't');
+    auto const column = std::string(30, 'c');
+    auto stmt = SqlStatement {};
+    CHECK_NOTHROW(stmt.MigrateDirect([&](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable(table)
+            .Column(column + "_first", SqlColumnTypeDefinitions::Integer {})
+            .Index()
+            .Column(column + "_second", SqlColumnTypeDefinitions::Integer {})
+            .Index();
+    }));
+    CHECK_NOTHROW(stmt.MigrateDirect(
+        [&](SqlMigrationQueryBuilder& migration) { migration.AlterTable(table).DropIndex(column + "_first"); }));
+    stmt.MigrateDirect([&](SqlMigrationQueryBuilder& migration) { migration.DropTable(table); });
+}
+
+// Finding 10, 50 of #734
+TEST_CASE_METHOD(SqlTestFixture, "Every integer type fits the column made for it", "[SqlQueryFormatter][regression]")
+{
+    using detail::SqlColumnTypeDefinitionOf;
+    STATIC_CHECK(std::holds_alternative<SqlColumnTypeDefinitions::Tinyint>(
+        SqlColumnTypeDefinition { SqlColumnTypeDefinitionOf<uint8_t>::value }));
+    STATIC_CHECK(std::holds_alternative<SqlColumnTypeDefinitions::Smallint>(
+        SqlColumnTypeDefinition { SqlColumnTypeDefinitionOf<int8_t>::value }));
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("Unsigned")
+            .Column("a", SqlColumnTypeDefinitionOf<uint8_t>::value)
+            .Column("b", SqlColumnTypeDefinitionOf<uint16_t>::value)
+            .Column("c", SqlColumnTypeDefinitionOf<uint32_t>::value);
+    });
+    stmt.Prepare(R"(INSERT INTO "Unsigned" ("a", "b", "c") VALUES (?, ?, ?))");
+    (void) stmt.Execute(uint8_t { 255 }, uint16_t { 60000 }, uint32_t { 4000000000 });
+    CHECK(stmt.ExecuteDirectScalar<int64_t>(R"(SELECT "a" FROM "Unsigned")") == 255);
+    CHECK(stmt.ExecuteDirectScalar<int64_t>(R"(SELECT "b" FROM "Unsigned")") == 60000);
+    CHECK(stmt.ExecuteDirectScalar<int64_t>(R"(SELECT "c" FROM "Unsigned")") == 4000000000);
 }
 
 // NOLINTEND(readability-container-size-empty)

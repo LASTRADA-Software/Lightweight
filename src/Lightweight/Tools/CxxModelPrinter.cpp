@@ -4,12 +4,15 @@
 #include "CxxModelPrinter.hpp"
 
 #include <Lightweight/DataBinder/SqlNumeric.hpp>
+#include <Lightweight/SqlQueryFormatter.hpp>
 
 #include <algorithm>
 #include <array>
 #include <fstream>
 #include <functional>
 #include <limits>
+#include <map>
+#include <set>
 #include <sstream>
 #include <tuple>
 #include <unordered_map>
@@ -352,6 +355,43 @@ std::string CxxModelPrinter::InstantiationSourceFor(std::string_view modelNamesp
                        headerFileName);
 }
 
+namespace
+{
+    /// Stands before the name of a record in the text of another one, until the namespace of both is known.
+    constexpr auto RecordNameMark = '\x01';
+
+    /// @param structName The name of a record.
+    /// @return The name with the mark in front.
+    std::string MarkedRecordName(std::string_view structName)
+    {
+        return std::format("{}{}", RecordNameMark, structName);
+    }
+} // namespace
+
+std::string CxxModelPrinter::WithRecordNames(std::string_view modelNamespace, TableInfo const& info)
+{
+    auto const isNamedLikeMember = [&](std::string_view structName) {
+        return structName != info.structName
+               && std::ranges::any_of(info.members, [&](auto const& member) { return member.first == structName; });
+    };
+    auto const text = info.text.str();
+    auto result = std::string {};
+    result.reserve(text.size());
+    auto position = std::size_t { 0 };
+    while (true)
+    {
+        auto const mark = text.find(RecordNameMark, position);
+        result += text.substr(position, mark - position);
+        if (mark == std::string::npos)
+            return result;
+        position = mark + 1;
+        // A member hides the record it is named like, which only a name from the global namespace on then reaches.
+        auto const end = text.find_first_of(":,>", position);
+        if (isNamedLikeMember(std::string_view { text }.substr(position, end - position)))
+            result += modelNamespace.empty() ? std::string { "::" } : std::format("::{}::", modelNamespace);
+    }
+}
+
 std::string CxxModelPrinter::HeaderFileForTheTable(std::string_view modelNamespace,
                                                    std::string const& tableName) // NOLINT(readability-identifier-naming)
 {
@@ -392,7 +432,7 @@ std::string CxxModelPrinter::HeaderFileForTheTable(std::string_view modelNamespa
         output << '\n';
     }
 
-    output << _definitions[tableName].text.str();
+    output << WithRecordNames(modelNamespace, _definitions[tableName]);
     if (!modelNamespace.empty())
         output << std::format("}} // end namespace {}\n", modelNamespace);
 
@@ -809,7 +849,7 @@ std::string CxxModelPrinter::MakeDecimalPrecisionNote(SqlSchema::Column const& c
 
     std::string note;
 
-    if (decimal->precision > fallbackDigits)
+    if (decimal->precision > fallbackDigits && decimal->precision <= maxPrecision)
         note += std::format("    // NOTE: DECIMAL({}, {}) declares {} digits, but SqlNumeric transfers this column through\n"
                             "    //       SQL_C_DOUBLE on SQLite and MS SQL Server, which carries only {}. The low {}\n"
                             "    //       digit(s) are lost silently there — e.g. MS SQL Server reads its own `money`\n"
@@ -821,12 +861,11 @@ std::string CxxModelPrinter::MakeDecimalPrecisionNote(SqlSchema::Column const& c
                             fallbackDigits,
                             decimal->precision - fallbackDigits);
 
-    if (decimal->precision > maxPrecision)
-        note += std::format("    // NOTE: SqlNumeric<{}, {}> does not compile: {} digits exceed the {} this implementation\n"
-                            "    //       can carry. Read this column as a string instead, or narrow it.\n",
-                            decimal->precision,
-                            decimal->scale,
-                            decimal->precision,
+    if (decimal->precision == 0 || decimal->precision > maxPrecision)
+        note += std::format("    // NOTE: {} may hold more digits than the {} SqlDynamicNumeric can carry.\n"
+                            "    //       Reading such a value fails. Read this column as a string instead, or narrow it.\n",
+                            decimal->precision == 0 ? std::string { "DECIMAL without a precision" }
+                                                    : std::format("DECIMAL({}, {})", decimal->precision, decimal->scale),
                             maxPrecision);
 
     return note;
@@ -860,13 +899,8 @@ std::string CxxModelPrinter::MakeType(
             [](Binary const& type) -> std::string { return std::format("Light::SqlBinary", type.size); },
             [](Bool const&) -> std::string { return "bool"; },
             [&](Char const& type) -> std::string {
-                if (type.size == 1)
-                {
-                    if (shouldForceUnicodeTextColumn())
-                        return "wchar_t";
-                    else
-                        return "char";
-                }
+                if (type.size == 1 && !shouldForceUnicodeTextColumn())
+                    return "char";
                 else if (type.size <= sqlFixedStringMaxSize)
                 {
                     // CHAR(n) seems to be always right-side whitespace trimmed,
@@ -895,9 +929,9 @@ std::string CxxModelPrinter::MakeType(
             [](Date const&) -> std::string { return "Light::SqlDate"; },
             [](DateTime const&) -> std::string { return "Light::SqlDateTime"; },
             [](Decimal const& type) -> std::string {
-                // PostgreSQL's NUMERIC without a precision: the most digits SqlNumeric has.
-                if (type.precision == 0)
-                    return "Light::SqlNumeric<38, 10>";
+                // PostgreSQL has a NUMERIC without a precision, which has any number of digits.
+                if (type.precision == 0 || type.precision > SqlMaxNumericPrecision)
+                    return "Light::SqlDynamicNumeric";
                 return std::format("Light::SqlNumeric<{}, {}>", type.precision, type.scale);
             },
             [](Guid const&) -> std::string { return "Light::SqlGuid"; },
@@ -905,9 +939,7 @@ std::string CxxModelPrinter::MakeType(
             [=](NChar const& type) -> std::string {
                 // NCHAR(n) seems to be always right-side whitespace trimmed,
                 // so we use SqlTrimmedFixedString for it.
-                if (type.size == 1)
-                    return "char16_t";
-                else if (type.size <= sqlFixedStringMaxSize)
+                if (type.size <= sqlFixedStringMaxSize)
                     return std::format("Light::SqlTrimmedWideFixedString<{}>", type.size);
                 else
                     return std::format("Light::SqlDynamicWideString<{}>", type.size);
@@ -981,8 +1013,76 @@ std::optional<std::string> CxxModelPrinter::MapColumnNameOverride(SqlSchema::Ful
     return std::nullopt;
 }
 
-void CxxModelPrinter::ResolveOrderAndPrintTable(std::vector<SqlSchema::Table> const& tables)
+std::vector<SqlSchema::Table> CxxModelPrinter::WithDistinctNames(std::vector<SqlSchema::Table> const& tables)
 {
+    using TableKey = std::pair<std::string, std::string>; // schema and name
+    auto const isInDefaultSchema = [this](std::string_view schema) {
+        return schema.empty() || _config.defaultSchema.empty() || schema == _config.defaultSchema;
+    };
+
+    // The table of the default schema, or else the first one, keeps its name.
+    auto keepsName = std::map<std::string, SqlSchema::Table const*> {};
+    for (auto const& table: tables)
+    {
+        auto const [kept, isFirst] = keepsName.emplace(table.name, &table);
+        if (!isFirst && !_config.defaultSchema.empty() && table.schema == _config.defaultSchema)
+            kept->second = &table;
+    }
+
+    auto newNames = std::map<TableKey, std::string> {};
+    auto usedNames = std::set<std::string> {};
+    for (auto const& [name, table]: keepsName)
+        usedNames.insert(name);
+    for (auto const& table: tables)
+    {
+        auto name = table.name;
+        if (keepsName.at(table.name) != &table)
+        {
+            name = std::format("{}_{}", table.schema, table.name);
+            while (!usedNames.insert(name).second)
+                name += '_';
+            _warningOnSharedTableName.push_back(std::format("{}.{} -> {}", table.schema, table.name, AliasTableName(name)));
+        }
+        newNames.emplace(TableKey { table.schema, table.name }, name);
+        if (name != table.name || !isInDefaultSchema(table.schema))
+            _databaseTables.insert_or_assign(name,
+                                             DatabaseTable {
+                                                 .name = table.name,
+                                                 .reference = SqlQueryFormatter::FormatTableName(table.schema, table.name),
+                                             });
+    }
+
+    auto result = tables;
+    auto const rename = [&](std::string const& schema, std::string& name) {
+        if (auto const renamed = newNames.find({ schema, name }); renamed != newNames.end())
+            name = renamed->second;
+    };
+    for (auto& table: result)
+    {
+        auto const renameInKey = [&](SqlSchema::ForeignKeyConstraint& key) {
+            rename(key.foreignKey.table.schema, key.foreignKey.table.table);
+            rename(key.primaryKey.table.schema, key.primaryKey.table.table);
+        };
+        rename(table.schema, table.name);
+        std::ranges::for_each(table.foreignKeys, renameInKey);
+        std::ranges::for_each(table.externalForeignKeys, renameInKey);
+        for (auto& column: table.columns)
+            if (column.foreignKeyConstraint)
+                renameInKey(*column.foreignKeyConstraint);
+    }
+    return result;
+}
+
+std::string const& CxxModelPrinter::DatabaseTableName(std::string const& table) const
+{
+    auto const found = _databaseTables.find(table);
+    return found != _databaseTables.end() ? found->second.name : table;
+}
+
+void CxxModelPrinter::ResolveOrderAndPrintTable(std::vector<SqlSchema::Table> const& schemaTables)
+{
+    auto const tables = WithDistinctNames(schemaTables);
+
     // Inverse and through relations are a property of the whole schema, not of one table, so plan
     // them once here and hand each table its own share below. The same goes for the foreign keys that
     // cannot be a relation at all.
@@ -1033,7 +1133,7 @@ std::string CxxModelPrinter::ReferencedMemberName(std::string const& table, std:
             member != members.end())
             return member->first;
     }
-    return MapColumnNameOverride({ .catalog = {}, .schema = {}, .table = table }, column)
+    return MapColumnNameOverride({ .catalog = {}, .schema = {}, .table = DatabaseTableName(table) }, column)
         .value_or(SanitizeName(FormatName(column, _config.formatType)));
 }
 
@@ -1068,7 +1168,7 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
 
     // Decided from the same column flag the per-column branch below keys on, so the two cannot drift.
     auto const primaryKeyColumnCount = std::ranges::count_if(table.columns, &SqlSchema::Column::isPrimaryKey);
-    auto const primaryKeyPart = [this, primaryKeyColumnCount]() {
+    auto const primaryKeyPart = [this, primaryKeyColumnCount](SqlSchema::Column const& column) {
         // A composite key is always supplied by the caller: neither client-side auto-assignment nor a
         // server-side identity can produce more than one value, and DataMapper::Create() rejects
         // several generated key members (#609).
@@ -1076,8 +1176,17 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
             return ", Light::PrimaryKey::Manual"sv;
         switch (_config.primaryKeyAssignment)
         {
-            case PrimaryKey::ServerSideAutoIncrement:
-                return ", Light::PrimaryKey::ServerSideAutoIncrement"sv;
+            case PrimaryKey::ServerSideAutoIncrement: {
+                using namespace SqlColumnTypeDefinitions;
+                auto const isInteger = std::holds_alternative<Integer>(column.type);
+                if (column.isAutoIncrement || (isInteger && _config.integerPrimaryKeyCountsUp))
+                    return ", Light::PrimaryKey::ServerSideAutoIncrement"sv;
+                // The database gives no value itself; the DataMapper can for these types.
+                auto const canBeAssigned = isInteger || std::holds_alternative<Bigint>(column.type)
+                                           || std::holds_alternative<Smallint>(column.type)
+                                           || std::holds_alternative<Guid>(column.type);
+                return canBeAssigned ? ", Light::PrimaryKey::AutoAssign"sv : ", Light::PrimaryKey::Manual"sv;
+            }
             case PrimaryKey::AutoAssign:
                 return ", Light::PrimaryKey::AutoAssign"sv;
             case PrimaryKey::Manual:
@@ -1100,18 +1209,21 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
     definition.structName = AliasTableName(table.name);
     definition.text << std::format("struct {} final\n", definition.structName);
     definition.text << std::format("{{\n");
-    if (_config.makeAliases || definition.structName != table.name)
-        definition.text << std::format("    static constexpr std::string_view TableName = {};\n\n",
-                                       StringLiteral(table.name));
+    auto const databaseTable = _databaseTables.find(table.name);
+    if (databaseTable != _databaseTables.end() || _config.makeAliases || definition.structName != table.name)
+        definition.text << std::format(
+            "    static constexpr std::string_view TableName = {};\n\n",
+            StringLiteral(databaseTable != _databaseTables.end() ? databaseTable->second.reference : table.name));
 
     UniqueNameBuilder uniqueMemberNameBuilder;
 
-    auto const tableName = SqlSchema::FullyQualifiedTableName { .catalog = {}, .schema = {}, .table = table.name };
+    auto const tableName =
+        SqlSchema::FullyQualifiedTableName { .catalog = {}, .schema = {}, .table = DatabaseTableName(table.name) };
 
     for (auto const& column: table.columns)
     {
         std::string type = MakeType(column,
-                                    table.name,
+                                    tableName.table,
                                     _config.forceUnicodeTextColumns,
                                     _config.unicodeTextColumnOverrides,
                                     _config.sqlFixedStringMaxSize);
@@ -1142,7 +1254,7 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
                     ReferencedMemberName(foreignKey.primaryKey.table.table, foreignKey.primaryKey.columns.at(0));
                 definition.text << std::format(
                     "    Light::BelongsTo<&{}{}{}> {}{};\n",
-                    std::format("{}::{}", foreignTableName, referencedMemberName),
+                    std::format("{}::{}", MarkedRecordName(foreignTableName), referencedMemberName),
                     aliasNameOrNullopt(foreignKey.foreignKey.columns.at(0)),
                     [&] {
                         if (column.isNullable)
@@ -1175,7 +1287,7 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
             definition.text << std::format(
                 "    Light::Field<{}{}{}> {}{};",
                 type,
-                primaryKeyPart(),
+                primaryKeyPart(column),
                 aliasName(column.name),
                 emittedName,
                 InitializerUnlessNamedLikeStruct(emittedName, definition.structName, OptionalMemberInitializer));
@@ -1266,7 +1378,7 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
             case PlannedRelation::Kind::HasMany:
                 definition.text << std::format(
                     "    Light::HasMany<{}{}> {}{};\n",
-                    referencedStruct,
+                    MarkedRecordName(referencedStruct),
                     ownerSelector,
                     memberName,
                     InitializerUnlessNamedLikeStruct(memberName, definition.structName, OptionalMemberInitializer));
@@ -1280,8 +1392,8 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
                 definition.text << std::format(
                     "    Light::{}<{}, Light::Through<{}>{}{}> {}{};\n",
                     templateName,
-                    referencedStruct,
-                    throughStruct,
+                    MarkedRecordName(referencedStruct),
+                    MarkedRecordName(throughStruct),
                     ownerSelector,
                     relation.referencedSelectorRequired
                         ? std::format(", Light::SqlRealName {{ {} }}", StringLiteral(relation.referencedForeignKeyColumn))
@@ -1309,6 +1421,16 @@ void CxxModelPrinter::PrintReport()
     std::println("Foreign keys considered : {}", _numberOfForeignKeysListed);
     std::println("Foreign keys ignored    : {}", _warningOnUnsupportedMultiKeyForeignKey.size());
     std::println("Inverse relations       : {}", _numberOfRelationsListed);
+
+    if (!_warningOnSharedTableName.empty() && !_config.suppressWarnings)
+    {
+        std::println();
+        std::println("Warning: The following {} tables have the name of a table in another schema, so their records are "
+                     "named after the schema, too.",
+                     _warningOnSharedTableName.size());
+        for (auto const& table: _warningOnSharedTableName)
+            std::println("  {}", table);
+    }
 
     if (!_warningOnUnsupportedMultiKeyForeignKey.empty() && !_config.suppressWarnings)
     {
@@ -1357,7 +1479,11 @@ std::string CxxModelPrinter::Example(SqlSchema::Table const& table) const
 {
     std::stringstream exampleEntries;
 
-    auto const tableName = AliasTableName(table.name);
+    // The record may have another name than the table; see WithDistinctNames().
+    auto const reference = SqlQueryFormatter::FormatTableName(table.schema, table.name);
+    auto const renamed = std::ranges::find_if(
+        _databaseTables, [&](auto const& databaseTable) { return databaseTable.second.reference == reference; });
+    auto const tableName = AliasTableName(renamed != _databaseTables.end() ? renamed->first : table.name);
 
     exampleEntries << std::format("auto entries{} = dm.Query<{}>().First(10);\n", tableName, tableName);
     exampleEntries << std::format("for (auto const& entry: entries{})\n", tableName);

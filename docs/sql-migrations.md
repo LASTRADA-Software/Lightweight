@@ -182,6 +182,11 @@ plan.AlterTable("users")
 > `-- LIGHTWEIGHT_SQLITE_GUARD:` sentinel comment that does nothing if executed directly. Applying such
 > a migration via `SqlStatement::MigrateDirect` throws rather than silently skipping the change.
 
+**Defaults and indexes.** A column with a default or an index can be dropped, and its type can be changed, on every
+database: SQL Server and SQLite refuse that on their own, so the generated step takes the default and the indexes
+off the column first and, when the column stays, puts them back. On SQL Server a changed text column keeps its
+collation. A primary key or a foreign key on the column still has to be dropped by the migration.
+
 **Conditional operations:**
 
 ```cpp
@@ -389,7 +394,7 @@ plan.RawSql("ALTER TABLE users ADD CONSTRAINT check_age CHECK (age >= 0)");
 | `NChar(n)` | NCHAR(n) | Fixed-length Unicode string |
 | `NVarchar(n)` | NVARCHAR(n) | Variable-length Unicode string |
 | `Text()` | TEXT | Large text |
-| `DateTime()` | DATETIME/TIMESTAMP | Date and time |
+| `DateTime()` | DATETIME (SQLite, SQL Server), TIMESTAMP (PostgreSQL) | Date and time |
 | `Timestamp { .fractionDigits, .withTimeZone }` | DATETIME2/DATETIMEOFFSET, TIMESTAMP/TIMESTAMPTZ | Date and time with the given digits of a second, optionally with a UTC offset |
 | `Date()` | DATE | Date only |
 | `Time()` | TIME | Time only |
@@ -414,6 +419,12 @@ plan.CreateTable("example")
     .Column("price", Decimal { .precision = 10, .scale = 2 })
     .Column("created_at", DateTime());
 ```
+
+> **`DATETIME` columns on SQL Server.** `DateTime()` makes a `DATETIME` column, which rounds to 1/300 of a second, so a
+> `SqlDateTime` compared with it (`Where(..., "=", at)`, or a key of `Update()` and `Delete()`) usually matches no row.
+> Use `Timestamp {}` for such columns. A `SqlDateTime` field makes one since the fixes for issue #734 and made a
+> `DATETIME` column before. Existing columns are left as they are; change them with
+> `.AlterColumn("created_at", Timestamp {}, SqlNullable::Null)` in a new migration.
 
 ## Migration Manager API
 
@@ -757,6 +768,10 @@ The dialect-specific primitive is selected automatically by the active
 - **SQL Server**: `sp_getapplock` / `sp_releaseapplock`
 - **PostgreSQL**: `pg_advisory_lock` / `pg_advisory_unlock`
 - **SQLite**: `_lightweight_locks` table guarded by a unique constraint
+
+On SQLite the lock is a row, which a rollback would take away again. So a lock cannot be taken there inside of a
+transaction: `SqlScopedLock` throws, and `TryConstruct` returns `SqlLockFailureReason::ParameterError`. Take the lock
+first and begin the transaction afterwards, on every database.
 
 On SQLite the bookkeeping table `_lightweight_locks` is treated as
 infrastructure — `dbtool hard-reset` drops it alongside

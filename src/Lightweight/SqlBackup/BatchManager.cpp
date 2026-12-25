@@ -195,6 +195,17 @@ std::optional<std::array<unsigned, FieldCount>> ParseFields(std::string_view tex
     return values;
 }
 
+/// Tells whether a date text separates its year, month and day by a character that is no digit.
+/// @param text The date text, of at least ten characters.
+/// @return Whether it does; a plain number does not.
+constexpr bool HasDateSeparators(std::string_view text) noexcept
+{
+    auto const isDigit = [](char c) {
+        return c >= '0' && c <= '9';
+    };
+    return !isDigit(text[4]) && !isDigit(text[7]);
+}
+
 /// Converts the native backup value @p value to the numeric column type @p T.
 /// @param value A bool, integer or floating-point value.
 /// @return The value, or std::nullopt if it lies outside T's range (or is not finite).
@@ -437,12 +448,19 @@ struct DateTimeBatchColumn: BatchColumn
     static constexpr auto MaxFractionDigits = size_t { 9 };
 
     /// Parses ISO 8601 datetime string format: YYYY-MM-DDTHH:MM:SS.fffffffff
-    /// (or `YYYY-MM-DD HH:MM:SS`); fractional digits beyond nanoseconds are ignored.
+    /// (or `YYYY-MM-DD HH:MM:SS`); fractional digits beyond nanoseconds are ignored. The seconds, or the whole time,
+    /// may be missing, as SQLite reads such a text, too.
     /// @param s The datetime text.
-    /// @return The timestamp, or std::nullopt if a field of @p s is not a number.
+    /// @return The timestamp, or std::nullopt if @p s is none.
     static std::optional<SQL_TIMESTAMP_STRUCT> ParseDateTime(std::string_view s)
     {
-        if (s.size() < 19)
+        constexpr auto DateLength = size_t { 10 };
+        constexpr auto MinuteLength = size_t { 16 };
+        if (s.size() == DateLength)
+            return ParseDateTime(std::format("{} 00:00:00", s));
+        if (s.size() == MinuteLength)
+            return ParseDateTime(std::format("{}:00", s));
+        if (s.size() < 19 || !HasDateSeparators(s))
             return std::nullopt;
 
         auto const fields = ParseFields(s, Layout);
@@ -459,9 +477,14 @@ struct DateTimeBatchColumn: BatchColumn
         ts.second = static_cast<SQLUSMALLINT>(second);
 
         // Parse fractional seconds if present (after position 19, following '.')
-        if (s.size() > 20 && s[19] == '.')
+        auto suffix = s.substr(19);
+        if (suffix.size() > 1 && suffix.front() == '.')
         {
-            auto const digits = std::min(s.size() - 20, MaxFractionDigits);
+            auto const end = std::min(suffix.find_first_not_of("0123456789", 1), suffix.size());
+            suffix.remove_prefix(end);
+            auto const digits = std::min(end - 1, MaxFractionDigits);
+            if (digits == 0)
+                return std::nullopt;
             auto const fraction = ParseFields(s, std::array { TextField { .position = 20, .length = digits } });
             if (!fraction)
                 return std::nullopt;
@@ -470,6 +493,9 @@ struct DateTimeBatchColumn: BatchColumn
                 nanoseconds *= 10;
             ts.fraction = static_cast<SQLUINTEGER>(nanoseconds);
         }
+        // Anything else, such as the "BC" of PostgreSQL or an offset from UTC, makes it another time.
+        if (!suffix.empty() && suffix != "Z")
+            return std::nullopt;
 
         return ts;
     }
@@ -578,11 +604,12 @@ struct DateBatchColumn: BatchColumn
                                          TextField { .position = 8, .length = 2 } };
 
     /// Parses ISO 8601 date string format: YYYY-MM-DD
-    /// @param s The date text.
-    /// @return The date, or std::nullopt if a field of @p s is not a number.
+    /// @param s The date text; a time after it is ignored.
+    /// @return The date, or std::nullopt if @p s is none.
     static std::optional<SQL_DATE_STRUCT> ParseDate(std::string_view s)
     {
-        if (s.size() < 10)
+        // The "BC" of PostgreSQL makes it another date.
+        if (s.size() < 10 || !HasDateSeparators(s) || s.ends_with("BC"))
             return std::nullopt;
 
         auto const fields = ParseFields(s, Layout);
@@ -1231,7 +1258,12 @@ struct StringBatchColumn: BatchColumn
 
     SqlRawColumn ToRaw() override
     {
-        if (narrowTextBinding == NarrowTextBinding::WideFromProcessCodePage)
+        // psqlODBC converts narrow text with the locale of the process, which may know ASCII only.
+        auto const isAscii = [](std::string const& value) {
+            return Lightweight::detail::IsAscii(value);
+        };
+        if (narrowTextBinding == NarrowTextBinding::WideFromProcessCodePage
+            || (narrowTextBinding == NarrowTextBinding::WideFromUtf8 && !std::ranges::all_of(values, isAscii)))
             return ToRawUtf16();
 
         size_t const stride = std::max(maxActual, size_t { 1 });
@@ -1663,6 +1695,27 @@ struct VerbatimTextBatchColumn: StringBatchColumn
     }
 };
 
+/// A batch column of values that the type of their column need not represent, bound as the text the database reads as
+/// them: a text in an INTEGER column of SQLite, the date `infinity` of PostgreSQL.
+struct ForeignValueBatchColumn final: StringBatchColumn
+{
+    /// The column size bound for shorter values: that of a date and time with its zone.
+    static constexpr auto MinimumSize = size_t { 35 };
+
+    ForeignValueBatchColumn():
+        StringBatchColumn(SqlRawColumnMetadata {}, MinimumSize)
+    {
+        metadata.sqlType = SQL_VARCHAR;
+    }
+
+    SqlRawColumn ToRaw() override
+    {
+        auto raw = StringBatchColumn::ToRaw();
+        raw.metadata.size = std::max<SQLULEN>(MinimumSize, raw.metadata.bufferLength);
+        return raw;
+    }
+};
+
 /// A batch column for GUID values on targets without a native GUID type, bound as SQL_C_CHAR text.
 ///
 /// Archived GUIDs are `to_string(SqlGuid)` text, which is what SqlDataBinder<SqlGuid> stores on such
@@ -1876,7 +1929,8 @@ BatchManager::BatchManager(BatchManagerHooks hooks,
                            size_t capacity,
                            SqlServerType serverType,
                            SqlServerType sourceServerType,
-                           NarrowTextBinding narrowTextBinding):
+                           NarrowTextBinding narrowTextBinding,
+                           std::vector<bool> const& verbatimColumns):
     hooks(std::move(hooks)),
     serverType(serverType),
     sourceServerType(sourceServerType),
@@ -1901,7 +1955,9 @@ BatchManager::BatchManager(BatchManagerHooks hooks,
         auto const isKey = col.primaryKey != SqlPrimaryKeyType::NONE;
         if (isKey)
             keyColumns.push_back(columns.size());
-        columns.push_back(CreateColumn(col));
+        auto const isVerbatim = columns.size() < verbatimColumns.size() && verbatimColumns[columns.size()]
+                                && target != nullptr && target->AcceptsForeignValues(col.type);
+        columns.push_back(isVerbatim ? std::make_unique<ForeignValueBatchColumn>() : CreateColumn(col));
         columnNames.push_back(col.name);
         columnRequired.push_back(col.required || isKey);
     }

@@ -1289,6 +1289,43 @@ def test_restore_failure_report(dbtool, plugins_dir, connection_string):
         drop()
 
 
+def test_restore_without_locale(dbtool, plugins_dir, connection_string):
+    """A restore keeps non-ASCII text in a process without a UTF-8 locale, as cron and containers run it."""
+    print("--- 19a. backup and restore keep non-ASCII text without a locale ---")
+    base_cmd = [dbtool, "--plugins-dir", plugins_dir, "--connection-string", connection_string]
+    table = "l7cli_locale"
+    text = "Grüße"
+    environment = {name: value for name, value in os.environ.items() if name != "LANG" and not name.startswith("LC_")}
+    environment["LC_ALL"] = "C"
+    # What sets the table up and looks at it does have one.
+    unicode_environment = environment | {"LC_ALL": "C.UTF-8"}
+
+    def drop():
+        run_command(base_cmd + ["exec", f'DROP TABLE IF EXISTS "{table}"'], check=False)
+
+    # NVARCHAR exists in SQL Server only; its VARCHAR is limited to a code page.
+    text_type, prefix = ("NVARCHAR(20)", "N") if "SQL Server" in connection_string else ("VARCHAR(20)", "")
+    count = f"SELECT COUNT(*) FROM \"{table}\" WHERE \"name\" = {prefix}'{text}'"
+    drop()
+    try:
+        run_command(base_cmd + ["exec", f'CREATE TABLE "{table}" ("id" INTEGER NOT NULL PRIMARY KEY, "name" {text_type})'])
+        run_command(base_cmd + ["exec", f"INSERT INTO \"{table}\" (\"id\", \"name\") VALUES (1, {prefix}'{text}'), (2, 'a')"],
+                    env=unicode_environment)
+        if run_command(base_cmd + ["exec", count], env=unicode_environment).stdout.strip() != "1":
+            print("SKIP: this process cannot send the text itself")
+            return
+        with tempfile.TemporaryDirectory() as tmpdir:
+            archive = os.path.join(tmpdir, "locale.zip")
+            run_command(base_cmd + ["backup", "--output", archive, "--filter-tables", table], env=environment)
+            drop()
+            run_command(base_cmd + ["restore", "--input", archive], env=environment)
+        if run_command(base_cmd + ["exec", count], env=unicode_environment).stdout.strip() != "1":
+            print("the restored text is not the one that was backed up")
+            sys.exit(1)
+    finally:
+        drop()
+
+
 def test_restore_refused_default(dbtool, plugins_dir, connection_string):
     """A column default the target refuses is a dry-run finding; restore leaves out that table, or with
     --drop-refused-defaults restores it without the default."""
@@ -2173,6 +2210,7 @@ def main():
 
     test_restore_entry_limit(args.dbtool, args.plugins_dir, connection_string)
     test_restore_failure_report(args.dbtool, args.plugins_dir, connection_string)
+    test_restore_without_locale(args.dbtool, args.plugins_dir, connection_string)
     test_restore_refused_default(args.dbtool, args.plugins_dir, connection_string)
 
     if is_sqlite:

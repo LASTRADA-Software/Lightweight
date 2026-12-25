@@ -363,10 +363,31 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
     /// @return @c true when the value needs no conversion.
     [[nodiscard]] static bool BindsInPlace(ValueType const& value, SqlServerType serverType) noexcept
     {
+        // A value too large is refused by InputParameter, row by row.
+        if (!FitsPrecision(value, serverType))
+            return false;
         auto const magnitudeIsZero = std::ranges::all_of(value.sqlValue.val, [](std::uint8_t byte) { return byte == 0; });
         if (NativeNumericSupportIsBroken(serverType))
             return value.nativeValue != 0.0 || magnitudeIsZero;
         return value.sqlValue.scale == static_cast<std::int8_t>(Scale) && (value.nativeValue == 0.0 || !magnitudeIsZero);
+    }
+
+    /// Whether @p value has at most @c Precision digits.
+    ///
+    /// SQLite stores a value of any size in any column, so nothing is too large for it. PostgreSQL's driver cuts the
+    /// leading digits off instead of refusing the value, and SQL Server stores NULL with `ANSI_WARNINGS OFF`.
+    /// @param value The value.
+    /// @param serverType The server the value is bound for.
+    /// @return @c true when the value can be written.
+    [[nodiscard]] static bool FitsPrecision(ValueType const& value, SqlServerType serverType) noexcept
+    {
+        if (serverType == SqlServerType::SQLITE)
+            return true;
+        if (value.nativeValue != 0.0)
+            return std::fabs(std::roundl(value.nativeValue * std::powl(10.0L, Scale))) < std::powl(10.0L, Precision);
+        auto const limit = detail::ScaleByPowerOfTen(Int128 { std::int64_t { 1 } }, static_cast<int>(Precision));
+        auto const unscaled = value.ToUnscaledValue();
+        return unscaled < limit && -limit < unscaled;
     }
 
     static LIGHTWEIGHT_FORCE_INLINE SqlResult InputParameter(Driver::Odbc::Statement& stmt,
@@ -374,6 +395,18 @@ struct SqlDataBinder<SqlNumeric<Precision, Scale>>
                                                              ValueType const& boundValue,
                                                              SqlDataBinderCallback& cb) noexcept
     {
+        if (!FitsPrecision(boundValue, cb.ServerType()))
+        {
+            cb.ReportInputParameterError(SqlErrorInfo {
+                .nativeErrorCode = 0,
+                .sqlState = "22003",
+                .message = std::format("the value of parameter {} has more digits than SqlNumeric<{}, {}> holds",
+                                       column,
+                                       Precision,
+                                       Scale) });
+            return SqlResult::Error;
+        }
+
         // A value read from another kind of server lacks the representation this one is bound with.
         auto const* source = &boundValue;
         if (!BindsInPlace(boundValue, cb.ServerType()))

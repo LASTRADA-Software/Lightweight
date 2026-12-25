@@ -534,6 +534,9 @@ class DataMapper
     /// uniform set of columns for every row, because a single prepared statement must bind the same
     /// columns for the whole batch. Per-row modified-state is therefore not consulted, and is not reset.
     ///
+    /// @note The primary key itself is not written. A record whose key was assigned anew updates the row it was
+    /// loaded from, which keeps its key; use Update() to change it.
+    ///
     /// Every UpdatedAt timestamp field (see @ref FieldTimestamp) is written with the current time of the
     /// timestamp clock, read once for the whole batch; the records themselves are left untouched. For such a
     /// record type the batch is copied to carry the timestamps, so the record type must then be
@@ -2488,15 +2491,50 @@ namespace detail
             return std::tuple<> {};
     }
 
+    /// @brief Column accessor for the primary key the row of a record has (see Field::StoredKey()).
+    ///
+    /// Returns a copy: the key lies in another place of a record whose key was changed, so that a batch cannot bind the
+    /// column in place.
+    template <std::size_t I>
+    struct FieldStoredKeyAccessor
+    {
+        template <typename Record>
+        auto operator()(Record const& record) const
+        {
+            return GetRecordMemberAt<I>(record).StoredKey();
+        }
+    };
+
     /// Accessor tuple for the WHERE clause of a batched UPDATE: primary-key columns.
-    template <std::size_t I, typename Record>
+    /// @tparam Accessor How to read the key: @ref FieldValueAccessor or @ref FieldStoredKeyAccessor.
+    template <template <std::size_t> typename Accessor, std::size_t I, typename Record>
     auto MakeUpdateWhereAccessor()
     {
         using FieldType = RecordMemberTypeOf<I, Record>;
         if constexpr (IsBatchUpdateWhereColumn<FieldType>)
-            return std::tuple<FieldValueAccessor<I>> {};
+            return std::tuple<Accessor<I>> {};
         else
             return std::tuple<> {};
+    }
+
+    /// Tells whether a primary key field of a record was assigned anew since the record was loaded.
+    /// @param record The record.
+    /// @return Whether one was.
+    template <typename Record>
+    [[nodiscard]] bool HasChangedKey(Record const& record)
+    {
+        return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+            auto const isChanged = [&]<std::size_t I>() {
+                if constexpr (IsPrimaryKey<RecordMemberTypeOf<I, Record>>)
+                {
+                    auto const& field = GetRecordMemberAt<I>(record);
+                    return std::addressof(field.StoredKey()) != std::addressof(field.Value());
+                }
+                else
+                    return false;
+            };
+            return (isChanged.template operator()<Is>() || ...);
+        }(std::make_index_sequence<RecordMemberCount<Record>> {});
     }
 } // namespace detail
 
@@ -2784,7 +2822,7 @@ void DataMapper::UpdateModifiedFields(Record const& record)
         {
             if constexpr (FieldType::IsPrimaryKey)
             {
-                _stmt.BindInputParameter(i++, record.[:el:].Value(), FieldNameOf<el>);
+                _stmt.BindInputParameter(i++, record.[:el:].StoredKey(), FieldNameOf<el>);
             }
         }
     }
@@ -2799,14 +2837,17 @@ void DataMapper::UpdateModifiedFields(Record const& record)
         }
     });
 
-    // Bind the WHERE clause
+    // Bind the WHERE clause: the key the row has, which differs from the field's value when that was changed.
     EnumerateRecordMembers(record, [this, &i]<size_t I, typename FieldType>(FieldType const& field) {
         if constexpr (IsPrimaryKey<RecordMemberTypeOf<I, Record>>)
-            _stmt.BindInputParameter(i++, field.Value(), FieldNameAt<I, Record>);
+            _stmt.BindInputParameter(i++, field.StoredKey(), FieldNameAt<I, Record>);
     });
 #endif
 
-    [[maybe_unused]] auto cursor = _stmt.Execute();
+    auto const cursor = _stmt.Execute();
+    if (cursor.NumRowsAffected() == 0)
+        SqlLogger::GetLogger().OnWarning(std::format(
+            "The update of a record of table {} matched no row: no row has its primary key.", RecordTableName<Record>));
 }
 
 template <std::ranges::range Records>
@@ -2848,11 +2889,16 @@ void DataMapper::UpdateBatch(std::span<Record const> records)
     _stmt.Prepare(query);
 
     // Accessor order must match the SQL parameter order: SET columns first, then the WHERE key(s).
-    [&]<std::size_t... Is>(std::index_sequence<Is...>) {
+    auto const execute = [&]<template <std::size_t> typename KeyAccessor, std::size_t... Is>(std::index_sequence<Is...>) {
         std::apply([&](auto const&... accessors) { std::ignore = _stmt.ExecuteBatch(records, accessors...); },
                    std::tuple_cat(detail::MakeUpdateSetAccessor<Is, Record>()...,
-                                  detail::MakeUpdateWhereAccessor<Is, Record>()...));
-    }(std::make_index_sequence<RecordMemberCount<Record>> {});
+                                  detail::MakeUpdateWhereAccessor<KeyAccessor, Is, Record>()...));
+    };
+    constexpr auto Members = std::make_index_sequence<RecordMemberCount<Record>> {};
+    if (std::ranges::any_of(records, [](Record const& record) { return detail::HasChangedKey(record); }))
+        execute.template operator()<detail::FieldStoredKeyAccessor>(Members);
+    else
+        execute.template operator()<detail::FieldValueAccessor>(Members);
 }
 
 template <typename Record>
@@ -2894,16 +2940,16 @@ std::size_t DataMapper::Delete(Record const& record)
         {
             if constexpr (FieldType::IsPrimaryKey)
             {
-                _stmt.BindInputParameter(i++, record.[:el:].Value(), FieldNameOf<el>);
+                _stmt.BindInputParameter(i++, record.[:el:].StoredKey(), FieldNameOf<el>);
             }
         }
     }
 #else
-    // Bind the WHERE clause
+    // Bind the WHERE clause: the key the row has, as in UpdateModifiedFields().
     EnumerateRecordMembers(record,
                            [this, i = std::int16_t { 1 }]<size_t I, typename FieldType>(FieldType const& field) mutable {
                                if constexpr (IsPrimaryKey<RecordMemberTypeOf<I, Record>>)
-                                   _stmt.BindInputParameter(i++, field.Value(), FieldNameAt<I, Record>);
+                                   _stmt.BindInputParameter(i++, field.StoredKey(), FieldNameAt<I, Record>);
                            });
 #endif
 
@@ -2985,12 +3031,16 @@ std::optional<Record> DataMapper::QuerySingle(SqlSelectQueryBuilder selectQuery,
     _stmt.Prepare(composedSql);
     auto reader = _stmt.Execute(std::forward<Args>(args)...);
 
+    // Built in place and returned by one statement: the relation loaders keep the address of the record. See
+    // QuerySingle(PrimaryKeyTypes...).
     auto resultRecord = std::optional<Record> { detail::MakeUninitialized<Record>() };
-    if (!detail::ReadSingleResult(_stmt.Connection(), reader, *resultRecord))
-        return std::nullopt;
-
-    if (resultRecord)
+    if (detail::ReadSingleResult(_stmt.Connection(), reader, *resultRecord))
+    {
         SetModifiedState<ModifiedState::NotModified>(resultRecord.value());
+        ConfigureRelationAutoLoading(*resultRecord);
+    }
+    else
+        resultRecord.reset();
 
     return resultRecord;
 }
@@ -3802,10 +3852,14 @@ std::shared_ptr<ReferencedRecord> DataMapper::LoadHasOneThroughByPK(PKValue cons
 
     auto query = BuildHasOneThroughSelectQuery<ReferencedRecord, ThroughRecord, Record, OwnerSelector, ThroughSelector>();
 
-    if (auto link = QuerySingle<ReferencedRecord>(std::move(query), pkValue); link)
-        return std::make_shared<ReferencedRecord>(std::move(*link));
+    auto link = QuerySingle<ReferencedRecord>(std::move(query), pkValue);
+    if (!link)
+        return {};
 
-    return {};
+    // Configured where the record stays: its loaders are installed on the object the caller gets.
+    auto loaded = std::make_shared<ReferencedRecord>(std::move(*link));
+    ConfigureRelationAutoLoading(*loaded);
+    return loaded;
 }
 
 template <typename ReferencedRecord, typename ThroughRecord, typename Record, auto OwnerSelector, auto ReferencedSelector>
@@ -4095,6 +4149,15 @@ RelationResult<void> DataMapper::RunRelationStream(detail::RelationLoadSource& s
 template <typename Record, typename QueryText, typename Callable, typename... InputParameters>
 void DataMapper::StreamRecords(QueryText const& query, Callable const& each, InputParameters const&... inputParameters)
 {
+    // Where an open cursor keeps other connections from writing, a callback that updates a record it is given would
+    // wait for this very cursor. There every row is read before the first callback runs.
+    if (_connection.QueryFormatter().OpenCursorsBlockWriters())
+    {
+        for (auto& record: Query<Record>(query, inputParameters...))
+            each(record);
+        return;
+    }
+
     _stmt.Prepare(query);
     auto cursor = _stmt.Execute(inputParameters...);
 

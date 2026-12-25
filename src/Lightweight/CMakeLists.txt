@@ -77,6 +77,7 @@ if(LIGHTWEIGHT_HAS_ODBC)
     set(_lw_odbc_raw_column_headers DataBinder/SqlRawColumn.hpp)
     set(_lw_sqlbackup_headers
         SqlBackup.hpp
+        SqlBackup/ArchiveAdaption.hpp
         SqlBackup/Backup.hpp
         SqlBackup/Common.hpp
         SqlBackup/Restore.hpp
@@ -84,6 +85,7 @@ if(LIGHTWEIGHT_HAS_ODBC)
         SqlBackup/TableFilter.hpp
     )
     set(_lw_sqlbackup_sources
+        SqlBackup/ArchiveAdaption.cpp
         SqlBackup/Backup.cpp
         SqlBackup/BatchManager.cpp
         SqlBackup/ChunkPlanner.cpp

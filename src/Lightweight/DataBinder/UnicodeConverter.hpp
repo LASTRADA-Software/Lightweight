@@ -25,6 +25,19 @@ namespace detail
     /// scalar value converts to, one per unit, so that no well-formed unit next to it is lost.
     inline constexpr auto ReplacementCharacter = char32_t { 0xFFFD };
 
+    /// @brief Whether @p text consists of ASCII characters alone, which every encoding of narrow text writes the same.
+    /// @param text The narrow text.
+    /// @return True when no byte is above 127.
+    [[nodiscard]] constexpr bool IsAscii(std::string_view text) noexcept
+    {
+        return std::ranges::none_of(text, [](char c) { return static_cast<unsigned char>(c) > 127; });
+    }
+
+    /// @brief Whether @p text is well-formed UTF-8.
+    /// @param text The narrow text.
+    /// @return False for text in another encoding, which is hardly ever well-formed UTF-8 by chance.
+    [[nodiscard]] LIGHTWEIGHT_API bool IsValidUtf8(std::string_view text) noexcept;
+
     template <typename>
     struct UnicodeConverter;
 

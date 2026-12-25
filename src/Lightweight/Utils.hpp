@@ -20,6 +20,7 @@
 #include <array>
 #include <cerrno>
 #include <charconv>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <cstdlib>
@@ -178,7 +179,10 @@ namespace detail
         else
             value = static_cast<T>(::strtod_l(text, &parseEnd, cLocale));
 
-        if (errno == ERANGE || parseEnd != text + length)
+        if (parseEnd != text + length)
+            return std::nullopt;
+        // A range error is reported for a subnormal value as well, which is as good a value as std::from_chars reads.
+        if (errno == ERANGE && std::fpclassify(value) != FP_SUBNORMAL)
             return std::nullopt;
         return value;
 #endif

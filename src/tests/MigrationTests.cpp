@@ -4310,7 +4310,7 @@ TEST_CASE("fk-match-referenced-text: an existing FK column is retyped with ALTER
         auto const alterAt = sql.find("ALTER COLUMN");
         REQUIRE(alterAt != std::string::npos);
         CHECK(sql.contains("NVARCHAR(30)"));
-        CHECK(sql.contains(nullable == SqlNullable::NotNull ? "NVARCHAR(30) NOT NULL" : "NVARCHAR(30) NULL"));
+        CHECK(sql.contains(nullable == SqlNullable::NotNull ? "N' NOT NULL;'" : "N' NULL;'"));
         CHECK(alterAt < sql.find("FOREIGN KEY"));
         // The retyped column is remembered, so a second FK step doesn't alter it again.
         CHECK(std::get<NVarchar>(context.textColumnTypes.at(ordersKey("USER_NAME"))).size == 30);
@@ -5262,7 +5262,7 @@ TEST_CASE("ToBoundSql binds the values of an IfNotExists insert", "[SqlMigration
     builder.Insert("Categories").Set("Id", 8);
     auto const plan = std::move(builder).GetPlan();
 
-    auto const bound = ToBoundSql(plan.steps.at(0)).value_or(SqlBoundStatement {});
+    auto const bound = ToBoundSql(SqlQueryFormatter::Sqlite(), plan.steps.at(0)).value_or(SqlBoundStatement {});
     CHECK(bound.sql
           == R"(INSERT INTO "sales"."Categories" ("Id", "Name", "Note") SELECT ?, ?, ? )"
              R"(WHERE NOT EXISTS (SELECT 1 FROM "sales"."Categories" WHERE "Id" = ?))");
@@ -5275,7 +5275,7 @@ TEST_CASE("ToBoundSql binds the values of an IfNotExists insert", "[SqlMigration
     CHECK(bound.parameters[3] == SqlVariant { 7 });
 
     // A plain insert has no bound form; it keeps running as its literal rendering.
-    CHECK_FALSE(ToBoundSql(plan.steps.at(1)).has_value());
+    CHECK_FALSE(ToBoundSql(SqlQueryFormatter::Sqlite(), plan.steps.at(1)).has_value());
 }
 
 TEST_CASE_METHOD(SqlMigrationTestFixture, "Insert IfNotExists skips an existing row", "[SqlMigration]")
@@ -6070,11 +6070,11 @@ std::vector<TypedSeedColumn> TypedSeedColumns()
         { .name = "Moment",
           .type = Time {},
           .value = SqlVariant { SqlTime { 13h, 45min, 30s, 123456us } },
-          .sqliteRepresentation = "text:'13:45:30.123456'" },
+          .sqliteRepresentation = "text:'13:45:30'" },
         { .name = "Stamp",
           .type = DateTime {},
           .value = SqlVariant { SqlDateTime { 2024y, February, 29d, 13h, 45min, 30s, 123456700ns } },
-          .sqliteRepresentation = "text:'2024-02-29T13:45:30.123'" },
+          .sqliteRepresentation = "text:'2024-02-29 13:45:30.123'" },
         { .name = "Price",
           .type = Decimal { .precision = 10, .scale = 4 },
           .value = SqlVariant { SqlDynamicNumeric { .unscaledValue = -403399, .precision = 10, .scale = 4 } },
@@ -6217,7 +6217,7 @@ TEST_CASE("ToBoundSql binds a GUID, date, time and timestamp as their literal te
     insert.IfNotExists({ "Ref" });
     auto const plan = std::move(builder).GetPlan();
 
-    auto const bound = ToBoundSql(plan.steps.at(0)).value_or(SqlBoundStatement {});
+    auto const bound = ToBoundSql(SqlQueryFormatter::Sqlite(), plan.steps.at(0)).value_or(SqlBoundStatement {});
     REQUIRE(bound.parameters.size() == TypedSeedColumns().size() + 1);
     auto const boundText = [&](std::size_t index) {
         auto const* text = std::get_if<std::u16string>(&bound.parameters[index].value);
@@ -6225,8 +6225,8 @@ TEST_CASE("ToBoundSql binds a GUID, date, time and timestamp as their literal te
     };
     CHECK(boundText(0) == u"0F8FAD5B-D9CB-469F-A165-70867728950E");
     CHECK(boundText(1) == u"2024-02-29");
-    CHECK(boundText(2) == u"13:45:30.123456");
-    CHECK(boundText(3) == u"2024-02-29T13:45:30.123");
+    CHECK(boundText(2) == u"13:45:30");
+    CHECK(boundText(3) == u"2024-02-29 13:45:30.123");
     CHECK(boundText(8) == u"0F8FAD5B-D9CB-469F-A165-70867728950E");
 
     // Exact decimals, binary values and bool keep their native binding.

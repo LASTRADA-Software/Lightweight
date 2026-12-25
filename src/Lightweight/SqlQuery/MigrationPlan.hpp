@@ -61,7 +61,7 @@ namespace detail
     template <>
     struct SqlColumnTypeDefinitionOf<SqlDateTime>
     {
-        static constexpr auto value = SqlColumnTypeDefinitions::DateTime {};
+        static constexpr auto value = SqlColumnTypeDefinitions::Timestamp {};
     };
 
     template <>
@@ -82,22 +82,30 @@ namespace detail
         static constexpr auto value = SqlColumnTypeDefinitions::Guid {};
     };
 
+    // SMALLINT and INTEGER are signed on every database, so an unsigned type takes the next wider column; TINYINT is
+    // unsigned on SQL Server.
+    template <>
+    struct SqlColumnTypeDefinitionOf<uint8_t>
+    {
+        static constexpr auto value = SqlColumnTypeDefinitions::Tinyint {};
+    };
+
     template <typename T>
-        requires(detail::OneOf<T, int16_t, uint16_t>)
+        requires(detail::OneOf<T, int8_t, int16_t>)
     struct SqlColumnTypeDefinitionOf<T>
     {
         static constexpr auto value = SqlColumnTypeDefinitions::Smallint {};
     };
 
     template <typename T>
-        requires(detail::OneOf<T, int32_t, uint32_t>)
+        requires(detail::OneOf<T, uint16_t, int32_t>)
     struct SqlColumnTypeDefinitionOf<T>
     {
         static constexpr auto value = SqlColumnTypeDefinitions::Integer {};
     };
 
     template <typename T>
-        requires(detail::OneOf<T, int64_t, uint64_t>)
+        requires(detail::OneOf<T, uint32_t, int64_t, uint64_t>)
     struct SqlColumnTypeDefinitionOf<T>
     {
         static constexpr auto value = SqlColumnTypeDefinitions::Bigint {};
@@ -243,6 +251,9 @@ struct SqlForeignKeyReferenceDefinition
 
     /// What happens when the referenced key is changed.
     SqlForeignKeyAction onUpdate { SqlForeignKeyAction::NoAction };
+
+    /// The schema of the referenced table; empty means the schema of the table that has the key.
+    std::string schemaName {};
 };
 
 /// @brief How a column counts itself up: SQL Server's `IDENTITY` and PostgreSQL's `GENERATED ... AS IDENTITY`.
@@ -299,6 +310,10 @@ struct SqlColumnDeclaration
     /// How the column counts itself up, for a column that does so without being the whole primary key, or that does not
     /// count 1, 2, 3, ... SQLite counts its integer primary key only and ignores this.
     std::optional<SqlIdentityDefinition> identity {};
+
+    /// The collation of a text column, by the name SQL Server knows it under; empty for the default of the database.
+    /// The other databases, which name their collations otherwise, ignore this.
+    std::string collation {};
 };
 
 /// @brief Represents a composite foreign key constraint.
@@ -323,6 +338,9 @@ struct SqlCompositeForeignKeyConstraint
 
     /// The name of the constraint; empty for the one made of the table and column names.
     std::string constraintName {};
+
+    /// The schema of the referenced table; empty means the schema of the table that has the key.
+    std::string referencedSchemaName {};
 };
 
 struct SqlCreateTablePlan
@@ -830,17 +848,20 @@ struct SqlBoundStatement
 /// bound value carries, and a double into a text column (SQLite stores 3.0 as "3.0" bound, "3" as a
 /// literal). Exact decimals belong in `SqlNumeric` / `SqlDynamicNumeric`.
 ///
+/// @param formatter The formatter the step is rendered with: a date, time or timestamp is bound as the text of its literal.
 /// @param element The step to render.
 /// @return The bound statement, or nothing when @p element is not an `IfNotExists` insert.
 /// @throws std::invalid_argument A key column is not one of the insert's columns or holds NULL.
 ///
 /// @ingroup QueryBuilder
-[[nodiscard]] LIGHTWEIGHT_API std::optional<SqlBoundStatement> ToBoundSql(SqlMigrationPlanElement const& element);
+[[nodiscard]] LIGHTWEIGHT_API std::optional<SqlBoundStatement> ToBoundSql(SqlQueryFormatter const& formatter,
+                                                                          SqlMigrationPlanElement const& element);
 
 /// @overload
 /// Applies the value-level compat knobs of @p context (string truncation) like `ToSql` does. Callers
 /// render the step with `ToSql(formatter, element, context)` first, which reports the truncation.
-[[nodiscard]] LIGHTWEIGHT_API std::optional<SqlBoundStatement> ToBoundSql(SqlMigrationPlanElement const& element,
+[[nodiscard]] LIGHTWEIGHT_API std::optional<SqlBoundStatement> ToBoundSql(SqlQueryFormatter const& formatter,
+                                                                          SqlMigrationPlanElement const& element,
                                                                           MigrationRenderContext& context);
 
 /// @brief Represents a SQL migration plan.

@@ -258,6 +258,7 @@ differently. "Not pinned" marks an ODBC outcome no test checks.
 | **Values:** text with an embedded NUL | stored and returned in full | narrow text is written in full, UTF-16 text cut at the NUL; text is read only up to the NUL (measured on Windows) |
 | **Values:** narrow text that is not UTF-8 | stored unchanged; a narrow read returns the bytes, a wide read one U+FFFD per ill-formed part | a wide read widens the bytes as Latin-1 |
 | **Values:** UTF-16 text with an unpaired surrogate | stored as U+FFFD, as the same text written as UTF-32 | not pinned |
+| **Values:** a REAL read as `double` or `float` | the stored double, exactly | 15 significant digits, because the driver formats the number before it converts it: `3.141592653589793` is written exactly and read as `3.14159265358979`. A record read back can therefore differ from the one written. Select ``printf('%!.17g', x)`` as text where every digit counts; `dbtool backup` does. The Windows build of the driver renders values close to the largest `double` imprecisely, so these can change in their last digit in a backup |
 | **Values:** a REAL read as `SqlNumeric<P, S>` | the stored double, exactly | the double rounded to 15 significant digits |
 | **Values:** empty text read as `SqlDynamicNumeric` | `22003` | 0 |
 | **Values:** a date or time field out of range (month 13, minute 75, 30 February) | the write fails with `22008` | stored as text (``'2025-13-01'``), which a native read refuses with `22007` |

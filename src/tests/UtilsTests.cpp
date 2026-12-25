@@ -818,6 +818,13 @@ TEST_CASE("detail::ParseFloat reports out-of-range values as failure", "[Utils][
     // failure so the caller can leave its value untouched.
     CHECK(ParseFloatSv<double>("1e99999") == std::nullopt);
     CHECK(ParseFloatSv<float>("1e99999") == std::nullopt);
+    CHECK(ParseFloatSv<double>("1e-99999") == std::nullopt);
+}
+
+TEST_CASE("detail::ParseFloat parses subnormal values", "[Utils][ParseFloat]")
+{
+    CHECK(ParseFloatSv<double>("5e-324") == std::numeric_limits<double>::denorm_min());
+    CHECK(ParseFloatSv<double>("-1e-310") == -1e-310);
 }
 
 TEST_CASE("detail::ParseFloat is locale-independent", "[Utils][ParseFloat]")
