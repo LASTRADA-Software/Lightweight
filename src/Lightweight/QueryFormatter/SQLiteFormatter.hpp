@@ -1117,9 +1117,10 @@ ALTER TABLE {2} DROP COLUMN {3};)",
             type, Char { size }, NChar { size }, Varchar { .size = size }, NVarchar { .size = size }, Text {}, Timestamp {},
         };
         auto const declared = ExistingColumnType(type, dialectTypeName);
-        auto const* const match = std::ranges::find_if(
-            candidates, [&](SqlColumnTypeDefinition const& candidate) { return ColumnType(candidate) == declared; });
-        return match == candidates.end() ? type : *match;
+        for (auto const& candidate: candidates)
+            if (ColumnType(candidate) == declared)
+                return candidate;
+        return type;
     }
 
     [[nodiscard]] StringList DropTable(std::string_view /*schemaName*/,
