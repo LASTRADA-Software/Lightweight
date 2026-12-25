@@ -101,6 +101,11 @@ var group__SqlMigration =
         [ "nullable", "d1/d42/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ColumnUpgradeEntry.html#aad8cbeca3421d47c96c54ee1d43860d0", null ],
         [ "joinedByForeignKeyTo", "d1/d42/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ColumnUpgradeEntry.html#a68ef8f0286f85e4a60f163bc5b8d9c93", null ]
       ] ],
+      [ "DatabaseChanges", "d6/d91/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1DatabaseChanges.html", [
+        [ "comparison", "d6/d91/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1DatabaseChanges.html#aba897c8dc3dd561deea1145046d3b2ed", null ],
+        [ "steps", "d6/d91/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1DatabaseChanges.html#ae13dd2b980ac4d629a1cf8ebb4fba741", null ],
+        [ "byHand", "d6/d91/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1DatabaseChanges.html#a88a63db41105cd18fe75e53afbf49f29", null ]
+      ] ],
       [ "HardResetResult", "d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult.html", [
         [ "wasDryRun", "d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult.html#af96c4af24cdc9ce53b3a27f507fbfc1e", null ],
         [ "droppedTables", "d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult.html#abfd242340ca076711738bf65659e5081", null ],
@@ -210,6 +215,7 @@ var group__SqlMigration =
       [ "PreviewMigrationWithContext", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#adf183eced0544b95b04e8cc85623c9cd", null ],
       [ "FoldRegisteredMigrations", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a500e17dc06f73a877dc7e7a99342feaa", null ],
       [ "CompareWithDatabase", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#ac3284a9606b5809e8d84fd106006a26a", null ],
+      [ "PlanDatabaseChanges", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#accef63d840332c12c91e36d1c90c5624", null ],
       [ "HardReset", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a7bff8cdde7593a286e4f9c3cb2dbba80", null ],
       [ "UnicodeUpgradeTables", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#aa615760b0b39716aa7036660f39b380d", null ],
       [ "RewriteChecksums", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a70539241ba2c17c1ce40ce89ec177f55", null ],

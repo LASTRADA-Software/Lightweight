@@ -1,5 +1,11 @@
 var NAVTREEINDEX5 =
 {
+"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a422627996645b60439cf9d156b24b753":[24,0,1,3,12,0],
+"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a4698dffd993e3ecbe48d8383bba08067":[24,0,1,3,12,6],
+"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a53b7165da3018d404c84fa19cab55d80":[24,0,1,3,12,1],
+"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a89624dfa6b84f1e8d8d0320b2aca31e6":[24,0,1,3,12,7],
+"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#ab175ec8891edf5da543ec67ec6bd78ad":[24,0,1,3,12,4],
+"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#ac3cede377b176e4b088fbd86006943e6":[24,0,1,3,12,3],
 "d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#ae796e20258b1a97854151211d71cc52c":[24,0,1,3,12,2],
 "d7/d90/conceptLightweight_1_1SqlRowBindableColumn.html":[23,0,16],
 "d7/d97/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-to-lightweight.html":[5],
@@ -243,11 +249,5 @@ var NAVTREEINDEX5 =
 "d7/de8/Odbc_2Connection_8hpp.html#a83afce619b07e5f7164b0d507a87877a":[25,0,2,3,0,2,3],
 "d7/de8/Odbc_2Connection_8hpp.html#a93a2d4d8ee0953c22e8ff5289376ca48":[25,0,2,3,0,2,28],
 "d7/de8/Odbc_2Connection_8hpp.html#a9a27c8f15b522122da3ed0dd38171e57":[25,0,2,3,0,2,21],
-"d7/de8/Odbc_2Connection_8hpp.html#a9b5ae88fdd48ee4a2520dd9a8277e582":[25,0,2,3,0,2,7],
-"d7/de8/Odbc_2Connection_8hpp.html#a9c621ee13f99730a8c45eae1e7a1b3a4":[25,0,2,3,0,2,6],
-"d7/de8/Odbc_2Connection_8hpp.html#aac77715514adcecede5a1f6c4bdfd864":[25,0,2,3,0,2,1],
-"d7/de8/Odbc_2Connection_8hpp.html#ab01691bc341db91aec5ee4d76f3024df":[25,0,2,3,0,2,4],
-"d7/de8/Odbc_2Connection_8hpp.html#ab2e4eb866656f9f75c05687e3a7dd2bf":[25,0,2,3,0,2,18],
-"d7/de8/Odbc_2Connection_8hpp.html#abb524728ba740d10a9654019484a72d3":[25,0,2,3,0,2,17],
-"d7/de8/Odbc_2Connection_8hpp.html#ac4cd03bd06204fb536235b0755fbbf1a":[25,0,2,3,0,2,16]
+"d7/de8/Odbc_2Connection_8hpp.html#a9b5ae88fdd48ee4a2520dd9a8277e582":[25,0,2,3,0,2,7]
 };

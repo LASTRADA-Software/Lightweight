@@ -1,5 +1,13 @@
 var NAVTREEINDEX11 =
 {
+"de/d61/classLightweight_1_1DataMapper.html#aaae2a30a670cfe13b5ba0f2c3e58c476":[21,3,9,10],
+"de/d61/classLightweight_1_1DataMapper.html#ab12c2b64f36fba895858da2ea17ed584":[21,3,9,36],
+"de/d61/classLightweight_1_1DataMapper.html#ab1c4e06b5be5553d6c0d2f045e92ea60":[21,3,9,34],
+"de/d61/classLightweight_1_1DataMapper.html#ab5212501c86b9d469e4ffae6c3a45264":[21,3,9,25],
+"de/d61/classLightweight_1_1DataMapper.html#ac05404e9ac572f44c6a312db5a75e814":[21,3,9,27],
+"de/d61/classLightweight_1_1DataMapper.html#ac0e2e432c3ad94048fb407883f4dd64d":[21,3,9,30],
+"de/d61/classLightweight_1_1DataMapper.html#ac2a03c063e35ad59e604babfc8db9526":[21,3,9,4],
+"de/d61/classLightweight_1_1DataMapper.html#ac8cfda8ec587a1c2007646116c426441":[21,3,9,1],
 "de/d61/classLightweight_1_1DataMapper.html#ac8cfda8ec587a1c2007646116c426441a35e0c8c0b180c95d4e122e55ed62cc64":[21,3,9,1,0],
 "de/d61/classLightweight_1_1DataMapper.html#ac8cfda8ec587a1c2007646116c426441ac169e6d9a1b9442001384de8dcf49ab9":[21,3,9,1,1],
 "de/d61/classLightweight_1_1DataMapper.html#ada167653166b773b0421fe2ad31a2c57":[21,3,9,15],
@@ -215,7 +223,7 @@ var NAVTREEINDEX11 =
 "de/dfe/structLightweight_1_1SqlText.html#acb96ee68a3cc936ac16a50cb90d587d5":[21,1,10,0],
 "de/dfe/structLightweight_1_1SqlText.html#af5030d1caea50f2ac9251206e039201a":[21,1,10,1],
 "df/d0f/Pool_8hpp_source.html":[25,0,2,2,9],
-"df/d13/SqlQueryFormatter_8hpp_source.html":[25,0,2,35],
+"df/d13/SqlQueryFormatter_8hpp_source.html":[25,0,2,36],
 "df/d1a/structLightweight_1_1PoolConfig.html":[21,4,0],
 "df/d1a/structLightweight_1_1PoolConfig.html#a090de1dcf0f8f78bb03664ce5f999856":[21,4,0,0],
 "df/d1a/structLightweight_1_1PoolConfig.html#a27ee17aa9854a15e16d385ee1d26b045":[21,4,0,1],
@@ -241,13 +249,5 @@ var NAVTREEINDEX11 =
 "df/d3f/structLightweight_1_1SqlVariant.html#a06288408eded97794ac5215272b609c9":[21,1,16,15],
 "df/d3f/structLightweight_1_1SqlVariant.html#a0810e8424573975660165d16b06c9236":[21,1,16,8],
 "df/d3f/structLightweight_1_1SqlVariant.html#a0c88051cb048b8cc50fa3ae9bc77a3ef":[21,1,16,13],
-"df/d3f/structLightweight_1_1SqlVariant.html#a0f850e66d1dfecd9d333a5ef2beffca6":[21,1,16,41],
-"df/d3f/structLightweight_1_1SqlVariant.html#a118c7ea1064e337ea3a7af5296f3dd4d":[21,1,16,39],
-"df/d3f/structLightweight_1_1SqlVariant.html#a1390916c2cef8d54612cd91d17d38d95":[21,1,16,7],
-"df/d3f/structLightweight_1_1SqlVariant.html#a1b6881f630dd2c5fc932236ced34e432":[21,1,16,22],
-"df/d3f/structLightweight_1_1SqlVariant.html#a1fad24196895add9aa0209d6344b47e0":[21,1,16,24],
-"df/d3f/structLightweight_1_1SqlVariant.html#a246d2d6a8cca8a93a293937aa6945b9a":[21,1,16,2],
-"df/d3f/structLightweight_1_1SqlVariant.html#a29a11475e7425ca9e7e68dc0f48a2a24":[21,1,16,11],
-"df/d3f/structLightweight_1_1SqlVariant.html#a2be73331793cddcd6795abfeda4ec4dd":[21,1,16,40],
-"df/d3f/structLightweight_1_1SqlVariant.html#a3156c4e8b23220e686c9ad43c5abd993":[21,1,16,23]
+"df/d3f/structLightweight_1_1SqlVariant.html#a0f850e66d1dfecd9d333a5ef2beffca6":[21,1,16,41]
 };

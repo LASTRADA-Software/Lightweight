@@ -194,6 +194,7 @@ var hierarchy =
     [ "Lightweight::SqlMigration::MigrationManager", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html", null ],
     [ "Lightweight::SqlMigration::MigrationManager::ChecksumRewriteEntry", "d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html", null ],
     [ "Lightweight::SqlMigration::MigrationManager::ColumnUpgradeEntry", "d1/d42/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ColumnUpgradeEntry.html", null ],
+    [ "Lightweight::SqlMigration::MigrationManager::DatabaseChanges", "d6/d91/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1DatabaseChanges.html", null ],
     [ "Lightweight::SqlMigration::MigrationManager::HardResetResult", "d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult.html", null ],
     [ "Lightweight::SqlMigration::MigrationManager::PlanFoldingResult", "df/d89/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1PlanFoldingResult.html", null ],
     [ "Lightweight::SqlMigration::MigrationManager::PlanFoldingResult::DataStep", "d8/d8b/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1PlanFoldingResult_1_1DataStep.html", null ],

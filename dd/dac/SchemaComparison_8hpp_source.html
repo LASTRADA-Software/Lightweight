@@ -113,22 +113,23 @@ $(document).ready(function(){initNavTree('dd/dac/SchemaComparison_8hpp_source.ht
 <div class="line"><a id="l00013" name="l00013"></a><span class="lineno">   13</span><span class="keyword">namespace </span>Lightweight::detail</div>
 <div class="line"><a id="l00014" name="l00014"></a><span class="lineno">   14</span>{</div>
 <div class="line"><a id="l00015" name="l00015"></a><span class="lineno">   15</span><span class="comment"></span> </div>
-<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment">/// Compares the tables migrations declare with those a database has.</span></div>
+<div class="line"><a id="l00016" name="l00016"></a><span class="lineno">   16</span><span class="comment">/// Compares the tables migrations declare with those a database has, and plans the steps from the ones to the others.</span></div>
 <div class="line"><a id="l00017" name="l00017"></a><span class="lineno">   17</span><span class="comment">///</span></div>
-<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment">/// Fills the differences, the ignored schemas and what cannot be compared; the members about migrations stay empty.</span></div>
-<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment">/// @param fold The declared tables.</span></div>
-<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment">/// @param liveTables The tables of the database, without Lightweight&#39;s own.</span></div>
-<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment">/// @param schema The index over @p fold and @p liveTables.</span></div>
-<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment">/// @param formatter The formatter of the database.</span></div>
-<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment">/// @return The comparison.</span></div>
-<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment">/// @throws std::runtime_error when a declared name leads to tables in several schemas.</span></div>
-<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment"></span>[[nodiscard]] LIGHTWEIGHT_API SqlMigration::MigrationManager::SchemaComparison CompareSchema(</div>
-<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span>    SqlMigration::MigrationManager::PlanFoldingResult <span class="keyword">const</span>&amp; fold,</div>
-<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span>    SqlSchema::TableList <span class="keyword">const</span>&amp; liveTables,</div>
-<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span>    LiveSchemaIndex <span class="keyword">const</span>&amp; schema,</div>
-<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span>    SqlQueryFormatter <span class="keyword">const</span>&amp; formatter);</div>
-<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span> </div>
-<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span>} <span class="comment">// namespace Lightweight::detail</span></div>
+<div class="line"><a id="l00018" name="l00018"></a><span class="lineno">   18</span><span class="comment">/// Of the comparison, fills the differences, the ignored schemas and what cannot be compared; the members about</span></div>
+<div class="line"><a id="l00019" name="l00019"></a><span class="lineno">   19</span><span class="comment">/// migrations stay empty.</span></div>
+<div class="line"><a id="l00020" name="l00020"></a><span class="lineno">   20</span><span class="comment">/// @param fold The declared tables.</span></div>
+<div class="line"><a id="l00021" name="l00021"></a><span class="lineno">   21</span><span class="comment">/// @param liveTables The tables of the database, without Lightweight&#39;s own.</span></div>
+<div class="line"><a id="l00022" name="l00022"></a><span class="lineno">   22</span><span class="comment">/// @param schema The index over @p fold and @p liveTables.</span></div>
+<div class="line"><a id="l00023" name="l00023"></a><span class="lineno">   23</span><span class="comment">/// @param formatter The formatter of the database.</span></div>
+<div class="line"><a id="l00024" name="l00024"></a><span class="lineno">   24</span><span class="comment">/// @return The comparison and the steps.</span></div>
+<div class="line"><a id="l00025" name="l00025"></a><span class="lineno">   25</span><span class="comment">/// @throws std::runtime_error when a declared name leads to tables in several schemas.</span></div>
+<div class="line"><a id="l00026" name="l00026"></a><span class="lineno">   26</span><span class="comment"></span>[[nodiscard]] LIGHTWEIGHT_API SqlMigration::MigrationManager::DatabaseChanges PlanSchemaChanges(</div>
+<div class="line"><a id="l00027" name="l00027"></a><span class="lineno">   27</span>    SqlMigration::MigrationManager::PlanFoldingResult <span class="keyword">const</span>&amp; fold,</div>
+<div class="line"><a id="l00028" name="l00028"></a><span class="lineno">   28</span>    SqlSchema::TableList <span class="keyword">const</span>&amp; liveTables,</div>
+<div class="line"><a id="l00029" name="l00029"></a><span class="lineno">   29</span>    LiveSchemaIndex <span class="keyword">const</span>&amp; schema,</div>
+<div class="line"><a id="l00030" name="l00030"></a><span class="lineno">   30</span>    SqlQueryFormatter <span class="keyword">const</span>&amp; formatter);</div>
+<div class="line"><a id="l00031" name="l00031"></a><span class="lineno">   31</span> </div>
+<div class="line"><a id="l00032" name="l00032"></a><span class="lineno">   32</span>} <span class="comment">// namespace Lightweight::detail</span></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 <!-- start footer part -->

@@ -1,5 +1,11 @@
 var NAVTREEINDEX4 =
 {
+"d6/db4/Insert_8hpp_source.html":[25,0,2,6,2],
+"d6/db6/classLightweight_1_1SqlDynamicBinary.html":[21,1,3],
+"d6/db6/classLightweight_1_1SqlDynamicBinary.html#a04eaacb2c4add07c79e1a23857d4ac97":[21,1,3,8],
+"d6/db6/classLightweight_1_1SqlDynamicBinary.html#a0edc28863cad8885f87c08083b1179bb":[21,1,3,3],
+"d6/db6/classLightweight_1_1SqlDynamicBinary.html#a272124a215d50fec9849f4b249d46b20":[21,1,3,18],
+"d6/db6/classLightweight_1_1SqlDynamicBinary.html#a28a42dcd460ddeac4b63e8a9468788fd":[21,1,3,9],
 "d6/db6/classLightweight_1_1SqlDynamicBinary.html#a2ac16b3d4821ffe871c224d2d945bc12":[21,1,3,6],
 "d6/db6/classLightweight_1_1SqlDynamicBinary.html#a340084c9996257e6f2dacda7bc1cfac2":[21,1,3,21],
 "d6/db6/classLightweight_1_1SqlDynamicBinary.html#a3783bea6bc9e7a4ab4592ddfa6a01720":[21,1,3,16],
@@ -75,7 +81,7 @@ var NAVTREEINDEX4 =
 "d6/dfa/structLightweight_1_1SqlDateTime.html#ad9d7388657a62e1037680c4d4dab9eea":[21,1,2,24],
 "d6/dfa/structLightweight_1_1SqlDateTime.html#adaee60ccd1c22ba24a857c3bcc1e1b3e":[21,1,2,27],
 "d6/dfa/structLightweight_1_1SqlDateTime.html#af92f3533cae7302542353e4fa358d581":[21,1,2,13],
-"d7/d09/Utils_8hpp_source.html":[25,0,2,49],
+"d7/d09/Utils_8hpp_source.html":[25,0,2,50],
 "d7/d09/structLightweight_1_1Zip_1_1EntryInfo.html":[24,0,1,6,0],
 "d7/d09/structLightweight_1_1Zip_1_1EntryInfo.html#a0731a4941cd0e4cbdfa4a3dfc159a750":[24,0,1,6,0,0],
 "d7/d09/structLightweight_1_1Zip_1_1EntryInfo.html#a3dd2493f216573af2f9247f7ed0c7b59":[24,0,1,6,0,3],
@@ -162,7 +168,7 @@ var NAVTREEINDEX4 =
 "d7/d1f/structLightweight_1_1Driver_1_1Odbc_1_1CatalogObjectName.html#a80c5cf29c205b2dc40cca9edeeefa8aa":[24,0,1,1,0,0,2],
 "d7/d1f/structLightweight_1_1Driver_1_1Odbc_1_1CatalogObjectName.html#ab5eab20b8b520ae8a314559665387579":[24,0,1,1,0,0,1],
 "d7/d1f/structLightweight_1_1Driver_1_1Odbc_1_1CatalogObjectName.html#ad5771d7294097323fef4fc68188f6fc7":[24,0,1,1,0,0,0],
-"d7/d24/SqlConnectInfo_8hpp_source.html":[25,0,2,25],
+"d7/d24/SqlConnectInfo_8hpp_source.html":[25,0,2,26],
 "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html":[21,1,4],
 "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a0a161e5e98d4a854826bd19343f04d3f":[21,1,4,0],
 "d7/d2c/structLightweight_1_1SqlDynamicNumeric.html#a1ce5944fd87bfb86e2b62b903fe9a7d4":[21,1,4,4],
@@ -241,13 +247,7 @@ var NAVTREEINDEX4 =
 "d7/d53/structLightweight_1_1SqlTime.html#aeac9fe591411b84af0285ea3f4152892":[21,1,11,6],
 "d7/d6d/ChunkPlanner_8hpp_source.html":[25,0,2,5,3],
 "d7/d76/SyncWait_8hpp_source.html":[25,0,2,0,11],
-"d7/d79/UnicodeUpgradeProgress_8hpp_source.html":[25,0,2,48],
+"d7/d79/UnicodeUpgradeProgress_8hpp_source.html":[25,0,2,49],
 "d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html":[24,0,1,3,12],
-"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a3f72469fb9e727496021899d870ac37d":[24,0,1,3,12,5],
-"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a422627996645b60439cf9d156b24b753":[24,0,1,3,12,0],
-"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a4698dffd993e3ecbe48d8383bba08067":[24,0,1,3,12,6],
-"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a53b7165da3018d404c84fa19cab55d80":[24,0,1,3,12,1],
-"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a89624dfa6b84f1e8d8d0320b2aca31e6":[24,0,1,3,12,7],
-"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#ab175ec8891edf5da543ec67ec6bd78ad":[24,0,1,3,12,4],
-"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#ac3cede377b176e4b088fbd86006943e6":[24,0,1,3,12,3]
+"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a3f72469fb9e727496021899d870ac37d":[24,0,1,3,12,5]
 };

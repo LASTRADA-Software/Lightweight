@@ -16,5 +16,6 @@ var searchData=
   ['bucketcount_13',['BucketCount',['../df/d78/structLightweight_1_1SqlLatencyHistogram.html#a8761e5a3937cfc780372139a4cee5957',1,'Lightweight::SqlLatencyHistogram']]],
   ['buckets_14',['buckets',['../df/d78/structLightweight_1_1SqlLatencyHistogram.html#a29f494ad59a3fdbe440e4dfe88c353ec',1,'Lightweight::SqlLatencyHistogram']]],
   ['bufferlength_15',['bufferLength',['../da/d07/structLightweight_1_1SqlRawColumnMetadata.html#a7cc9f36813cfe7afbb318d8c0c99963e',1,'Lightweight::SqlRawColumnMetadata']]],
-  ['busytimeout_16',['busyTimeout',['../d9/d23/structLightweight_1_1SqliteConnectionSettings.html#a667752138a5c4017c8cfb614f545cd3e',1,'Lightweight::SqliteConnectionSettings']]]
+  ['busytimeout_16',['busyTimeout',['../d9/d23/structLightweight_1_1SqliteConnectionSettings.html#a667752138a5c4017c8cfb614f545cd3e',1,'Lightweight::SqliteConnectionSettings']]],
+  ['byhand_17',['byHand',['../d6/d91/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1DatabaseChanges.html#a88a63db41105cd18fe75e53afbf49f29',1,'Lightweight::SqlMigration::MigrationManager::DatabaseChanges']]]
 ];

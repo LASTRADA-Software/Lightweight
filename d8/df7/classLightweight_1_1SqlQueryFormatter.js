@@ -91,5 +91,6 @@ var classLightweight_1_1SqlQueryFormatter =
     [ "BooleanTrueMayBeMinusOne", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#ab0bc358f93fca71227fe152bf346c25d", null ],
     [ "CreatedColumnType", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a099715c3b88650c7aecb58a1888c4838", null ],
     [ "ExistingColumnType", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a3887a48c9c4c9d939112677a27b968e8", null ],
+    [ "ExistingColumnDefinition", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#acc17f0027b4e2e5af01d9804ede09025", null ],
     [ "SupportsForeignKeyRestrict", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a9bd30a8ac688c6e02fef6bfd911e7712", null ]
 ];

@@ -2,6 +2,7 @@ var classLightweight_1_1SqlMigration_1_1MigrationManager =
 [
     [ "ChecksumRewriteEntry", "d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html", "d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry" ],
     [ "ColumnUpgradeEntry", "d1/d42/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ColumnUpgradeEntry.html", "d1/d42/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ColumnUpgradeEntry" ],
+    [ "DatabaseChanges", "d6/d91/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1DatabaseChanges.html", "d6/d91/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1DatabaseChanges" ],
     [ "HardResetResult", "d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult.html", "d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult" ],
     [ "PlanFoldingResult", "df/d89/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1PlanFoldingResult.html", "df/d89/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1PlanFoldingResult" ],
     [ "RewriteChecksumsResult", "d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html", "d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult" ],
@@ -48,6 +49,7 @@ var classLightweight_1_1SqlMigration_1_1MigrationManager =
     [ "PreviewMigrationWithContext", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#adf183eced0544b95b04e8cc85623c9cd", null ],
     [ "FoldRegisteredMigrations", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a500e17dc06f73a877dc7e7a99342feaa", null ],
     [ "CompareWithDatabase", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#ac3284a9606b5809e8d84fd106006a26a", null ],
+    [ "PlanDatabaseChanges", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#accef63d840332c12c91e36d1c90c5624", null ],
     [ "HardReset", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a7bff8cdde7593a286e4f9c3cb2dbba80", null ],
     [ "UnicodeUpgradeTables", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#aa615760b0b39716aa7036660f39b380d", null ],
     [ "RewriteChecksums", "d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a70539241ba2c17c1ce40ce89ec177f55", null ],

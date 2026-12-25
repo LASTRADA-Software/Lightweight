@@ -19,6 +19,7 @@ var dir_07cc544e6394bf3dfdd028b8dfeac742 =
     [ "LiveSchemaIndex.hpp", "dc/dad/LiveSchemaIndex_8hpp_source.html", null ],
     [ "PostgreSqlForeignKeys.hpp", "d6/dc2/PostgreSqlForeignKeys_8hpp_source.html", null ],
     [ "ProgressTask.hpp", "dd/de8/ProgressTask_8hpp_source.html", null ],
+    [ "SchemaChangeSteps.hpp", "d4/d68/SchemaChangeSteps_8hpp_source.html", null ],
     [ "SchemaComparison.hpp", "dd/dac/SchemaComparison_8hpp_source.html", null ],
     [ "SqlAdvisoryLock.hpp", "d5/d4b/SqlAdvisoryLock_8hpp_source.html", null ],
     [ "SqlBackup.hpp", "db/dd1/SqlBackup_8hpp_source.html", null ],
