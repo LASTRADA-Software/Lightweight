@@ -398,7 +398,7 @@ Static Public Member Functions</h2></td></tr>
 <dd>
 Reference to the migration manager. </dd></dl>
 
-<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01424">Lightweight::SqlMigration::MigrationBase::MigrationBase()</a>, and <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01437">Lightweight::SqlMigration::MigrationBase::~MigrationBase()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01432">Lightweight::SqlMigration::MigrationBase::MigrationBase()</a>, and <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01445">Lightweight::SqlMigration::MigrationBase::~MigrationBase()</a>.</p>
 
 </div>
 </div>
@@ -425,7 +425,7 @@ Reference to the migration manager. </dd></dl>
   </dd>
 </dl>
 
-<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01424">Lightweight::SqlMigration::MigrationBase::MigrationBase()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01432">Lightweight::SqlMigration::MigrationBase::MigrationBase()</a>.</p>
 
 </div>
 </div>
@@ -522,7 +522,7 @@ Reference to the migration manager. </dd></dl>
   </dd>
 </dl>
 
-<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01437">Lightweight::SqlMigration::MigrationBase::~MigrationBase()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01445">Lightweight::SqlMigration::MigrationBase::~MigrationBase()</a>.</p>
 
 </div>
 </div>
@@ -1303,7 +1303,7 @@ Reference to the migration manager. </dd></dl>
 </div><div class="memdoc">
 
 <p>Re-stamps <code>schema_migrations.checksum</code> rows that have drifted. </p>
-<p>Applied migrations whose stored checksum no longer matches the current <code><a class="el" href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#aa91e611caafae9e19e8850e786baf5c0">MigrationBase::ComputeChecksum</a></code> output are updated in-place. Migrations that match are left alone. Rows that reference a migration which is no longer registered (e.g. removed from the codebase) are surfaced via <code><a class="el" href="../../d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html#ae327530829a97b255f081ef739871aee" title="Applied rows whose migration is no longer registered.">RewriteChecksumsResult.unregisteredTimestamps</a></code> and <em>not</em> touched.</p>
+<p>Applied migrations whose stored checksum no longer matches the current <code><a class="el" href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a5b597fcb14302050496538f123d2a770">MigrationBase::ComputeChecksum</a></code> output are updated in-place. Migrations that match are left alone. A checksum that an earlier release computed from the generated SQL is replaced by the one computed from the steps, even if it is valid; see <code><a class="el" href="../../d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#af2f2719865040ef4f0e01ca3cefd8f24">ChecksumRewriteEntry::wasSqlBased</a></code>. Rows that reference a migration which is no longer registered (e.g. removed from the codebase) are surfaced via <code><a class="el" href="../../d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html#ae327530829a97b255f081ef739871aee" title="Applied rows whose migration is no longer registered.">RewriteChecksumsResult.unregisteredTimestamps</a></code> and <em>not</em> touched.</p>
 <p>This is a recovery tool used when a regen of generated migrations changes their byte-level shape but not their logical effect — running it without understanding <em>why</em> the checksum drifted would defeat the integrity check.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
@@ -1401,6 +1401,7 @@ Reference to the migration manager. </dd></dl>
 </div><div class="memdoc">
 <p>Verify checksums of all applied migrations.</p>
 <p>Compares the stored checksums in the database with the computed checksums of the current migration definitions. This helps detect if migrations have been modified after they were applied.</p>
+<p>Earlier releases stored a checksum of the generated SQL. Such a checksum is valid too, as long as the migration still generates the same SQL on this database.</p>
 <dl class="section return"><dt>Returns</dt><dd>Vector of verification results for migrations with mismatched or missing checksums. </dd></dl>
 
 </div>

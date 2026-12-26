@@ -1,5 +1,6 @@
 var NAVTREEINDEX2 =
 {
+"d3/d37/structLightweight_1_1SqlCatalogQueries.html#a8d75b90126ea3374e5ea64f6cb0020ac":[24,0,1,36,2],
 "d3/d37/structLightweight_1_1SqlCatalogQueries.html#a9bb07da4b4ae9a90680f2bc2724f1330":[24,0,1,36,8],
 "d3/d37/structLightweight_1_1SqlCatalogQueries.html#aa46fcb249d2619924372c2ca5866d4d8":[24,0,1,36,5],
 "d3/d37/structLightweight_1_1SqlCatalogQueries.html#ab066d7009c28f4cee2e2b9d9b2fedf7a":[24,0,1,36,3],
@@ -248,6 +249,5 @@ var NAVTREEINDEX2 =
 "d4/d9e/classLightweight_1_1ThreadSafeQueue.html#a0cb8f38ada9d820e400c5484e07c23f5":[24,0,1,126,1],
 "d4/d9e/classLightweight_1_1ThreadSafeQueue.html#a63735e069a31797b01b4ae891794ab8a":[24,0,1,126,0],
 "d4/d9e/classLightweight_1_1ThreadSafeQueue.html#a68e5674ec7cbda2970a270cd30572f37":[24,0,1,126,4],
-"d4/d9e/classLightweight_1_1ThreadSafeQueue.html#a7daf3dd0f90837524987108d8fc71af1":[24,0,1,126,2],
-"d4/d9e/classLightweight_1_1ThreadSafeQueue.html#a8269838dffc128e1d78bbf6dd643e7b2":[24,0,1,126,3]
+"d4/d9e/classLightweight_1_1ThreadSafeQueue.html#a7daf3dd0f90837524987108d8fc71af1":[24,0,1,126,2]
 };

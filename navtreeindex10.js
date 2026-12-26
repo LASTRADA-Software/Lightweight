@@ -1,5 +1,7 @@
 var NAVTREEINDEX10 =
 {
+"dd/d2a/TracyProfiler_8hpp_source.html":[25,0,2,48],
+"dd/d2b/structLightweight_1_1SqlCreateIndexPlan.html":[21,8,24],
 "dd/d2b/structLightweight_1_1SqlCreateIndexPlan.html#a1ba5415c2f11dad96724e8b20963a239":[21,8,24,3],
 "dd/d2b/structLightweight_1_1SqlCreateIndexPlan.html#a25784a4370399b260e35a48fc710b10c":[21,8,24,6],
 "dd/d2b/structLightweight_1_1SqlCreateIndexPlan.html#a601ee8dc6af98175063c3b6b5917aff9":[21,8,24,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX10 =
 "de/d61/classLightweight_1_1DataMapper.html#a8aa7d61c145cc3d703f4029099c00c79":[21,3,9,9],
 "de/d61/classLightweight_1_1DataMapper.html#a91d6ba541ec66c8c25d9f277b3655efa":[21,3,9,8],
 "de/d61/classLightweight_1_1DataMapper.html#a9876b49397398231200d326dfba78bdb":[21,3,9,14],
-"de/d61/classLightweight_1_1DataMapper.html#a9c5b656d89645356f1883956ed5fbb8e":[21,3,9,23],
-"de/d61/classLightweight_1_1DataMapper.html#aa17c743b55af25f5de7ccdc7a5264661":[21,3,9,16],
-"de/d61/classLightweight_1_1DataMapper.html#aa7b800a3b69075d96b38b2710df0229d":[21,3,9,12]
+"de/d61/classLightweight_1_1DataMapper.html#a9c5b656d89645356f1883956ed5fbb8e":[21,3,9,23]
 };

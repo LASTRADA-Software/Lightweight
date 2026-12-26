@@ -114,8 +114,9 @@ Public Attributes</h2></td></tr>
 <tr class="memdesc:aa81e412a6d6b23847fae4ece37f4c27e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Stored checksum before the rewrite. Empty if there was none.  <br /></td></tr>
 <tr class="separator:aa81e412a6d6b23847fae4ece37f4c27e"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ad3ce4bbad3006b22fd134916fe257dfd" id="r_ad3ce4bbad3006b22fd134916fe257dfd"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#ad3ce4bbad3006b22fd134916fe257dfd">newChecksum</a></td></tr>
-<tr class="memdesc:ad3ce4bbad3006b22fd134916fe257dfd"><td class="mdescLeft">&#160;</td><td class="mdescRight">Stored checksum after the rewrite.  <br /></td></tr>
 <tr class="separator:ad3ce4bbad3006b22fd134916fe257dfd"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af2f2719865040ef4f0e01ca3cefd8f24" id="r_af2f2719865040ef4f0e01ca3cefd8f24"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#af2f2719865040ef4f0e01ca3cefd8f24">wasSqlBased</a> = false</td></tr>
+<tr class="separator:af2f2719865040ef4f0e01ca3cefd8f24"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>One row in the <code><a class="el" href="../../d2/d24/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1RewriteChecksumsResult.html#af147dd72475b5218318698af876b3bc7" title="One entry per rewritten or would-be-rewritten row.">RewriteChecksumsResult.entries</a></code> list. </p>
@@ -187,10 +188,26 @@ Public Attributes</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-
 <p>Stored checksum after the rewrite. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l00761">761</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+
+</div>
+</div>
+<a id="af2f2719865040ef4f0e01ca3cefd8f24" name="af2f2719865040ef4f0e01ca3cefd8f24"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af2f2719865040ef4f0e01ca3cefd8f24">&#9670;&#160;</a></span>wasSqlBased</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool Lightweight::SqlMigration::MigrationManager::ChecksumRewriteEntry::wasSqlBased = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>True if the stored checksum was valid, but computed from the SQL as earlier releases did, so the rewrite changes how the checksum is computed and hides no modification. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l00764">764</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 
 </div>
 </div>

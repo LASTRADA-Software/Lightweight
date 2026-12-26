@@ -305,7 +305,7 @@ new-migration &lt;TITLE&gt;</h2>
 <div class="line">    <span class="comment">// Remove the line below once `plan` is used. See docs/sql-migrations.md.</span></div>
 <div class="line">    <span class="keyword">static_cast&lt;</span><span class="keywordtype">void</span><span class="keyword">&gt;</span>(plan);</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_ga41dacd6fabd65f95ca0dfb209e7d187e"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga41dacd6fabd65f95ca0dfb209e7d187e">LIGHTWEIGHT_SQL_MIGRATION</a></div><div class="ttdeci">#define LIGHTWEIGHT_SQL_MIGRATION(timestamp, description)</div><div class="ttdoc">Creates a new migration.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01727">SqlMigration.hpp:1727</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga41dacd6fabd65f95ca0dfb209e7d187e"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga41dacd6fabd65f95ca0dfb209e7d187e">LIGHTWEIGHT_SQL_MIGRATION</a></div><div class="ttdeci">#define LIGHTWEIGHT_SQL_MIGRATION(timestamp, description)</div><div class="ttdoc">Creates a new migration.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01744">SqlMigration.hpp:1744</a></div></div>
 </div><!-- fragment --><ul>
 <li>The timestamp is the current time in <b>UTC</b>, so developers in different time zones sort consistently. When a file in the target directory already starts with that timestamp or a later one, the new timestamp is one second after the latest of them: timestamps stay unique and increasing there.</li>
 <li>The file goes into the current directory, or into <code>--output-dir</code>, which must exist. It is a plain source file: add it to your plugin's build yourself, and keep <code><a class="el" href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN()</a></code> in exactly one source file of the plugin (see <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#plugin-system">Plugin System</a>).</li>
@@ -359,7 +359,7 @@ Skipped rows</h3>
 Custom default schema (&lt;tt&gt;--schema&lt;/tt&gt;)</h3>
 <blockquote class="doxtable">
 <p>&zwj;<b>PostgreSQL and <code>WithSchema(...)</code>:</b> a <code>CreateTable</code> in a migration built with <code>WithSchema("s")</code> now creates <code>"s"."T"</code> and its indexes in that schema, where earlier releases created <code>"T"</code> in the <code>search_path</code> schema. Two consequences on PostgreSQL:</p><ul>
-<li>A database migrated by an earlier release reports checksum mismatches for those migrations. Once it is verified, run <code>dbtool rewrite-checksums</code>.</li>
+<li>A database whose checksums were stored by such a release reports mismatches for those migrations. Once it is verified, run <code>dbtool rewrite-checksums</code>.</li>
 <li>A fresh <code>migrate</code> needs the schema to exist before the migration runs. </li>
 </ul>
 </blockquote>
@@ -504,9 +504,9 @@ releases</h2>
 <div class="fragment"><div class="line">dbtool releases</div>
 </div><!-- fragment --><h2><a class="anchor" id="rewrite-checksums"></a>
 rewrite-checksums</h2>
-<p>Rewrites <code>schema_migrations.checksum</code> so the stored checksums match what the current code generates:</p>
+<p>Rewrites <code>schema_migrations.checksum</code> so the stored checksums match the steps that the current code declares:</p>
 <div class="fragment"><div class="line">dbtool rewrite-checksums --yes</div>
-</div><!-- fragment --><p>Use this <b>only</b> after a regeneration that changed the byte shape of a migration without changing its meaning — for example a formatting change in generated DDL. If the logic actually changed, the checksum mismatch is a real warning and rewriting it hides a genuine divergence. Because it edits migration bookkeeping, it refuses to run without <code>--yes</code> — there is no interactive prompt, the command simply exits. See <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#checksum-mismatches">Checksum Mismatches</a>.</p>
+</div><!-- fragment --><p>The preview (<code>--dry-run</code>) lists two kinds separately. <b>Valid checksums of an earlier release</b> were computed from the SQL and still match; replacing them is always safe. <b>Checksum drift</b> means that a checksum no longer matches. Rewrite those <b>only</b> after a change that kept the meaning of a migration, for example other whitespace in a <code>RawSql</code> step. If the logic actually changed, the checksum mismatch is a real warning and rewriting it hides a genuine divergence. Because it edits migration bookkeeping, it refuses to run without <code>--yes</code> — there is no interactive prompt, the command simply exits. See <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#checksum-mismatches">Checksum Mismatches</a>.</p>
 <h2><a class="anchor" id="hard-reset"></a>
 hard-reset</h2>
 <p>Drops every table the registered migrations own, plus the <code>schema_migrations</code> table and the <code>schema_backups</code> table with all its backup, restore and <code>waived</code> records, and leaves tables it does not own untouched:</p>
@@ -778,7 +778,7 @@ Creating a Migration Plugin</h2>
 <div class="line">        .RequiredColumn(<span class="stringliteral">&quot;email&quot;</span>, Varchar(255))</div>
 <div class="line">        .Timestamps();</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_gaef227c1f2230d962d19572a234ceaa73"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN()</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01313">SqlMigration.hpp:1313</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_gaef227c1f2230d962d19572a234ceaa73"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN()</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01321">SqlMigration.hpp:1321</a></div></div>
 </div><!-- fragment --><h2><a class="anchor" id="loading-plugins"></a>
 Loading Plugins</h2>
 <div class="fragment"><div class="line">dbtool migrate --plugins-dir ./build/plugins</div>
@@ -796,7 +796,7 @@ Optional Post-Init Hook</h2>
 <div class="line">    <span class="comment">// to do.</span></div>
 <div class="line">    MyPlugin::BridgeLegacyState(manager, connection);</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_ga8292c8bc098a73ae82344c31693bb4ff"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga8292c8bc098a73ae82344c31693bb4ff">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01372">SqlMigration.hpp:1372</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga8292c8bc098a73ae82344c31693bb4ff"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga8292c8bc098a73ae82344c31693bb4ff">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01380">SqlMigration.hpp:1380</a></div></div>
 </div><!-- fragment --><p>The hook is <b>optional</b> — plugins that don't export the symbol behave exactly as before. Per-plugin exceptions are logged to stderr but do not abort <code>dbtool</code>: the macro's entry point catches them, so none crosses the plugin boundary. A plugin built against an older Lightweight exports only <code>LightweightMigrationPluginPostInit</code>, whose signature differs; <code>dbtool</code> does not call it and logs a warning to rebuild the plugin.</p>
 <p>Post-init runs before every command, read-only ones included, and before the migration lock is taken and any migration runs. It is therefore the wrong place for work that needs the migrated schema; use the post-migrate hook for that.</p>
 <h2><a class="anchor" id="optional-post-migrate-hook"></a>
@@ -812,7 +812,7 @@ Optional Post-Migrate Hook</h2>
 <div class="line">    <span class="comment">// successful migrate, including runs where nothing was pending.</span></div>
 <div class="line">    MyPlugin::SeedReferenceData(connection);</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_ga1035792e18e9c01e4d09f2ff9a19f7f6"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga1035792e18e9c01e4d09f2ff9a19f7f6">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01397">SqlMigration.hpp:1397</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga1035792e18e9c01e4d09f2ff9a19f7f6"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga1035792e18e9c01e4d09f2ff9a19f7f6">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01405">SqlMigration.hpp:1405</a></div></div>
 </div><!-- fragment --><p>The hook is <b>optional</b> — plugins that don't export the symbol behave exactly as before. Unlike post-init, a failure is fatal for the command: when the body throws, the error is reported on stderr (<code>Plugin post-migrate failed (&lt;plugin&gt;): &lt;message&gt;</code>) and <code>dbtool</code> exits non-zero. The migrations that ran before the hook stay applied; the remaining plugins' hooks still run. The macro exports a non-throwing entry point that catches the exception inside the plugin, so it never crosses the shared-library boundary.</p>
 <h2><a class="anchor" id="optional-pre-migrate-steps"></a>
 Optional Pre-Migrate Steps</h2>
@@ -871,10 +871,13 @@ Connection Errors</h2>
 </ul>
 <h2><a class="anchor" id="checksum-mismatches"></a>
 Checksum Mismatches</h2>
-<p>If <code>dbtool status</code> reports checksum mismatches, there are two quite different causes — check the second one first, because it is benign and easy to mistake for the first.</p>
-<p><b>1. You upgraded Lightweight and the generated SQL changed.</b> The checksum is computed over the SQL text that the <em>formatter</em> renders for a migration, not over your C++ source. So a library release that changes emitted DDL re-hashes every already-applied migration that uses the affected construct, even though nobody touched the migration. Example: the PostgreSQL formatter now emits <code>BIGSERIAL</code> instead of <code>SERIAL</code> for a <code>Bigint</code> auto-increment key, so every PostgreSQL migration using <code>PrimaryKeyWithAutoIncrement</code> reports a mismatch after upgrading past that change. Nothing is out of sync and nothing breaks — mismatches are reported, not enforced. Confirm the mismatching migrations are exactly the ones touched by the release, then re-baseline:</p>
-<div class="fragment"><div class="line">dbtool rewrite-checksums          # rewrites schema_migrations.checksum to match current code</div>
-</div><!-- fragment --><p>The release that fixes the findings of issue #732 changes the SQL of these steps:</p>
+<p>The checksum of a migration is computed from the steps its code declares: the tables, columns, keys, values and raw SQL texts. It does not depend on the database or on the SQL that Lightweight generates for the steps. If <code>dbtool status</code> reports a mismatch, there are two quite different causes.</p>
+<p><b>1. The checksum was stored by an earlier release.</b> Releases before this change computed it from the generated SQL. Such a checksum is still accepted while the migration generates the same SQL, so upgrading alone reports nothing new. But a release that generates other SQL for a step makes it mismatch, even though nobody touched the migration. To rule this out for good, replace these checksums once, best while <code>dbtool status</code> still reports all of them as valid:</p>
+<div class="fragment"><div class="line">dbtool rewrite-checksums --dry-run   # lists them as &quot;Valid checksums of an earlier release&quot;</div>
+<div class="line">dbtool rewrite-checksums --yes</div>
+</div><!-- fragment --><p>After that, and for every migration applied from now on, upgrading Lightweight does not change checksums. An earlier release does not know the new checksums, though, and reports them as mismatches (it still runs; mismatches are reported, not enforced).</p>
+<p>If such a checksum mismatches already, confirm that the migrations are exactly those that a release touched, then rewrite them.</p>
+<p>The release that fixes the findings of issue #732 changes the SQL of these steps:</p>
 <ul>
 <li>text that is not plain ASCII, date and time literals, and binary values in <code>Insert</code>, <code>Update</code> and <code>Delete</code>;</li>
 <li><code>UPDATE</code> and <code>DELETE</code> with a schema or a table alias, and <code>WHERE</code> clauses on them;</li>

@@ -140,13 +140,15 @@ Public Member Functions</h2></td></tr>
 <tr class="separator:a0ab6e8c26f230333862500cc5e39a03e"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a120faae4809045b0fd412b6550b634f0" id="r_a120faae4809045b0fd412b6550b634f0"><td class="memItemLeft" align="right" valign="top">std::string_view&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a120faae4809045b0fd412b6550b634f0">GetTitle</a> () const noexcept</td></tr>
 <tr class="separator:a120faae4809045b0fd412b6550b634f0"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a5b597fcb14302050496538f123d2a770" id="r_a5b597fcb14302050496538f123d2a770"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a5b597fcb14302050496538f123d2a770">ComputeChecksum</a> () const</td></tr>
+<tr class="separator:a5b597fcb14302050496538f123d2a770"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:aa91e611caafae9e19e8850e786baf5c0" id="r_aa91e611caafae9e19e8850e786baf5c0"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#aa91e611caafae9e19e8850e786baf5c0">ComputeChecksum</a> (<a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html">SqlQueryFormatter</a> const &amp;formatter) const</td></tr>
 <tr class="separator:aa91e611caafae9e19e8850e786baf5c0"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Represents a single unique SQL migration. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01414">1414</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01422">1422</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 </div><h2 class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="ab7a7ef460d0a27d3104beb9c89757d28" name="ab7a7ef460d0a27d3104beb9c89757d28"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab7a7ef460d0a27d3104beb9c89757d28">&#9670;&#160;</a></span>MigrationBase()</h2>
@@ -184,7 +186,7 @@ Public Member Functions</h2></td></tr>
 
 <p>Constructs a migration with the given timestamp and title. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01424">1424</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01432">1432</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a1e2638d4b642e5692df3d2ab24e199a4">Lightweight::SqlMigration::MigrationManager::AddMigration()</a>, and <a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#ae03991a2dff12fb763353d0327c29bf8">Lightweight::SqlMigration::MigrationManager::GetInstance()</a>.</p>
 
@@ -215,7 +217,7 @@ Public Member Functions</h2></td></tr>
 <p>Unregisters this migration from the singleton manager the constructor registered it with.</p>
 <p>Registration is a side effect of construction, so deregistration has to be one of destruction: otherwise the manager keeps a pointer to a dead object, and its duplicate-timestamp lookup dereferences it. A later migration reusing that storage is then reported as a duplicate of itself. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01437">1437</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01445">1445</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#ae03991a2dff12fb763353d0327c29bf8">Lightweight::SqlMigration::MigrationManager::GetInstance()</a>, and <a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a7611c88a34f8863aae59392f4d13c7d3">Lightweight::SqlMigration::MigrationManager::RemoveMigration()</a>.</p>
 
@@ -286,7 +288,7 @@ Public Member Functions</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01450">1450</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01458">1458</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 
 </div>
 </div>
@@ -316,7 +318,7 @@ Public Member Functions</h2></td></tr>
 <p>This method determines whether the migration can be safely reverted. The default implementation returns false. Derived classes that implement <a class="el" href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#abf76f7e1b5519cef9ca2aee981d9054b">Down()</a> should override this to return true.</p>
 <dl class="section return"><dt>Returns</dt><dd>true if <a class="el" href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#abf76f7e1b5519cef9ca2aee981d9054b">Down()</a> is implemented and can revert this migration. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01462">1462</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01470">1470</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 
 </div>
 </div>
@@ -346,7 +348,7 @@ Public Member Functions</h2></td></tr>
 <p>Dependencies are enforced at apply time: each declared dependency must be registered and applied (or pending in the same run, in dependency order) before this migration will run. The default implementation returns no dependencies, preserving timestamp-ordered apply behavior.</p>
 <dl class="section return"><dt>Returns</dt><dd>Vector of dependency timestamps. Empty if this migration has none. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01475">1475</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01483">1483</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 
 </div>
 </div>
@@ -375,7 +377,7 @@ Public Member Functions</h2></td></tr>
 <p>Get the author of the migration, if any.</p>
 <dl class="section return"><dt>Returns</dt><dd>Author string, empty if not set. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01483">1483</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01491">1491</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 
 </div>
 </div>
@@ -405,7 +407,7 @@ Public Member Functions</h2></td></tr>
 <p>This is a multi-line description in addition to the short title.</p>
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="../../de/d22/structLightweight_1_1Description.html" title="Customization point providing pre-computed reflection metadata for a record type.">Description</a> string, empty if not set. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01493">1493</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01501">1501</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 
 </div>
 </div>
@@ -434,7 +436,7 @@ Public Member Functions</h2></td></tr>
 <p>Whether running this migration requires a backup of the database taken after its last migration (see <code><a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#aff7702bfe2be5552850c10c05c4a1fb9">MigrationManager::BackupRequirementFor</a></code>). A release's <code>requiresBackup</code> adds the same demand for all of its migrations.</p>
 <dl class="section return"><dt>Returns</dt><dd>False unless overridden. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01503">1503</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01511">1511</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 
 </div>
 </div>
@@ -463,7 +465,7 @@ Public Member Functions</h2></td></tr>
 <p>Get the timestamp of the migration.</p>
 <dl class="section return"><dt>Returns</dt><dd>Timestamp of the migration. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01511">1511</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01519">1519</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
 
 </div>
 </div>
@@ -492,12 +494,32 @@ Public Member Functions</h2></td></tr>
 <p>Get the title of the migration.</p>
 <dl class="section return"><dt>Returns</dt><dd>Title of the migration. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01519">1519</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html#l01527">1527</a> of file <a class="el" href="../../d6/d35/SqlMigration_8hpp_source.html">SqlMigration.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a5b597fcb14302050496538f123d2a770" name="a5b597fcb14302050496538f123d2a770"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5b597fcb14302050496538f123d2a770">&#9670;&#160;</a></span>ComputeChecksum() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_API std::string Lightweight::SqlMigration::MigrationBase::ComputeChecksum </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Computes the SHA-256 checksum of the steps that <a class="el" href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a08e7f32b9ae6147732e6cc89cf6ac35e">Up()</a> declares.</p>
+<p>This is the checksum stored for an applied migration, and shows whether the migration was modified afterwards. It is computed from the steps, not from their SQL, so it is the same on every database, and a library release that generates other SQL for the same steps does not change it. The text of a <code>RawSql</code> step is a part of it as written.</p>
+<dl class="section return"><dt>Returns</dt><dd>SHA-256 hex string (64 characters). </dd></dl>
 
 </div>
 </div>
 <a id="aa91e611caafae9e19e8850e786baf5c0" name="aa91e611caafae9e19e8850e786baf5c0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa91e611caafae9e19e8850e786baf5c0">&#9670;&#160;</a></span>ComputeChecksum()</h2>
+<h2 class="memtitle"><span class="permalink"><a href="#aa91e611caafae9e19e8850e786baf5c0">&#9670;&#160;</a></span>ComputeChecksum() <span class="overload">[2/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -511,8 +533,8 @@ Public Member Functions</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<p>Compute SHA-256 checksum of migration's <a class="el" href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a08e7f32b9ae6147732e6cc89cf6ac35e">Up()</a> SQL statements.</p>
-<p>The checksum is computed from the SQL statements that would be executed by this migration. This allows detecting if a migration has been modified after it was applied.</p>
+<p>Computes the SHA-256 checksum of the SQL that <a class="el" href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a08e7f32b9ae6147732e6cc89cf6ac35e">Up()</a> generates for one database.</p>
+<p>Earlier releases stored this checksum. It is still accepted for the migrations they applied, see <code><a class="el" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html#a63ce9461c4cd37394364f25f4e9f0cc8">MigrationManager::VerifyChecksums</a></code>.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">formatter</td><td>The SQL query formatter to use for generating SQL. </td></tr>

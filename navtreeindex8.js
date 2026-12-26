@@ -1,6 +1,8 @@
 var NAVTREEINDEX8 =
 {
+"d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#aa81e412a6d6b23847fae4ece37f4c27e":[21,7,14,0,2],
 "d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#ad3ce4bbad3006b22fd134916fe257dfd":[21,7,14,0,3],
+"d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#af2f2719865040ef4f0e01ca3cefd8f24":[21,7,14,0,4],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html":[24,0,1,3,16],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#a230ea6c0e9d96800c718809e480b11bc":[24,0,1,3,16,6],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#a92351f3189fe1adade98ccec8d21a6b2":[24,0,1,3,16,5],
@@ -247,7 +249,5 @@ var NAVTREEINDEX8 =
 "db/d47/MigrationPlan_8hpp_source.html":[25,0,2,6,4],
 "db/d48/ThreadOffloadBackend_8hpp_source.html":[25,0,2,0,13],
 "db/d4d/classLightweight_1_1SqlRetryClassifier.html":[21,9,0],
-"db/d4d/classLightweight_1_1SqlRetryClassifier.html#a745d29742b7ff3e63916c8f21be20cc6":[21,9,0,2],
-"db/d4d/classLightweight_1_1SqlRetryClassifier.html#ad1cb796dc6a43390e66b5a02567ab5ac":[21,9,0,0],
-"db/d4d/classLightweight_1_1SqlRetryClassifier.html#af55ee13a0a7cd88e4be1de0866cb049e":[21,9,0,1]
+"db/d4d/classLightweight_1_1SqlRetryClassifier.html#a745d29742b7ff3e63916c8f21be20cc6":[21,9,0,2]
 };

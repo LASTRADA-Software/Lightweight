@@ -13,5 +13,6 @@ var classLightweight_1_1SqlMigration_1_1MigrationBase =
     [ "RequiresBackup", "de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a631eb7328bc52932cd15cd4f9ada9712", null ],
     [ "GetTimestamp", "de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a0ab6e8c26f230333862500cc5e39a03e", null ],
     [ "GetTitle", "de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a120faae4809045b0fd412b6550b634f0", null ],
+    [ "ComputeChecksum", "de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a5b597fcb14302050496538f123d2a770", null ],
     [ "ComputeChecksum", "de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#aa91e611caafae9e19e8850e786baf5c0", null ]
 ];

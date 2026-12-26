@@ -1,5 +1,8 @@
 var NAVTREEINDEX12 =
 {
+"df/d3f/structLightweight_1_1SqlVariant.html#a0810e8424573975660165d16b06c9236":[21,1,16,8],
+"df/d3f/structLightweight_1_1SqlVariant.html#a0c88051cb048b8cc50fa3ae9bc77a3ef":[21,1,16,13],
+"df/d3f/structLightweight_1_1SqlVariant.html#a0f850e66d1dfecd9d333a5ef2beffca6":[21,1,16,41],
 "df/d3f/structLightweight_1_1SqlVariant.html#a118c7ea1064e337ea3a7af5296f3dd4d":[21,1,16,39],
 "df/d3f/structLightweight_1_1SqlVariant.html#a1390916c2cef8d54612cd91d17d38d95":[21,1,16,7],
 "df/d3f/structLightweight_1_1SqlVariant.html#a1b6881f630dd2c5fc932236ced34e432":[21,1,16,22],
@@ -155,8 +158,8 @@ var NAVTREEINDEX12 =
 "dir_e931c1a3f0014e624d0645a271726ad2.html":[25,0,1],
 "dir_ecfaae8a45938684577693db3462ec86.html":[25,0,2,0],
 "files.html":[25,0],
-"functions.html":[24,2,0,0],
 "functions.html":[24,2,0],
+"functions.html":[24,2,0,0],
 "functions_a.html":[24,2,0,1],
 "functions_b.html":[24,2,0,2],
 "functions_c.html":[24,2,0,3],
@@ -209,8 +212,8 @@ var NAVTREEINDEX12 =
 "functions_type.html":[24,2,3],
 "functions_u.html":[24,2,0,21],
 "functions_v.html":[24,2,0,22],
-"functions_vars.html":[24,2,2,0],
 "functions_vars.html":[24,2,2],
+"functions_vars.html":[24,2,2,0],
 "functions_vars_a.html":[24,2,2,1],
 "functions_vars_b.html":[24,2,2,2],
 "functions_vars_c.html":[24,2,2,3],
@@ -239,15 +242,12 @@ var NAVTREEINDEX12 =
 "functions_z.html":[24,2,0,25],
 "functions_~.html":[24,2,0,26],
 "hierarchy.html":[24,1],
-"index.html":[],
 "index.html":[0],
+"index.html":[],
 "index.html#asynchronous-api":[0,9],
 "index.html#backup-and-restore":[0,8],
 "index.html#building-with-c20-modules":[0,13],
 "index.html#compile-using-c26-reflection-support":[0,12],
 "index.html#embedding-lightweight-from-source":[0,14],
-"index.html#features":[0,0],
-"index.html#foreign-keys-relation":[0,6,1],
-"index.html#generate-example-for-the-existing-database":[0,11],
-"index.html#high-level-api":[0,6]
+"index.html#features":[0,0]
 };

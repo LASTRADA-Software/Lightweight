@@ -1,5 +1,7 @@
 var NAVTREEINDEX9 =
 {
+"db/d4d/classLightweight_1_1SqlRetryClassifier.html#ad1cb796dc6a43390e66b5a02567ab5ac":[21,9,0,0],
+"db/d4d/classLightweight_1_1SqlRetryClassifier.html#af55ee13a0a7cd88e4be1de0866cb049e":[21,9,0,1],
 "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html":[13],
 "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#build":[13,11],
 "db/d5f/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2async.html#cancellation":[13,8],
@@ -247,7 +249,5 @@ var NAVTREEINDEX9 =
 "dd/d27/structLightweight_1_1HasMany_1_1Loader.html#a4f7e5f3940aa3d5e7d635d5cba267338":[21,3,12,0,1],
 "dd/d27/structLightweight_1_1HasMany_1_1Loader.html#a828c208745939b09132570ee08cca7e1":[21,3,12,0,4],
 "dd/d27/structLightweight_1_1HasMany_1_1Loader.html#aaabe04603600df384d30d62563315d4f":[21,3,12,0,3],
-"dd/d27/structLightweight_1_1HasMany_1_1Loader.html#ac87f69b7547f04809682e2f312948170":[21,3,12,0,2],
-"dd/d2a/TracyProfiler_8hpp_source.html":[25,0,2,48],
-"dd/d2b/structLightweight_1_1SqlCreateIndexPlan.html":[21,8,24]
+"dd/d27/structLightweight_1_1HasMany_1_1Loader.html#ac87f69b7547f04809682e2f312948170":[21,3,12,0,2]
 };

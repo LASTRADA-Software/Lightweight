@@ -1,5 +1,6 @@
 var NAVTREEINDEX7 =
 {
+"d9/d0c/classLightweight_1_1Async_1_1AsyncSqlTransaction.html#a7f619a389828acf836750ddc971a82db":[21,0,0,3],
 "d9/d0c/classLightweight_1_1Async_1_1AsyncSqlTransaction.html#acb6e7f14a517b83765c29f9e3fe0c240":[21,0,0,0],
 "d9/d0c/classLightweight_1_1Async_1_1AsyncSqlTransaction.html#af8714f87a29ed48adec5f3a57bcdc52f":[21,0,0,1],
 "d9/d13/AsciiCase_8hpp_source.html":[25,0,2,10],
@@ -248,6 +249,5 @@ var NAVTREEINDEX7 =
 "d9/de5/SqlLogger_8hpp_source.html":[25,0,2,32],
 "d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html":[21,7,14,0],
 "d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#a64b56a650906d09b12d54ebf6e765559":[21,7,14,0,1],
-"d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#a95dfbf909cd5d1144d7f3b2eb2172219":[21,7,14,0,0],
-"d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#aa81e412a6d6b23847fae4ece37f4c27e":[21,7,14,0,2]
+"d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#a95dfbf909cd5d1144d7f3b2eb2172219":[21,7,14,0,0]
 };
