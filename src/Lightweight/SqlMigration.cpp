@@ -3,8 +3,10 @@
 #include "AsciiCase.hpp"
 #include "DataBinder/SqlVariant.hpp"
 #include "DataMapper/DataMapper.hpp"
+#include "LiveSchemaIndex.hpp"
 #include "PostgreSqlForeignKeys.hpp"
 #include "QueryFormatter/SQLiteFormatter.hpp"
+#include "SchemaComparison.hpp"
 #include "SqlAdvisoryLock.hpp"
 #include "SqlBackup/Sha256.hpp"
 #include "SqlColumnText.hpp"
@@ -3961,6 +3963,8 @@ MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode
 
 namespace
 {
+    using ::Lightweight::detail::LiveSchemaIndex;
+
     /// @brief One affected table's worth of upgrade context — gathered offline before
     /// any DDL runs so the executor below can iterate without touching the live DB.
     struct UnicodeUpgradePending
@@ -3970,183 +3974,6 @@ namespace
         std::vector<SqlSchema::ForeignKeyConstraint> affectedFks;
     };
 
-    /// @brief The live tables and the declared (folded) tables, looked up by name: the one place
-    /// where declared names meet live ones. Where the dialect's identifiers are case-insensitive,
-    /// names match ignoring ASCII letter case, and an exact spelling wins among such matches.
-    ///
-    /// The live tables may span several schemas. A declared table resolves to one live table: in
-    /// the schema its migration names; else, among the schemas holding the name, in the first one
-    /// the connection resolves unqualified names through; else in the only schema holding it.
-    class UpgradeSchemaIndex
-    {
-      public:
-        /// @brief Where a declared name leads: one live table, or the holders when no rule picks one.
-        struct Resolution
-        {
-            /// The live table, or `nullptr` when there is none or when the name is ambiguous.
-            SqlSchema::Table const* table = nullptr;
-            /// The tables of the same name in several schemas, none of them a resolution schema.
-            std::vector<SqlSchema::Table const*> ambiguous;
-        };
-
-        /// @param liveTables The tables of every schema of the database.
-        /// @param fold The declared tables.
-        /// @param caseInsensitiveIdentifiers Whether names that differ only in case are one.
-        /// @param resolutionSchemas The schemas an unqualified name resolves through, in order.
-        UpgradeSchemaIndex(std::vector<SqlSchema::Table> const& liveTables,
-                           MigrationManager::PlanFoldingResult const& fold,
-                           bool caseInsensitiveIdentifiers,
-                           std::vector<std::string> resolutionSchemas):
-            _fold { fold },
-            _caseInsensitive { caseInsensitiveIdentifiers }
-        {
-            for (auto& schema: resolutionSchemas)
-                if (std::ranges::none_of(_resolutionSchemas, [&](auto const& seen) { return Key(seen) == Key(schema); }))
-                    _resolutionSchemas.push_back(std::move(schema));
-            for (auto const& table: liveTables)
-            {
-                _liveTablesByName[Key(table.name)].push_back(&table);
-                _liveTablesBySchema.emplace(std::pair { table.schema, table.name }, &table);
-                _liveTablesBySchemaKey.emplace(std::pair { Key(table.schema), Key(table.name) }, &table);
-            }
-            for (auto const& declared: fold.creationOrder)
-            {
-                _declaredTables.emplace(declared.table, &declared);
-                _declaredTablesByKey.emplace(Key(declared.table), &declared);
-            }
-        }
-
-        /// @brief Resolves @p schema.@p name; an empty @p schema resolves the bare name.
-        [[nodiscard]] Resolution Resolve(std::string const& schema, std::string_view name) const
-        {
-            if (!schema.empty())
-            {
-                if (auto const it = _liveTablesBySchema.find(std::pair { schema, std::string { name } });
-                    it != _liveTablesBySchema.end())
-                    return { .table = it->second, .ambiguous = {} };
-                auto const it = _liveTablesBySchemaKey.find(std::pair { Key(schema), Key(name) });
-                return { .table = it == _liveTablesBySchemaKey.end() ? nullptr : it->second, .ambiguous = {} };
-            }
-            auto const it = _liveTablesByName.find(Key(name));
-            if (it == _liveTablesByName.end())
-                return {};
-            auto const& candidates = it->second;
-            for (auto const& resolutionSchema: _resolutionSchemas)
-                if (auto const* table = BestIn(candidates, Key(resolutionSchema), name))
-                    return { .table = table, .ambiguous = {} };
-            if (std::ranges::all_of(
-                    candidates, [&](auto const* table) { return Key(table->schema) == Key(candidates.front()->schema); }))
-                return { .table = BestIn(candidates, Key(candidates.front()->schema), name), .ambiguous = {} };
-            return { .table = nullptr, .ambiguous = candidates };
-        }
-
-        /// @brief The live table @p schema.@p name resolves to, or `nullptr` (also when ambiguous).
-        [[nodiscard]] SqlSchema::Table const* LiveTable(std::string const& schema, std::string const& name) const
-        {
-            return Resolve(schema, name).table;
-        }
-
-        /// @brief Explains why the declared @p name cannot be resolved among @p holders.
-        [[nodiscard]] std::string AmbiguityMessage(std::string_view name,
-                                                   std::vector<SqlSchema::Table const*> const& holders) const
-        {
-            auto schemas = std::string {};
-            for (auto const* table: holders)
-                schemas += std::format("{}{}", schemas.empty() ? "" : ", ", table->schema);
-            auto path = std::string {};
-            for (auto const& schema: _resolutionSchemas)
-                path += std::format("{}{}", path.empty() ? "" : ", ", schema);
-            return std::format("cannot tell which table '{}' the migrations declare: the schemas {} each hold one, and "
-                               "unqualified names resolve through {} only; connect as a user whose default schema (on "
-                               "PostgreSQL: whose search path, e.g. --schema) holds the intended table, or declare its "
-                               "schema with WithSchema",
-                               name,
-                               schemas,
-                               path.empty() ? std::string { "no schema" } : path);
-        }
-
-        /// @brief The column named @p name of the live @p table, or `nullptr`.
-        [[nodiscard]] SqlSchema::Column const* LiveColumn(SqlSchema::Table const& table, std::string_view name) const
-        {
-            return FindColumn(table.columns, name);
-        }
-
-        /// @brief The declared type of the live @p table's @p column, or `nullopt` when no migration
-        /// declares it. A declaration counts only for the live table its name resolves to.
-        [[nodiscard]] std::optional<SqlColumnTypeDefinition> DeclaredType(SqlSchema::Table const& table,
-                                                                          std::string_view column) const
-        {
-            auto const* declared = DeclaredTable(table.name);
-            if (!declared)
-                return std::nullopt;
-            auto const resolution = Resolve(declared->schema, declared->table);
-            if (resolution.table != &table && !std::ranges::contains(resolution.ambiguous, &table))
-                return std::nullopt;
-            auto const* declaredColumn = FindColumn(_fold.tables.at(*declared).columns, column);
-            return declaredColumn ? std::optional { declaredColumn->type } : std::nullopt;
-        }
-
-      private:
-        /// The name under which @p name is matched: itself, or ASCII-folded where case does not count.
-        [[nodiscard]] std::string Key(std::string_view name) const
-        {
-            auto key = std::string { name };
-            if (_caseInsensitive)
-                return ::Lightweight::detail::ToAsciiUpper(key);
-            return key;
-        }
-
-        /// The candidate in the schema keyed @p schemaKey, preferring the exact spelling @p name.
-        [[nodiscard]] SqlSchema::Table const* BestIn(std::vector<SqlSchema::Table const*> const& candidates,
-                                                     std::string const& schemaKey,
-                                                     std::string_view name) const
-        {
-            SqlSchema::Table const* found = nullptr;
-            for (auto const* table: candidates)
-            {
-                if (Key(table->schema) != schemaKey)
-                    continue;
-                if (table->name == name)
-                    return table;
-                if (!found)
-                    found = table;
-            }
-            return found;
-        }
-
-        /// @brief The declared table named @p name, or `nullptr` when no migration declares it.
-        [[nodiscard]] SqlSchema::FullyQualifiedTableName const* DeclaredTable(std::string_view name) const
-        {
-            if (auto const it = _declaredTables.find(name); it != _declaredTables.end())
-                return it->second;
-            if (!_caseInsensitive)
-                return nullptr;
-            auto const it = _declaredTablesByKey.find(Key(name));
-            return it == _declaredTablesByKey.end() ? nullptr : it->second;
-        }
-
-        template <typename Column>
-        [[nodiscard]] Column const* FindColumn(std::vector<Column> const& columns, std::string_view name) const
-        {
-            if (auto const it = std::ranges::find(columns, name, &Column::name); it != columns.end())
-                return &*it;
-            if (!_caseInsensitive)
-                return nullptr;
-            auto const key = Key(name);
-            auto const it = std::ranges::find_if(columns, [&](Column const& column) { return Key(column.name) == key; });
-            return it == columns.end() ? nullptr : &*it;
-        }
-
-        MigrationManager::PlanFoldingResult const& _fold;
-        bool _caseInsensitive;
-        std::vector<std::string> _resolutionSchemas;
-        std::map<std::string, std::vector<SqlSchema::Table const*>> _liveTablesByName;
-        std::map<std::pair<std::string, std::string>, SqlSchema::Table const*> _liveTablesBySchema;
-        std::map<std::pair<std::string, std::string>, SqlSchema::Table const*> _liveTablesBySchemaKey;
-        std::map<std::string, SqlSchema::FullyQualifiedTableName const*, std::less<>> _declaredTables;
-        std::map<std::string, SqlSchema::FullyQualifiedTableName const*> _declaredTablesByKey;
-    };
-
     /// @brief Walks one folded table's columns against the live schema and returns
     /// a `UnicodeUpgradePending` if any column qualifies. Returns `nullopt` when no
     /// columns drift. The entries carry the live table and column names.
@@ -4154,7 +3981,7 @@ namespace
         SqlSchema::FullyQualifiedTableName const& folded,
         MigrationManager::PlanFoldingResult::TableState const& foldedState,
         SqlSchema::Table const& live,
-        UpgradeSchemaIndex const& schema)
+        LiveSchemaIndex const& schema)
     {
         UnicodeUpgradePending p;
         p.key = SqlSchema::FullyQualifiedTableName { .catalog = folded.catalog,
@@ -4214,7 +4041,7 @@ namespace
     {
       public:
         ForeignKeyJoinWalker(std::vector<UnicodeUpgradePending>& pending,
-                             UpgradeSchemaIndex const& schema,
+                             LiveSchemaIndex const& schema,
                              SqlQueryFormatter const& formatter):
             _pending { pending },
             _schema { schema },
@@ -4400,7 +4227,7 @@ namespace
         }
 
         std::vector<UnicodeUpgradePending>& _pending;
-        UpgradeSchemaIndex const& _schema;
+        LiveSchemaIndex const& _schema;
         SqlQueryFormatter const& _formatter;
         std::map<std::pair<std::string, std::string>, std::size_t> _pendingByTable;
         std::set<std::tuple<std::string, std::string, std::string>> _visited;
@@ -4619,7 +4446,7 @@ namespace
     /// reads the live keys, so it does not depend on which keys the foreign-key walk recorded.
     /// The units keep the order of their first table, and each unit keeps the order of @p pending.
     [[nodiscard]] std::vector<std::vector<UnicodeUpgradePending>> GroupIntoUnits(
-        std::vector<UnicodeUpgradePending> const& pending, UpgradeSchemaIndex const& schema)
+        std::vector<UnicodeUpgradePending> const& pending, LiveSchemaIndex const& schema)
     {
         auto const tableOf = [](SqlSchema::FullyQualifiedTableName const& name) {
             return std::pair { name.schema, name.table };
@@ -4748,7 +4575,7 @@ namespace
     /// @brief The declared tables that have columns to widen, resolved to their live tables.
     /// @throws std::runtime_error when an ambiguous declared name has a holder with a column to widen.
     [[nodiscard]] std::vector<UnicodeUpgradePending> PlanUnicodeUpgrades(MigrationManager::PlanFoldingResult const& fold,
-                                                                         UpgradeSchemaIndex const& schema)
+                                                                         LiveSchemaIndex const& schema)
     {
         auto pending = std::vector<UnicodeUpgradePending> {};
         for (auto const& folded: fold.creationOrder)
@@ -4865,7 +4692,7 @@ MigrationManager::UnicodeUpgradeResult MigrationManager::UnicodeUpgradeTables(Ex
         auto const liveTables = SqlSchema::ReadAllTables(stmt, std::string {}, std::string {});
 
         auto const schema =
-            UpgradeSchemaIndex { liveTables, fold, formatter.IdentifiersAreCaseInsensitive(), NameResolutionSchemas(stmt) };
+            LiveSchemaIndex { liveTables, fold, formatter.IdentifiersAreCaseInsensitive(), NameResolutionSchemas(stmt) };
 
         auto pendingPerTable = PlanUnicodeUpgrades(fold, schema);
         if (formatter.DistinguishesNarrowAndWideText())
@@ -4931,6 +4758,52 @@ MigrationManager::UnicodeUpgradeResult MigrationManager::UnicodeUpgradeTables(Ex
         progress.Failed(error.what());
         throw;
     }
+}
+
+MigrationManager::SchemaComparison MigrationManager::CompareWithDatabase() const
+{
+    return PlanDatabaseChanges().comparison;
+}
+
+MigrationManager::DatabaseChanges MigrationManager::PlanDatabaseChanges() const
+{
+    auto& connection = GetDataMapper().Connection();
+    auto const& formatter = connection.QueryFormatter();
+    auto const appliedIds = GetAppliedMigrationIds();
+
+    auto applied = MigrationList {};
+    auto pending = std::vector<MigrationTimestamp> {};
+    for (auto const* migration: _migrations)
+    {
+        if (std::ranges::contains(appliedIds, migration->GetTimestamp()))
+            applied.push_back(migration);
+        else
+            pending.push_back(migration->GetTimestamp());
+    }
+    auto const fold = FoldMigrations(formatter, applied);
+
+    auto stmt = SqlStatement { connection };
+    auto liveTables = SqlSchema::ReadAllTables(stmt, std::string {}, std::string {});
+    auto const lockTables = formatter.AdvisoryLockOps().BookkeepingTableNames();
+    std::erase_if(liveTables, [&](SqlSchema::Table const& table) {
+        return table.name == "schema_migrations" || table.name == BackupRecordTableName
+               || std::ranges::contains(lockTables, table.name);
+    });
+
+    auto const schema =
+        LiveSchemaIndex { liveTables, fold, formatter.IdentifiersAreCaseInsensitive(), NameResolutionSchemas(stmt) };
+    auto changes = ::Lightweight::detail::PlanSchemaChanges(fold, liveTables, schema, formatter);
+    auto& result = changes.comparison;
+    result.comparedMigrationCount = applied.size();
+    result.pendingMigrations = std::move(pending);
+    std::ranges::copy_if(appliedIds, std::back_inserter(result.unregisteredMigrations), [this](MigrationTimestamp id) {
+        return GetMigration(id) == nullptr;
+    });
+    for (auto const& step: fold.dataSteps)
+        if (std::holds_alternative<SqlRawSqlPlan>(step.element)
+            && !std::ranges::contains(result.rawSqlMigrations, step.sourceTimestamp))
+            result.rawSqlMigrations.push_back(step.sourceTimestamp);
+    return changes;
 }
 
 MigrationStatus MigrationManager::GetMigrationStatus() const

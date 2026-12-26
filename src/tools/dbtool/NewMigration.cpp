@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#include "MigrationSource.hpp"
 #include "NewMigration.hpp"
 
 #include <algorithm>
@@ -21,6 +22,15 @@ namespace
 
     /// File names stay short enough for every file system, however long the title is.
     constexpr auto MaxSlugLength = std::size_t { 64 };
+
+    /// What an empty migration holds.
+    constexpr auto EmptyBody = std::string_view {
+        R"cpp(    // Describe the schema change on `plan`, for example:
+    //     plan.CreateTable("users").PrimaryKeyWithAutoIncrement("id").RequiredColumn("email", Varchar(255));
+    // Remove the line below once `plan` is used. See docs/sql-migrations.md.
+    static_cast<void>(plan);
+)cpp"
+    };
 
     /// Whether @p c is an ASCII digit. Not `std::isdigit`, which depends on the locale.
     [[nodiscard]] constexpr bool IsAsciiDigit(char c) noexcept
@@ -80,20 +90,6 @@ namespace
         return slug;
     }
 
-    /// Escapes @p title for use inside a C++ string literal.
-    [[nodiscard]] std::string EscapeForStringLiteral(std::string_view title)
-    {
-        auto escaped = std::string {};
-        escaped.reserve(title.size());
-        for (char const c: title)
-        {
-            if (c == '"' || c == '\\')
-                escaped.push_back('\\');
-            escaped.push_back(c);
-        }
-        return escaped;
-    }
-
     /// Parses the base-10 number in @p digits, which holds nothing but digits.
     [[nodiscard]] int ParseNumber(std::string_view digits) noexcept
     {
@@ -136,7 +132,9 @@ std::chrono::sys_seconds NextMigrationTimestamp(std::chrono::sys_seconds now,
     return (std::max) (now, std::ranges::max(existing) + std::chrono::seconds { 1 });
 }
 
-std::expected<NewMigrationFile, std::string> MakeNewMigrationFile(std::string_view title, std::chrono::sys_seconds timestamp)
+std::expected<NewMigrationFile, std::string> MakeNewMigrationFile(std::string_view title,
+                                                                  std::chrono::sys_seconds timestamp,
+                                                                  std::string_view body)
 {
     if (std::ranges::all_of(title, [](char c) { return c == ' ' || c == '\t'; }))
         return std::unexpected { std::string { "the migration title must not be blank" } };
@@ -153,33 +151,32 @@ using namespace Lightweight::SqlColumnTypeDefinitions;
 
 LIGHTWEIGHT_SQL_MIGRATION({}, "{}")
 {{
-    // Describe the schema change on `plan`, for example:
-    //     plan.CreateTable("users").PrimaryKeyWithAutoIncrement("id").RequiredColumn("email", Varchar(255));
-    // Remove the line below once `plan` is used. See docs/sql-migrations.md.
-    static_cast<void>(plan);
-}}
+{}}}
 )cpp",
                               literal,
-                              EscapeForStringLiteral(title)),
+                              EscapeForStringLiteral(title),
+                              body.empty() ? EmptyBody : body),
     };
 }
 
 std::expected<std::filesystem::path, std::string> WriteNewMigrationFile(std::string_view title,
                                                                         std::filesystem::path const& directory,
-                                                                        std::chrono::sys_seconds now)
+                                                                        std::chrono::sys_seconds now,
+                                                                        std::span<std::chrono::sys_seconds const> known,
+                                                                        std::string_view body)
 {
     auto errorCode = std::error_code {};
     if (!std::filesystem::is_directory(directory, errorCode))
         return std::unexpected { std::format("{} is not a directory", directory.string()) };
 
-    auto existing = std::vector<std::chrono::sys_seconds> {};
+    auto existing = std::vector<std::chrono::sys_seconds> { known.begin(), known.end() };
     for (auto const& entry: std::filesystem::directory_iterator { directory, errorCode })
         if (auto const timestamp = ParseMigrationFileTimestamp(entry.path().filename().string()); timestamp.has_value())
             existing.push_back(*timestamp);
     if (errorCode)
         return std::unexpected { std::format("Cannot read {}: {}", directory.string(), errorCode.message()) };
 
-    auto file = MakeNewMigrationFile(title, NextMigrationTimestamp(now, existing));
+    auto file = MakeNewMigrationFile(title, NextMigrationTimestamp(now, existing), body);
     if (!file)
         return std::unexpected { std::move(file).error() };
 

@@ -850,6 +850,113 @@ namespace SqlMigration
         [[nodiscard]] LIGHTWEIGHT_API PlanFoldingResult FoldRegisteredMigrations(
             SqlQueryFormatter const& formatter, std::optional<MigrationTimestamp> upToInclusive = std::nullopt) const;
 
+        /// @brief One way in which the database is not what the applied migrations produce.
+        struct SchemaDifference
+        {
+            /// Where the differing part exists.
+            enum class Kind : std::uint8_t
+            {
+                /// The database has it, the migrations do not declare it.
+                OnlyInDatabase,
+                /// The migrations declare it, the database does not have it.
+                OnlyInMigrations,
+                /// Both have it, with another definition.
+                Changed,
+            };
+
+            /// What differs.
+            enum class Part : std::uint8_t
+            {
+                Table,
+                Column,
+                PrimaryKey,
+                Index,
+                ForeignKey,
+            };
+
+            /// Where the part exists.
+            Kind kind {};
+            /// What differs.
+            Part part {};
+            /// The table: under its name in the database, or as declared when the database lacks it.
+            SqlSchema::FullyQualifiedTableName table;
+            /// The name of a column; empty for the other parts.
+            std::string column {};
+            /// The definition the migrations declare, in the spelling of the database; empty when they declare none, and
+            /// for a table.
+            std::string declared {};
+            /// The definition the database has; empty when it has none, and for a table.
+            std::string existing {};
+        };
+
+        /// @brief Result of a `CompareWithDatabase` call.
+        struct SchemaComparison
+        {
+            /// The differences, grouped by table: first the declared tables in creation order, then the tables that only
+            /// the database has.
+            std::vector<SchemaDifference> differences;
+            /// Number of applied migrations whose effect was compared with the database.
+            std::size_t comparedMigrationCount = 0;
+            /// Registered migrations that are not applied; what they declare is no difference.
+            std::vector<MigrationTimestamp> pendingMigrations;
+            /// Applied migrations that are not registered, so what they made shows as `OnlyInDatabase`.
+            std::vector<MigrationTimestamp> unregisteredMigrations;
+            /// Compared migrations with raw SQL, whose effect on the schema is not known.
+            std::vector<MigrationTimestamp> rawSqlMigrations;
+            /// Schemas no migration uses that hold tables; these tables are not reported.
+            std::vector<std::string> ignoredSchemas;
+            /// Sentences about what a compared table has that cannot be compared, such as a computed column.
+            std::vector<std::string> notCompared;
+        };
+
+        /// @brief Compares the schema the applied migrations produce with the one the database has. Changes nothing.
+        ///
+        /// Folds the applied migrations and compares tables, columns (type, nullability, default, whether they count
+        /// themselves up), primary keys, indexes (columns, order and uniqueness) and foreign keys (columns, actions) with
+        /// the catalog. Types are compared as the database spells them, so a declared type that it stores as another one is
+        /// no difference. The names of indexes and constraints, collations, and the conditions of partial indexes are not
+        /// compared, nor are views, triggers and check constraints, nor SQLite's `AUTOINCREMENT`, which SqlSchema does not
+        /// report.
+        ///
+        /// Declared names are resolved as by @ref UnicodeUpgradeTables. Tables that no migration declares are reported
+        /// where they are in a schema the migrations use or unqualified names resolve through. Lightweight's own tables
+        /// are left out.
+        ///
+        /// @return The differences, empty when there are none, and what was not compared.
+        /// @throws std::runtime_error when several schemas hold a declared table and none of them is preferred.
+        [[nodiscard]] LIGHTWEIGHT_API SchemaComparison CompareWithDatabase() const;
+
+        /// @brief Result of a `PlanDatabaseChanges` call.
+        struct DatabaseChanges
+        {
+            /// The comparison the steps come from.
+            SchemaComparison comparison;
+            /// The steps that lead from the schema the applied migrations produce to the one the database has, in the
+            /// order to run them in.
+            std::vector<SqlMigrationPlanElement> steps;
+            /// Sentences about what the steps leave out, because the migration builders cannot express it or the catalog
+            /// does not tell it, and about steps to check.
+            std::vector<std::string> byHand;
+        };
+
+        /// @brief Plans the migration that declares what was changed in the database without one. Changes nothing.
+        ///
+        /// Compares as @ref CompareWithDatabase does, and makes a step of each difference: what only the database has is
+        /// created, what only the migrations declare is dropped. The steps are for the databases that lack the changes;
+        /// in the compared one, mark the migration as applied (@ref MarkMigrationAsApplied). `dbtool generate` writes the
+        /// steps as the source file of a migration.
+        ///
+        /// Not expressed as steps, but listed in `byHand`: the default of a new or changed column, a changed primary key,
+        /// a changed auto increment, partial and descending indexes, dropping an index that has a name of its own or a
+        /// UNIQUE constraint, and foreign keys of several columns that have actions or are dropped.
+        ///
+        /// Registered migrations that are not applied, and applied ones that are not registered, falsify the steps: they
+        /// are listed in the comparison, and so are those with raw SQL, whose effect shows as a change.
+        ///
+        /// @return The steps, empty when there are no differences.
+        /// @throws std::runtime_error when several schemas hold a declared table and none of them is preferred.
+        [[nodiscard]] LIGHTWEIGHT_API DatabaseChanges PlanDatabaseChanges() const;
+
         /// @brief Result of a `HardReset` call.
         struct HardResetResult
         {

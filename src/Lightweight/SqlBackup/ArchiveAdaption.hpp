@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../Api.hpp"
+#include "../ColumnDefaults.hpp"
 #include "../SqlQueryFormatter.hpp"
 #include "../SqlSchema.hpp"
 #include "../SqlStatement.hpp"
@@ -49,17 +50,7 @@ LIGHTWEIGHT_API void AdaptTablesToArchive(SqlStatement& stmt, SqlSchema::TableLi
 /// @param progress Receives a warning when a table cannot be read.
 LIGHTWEIGHT_API void FindForeignValues(SqlStatement& stmt, SqlSchema::TableList& tables, ProgressManager& progress);
 
-/// Writes a column default of one database the way another one does.
-///
-/// Knows the clock and UUID functions, booleans, the casts of PostgreSQL, string prefixes and the outer parentheses of
-/// SQL Server. Everything else is returned as it is, for SqlQueryFormatter::ColumnDefaultProblem() to judge.
-/// @param target The formatter of the target database.
-/// @param type The type of the column.
-/// @param expression The default, as the catalog of the source database reports it.
-/// @return The default for the target database.
-[[nodiscard]] LIGHTWEIGHT_API std::string TranslateColumnDefault(SqlQueryFormatter const& target,
-                                                                 SqlColumnTypeDefinition const& type,
-                                                                 std::string_view expression);
+using Lightweight::detail::TranslateColumnDefault;
 
 /// Adapts the tables of an archive to the database they are restored into: the names of schemas, the types of text,
 /// and column defaults.

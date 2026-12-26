@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// `dbtool new-migration`: scaffolds an empty, timestamped migration source file.
+// Creates a timestamped migration source file: an empty one for `dbtool new-migration`, one with steps for
+// `dbtool generate`.
 //
 // Everything except WriteNewMigrationFile() is pure, and the clock is a parameter throughout, so the
 // timestamp and the rendered source can be tested without waiting for a particular second.
@@ -44,17 +45,24 @@ struct NewMigrationFile
 /// Renders the migration source file for @p title.
 /// @param title The human-readable migration title, stored as the migration's description.
 /// @param timestamp The UTC timestamp of the migration.
+/// @param body The lines between the braces of the migration, each with its line break; empty for a hint what to write.
 /// @return The file to create, or a message when @p title is blank or holds a control character.
 [[nodiscard]] std::expected<NewMigrationFile, std::string> MakeNewMigrationFile(std::string_view title,
-                                                                                std::chrono::sys_seconds timestamp);
+                                                                                std::chrono::sys_seconds timestamp,
+                                                                                std::string_view body = {});
 
 /// Creates a new migration source file in @p directory.
 /// @param title The human-readable migration title.
 /// @param directory The existing directory to create the file in; its `<timestamp>*` files decide the timestamp.
 /// @param now The current UTC time.
+/// @param known The timestamps of further migrations that the new one must come after.
+/// @param body See @ref MakeNewMigrationFile.
 /// @return The path of the new file, or a message when the title is invalid or the file cannot be written.
-[[nodiscard]] std::expected<std::filesystem::path, std::string> WriteNewMigrationFile(std::string_view title,
-                                                                                      std::filesystem::path const& directory,
-                                                                                      std::chrono::sys_seconds now);
+[[nodiscard]] std::expected<std::filesystem::path, std::string> WriteNewMigrationFile(
+    std::string_view title,
+    std::filesystem::path const& directory,
+    std::chrono::sys_seconds now,
+    std::span<std::chrono::sys_seconds const> known = {},
+    std::string_view body = {});
 
 } // namespace Lightweight::Tools

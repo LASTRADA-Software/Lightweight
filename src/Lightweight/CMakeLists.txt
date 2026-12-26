@@ -191,6 +191,9 @@ set(HEADER_FILES
 )
 
 set(SOURCE_FILES
+    ColumnDefaults.cpp
+    SchemaChangeSteps.cpp
+    SchemaComparison.cpp
     DataBinder/Primitives.cpp
     DataBinder/SqlGuid.cpp
     DataBinder/SqlVariant.cpp

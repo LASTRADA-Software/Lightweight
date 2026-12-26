@@ -1694,6 +1694,47 @@ def main():
         print("Failed to list applied migrations (Plugin 2)")
         sys.exit(1)
 
+    # Only the table of the migrations is looked at: a server database may hold tables of other tests.
+    print("--- 3a. Diff ---")
+    output = run_command(base_cmd + ["diff"], check=False).stdout
+    if "applied migration(s)" not in output or "dummy_users" in output:
+        print(f"diff reported a difference in a table just migrated:\n{output}")
+        sys.exit(1)
+    run_command(base_cmd + ["exec", 'ALTER TABLE "dummy_users" ADD "by_hand" INTEGER'])
+    result = run_command(base_cmd + ["diff"], check=False)
+    if result.returncode != 1 or "+ column by_hand: INTEGER" not in result.stdout:
+        print(f"diff did not report the added column (exit code {result.returncode}):\n{result.stdout}")
+        sys.exit(1)
+
+    print("--- 3b. Generate ---")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        result = run_command(base_cmd + ["generate", "By hand", "--output-dir", tmpdir])
+        path = result.stdout.strip().splitlines()[-1]
+        name = os.path.basename(path)
+        if not re.fullmatch(r"\d{14}_by_hand\.cpp", name) or os.listdir(tmpdir) != [name]:
+            print(f"generate reported {path}, but the directory holds {os.listdir(tmpdir)}")
+            sys.exit(1)
+        with open(path, encoding="utf-8") as f:
+            source = f.read()
+        if '.AddNotRequiredColumn("by_hand", Integer {})' not in source or 'plan.DropTable("dummy_' in source:
+            print(f"generate did not write the added column alone:\n{source}")
+            sys.exit(1)
+        if f"mark-applied {name[:14]}" not in result.stderr:
+            print(f"generate did not say how to go on:\n{result.stderr}")
+            sys.exit(1)
+        run_command(base_cmd + ["exec", 'ALTER TABLE "dummy_users" DROP COLUMN "by_hand"'])
+
+        print("--- 3c. Generate: what it refuses ---")
+        expect_exit(run_command(base_cmd + ["generate"], check=False), 1, "generate requires a title")
+        expect_exit(run_command(base_cmd + ["generate", "x", "--dry-run"], check=False), 1, "generate has no dry run")
+        run_command(base_cmd + ["rollback", "20230102000000"])
+        result = run_command(base_cmd + ["generate", "x", "--output-dir", tmpdir], check=False)
+        expect_exit(result, 1, "apply the pending migrations first")
+        run_command(base_cmd + ["apply", "20230102000000"])
+        if os.listdir(tmpdir) != [name]:
+            print(f"A refused generate wrote a file: {os.listdir(tmpdir)}")
+            sys.exit(1)
+
     print("--- 4. Rollback ---")
     run_command(base_cmd + ["rollback", "20230102000000"])
 

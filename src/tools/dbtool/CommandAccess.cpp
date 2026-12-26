@@ -11,9 +11,9 @@ namespace Lightweight::Tools
 namespace
 {
 
-    /// Commands that only read the database. `backup` writes an archive file, not the database.
-    constexpr auto ReadOnlyCommands = std::array<std::string_view, 5> {
-        "list-pending", "list-applied", "status", "releases", "backup",
+    /// Commands that only read the database. `backup` and `generate` write a file, not the database.
+    constexpr auto ReadOnlyCommands = std::array<std::string_view, 7> {
+        "list-pending", "list-applied", "status", "releases", "diff", "generate", "backup",
     };
 
     /// Commands whose `--dry-run` previews without writing.
@@ -22,8 +22,9 @@ namespace
     };
 
     /// Commands that change a database or a file and have no preview.
-    constexpr auto CommandsWithoutDryRun = std::array<std::string_view, 8> {
-        "apply", "rollback", "rollback-to", "rollback-to-release", "mark-applied", "exec", "add-profile", "new-migration",
+    constexpr auto CommandsWithoutDryRun = std::array<std::string_view, 9> {
+        "apply",       "rollback",      "rollback-to", "rollback-to-release", "mark-applied", "exec",
+        "add-profile", "new-migration", "generate",
     };
 
     /// Connecting commands that never build the migration manager.

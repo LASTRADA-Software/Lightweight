@@ -1128,6 +1128,53 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
         return false;
     }
 
+    /// @brief The type a column gets when it is created from @p column, as @ref ColumnType() spells it.
+    ///
+    /// Defaults to `ColumnType(column.type)`. SQLite and PostgreSQL give a column that counts itself up an integer type
+    /// of their own choice, whatever type is declared.
+    /// @param column The declaration.
+    /// @return The type as SQL text.
+    [[nodiscard]] virtual std::string CreatedColumnType(SqlColumnDeclaration const& column) const
+    {
+        return ColumnType(column.type);
+    }
+
+    /// @brief The type of an existing column, as @ref ColumnType() spells it, for a comparison with
+    /// @ref CreatedColumnType().
+    ///
+    /// Defaults to `ColumnType(type)`. SQLite keeps the text a column was declared with, which tells more than the
+    /// type its drivers report (they describe `CHAR(5)` and `VARCHAR(5)` alike), and returns that text in upper case.
+    /// @param type The type SqlSchema reports.
+    /// @param dialectTypeName The type name the catalog reports (SqlSchema::Column::dialectDependantTypeString).
+    /// @return The type as SQL text.
+    [[nodiscard]] virtual std::string ExistingColumnType(SqlColumnTypeDefinition const& type,
+                                                         [[maybe_unused]] std::string_view dialectTypeName) const
+    {
+        return ColumnType(type);
+    }
+
+    /// @brief The type to declare a column with so that it becomes like an existing one.
+    ///
+    /// Defaults to @p type. SQLite reads it from the text the column was declared with, for the types its drivers
+    /// report as another one (see @ref ExistingColumnType()).
+    /// @param type The type SqlSchema reports.
+    /// @param dialectTypeName The type name the catalog reports (SqlSchema::Column::dialectDependantTypeString).
+    /// @return The type.
+    [[nodiscard]] virtual SqlColumnTypeDefinition ExistingColumnDefinition(
+        SqlColumnTypeDefinition const& type, [[maybe_unused]] std::string_view dialectTypeName) const
+    {
+        return type;
+    }
+
+    /// @brief Whether a foreign key can have the action SqlForeignKeyAction::Restrict.
+    ///
+    /// Defaults to `true`. SQL Server returns `false`: a key declared with it gets no action.
+    /// @return `true` if the dialect has `RESTRICT`.
+    [[nodiscard]] virtual bool SupportsForeignKeyRestrict() const noexcept
+    {
+        return true;
+    }
+
     /// The name of the index AddIndex creates on @p column: `<table>_<column>_index`, prefixed with
     /// `<schema>_` when a schema is given. The part before `_index` is shortened as by @ref ShortenName when the name
     /// is longer than @ref MaxConstraintNameLength : PostgreSQL cuts such a name, and two of them can end up equal.

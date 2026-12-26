@@ -300,6 +300,28 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
     /// column read from an archive, can only be `TEXT` here.
     static constexpr std::size_t MaxVarcharLength = 10'485'760;
 
+    /// `SERIAL` and identity columns have an integer type, whatever type is declared.
+    [[nodiscard]] std::string CreatedColumnType(SqlColumnDeclaration const& column) const override
+    {
+        using namespace SqlColumnTypeDefinitions;
+        if (column.identity)
+            return IdentityColumnType(column.type);
+        if (column.primaryKey != SqlPrimaryKeyType::AUTO_INCREMENT)
+            return ColumnType(column.type);
+        // The types behind SerialColumnType().
+        auto const hasSerialOfItsOwn = std::holds_alternative<Bigint>(column.type)
+                                       || std::holds_alternative<Smallint>(column.type)
+                                       || std::holds_alternative<Tinyint>(column.type);
+        return hasSerialOfItsOwn ? ColumnType(column.type) : ColumnType(Integer {});
+    }
+
+    /// Undoes the SQLite formatter's answer.
+    [[nodiscard]] std::string ExistingColumnType(SqlColumnTypeDefinition const& type,
+                                                 std::string_view /*dialectTypeName*/) const override
+    {
+        return ColumnType(type);
+    }
+
     [[nodiscard]] std::string ColumnType(SqlColumnTypeDefinition const& type) const override
     {
         using namespace SqlColumnTypeDefinitions;

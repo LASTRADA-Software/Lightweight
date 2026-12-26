@@ -120,6 +120,19 @@ TEST_CASE("new-migration: writing creates the file, and a second one sorts after
     auto const second = WriteNewMigrationFile("Second", directory, SampleTime);
     REQUIRE(second.has_value());
     CHECK(second.value().filename().string() == "20260126143053_second.cpp");
+
+    // Migrations of other directories count when they are named.
+    auto const third = WriteNewMigrationFile("Third", directory, SampleTime, std::array { SampleTime + 1h });
+    REQUIRE(third.has_value());
+    CHECK(third.value().filename().string() == "20260126153053_third.cpp");
+}
+
+TEST_CASE("new-migration: a given body replaces the hint", "[dbtool][new-migration]")
+{
+    auto const file = MakeNewMigrationFile("x", SampleTime, "    plan.DropTable(\"t\");\n");
+    REQUIRE(file.has_value());
+    CHECK(file->source.ends_with("\"x\")\n{\n    plan.DropTable(\"t\");\n}\n"));
+    CHECK(!file->source.contains("static_cast"));
 }
 
 TEST_CASE("new-migration: a missing directory is reported", "[dbtool][new-migration]")
