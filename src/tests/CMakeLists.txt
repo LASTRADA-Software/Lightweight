@@ -110,6 +110,7 @@ set(SOURCE_FILES
     LargeTestDatabase/LargeTestDatabaseTests.cpp
     LegacySqlServerDriverTests.cpp
     MigrationRegressionTests.cpp
+    MigrationPlanTextTests.cpp
     MigrationTests.cpp
     SchemaChangeStepsTests.cpp
     SchemaComparisonTests.cpp

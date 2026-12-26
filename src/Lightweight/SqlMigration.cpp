@@ -14,6 +14,7 @@
 #include "SqlErrorDetection.hpp"
 #include "SqlLogger.hpp"
 #include "SqlMigration.hpp"
+#include "SqlQuery/MigrationPlanText.hpp"
 #include "SqlSchema.hpp"
 #include "SqlServerDependentObjects.hpp"
 #include "SqlTransaction.hpp"
@@ -572,7 +573,7 @@ void MigrationManager::PersistVirtualAppliedMigrations()
         }
         auto const& migration = *it->second;
 
-        auto const checksum = migration.ComputeChecksum(dm.Connection().QueryFormatter());
+        auto const checksum = migration.ComputeChecksum();
         dm.CreateExplicit(SchemaMigration {
             .version = migration.GetTimestamp().value,
             .checksum = checksum,
@@ -2792,7 +2793,7 @@ void MigrationManager::ApplySingleMigration(MigrationBase const& migration, Migr
     auto const elapsedMs = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startTime).count());
 
-    auto const checksum = migration.ComputeChecksum(dm.Connection().QueryFormatter());
+    auto const checksum = migration.ComputeChecksum();
     dm.CreateExplicit(SchemaMigration { .version = migration.GetTimestamp().value,
                                         .checksum = checksum,
                                         .applied_at = SqlDateTime::Now(),
@@ -3047,6 +3048,15 @@ std::vector<std::string> MigrationManager::PreviewPendingMigrationsUpTo(Migratio
     return allStatements;
 }
 
+std::string MigrationBase::ComputeChecksum() const
+{
+    // The builder needs a formatter, but only turning the steps into SQL uses it, so any one gives the same steps.
+    auto builder = SqlMigrationQueryBuilder { SqlQueryFormatter::Sqlite() };
+    Up(builder);
+    auto const plan = std::move(builder).GetPlan();
+    return SqlBackup::Sha256::Hash(Lightweight::detail::DescribeMigrationSteps(plan.steps));
+}
+
 std::string MigrationBase::ComputeChecksum(SqlQueryFormatter const& formatter) const
 {
     SqlMigrationQueryBuilder builder(formatter);
@@ -3064,6 +3074,19 @@ std::string MigrationBase::ComputeChecksum(SqlQueryFormatter const& formatter) c
 
     return SqlBackup::Sha256::Hash(combined);
 }
+
+namespace
+{
+    /// Whether an earlier release, which computed checksums from the generated SQL, stored @p checksum for this migration.
+    /// @param migration The migration.
+    /// @param checksum The stored checksum.
+    /// @param formatter The formatter of the database that holds the checksum.
+    /// @return True if @p checksum is the checksum of the SQL that @p migration generates now.
+    bool IsSqlBasedChecksumOf(MigrationBase const& migration, std::string_view checksum, SqlQueryFormatter const& formatter)
+    {
+        return !checksum.empty() && checksum == migration.ComputeChecksum(formatter);
+    }
+} // namespace
 
 MigrationManager::RewriteChecksumsResult MigrationManager::RewriteChecksums(bool dryRun)
 {
@@ -3084,12 +3107,17 @@ MigrationManager::RewriteChecksumsResult MigrationManager::RewriteChecksums(bool
             continue;
         }
 
-        auto const computed = migration->ComputeChecksum(dm.Connection().QueryFormatter());
+        auto const computed = migration->ComputeChecksum();
         if (stored == computed)
             continue;
 
         result.entries.push_back(ChecksumRewriteEntry {
-            .timestamp = timestamp, .title = migration->GetTitle(), .oldChecksum = stored, .newChecksum = computed });
+            .timestamp = timestamp,
+            .title = migration->GetTitle(),
+            .oldChecksum = stored,
+            .newChecksum = computed,
+            .wasSqlBased = IsSqlBasedChecksumOf(*migration, stored, dm.Connection().QueryFormatter()),
+        });
 
         if (!dryRun)
         {
@@ -3132,12 +3160,14 @@ std::vector<ChecksumVerificationResult> MigrationManager::VerifyChecksums() cons
             continue;
         }
 
-        auto const computedChecksum = migration->ComputeChecksum(dm.Connection().QueryFormatter());
+        auto const computedChecksum = migration->ComputeChecksum();
 
         // Consider it a match if:
         // 1. Both checksums exist and are equal, OR
-        // 2. Stored checksum is empty (migration was applied before checksums were implemented)
-        bool const matches = storedChecksum.empty() || storedChecksum == computedChecksum;
+        // 2. Stored checksum is empty (migration was applied before checksums were implemented), OR
+        // 3. An earlier release stored the checksum of the SQL, and the SQL is still the same.
+        bool const matches = storedChecksum.empty() || storedChecksum == computedChecksum
+                             || IsSqlBasedChecksumOf(*migration, storedChecksum, dm.Connection().QueryFormatter());
 
         // Only report actual mismatches (stored checksum exists but differs)
         if (!matches)
@@ -3172,8 +3202,7 @@ void MigrationManager::MarkMigrationAsApplied(MigrationBase const& migration)
                                              migration.GetTimestamp().value));
     }
 
-    // Compute checksum using the current formatter
-    auto const checksum = migration.ComputeChecksum(dm.Connection().QueryFormatter());
+    auto const checksum = migration.ComputeChecksum();
 
     // Insert into schema_migrations without executing Up(); duration stays null.
     dm.CreateExplicit(SchemaMigration {

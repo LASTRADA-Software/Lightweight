@@ -759,6 +759,9 @@ namespace SqlMigration
             std::string_view title;       ///< Title of the registered migration (or "(Unknown Migration)").
             std::string oldChecksum;      ///< Stored checksum before the rewrite. Empty if there was none.
             std::string newChecksum;      ///< Stored checksum after the rewrite.
+            /// True if the stored checksum was valid, but computed from the SQL as earlier releases did, so the rewrite
+            /// changes how the checksum is computed and hides no modification.
+            bool wasSqlBased = false;
         };
 
         /// @brief Result of a `RewriteChecksums` call.
@@ -1096,7 +1099,9 @@ namespace SqlMigration
         ///
         /// Applied migrations whose stored checksum no longer matches the current
         /// `MigrationBase::ComputeChecksum` output are updated in-place. Migrations that
-        /// match are left alone. Rows that reference a migration which is no longer
+        /// match are left alone. A checksum that an earlier release computed from the generated SQL is
+        /// replaced by the one computed from the steps, even if it is valid; see
+        /// `ChecksumRewriteEntry::wasSqlBased`. Rows that reference a migration which is no longer
         /// registered (e.g. removed from the codebase) are surfaced via
         /// `RewriteChecksumsResult.unregisteredTimestamps` and *not* touched.
         ///
@@ -1134,6 +1139,9 @@ namespace SqlMigration
         /// Compares the stored checksums in the database with the computed checksums
         /// of the current migration definitions. This helps detect if migrations
         /// have been modified after they were applied.
+        ///
+        /// Earlier releases stored a checksum of the generated SQL. Such a checksum is valid too, as long as the
+        /// migration still generates the same SQL on this database.
         ///
         /// @return Vector of verification results for migrations with mismatched or missing checksums.
         [[nodiscard]] LIGHTWEIGHT_API std::vector<ChecksumVerificationResult> VerifyChecksums() const;
@@ -1521,11 +1529,20 @@ namespace SqlMigration
             return _title;
         }
 
-        /// Compute SHA-256 checksum of migration's Up() SQL statements.
+        /// Computes the SHA-256 checksum of the steps that Up() declares.
         ///
-        /// The checksum is computed from the SQL statements that would be executed
-        /// by this migration. This allows detecting if a migration has been modified
-        /// after it was applied.
+        /// This is the checksum stored for an applied migration, and shows whether the migration was modified
+        /// afterwards. It is computed from the steps, not from their SQL, so it is the same on every database, and a
+        /// library release that generates other SQL for the same steps does not change it. The text of a `RawSql` step
+        /// is a part of it as written.
+        ///
+        /// @return SHA-256 hex string (64 characters).
+        [[nodiscard]] LIGHTWEIGHT_API std::string ComputeChecksum() const;
+
+        /// Computes the SHA-256 checksum of the SQL that Up() generates for one database.
+        ///
+        /// Earlier releases stored this checksum. It is still accepted for the migrations they applied, see
+        /// `MigrationManager::VerifyChecksums`.
         ///
         /// @param formatter The SQL query formatter to use for generating SQL.
         /// @return SHA-256 hex string (64 characters).

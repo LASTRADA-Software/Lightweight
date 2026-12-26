@@ -542,7 +542,7 @@ Successfully applied 3 migration(s), skipped 1 existing row(s).
 > **PostgreSQL and `WithSchema(...)`:** a `CreateTable` in a migration built with `WithSchema("s")`
 > now creates `"s"."T"` and its indexes in that schema, where earlier releases created `"T"` in the
 > `search_path` schema. Two consequences on PostgreSQL:
-> - A database migrated by an earlier release reports checksum mismatches for those migrations.
+> - A database whose checksums were stored by such a release reports mismatches for those migrations.
 >   Once it is verified, run `dbtool rewrite-checksums`.
 > - A fresh `migrate` needs the schema to exist before the migration runs.
 
@@ -791,15 +791,17 @@ dbtool releases
 
 ### rewrite-checksums
 
-Rewrites `schema_migrations.checksum` so the stored checksums match what the current code
-generates:
+Rewrites `schema_migrations.checksum` so the stored checksums match the steps that the current code
+declares:
 
 ```bash
 dbtool rewrite-checksums --yes
 ```
 
-Use this **only** after a regeneration that changed the byte shape of a migration without changing
-its meaning — for example a formatting change in generated DDL. If the logic actually changed, the
+The preview (`--dry-run`) lists two kinds separately. **Valid checksums of an earlier release** were
+computed from the SQL and still match; replacing them is always safe. **Checksum drift** means that a
+checksum no longer matches. Rewrite those **only** after a change that kept the meaning of a
+migration, for example other whitespace in a `RawSql` step. If the logic actually changed, the
 checksum mismatch is a real warning and rewriting it hides a genuine divergence. Because it edits
 migration bookkeeping, it refuses to run without `--yes` — there is no interactive prompt, the
 command simply exits. See [Checksum Mismatches](#checksum-mismatches).
@@ -1475,22 +1477,27 @@ dbtool restore --input backup.zip --jobs 4
 
 ### Checksum Mismatches
 
-If `dbtool status` reports checksum mismatches, there are two quite different causes — check the
-second one first, because it is benign and easy to mistake for the first.
+The checksum of a migration is computed from the steps its code declares: the tables, columns, keys,
+values and raw SQL texts. It does not depend on the database or on the SQL that Lightweight generates
+for the steps. If `dbtool status` reports a mismatch, there are two quite different causes.
 
-**1. You upgraded Lightweight and the generated SQL changed.** The checksum is computed over the SQL
-text that the *formatter* renders for a migration, not over your C++ source. So a library release that
-changes emitted DDL re-hashes every already-applied migration that uses the affected construct, even
-though nobody touched the migration. Example: the PostgreSQL formatter now emits `BIGSERIAL` instead of
-`SERIAL` for a `Bigint` auto-increment key, so every PostgreSQL migration using
-`PrimaryKeyWithAutoIncrement` reports a mismatch after upgrading past that change. Nothing is out of
-sync and nothing
-breaks — mismatches are reported, not enforced. Confirm the mismatching migrations are exactly the ones
-touched by the release, then re-baseline:
+**1. The checksum was stored by an earlier release.** Releases before this change computed it from the
+generated SQL. Such a checksum is still accepted while the migration generates the same SQL, so
+upgrading alone reports nothing new. But a release that generates other SQL for a step makes it
+mismatch, even though nobody touched the migration. To rule this out for good, replace these checksums
+once, best while `dbtool status` still reports all of them as valid:
 
 ```bash
-dbtool rewrite-checksums          # rewrites schema_migrations.checksum to match current code
+dbtool rewrite-checksums --dry-run   # lists them as "Valid checksums of an earlier release"
+dbtool rewrite-checksums --yes
 ```
+
+After that, and for every migration applied from now on, upgrading Lightweight does not change
+checksums. An earlier release does not know the new checksums, though, and reports them as mismatches
+(it still runs; mismatches are reported, not enforced).
+
+If such a checksum mismatches already, confirm that the migrations are exactly those that a release
+touched, then rewrite them.
 
 The release that fixes the findings of issue #732 changes the SQL of these steps:
 

@@ -66,22 +66,18 @@ Rectangle {
         "checksum-mismatch":
             qsTr("The SHA-256 stored when this migration was applied does not " +
                  "match the SHA-256 the migration would produce today.\n\n" +
-                 "ComputeChecksum() runs the migration's Up() body through the " +
-                 "current SQL formatter, concatenates every emitted statement, " +
-                 "and hashes the result. Anything that changes the *text* the " +
-                 "plan emits will change the hash, even if the migration's " +
-                 "effect on the schema is identical. The database has not " +
-                 "necessarily drifted — only the rendering has.\n\n" +
+                 "The hash covers the steps that the migration's Up() declares, " +
+                 "so it is the same on every database. A hash stored by an " +
+                 "earlier release covers the generated SQL instead, and is " +
+                 "accepted while that SQL stays the same. The database has not " +
+                 "necessarily drifted.\n\n" +
                  "Common causes:\n" +
                  "• The migration plugin was regenerated (e.g. its code generator " +
                  "  re-run with new options — uppercased identifiers, IfNotExists guards, " +
                  "  index renaming, FK constraint quoting, etc.).\n" +
-                 "• The Lightweight library was upgraded and now formats some DDL " +
-                 "  differently (e.g. wrapping AddForeignKey in DO $$ on Postgres, " +
-                 "  or IF NOT EXISTS guards on SQL Server).\n" +
-                 "• The migration's source was hand-edited after deployment.\n" +
-                 "• The connected backend changed dialect (each backend's " +
-                 "  formatter renders the same plan to different SQL).\n\n" +
+                 "• The hash was stored by an earlier release, and Lightweight " +
+                 "  now generates other SQL for the same steps.\n" +
+                 "• The migration's source was hand-edited after deployment.\n\n" +
                  "If the schema is what you expect, this is informational. To " +
                  "clear the warning, re-bootstrap the database (drop + re-apply) " +
                  "or update the stored checksum via dbtool."),
