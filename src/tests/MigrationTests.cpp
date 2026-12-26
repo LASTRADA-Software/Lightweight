@@ -3822,7 +3822,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "SQL-based checksums of earlier releas
     using namespace SqlColumnTypeDefinitions;
 
     auto const migration = SqlMigration::Migration<202612260001>("sql checksum", [](SqlMigrationQueryBuilder& plan) {
-        plan.CreateTable("sql_checksum_t").PrimaryKeyWithAutoIncrement("id").Column("name", NVarchar { 30 });
+        plan.CreateTable("sql_checksum_t").PrimaryKeyWithAutoIncrement("id").Column("name", NVarchar { .size = 30 });
     });
 
     auto& manager = SqlMigration::MigrationManager::GetInstance();
