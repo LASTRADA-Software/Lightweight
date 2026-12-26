@@ -220,6 +220,7 @@ set(SOURCE_FILES
     SqlQuery/Core.cpp
     SqlQuery/Migrate.cpp
     SqlQuery/MigrationPlan.cpp
+    SqlQuery/MigrationPlanText.cpp
     SqlQuery/Select.cpp
 
     SqlQueryFormatter.cpp

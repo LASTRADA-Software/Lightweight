@@ -1113,6 +1113,27 @@ def test_skipped_seed_rows(base_cmd, dbtool, plugins_dir, connection_string):
             run_command(seed_cmd + ["hard-reset", "--yes"], check=False)
 
 
+def test_rewrite_checksums(base_cmd):
+    """rewrite-checksums finds nothing to do after a migrate, reports a drifted checksum, refuses to
+    replace it without --yes, and leaves a history that status accepts."""
+    print("--- 18b. rewrite-checksums repairs a drifted checksum ---")
+    run_command(base_cmd + ["hard-reset", "--yes"])
+    run_command(base_cmd + ["migrate"])
+    try:
+        rewrite = base_cmd + ["rewrite-checksums"]
+        expect_exit(run_command(rewrite, check=False), 0, "No rewrite-checksums changes needed")
+
+        run_command(base_cmd + ["exec", "UPDATE schema_migrations SET checksum = 'drifted' "
+                                        "WHERE version = (SELECT MIN(version) FROM schema_migrations)"])
+        expect_exit(run_command(base_cmd + ["status"], check=False), 0, "Checksum Mismatches (1)", "drifted")
+        expect_exit(run_command(rewrite + ["--dry-run"], check=False), 0, "Checksum drift (1 migration(s))", "drifted")
+        expect_exit(run_command(rewrite, check=False), 1, "Refusing to rewrite-checksums without --yes")
+        expect_exit(run_command(rewrite + ["--yes"], check=False), 0, "Rewrote 1 checksum(s).")
+        expect_exit(run_command(base_cmd + ["status"], check=False), 0, "All applied migrations have valid checksums.")
+    finally:
+        run_command(base_cmd + ["hard-reset", "--yes"], check=False)
+
+
 def expect_exit(result, returncode, *fragments):
     """Fails the run unless result exited with returncode and its output holds every fragment."""
     text = result.stdout + result.stderr
@@ -2246,6 +2267,7 @@ def main():
     test_exit_code_after_compat_policy_plugin(args.dbtool, args.plugins_dir, connection_string)
 
     test_skipped_seed_rows(base_cmd, args.dbtool, args.plugins_dir, connection_string)
+    test_rewrite_checksums(base_cmd)
 
     test_backup_requirement(args.dbtool, args.plugins_dir, connection_string)
 

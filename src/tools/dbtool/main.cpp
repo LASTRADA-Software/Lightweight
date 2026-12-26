@@ -2154,12 +2154,35 @@ int RunAdminCommand(std::string_view name,
     return EXIT_SUCCESS;
 }
 
+/// Prints the rewritten or would-be-rewritten checksums of one kind; prints nothing when there are none.
+/// @param heading What the checksums have in common.
+/// @param entries All entries of the rewrite.
+/// @param sqlBased Which kind to print: valid checksums that were computed from the SQL, or drifted ones.
+void PrintChecksumRewrites(std::string_view heading,
+                           std::vector<MigrationManager::ChecksumRewriteEntry> const& entries,
+                           bool sqlBased)
+{
+    auto const count = std::ranges::count(entries, sqlBased, &MigrationManager::ChecksumRewriteEntry::wasSqlBased);
+    if (count == 0)
+        return;
+
+    std::println("{} ({} migration(s)):", heading, count);
+    for (auto const& entry: entries)
+    {
+        if (entry.wasSqlBased != sqlBased)
+            continue;
+        std::println("  {} - {}", entry.timestamp.value, entry.title);
+        std::println("      Stored:   {}", entry.oldChecksum.empty() ? "(none)" : entry.oldChecksum);
+        std::println("      Computed: {}", entry.newChecksum);
+    }
+    std::println("");
+}
+
 /// Rewrites stored checksums in `schema_migrations` to match the current code.
 ///
-/// Used after a regen of generated migrations changes byte shape but not logical
-/// effect. The caller is expected to have verified out-of-band that the regen
-/// is logically equivalent — this command is a recovery tool, not a maintenance
-/// loop.
+/// Used after a regen of generated migrations changes their steps but not their logical
+/// effect, and to replace the checksums that earlier releases computed from the SQL. The caller is expected to have verified
+/// out-of-band that the regen is logically equivalent — this command is a recovery tool, not a maintenance loop.
 ///
 /// In dry-run mode the diff is printed and nothing is written. Without dry-run the
 /// caller must explicitly confirm; otherwise the command exits without writing.
@@ -2172,17 +2195,8 @@ int RewriteChecksums(MigrationManager& manager, ExecutionMode mode, Confirmation
         [&](ExecutionMode runMode) { return manager.RewriteChecksums(runMode == ExecutionMode::DryRun); },
         [](auto const& r) { return r.entries.empty() && r.unregisteredTimestamps.empty(); },
         [](auto const& r) {
-            if (!r.entries.empty())
-            {
-                std::println("Checksum drift ({} migration(s)):", r.entries.size());
-                for (auto const& entry: r.entries)
-                {
-                    std::println("  {} - {}", entry.timestamp.value, entry.title);
-                    std::println("      Stored:   {}", entry.oldChecksum.empty() ? "(none)" : entry.oldChecksum);
-                    std::println("      Computed: {}", entry.newChecksum);
-                }
-                std::println("");
-            }
+            PrintChecksumRewrites("Checksum drift", r.entries, false);
+            PrintChecksumRewrites("Valid checksums of an earlier release, computed from the SQL", r.entries, true);
             if (!r.unregisteredTimestamps.empty())
             {
                 std::println("Applied but unregistered ({}):", r.unregisteredTimestamps.size());

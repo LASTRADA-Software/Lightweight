@@ -252,10 +252,9 @@ INSERT INTO "Categories" ("Id", "Name") SELECT ?, ?
 WHERE NOT EXISTS (SELECT 1 FROM "Categories" WHERE "Id" = ?)
 ```
 
-- Checksums and previews (`--dry-run`, `ToSql`) show the same statement with the values as
-  literals, rendered exactly as a plain `Insert` renders them, so a checksum does not depend on how
-  the values reach the database. Adding `IfNotExists` changes a migration's checksum; a plain
-  `Insert` renders, checksums and runs exactly as before. `ToBoundSql` returns the bound form.
+- Previews (`--dry-run`, `ToSql`) show the same statement with the values as literals, rendered
+  exactly as a plain `Insert` renders them. `ToBoundSql` returns the bound form. Adding
+  `IfNotExists` changes a migration's checksum.
 - `SqlStatement::MigrateDirect` and other callers that execute `ToSql()` output run the literal
   form instead; it skips existing rows the same way.
 - UTF-8 text is bound as UTF-16, so it is stored exactly as its literal would store it, in wide and
@@ -456,7 +455,7 @@ specific "make this the session default" statement for every new connection:
 
 On PostgreSQL a `CreateTable` built with `WithSchema(...)` names the schema for the table and its
 indexes (earlier releases created them in the `search_path` schema). So the schema must exist, and
-a database migrated by an earlier release reports checksum mismatches for those migrations until
+a database whose checksums were stored by such a release reports mismatches for those migrations until
 `dbtool rewrite-checksums` rewrites them. The table's inline foreign keys still name the referenced
 table without a schema; they resolve through the `search_path`, so the referenced table must lie
 in a schema on the `search_path`.
@@ -624,6 +623,16 @@ for (auto const& result : mismatches) {
     }
 }
 ```
+
+The checksum of a migration is computed from the steps that `Up()` declares, not from the SQL they
+become. So it is the same on SQLite, SQL Server and PostgreSQL, and a Lightweight release that
+generates other SQL for the same steps does not change it. `RawSql` steps count with their text as
+written. `migration.ComputeChecksum()` returns it.
+
+Earlier releases stored a checksum of the generated SQL. `VerifyChecksums` still accepts it while the
+migration generates the same SQL, so upgrading needs no action. `RewriteChecksums` (`dbtool
+rewrite-checksums`) replaces it by the new one; see
+@ref checksum-mismatches "dbtool: Checksum Mismatches".
 
 ### Comparing with the database
 

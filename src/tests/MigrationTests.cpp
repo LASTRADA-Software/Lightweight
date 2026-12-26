@@ -726,9 +726,8 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "Checksum Computation", "[SqlMigration
         plan.CreateTable("checksum_test").PrimaryKey("id", Integer());
     });
 
-    auto& dm = SqlMigration::MigrationManager::GetInstance().GetDataMapper();
-    auto checksum1 = migration.ComputeChecksum(dm.Connection().QueryFormatter());
-    auto checksum2 = migration.ComputeChecksum(dm.Connection().QueryFormatter());
+    auto checksum1 = migration.ComputeChecksum();
+    auto checksum2 = migration.ComputeChecksum();
 
     // Checksum should be deterministic
     CHECK(checksum1 == checksum2);
@@ -3818,6 +3817,50 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "RewriteChecksums reports and repairs 
     CHECK(mgr.RewriteChecksums(/*dryRun=*/true).entries.empty());
 }
 
+TEST_CASE_METHOD(SqlMigrationTestFixture, "SQL-based checksums of earlier releases stay valid", "[SqlMigration]")
+{
+    using namespace SqlColumnTypeDefinitions;
+
+    auto const migration = SqlMigration::Migration<202612260001>("sql checksum", [](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("sql_checksum_t").PrimaryKeyWithAutoIncrement("id").Column("name", NVarchar { .size = 30 });
+    });
+
+    auto& manager = SqlMigration::MigrationManager::GetInstance();
+    manager.CreateMigrationHistory();
+    manager.ApplySingleMigration(migration);
+
+    auto stmt = SqlStatement { manager.GetDataMapper().Connection() };
+    auto const storedChecksum = [&] {
+        return stmt.ExecuteDirectScalar<std::string>("SELECT checksum FROM schema_migrations WHERE version = 202612260001");
+    };
+    CHECK(storedChecksum() == migration.ComputeChecksum());
+
+    auto const sqlBased = migration.ComputeChecksum(stmt.Connection().QueryFormatter());
+    REQUIRE(sqlBased != migration.ComputeChecksum());
+    (void) stmt.ExecuteDirect(
+        std::format("UPDATE schema_migrations SET checksum = '{}' WHERE version = 202612260001", sqlBased));
+    CHECK(manager.VerifyChecksums().empty());
+
+    // Verifying leaves the history alone; the rewrite replaces the checksum and tells it from a drifted one.
+    CHECK(storedChecksum() == sqlBased);
+    auto const rewritten = manager.RewriteChecksums();
+    REQUIRE(rewritten.entries.size() == 1);
+    CHECK(rewritten.entries.front().wasSqlBased);
+    CHECK(rewritten.entries.front().oldChecksum == sqlBased);
+    CHECK(storedChecksum() == migration.ComputeChecksum());
+    CHECK(manager.VerifyChecksums().empty());
+
+    // A checksum that is neither is still reported.
+    (void) stmt.ExecuteDirect("UPDATE schema_migrations SET checksum = 'modified' WHERE version = 202612260001");
+    auto const mismatches = manager.VerifyChecksums();
+    REQUIRE(mismatches.size() == 1);
+    CHECK(mismatches.front().storedChecksum == "modified");
+    CHECK(mismatches.front().computedChecksum == migration.ComputeChecksum());
+    auto const drifted = manager.RewriteChecksums(/*dryRun=*/true);
+    REQUIRE(drifted.entries.size() == 1);
+    CHECK_FALSE(drifted.entries.front().wasSqlBased);
+}
+
 TEST_CASE("ToSql: lup-truncate clips wide-string and SqlText variants, also on UPDATE", "[SqlMigration][compat]")
 {
     using namespace Lightweight::SqlColumnTypeDefinitions;
@@ -5238,7 +5281,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture,
     CHECK(LiveDataTypeIn(stmt, "uu_ms_other", "uu_ms_customers", "CODE") == "character");
 }
 
-TEST_CASE("Checksum of a plain Insert is unchanged by IfNotExists support", "[SqlMigration]")
+TEST_CASE("SQL-based checksum of a plain Insert is unchanged by IfNotExists support", "[SqlMigration]")
 {
     // SHA-256 of `INSERT INTO "users" ("name", "age") VALUES ('John', 30)` plus its newline,
     // the text a plain insert has always rendered to on SQLite.
@@ -5252,6 +5295,7 @@ TEST_CASE("Checksum of a plain Insert is unchanged by IfNotExists support", "[Sq
     });
     CHECK(conditional.ComputeChecksum(SqlQueryFormatter::Sqlite())
           != migration.ComputeChecksum(SqlQueryFormatter::Sqlite()));
+    CHECK(conditional.ComputeChecksum() != migration.ComputeChecksum());
 }
 
 TEST_CASE("ToBoundSql binds the values of an IfNotExists insert", "[SqlMigration]")

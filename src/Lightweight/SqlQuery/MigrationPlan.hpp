@@ -830,10 +830,9 @@ struct SqlBoundStatement
 
 /// @brief Renders an `Insert(...).IfNotExists(...)` step for execution with bound parameters.
 ///
-/// `MigrationManager` executes this form, binding the values, while checksums and previews
-/// (`ToSql`) keep showing them as literals, so the checksum of a migration does not depend on how
-/// its values reach the database. Callers that run `ToSql` output themselves (e.g.
-/// `SqlStatement::MigrateDirect`) execute the literal form.
+/// `MigrationManager` executes this form, binding the values, while previews (`ToSql`) keep showing
+/// them as literals. Callers that run `ToSql` output themselves (e.g. `SqlStatement::MigrateDirect`)
+/// execute the literal form.
 ///
 /// UTF-8 text is bound as UTF-16, so it is stored exactly as its literal rendering would store it.
 /// A GUID, date, time or timestamp is bound as the text its literal quotes, so the server parses the
