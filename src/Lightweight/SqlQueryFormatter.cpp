@@ -134,33 +134,7 @@ std::string SqlQueryFormatter::QuoteBracketIdentifier(std::string_view name)
 
 namespace
 {
-    /// The length of the quoted identifier that starts @p text - `"..."` with inner double quotes doubled, or
-    /// `[...]` as @p brackets reads it - or 0 when none does or it is not closed.
-    /// @param text The text.
-    /// @param brackets How the dialect reads a bracketed name.
-    /// @return The number of characters of the quoted identifier, its quotes included.
-    [[nodiscard]] std::size_t QuotedIdentifierLength(std::string_view text, BracketIdentifiers brackets) noexcept
-    {
-        auto const bracketed = text.starts_with('[') && brackets != BracketIdentifiers::None;
-        if (!text.starts_with('"') && !bracketed)
-            return 0;
-        auto const close = bracketed ? ']' : '"';
-        auto const doubling = !bracketed || brackets == BracketIdentifiers::DoubledClosingBracket;
-        // Up to the closing character that is not doubled (where doubling escapes it).
-        auto position = std::size_t { 1 };
-        while (position < text.size())
-        {
-            if (text[position] != close)
-                ++position;
-            else if (doubling && position + 1 < text.size() && text[position + 1] == close)
-                position += 2;
-            else
-                return position + 1;
-        }
-        return 0;
-    }
-
-    /// Reads @p text as one or more quoted identifiers joined by dots (see QuotedIdentifierLength()), and
+    /// Reads @p text as one or more quoted identifiers joined by dots (see detail::QuotedIdentifierLength()), and
     /// nothing else.
     ///
     /// The chain comes back as written, except that on a dialect that ends `[...]` at the first `]` (SQLite)
@@ -175,7 +149,8 @@ namespace
         auto chain = std::string {};
         while (true)
         {
-            auto const length = QuotedIdentifierLength(text, brackets);
+            auto const length = detail::QuotedIdentifierLength(
+                text, brackets != BracketIdentifiers::None, brackets == BracketIdentifiers::DoubledClosingBracket);
             if (length == 0)
                 return std::nullopt;
             auto const part = text.substr(0, length);
@@ -1302,6 +1277,14 @@ SqlAdvisoryLockHandler const& PostgreSqlAdvisoryLockOps()
 {
     static PostgreSqlAdvisoryLockHandler const handler {};
     return handler;
+}
+
+bool SqlQueryFormatter::IsSpelledLike(std::string_view created,
+                                      SqlColumnTypeDefinition const& existing,
+                                      std::string_view dialectTypeName) const
+{
+    auto const withoutSpaces = std::views::filter([](char c) { return c != ' '; });
+    return std::ranges::equal(created | withoutSpaces, ExistingColumnType(existing, dialectTypeName) | withoutSpaces);
 }
 
 } // namespace Lightweight

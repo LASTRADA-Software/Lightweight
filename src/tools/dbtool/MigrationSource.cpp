@@ -256,10 +256,21 @@ namespace
 
     std::string AlterTableCode(SqlAlterTablePlan const& step)
     {
+        // An index is dropped by its name through the plan itself.
+        auto statements = std::string {};
         auto calls = std::vector<std::string> {};
         for (auto const& command: step.commands)
-            calls.push_back(CommandCode(command));
-        return Statement(std::format("AlterTable({})", Quoted(step.tableName)), calls);
+        {
+            auto const* const drop = std::get_if<SqlAlterTableCommands::DropIndex>(&command);
+            if (drop && !drop->indexName.empty())
+                statements +=
+                    Statement(std::format("DropIndex({}, {})", Quoted(drop->indexName), Quoted(step.tableName)), {});
+            else
+                calls.push_back(CommandCode(command));
+        }
+        if (!calls.empty())
+            statements += Statement(std::format("AlterTable({})", Quoted(step.tableName)), calls);
+        return statements;
     }
 
     std::string StepCode(SqlMigrationPlanElement const& element)

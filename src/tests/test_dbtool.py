@@ -1134,6 +1134,43 @@ def test_rewrite_checksums(base_cmd):
         run_command(base_cmd + ["hard-reset", "--yes"], check=False)
 
 
+def test_hard_reset_lists_lost_objects(base_cmd, is_postgres):
+    """hard-reset names the objects of the user that are dropped with the tables of the migrations, already in the
+    dry run (finding 26 of #741)."""
+    print("--- 18c. hard-reset lists the foreign keys and views that go with the tables ---")
+    run_command(base_cmd + ["hard-reset", "--yes"])
+    run_command(base_cmd + ["migrate"])
+    try:
+        run_command(base_cmd + ["exec", 'CREATE TABLE "hr_mine" ("id" INTEGER PRIMARY KEY, '
+                                        '"user_id" INTEGER REFERENCES "dummy_users" ("id"))'])
+        fragments = ["hr_mine -> dummy_users"]
+        if is_postgres:
+            run_command(base_cmd + ["exec", 'CREATE VIEW "hr_view" AS SELECT "id" FROM "dummy_users"'])
+            fragments += ["Views that go with them (1)", "hr_view"]
+        expect_exit(run_command(base_cmd + ["hard-reset", "--dry-run"], check=False), 0, *fragments)
+        expect_exit(run_command(base_cmd + ["hard-reset", "--yes"], check=False), 0, *fragments)
+    finally:
+        run_command(base_cmd + ["exec", 'DROP TABLE "hr_mine"'], check=False)
+        run_command(base_cmd + ["hard-reset", "--yes"], check=False)
+
+
+def test_misnamed_plugin(dbtool, plugins_dir, connection_string):
+    """A library in the plugin directory that is not named like a plugin is reported with --verbose
+    (finding 39 of #741)."""
+    print("--- 18d. a plugin with another name is reported ---")
+    extension = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        write_text(os.path.join(tmpdir, "migrations" + extension), "")
+        cmd = [dbtool, "--plugins-dir", tmpdir, "--connection-string", connection_string, "list-pending"]
+        result = run_command(cmd + ["--verbose"], check=False)
+        if f"migrations{extension} is not loaded" not in result.stdout + result.stderr:
+            print(f"the misnamed plugin was not reported:\n{result.stdout}\n{result.stderr}")
+            sys.exit(1)
+        if "is not loaded" in (lambda quiet: quiet.stdout + quiet.stderr)(run_command(cmd, check=False)):
+            print("the misnamed plugin was reported without --verbose")
+            sys.exit(1)
+
+
 def expect_exit(result, returncode, *fragments):
     """Fails the run unless result exited with returncode and its output holds every fragment."""
     text = result.stdout + result.stderr
@@ -2268,6 +2305,9 @@ def main():
 
     test_skipped_seed_rows(base_cmd, args.dbtool, args.plugins_dir, connection_string)
     test_rewrite_checksums(base_cmd)
+    if not is_sqlite: # SQLite keeps such a key, and the view, too.
+        test_hard_reset_lists_lost_objects(base_cmd, "postgres" in connection_string.lower())
+    test_misnamed_plugin(args.dbtool, args.plugins_dir, connection_string)
 
     test_backup_requirement(args.dbtool, args.plugins_dir, connection_string)
 

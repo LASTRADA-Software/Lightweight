@@ -751,7 +751,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.Where.Junctors", "[SqlQueryBui
             // clang-format on
         },
         QueryExpectations::All(R"SQL(SELECT COUNT(*) FROM "Table"
-                                     WHERE a AND b OR c AND d AND NOT e)SQL"));
+                                     WHERE (a) AND (b) OR (c) AND (d) AND NOT (e))SQL"));
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.WhereIn", "[SqlQueryBuilder]")
@@ -885,7 +885,7 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.WhereIn binds its values when 
             return q.FromTable("That").Update(&inputBindings).Set("a", 1).WhereIn("foo", std::vector<int> {});
         },
         QueryExpectations::All(R"(UPDATE "That" SET "a" = ?
-                                  WHERE 1 = 0)"),
+                                  WHERE (1 = 0))"),
         [&]() { REQUIRE(inputBindings.size() == 1); });
 }
 
@@ -905,18 +905,18 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.WhereIn with empty list matche
     // "match everything" — turning `Delete().WhereIn(col, {})` into a full-table delete.
     CheckSqlQueryBuilder([](SqlQueryBuilder& q) { return q.FromTable("That").Delete().WhereIn("foo", std::vector<int> {}); },
                          QueryExpectations::All(R"(DELETE FROM "That"
-                                                   WHERE 1 = 0)"));
+                                                   WHERE (1 = 0))"));
 
     CheckSqlQueryBuilder(
         [](SqlQueryBuilder& q) { return q.FromTable("That").Delete().WhereIn("foo", std::initializer_list<int> {}); },
         QueryExpectations::All(R"(DELETE FROM "That"
-                                  WHERE 1 = 0)"));
+                                  WHERE (1 = 0))"));
 
     // It composes with surrounding conditions rather than replacing them.
     CheckSqlQueryBuilder(
         [](SqlQueryBuilder& q) { return q.FromTable("That").Delete().Where("bar", 1).WhereIn("foo", std::vector<int> {}); },
         QueryExpectations::All(R"(DELETE FROM "That"
-                                  WHERE "bar" = 1 AND 1 = 0)"));
+                                  WHERE "bar" = 1 AND (1 = 0))"));
 }
 
 TEST_CASE_METHOD(SqlTestFixture, "SqlQueryBuilder.WhereIn with strings", "[SqlQueryBuilder]")

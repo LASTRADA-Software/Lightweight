@@ -124,6 +124,17 @@ enum class SqlOutputColumnLength : std::uint8_t
     return result == SqlResult::Success || result == SqlResult::SuccessWithInfo;
 }
 
+/// What is done with a savepoint of a transaction (see SqlQueryFormatter::SavepointStatements()).
+enum class SqlSavepointAction : std::uint8_t
+{
+    /// Sets the savepoint.
+    Set,
+    /// Forgets the savepoint and keeps what was done since.
+    Release,
+    /// Undoes what was done since the savepoint, and forgets it.
+    Rollback,
+};
+
 /// Represents the isolation level of a SQL transaction.
 ///
 /// The isolation level determines the degree of isolation of data between concurrent transactions.

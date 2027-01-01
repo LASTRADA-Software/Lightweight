@@ -203,8 +203,14 @@ namespace
         {
             if (ec)
                 break;
-            if (!entry.is_regular_file(ec) || !IsPluginExtension(entry.path()) || !HasPluginStemSuffix(entry.path()))
+            if (!entry.is_regular_file(ec) || !IsPluginExtension(entry.path()))
                 continue;
+            if (!HasPluginStemSuffix(entry.path()))
+            {
+                if (emit)
+                    emit(std::format("{} is not loaded: the name of a plugin ends in 'Plugin'", entry.path().string()));
+                continue;
+            }
             candidates.push_back(entry.path());
         }
         std::ranges::sort(candidates, [](std::filesystem::path const& a, std::filesystem::path const& b) {

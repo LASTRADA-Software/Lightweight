@@ -28,11 +28,11 @@ struct Track final
     Light::Field<std::optional<int32_t>, Light::SqlRealName { "Bytes" }> Bytes {};
     Light::Field<Light::SqlNumeric<10, 2>, Light::SqlRealName { "UnitPrice" }> UnitPrice;
 
-    Light::HasMany<Invoiceline> InvoiceLine {};
+    Light::HasMany<struct Invoiceline> InvoiceLine {};
 };
 
 template <>
-struct Lightweight::Description<Track>
+struct Lightweight::Description<struct Track>
 {
     static constexpr std::size_t FieldCount = 10;
     using Members = Lightweight::RecordMemberList<&Track::TrackId,

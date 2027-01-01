@@ -123,6 +123,9 @@ namespace
                 return CommonDefault::CurrentDate;
             if (isClock && std::holds_alternative<Time>(type))
                 return CommonDefault::CurrentTime;
+            auto const* const timestamp = std::get_if<Timestamp>(&type);
+            if (meaning == CommonDefault::CurrentTimestamp && timestamp && timestamp->withTimeZone)
+                return CommonDefault::CurrentZonedTimestamp;
             return meaning;
         }
         return std::nullopt;

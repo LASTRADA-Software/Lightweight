@@ -254,6 +254,10 @@ class DataMapper
     /// Auto-maintained timestamp fields (see @ref FieldTimestamp) that hold no value are inserted with the
     /// current time of the timestamp clock, as Create() does, but the record itself is left untouched.
     ///
+    /// The record stands for the new row afterwards: a record that was loaded, given another key and inserted is no longer
+    /// the one it was loaded from, and Update() and Delete() go to the new row. That does not hold for a key the database
+    /// counts up, which the record does not learn.
+    ///
     /// @tparam Record The record type to insert.
     /// @param record  The record to insert. Unlike Create(), the primary key field is NOT updated in-place.
     /// @return The primary key of the newly created record.
@@ -738,9 +742,7 @@ class DataMapper
             {
                 if (!fields.empty())
                     fields += ", ";
-                SqlQueryFormatter::AppendQuotedIdentifier(fields, RecordTableName<Record>);
-                fields += '.';
-                SqlQueryFormatter::AppendQuotedIdentifier(fields, FieldNameAt<I, Record>);
+                fields += SqlQueryFormatter::QuoteColumnOfTable(RecordTableName<Record>, FieldNameAt<I, Record>);
             }
         });
         return fields;
@@ -1599,9 +1601,7 @@ std::string SqlCoreDataMapperQueryBuilder<Record, Derived, QueryOptions>::OrderF
         if constexpr (IsPrimaryKey<FieldType>)
         {
             order += order.empty() ? " ORDER BY " : ", ";
-            SqlQueryFormatter::AppendQuotedIdentifier(order, RecordTableName<Record>);
-            order += '.';
-            SqlQueryFormatter::AppendQuotedIdentifier(order, FieldNameAt<I, Record>);
+            order += SqlQueryFormatter::QuoteColumnOfTable(RecordTableName<Record>, FieldNameAt<I, Record>);
             order += " ASC";
         }
     });
@@ -2432,11 +2432,30 @@ RecordPrimaryKeyType<Record> DataMapper::CreateInternal(
         return {};
 }
 
+namespace detail
+{
+    /// @brief Makes an inserted record stand for its new row (see Field::AdoptKeyAsStored()).
+    ///
+    /// A record whose key the database counts up keeps its stored key: it does not hold the key of the new row.
+    /// @param record The record.
+    template <typename Record>
+    void AdoptKeysAsStored(Record const& record)
+    {
+        if constexpr (!HasAutoIncrementPrimaryKey<Record>)
+            EnumerateRecordMembers(record, []<std::size_t I, typename FieldType>(FieldType const& field) {
+                if constexpr (IsPrimaryKey<RecordMemberTypeOf<I, Record>>)
+                    field.AdoptKeyAsStored();
+            });
+    }
+} // namespace detail
+
 template <typename Record>
 RecordPrimaryKeyType<Record> DataMapper::CreateExplicit(Record const& record)
 {
     static_assert(DataMapperRecord<Record>, "Record must satisfy DataMapperRecord");
-    return CreateInternal<PrimaryKeySource::Record, TimestampFill::Unset>(record);
+    auto key = CreateInternal<PrimaryKeySource::Record, TimestampFill::Unset>(record);
+    detail::AdoptKeysAsStored(record);
+    return key;
 }
 
 namespace detail
@@ -2558,6 +2577,8 @@ void DataMapper::CreateAll(Records const& records)
         InsertBatch(std::span<Record const> { CopyWithTimestamps<TimestampFill::Unset>(rows) });
     else
         InsertBatch(rows);
+    for (auto const& record: rows)
+        detail::AdoptKeysAsStored(record);
 }
 
 template <typename Record>

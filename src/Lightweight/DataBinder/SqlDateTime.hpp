@@ -273,18 +273,21 @@ struct SqlDateTime
 
     /// Adds a duration to this date-time.
     ///
-    /// The sum is taken in @ref arithmetic_duration, so the fraction keeps its 100 ns digits whatever
-    /// @c system_clock counts in (microseconds on libc++).
+    /// The sum is taken in days and the time of day, the latter in @ref arithmetic_duration, so the fraction keeps its
+    /// 100 ns digits whatever @c system_clock counts in (microseconds on libc++), and the date may be one that
+    /// @ref value() cannot return, such as 9999-12-31.
     LIGHTWEIGHT_FORCE_INLINE constexpr SqlDateTime& operator+=(duration_type duration) noexcept
     {
-        *this = FromArithmeticTime(ToArithmeticTime() + duration);
+        auto const wholeDays = std::chrono::duration_cast<std::chrono::days>(duration);
+        *this = Shifted(wholeDays, duration - wholeDays);
         return *this;
     }
 
     /// Subtracts a duration from this date-time, keeping the fraction's 100 ns digits (see operator+=()).
     LIGHTWEIGHT_FORCE_INLINE constexpr SqlDateTime& operator-=(duration_type duration) noexcept
     {
-        *this = FromArithmeticTime(ToArithmeticTime() - duration);
+        auto const wholeDays = std::chrono::duration_cast<std::chrono::days>(duration);
+        *this = Shifted(-wholeDays, -arithmetic_duration { duration - wholeDays });
         return *this;
     }
 
@@ -304,25 +307,22 @@ struct SqlDateTime
     SqlTimestampStorage sqlValue {};
 
   private:
-    /// The stored date and time as a time point counted in @ref arithmetic_duration.
-    [[nodiscard]] constexpr std::chrono::sys_time<arithmetic_duration> ToArithmeticTime() const noexcept
+    /// This date and time, moved by whole days and by less than a day; its fraction is rounded down to 100 ns as every
+    /// constructor does.
+    [[nodiscard]] constexpr SqlDateTime Shifted(std::chrono::days wholeDays, arithmetic_duration rest) const noexcept
     {
         using namespace std::chrono;
-        auto const date = sys_days { std::chrono::year { sqlValue.year } / std::chrono::month { sqlValue.month }
-                                     / std::chrono::day { sqlValue.day } };
         // The fraction is a whole number of 100 ns, so this cast is exact.
-        return date
-               + duration_cast<arithmetic_duration>(hours { sqlValue.hour } + minutes { sqlValue.minute }
-                                                    + seconds { sqlValue.second } + nanoseconds { sqlValue.fraction });
-    }
-
-    /// The date and time of @p time, its fraction rounded down to 100 ns as every constructor does.
-    [[nodiscard]] static constexpr SqlDateTime FromArithmeticTime(std::chrono::sys_time<arithmetic_duration> time) noexcept
-    {
-        using namespace std::chrono;
-        auto const date = floor<days>(time);
-        auto const ymd = year_month_day { date };
-        auto const timeOfDay = hh_mm_ss<arithmetic_duration> { time - date };
+        auto const time =
+            rest
+            + duration_cast<arithmetic_duration>(hours { sqlValue.hour } + minutes { sqlValue.minute }
+                                                 + seconds { sqlValue.second } + nanoseconds { sqlValue.fraction });
+        auto const carriedDays = floor<days>(time);
+        auto const ymd =
+            year_month_day { sys_days { std::chrono::year { sqlValue.year } / std::chrono::month { sqlValue.month }
+                                        / std::chrono::day { sqlValue.day } }
+                             + wholeDays + carriedDays };
+        auto const timeOfDay = hh_mm_ss<arithmetic_duration> { time - carriedDays };
         auto result = SqlDateTime {};
         result.sqlValue = SqlTimestampStorage {
             .year = static_cast<std::int16_t>(static_cast<int>(ymd.year())),

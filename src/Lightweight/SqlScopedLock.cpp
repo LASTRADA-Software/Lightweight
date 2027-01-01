@@ -4,19 +4,36 @@
 #include "SqlQueryFormatter.hpp"
 #include "SqlScopedLock.hpp"
 
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <format>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
 namespace Lightweight
 {
 
+namespace
+{
+    /// @param timeout A timeout of the caller.
+    /// @return The closest one that every database takes: none waits a negative time, and the servers keep the
+    ///         milliseconds in a signed 32-bit number.
+    [[nodiscard]] constexpr std::chrono::milliseconds SupportedTimeout(std::chrono::milliseconds timeout) noexcept
+    {
+        return std::clamp(timeout,
+                          std::chrono::milliseconds { 0 },
+                          std::chrono::milliseconds { (std::numeric_limits<std::int32_t>::max)() });
+    }
+} // namespace
+
 SqlScopedLock::SqlScopedLock(SqlConnection& connection, std::string_view lockName, std::chrono::milliseconds timeout):
     _connection(&connection),
     _lockName(lockName),
     _handler(&connection.QueryFormatter().AdvisoryLockOps())
 {
-    auto result = _handler->TryAcquire(*_connection, _lockName, timeout);
+    auto result = _handler->TryAcquire(*_connection, _lockName, SupportedTimeout(timeout));
     if (!result)
     {
         // Throw with the handler's pre-formatted explanation so
@@ -43,7 +60,7 @@ std::expected<SqlScopedLock, SqlLockError> SqlScopedLock::TryConstruct(SqlConnec
                                                                        std::chrono::milliseconds timeout)
 {
     auto const& handler = connection.QueryFormatter().AdvisoryLockOps();
-    return handler.TryAcquire(connection, lockName, timeout).transform([&] {
+    return handler.TryAcquire(connection, lockName, SupportedTimeout(timeout)).transform([&] {
         return SqlScopedLock { connection, lockName, handler, AlreadyLockedTag {} };
     });
 }

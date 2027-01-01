@@ -431,6 +431,37 @@ class [[nodiscard]] SqlMigrationInsertBuilder final
     SqlInsertDataPlan& _plan;
 };
 
+namespace detail
+{
+    /// @brief Adds a condition that the rows of an UPDATE or DELETE must meet as well.
+    /// @param plan The plan of the step.
+    /// @param condition The condition.
+    template <typename Plan>
+    void AddDataCondition(Plan& plan, SqlDataCondition condition)
+    {
+        if (!plan.whereColumn.empty())
+        {
+            plan.furtherConditions.push_back(std::move(condition));
+            return;
+        }
+        plan.whereColumn = std::move(condition.column);
+        plan.whereOp = std::move(condition.op);
+        plan.whereValue = std::move(condition.value);
+    }
+
+    /// @brief Adds a pre-rendered condition that the rows of an UPDATE or DELETE must meet as well.
+    /// @param plan The plan of the step.
+    /// @param expression The condition, as SQL text.
+    template <typename Plan>
+    void AddDataExpression(Plan& plan, std::string expression)
+    {
+        if (plan.whereExpression.empty())
+            plan.whereExpression = std::move(expression);
+        else if (!expression.empty())
+            plan.whereExpression = "(" + plan.whereExpression + ") AND (" + expression + ")";
+    }
+} // namespace detail
+
 /// @brief Query builder for building UPDATE queries in migrations.
 ///
 /// @see SqlMigrationQueryBuilder
@@ -465,13 +496,18 @@ class [[nodiscard]] SqlMigrationUpdateBuilder final
         return *this;
     }
 
-    /// Adds a WHERE condition to the UPDATE.
+    /// @brief Adds a WHERE condition to the UPDATE. Called more than once, or together with WhereExpression(), a row
+    /// must meet every condition.
+    ///
+    /// @param columnName The column to compare.
+    /// @param op The comparison operator. Comparing with NULL by `=` or `<>` tests for NULL.
+    /// @param value The value to compare with.
     template <typename T>
     SqlMigrationUpdateBuilder& Where(std::string columnName, std::string op, T const& value)
     {
-        _plan.whereColumn = std::move(columnName);
-        _plan.whereOp = std::move(op);
-        _plan.whereValue = detail::OwningVariant(SqlVariant(value));
+        detail::AddDataCondition(
+            _plan,
+            { .column = std::move(columnName), .op = std::move(op), .value = detail::OwningVariant(SqlVariant(value)) });
         return *this;
     }
 
@@ -484,7 +520,7 @@ class [[nodiscard]] SqlMigrationUpdateBuilder final
     /// @param expression Pre-rendered SQL clause body (without the leading `WHERE`).
     SqlMigrationUpdateBuilder& WhereExpression(std::string expression)
     {
-        _plan.whereExpression = std::move(expression);
+        detail::AddDataExpression(_plan, std::move(expression));
         return *this;
     }
 
@@ -505,20 +541,25 @@ class [[nodiscard]] SqlMigrationDeleteBuilder final
     {
     }
 
-    /// Adds a WHERE condition to the DELETE.
+    /// @brief Adds a WHERE condition to the DELETE. Called more than once, or together with WhereExpression(), a row
+    /// must meet every condition.
+    ///
+    /// @param columnName The column to compare.
+    /// @param op The comparison operator. Comparing with NULL by `=` or `<>` tests for NULL.
+    /// @param value The value to compare with.
     template <typename T>
     SqlMigrationDeleteBuilder& Where(std::string columnName, std::string op, T const& value)
     {
-        _plan.whereColumn = std::move(columnName);
-        _plan.whereOp = std::move(op);
-        _plan.whereValue = detail::OwningVariant(SqlVariant(value));
+        detail::AddDataCondition(
+            _plan,
+            { .column = std::move(columnName), .op = std::move(op), .value = detail::OwningVariant(SqlVariant(value)) });
         return *this;
     }
 
     /// Pre-rendered WHERE-clause body. See `SqlMigrationUpdateBuilder::WhereExpression`.
     SqlMigrationDeleteBuilder& WhereExpression(std::string expression)
     {
-        _plan.whereExpression = std::move(expression);
+        detail::AddDataExpression(_plan, std::move(expression));
         return *this;
     }
 
@@ -649,6 +690,18 @@ class [[nodiscard]] SqlMigrationQueryBuilder final
     LIGHTWEIGHT_API SqlMigrationQueryBuilder& CreateUniqueIndex(std::string indexName,
                                                                 std::string tableName,
                                                                 std::vector<std::string> columns);
+
+    /// @brief Drops an index by its name, such as one that CreateIndex() made.
+    ///
+    /// `AlterTable(...).DropIndex(column)` drops the index that AddIndex() made for a column instead.
+    /// @param indexName The name of the index.
+    /// @param tableName The table the index is on.
+    LIGHTWEIGHT_API SqlMigrationQueryBuilder& DropIndex(std::string indexName, std::string tableName);
+
+    /// @brief Drops an index by its name if it exists.
+    /// @param indexName The name of the index.
+    /// @param tableName The table the index is on.
+    LIGHTWEIGHT_API SqlMigrationQueryBuilder& DropIndexIfExists(std::string indexName, std::string tableName);
 
     /// Creates an index on a table with auto-generated name.
     ///

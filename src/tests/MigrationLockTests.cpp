@@ -63,3 +63,21 @@ TEST_CASE_METHOD(SqlTestFixture, "SqlScopedLock move assignment releases prior l
     auto reacquireA = SqlScopedLock { stmt.Connection(), "lock_A" };
     CHECK(reacquireA.IsLocked());
 }
+
+// Finding 35 of #741
+TEST_CASE_METHOD(SqlTestFixture, "SqlScopedLock takes any timeout", "[SqlScopedLock]")
+{
+    auto holder = SqlConnection {};
+    auto waiter = SqlConnection {};
+    for (auto const timeout: { std::chrono::milliseconds { std::chrono::days { 30 } },
+                               (std::chrono::milliseconds::max) (),
+                               std::chrono::milliseconds { -1 } })
+        CHECK(SqlScopedLock::TryConstruct(holder, "extreme_timeout", timeout).has_value());
+
+    // A negative timeout does not wait for a lock that is taken.
+    auto const held = SqlScopedLock { holder, "extreme_timeout" };
+    auto const quiet = ScopedSqlNullLogger {};
+    auto const refused = SqlScopedLock::TryConstruct(waiter, "extreme_timeout", std::chrono::milliseconds { -5 });
+    REQUIRE_FALSE(refused.has_value());
+    CHECK(refused.error().reason == SqlLockFailureReason::Timeout);
+}

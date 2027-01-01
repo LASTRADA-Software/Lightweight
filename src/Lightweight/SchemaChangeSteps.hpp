@@ -108,7 +108,7 @@ class SchemaChangeSteps
     [[nodiscard]] bool RefersToOneOf(std::set<TableName> const& tables, SqlSchema::Table const& live) const;
     void DeclareColumns(SqlSchema::Table const& live, SqlCreateTablePlan& plan) const;
     void CreateIndexes(TableName const& table, SqlSchema::Table const& live);
-    void NoteUnknown(TableName const& table, SqlSchema::Table const& live);
+    void NoteUndescribed(TableName const& table, SqlSchema::Table const& live);
     void MoveCreatedTablesInto(std::vector<SqlMigrationPlanElement>& steps);
     void DeclareForeignKeys(SqlSchema::Table const& live,
                             std::set<TableName> const& notYetCreated,
@@ -128,7 +128,7 @@ class SchemaChangeSteps
     Alterations _addedForeignKeys;
     std::vector<SqlMigrationPlanElement> _createdIndexes;
     std::set<std::pair<TableName, std::string>> _droppedColumnNames;
-    std::vector<std::pair<TableName, SqlCreateIndexPlan>> _undroppableIndexes;
+    std::vector<std::pair<TableName, std::vector<std::string>>> _undroppableConstraints;
     std::vector<std::string> _byHand;
 };
 

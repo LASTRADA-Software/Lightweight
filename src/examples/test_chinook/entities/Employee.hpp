@@ -18,7 +18,7 @@ struct Employee final
     Light::Field<Light::SqlDynamicUtf16String<20>, Light::SqlRealName { "LastName" }> LastName;
     Light::Field<Light::SqlDynamicUtf16String<20>, Light::SqlRealName { "FirstName" }> FirstName;
     Light::Field<std::optional<Light::SqlDynamicUtf16String<30>>, Light::SqlRealName { "Title" }> Title {};
-    Light::BelongsTo<&Employee::EmployeeId, Light::SqlRealName { "ReportsTo" }, Light::SqlNullable::Null> ReportsTo {};
+    Light::BelongsTo<&::Employee::EmployeeId, Light::SqlRealName { "ReportsTo" }, Light::SqlNullable::Null> ReportsTo {};
     Light::Field<std::optional<Light::SqlDateTime>, Light::SqlRealName { "BirthDate" }> BirthDate {};
     Light::Field<std::optional<Light::SqlDateTime>, Light::SqlRealName { "HireDate" }> HireDate {};
     Light::Field<std::optional<Light::SqlDynamicUtf16String<70>>, Light::SqlRealName { "Address" }> Address {};
@@ -30,12 +30,12 @@ struct Employee final
     Light::Field<std::optional<Light::SqlDynamicUtf16String<24>>, Light::SqlRealName { "Fax" }> Fax {};
     Light::Field<std::optional<Light::SqlDynamicUtf16String<60>>, Light::SqlRealName { "Email" }> Email {};
 
-    Light::HasMany<Customer> Customer_1 {};
-    Light::HasMany<Employee> Employee;
+    Light::HasMany<struct Customer> Customer_1 {};
+    Light::HasMany<struct ::Employee> Employee;
 };
 
 template <>
-struct Lightweight::Description<Employee>
+struct Lightweight::Description<struct Employee>
 {
     static constexpr std::size_t FieldCount = 17;
     using Members = Lightweight::RecordMemberList<&Employee::EmployeeId,

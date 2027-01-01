@@ -3689,11 +3689,16 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "Fold: drop table resets inbound FKs a
     fold_test::FoldStub<20'11'03'00'00'02> m2 { "drop users",
                                                 [](SqlMigrationQueryBuilder& plan) { plan.DropTable("users"); } };
 
-    auto const fold = mgr.FoldRegisteredMigrations(SqlQueryFormatter::Sqlite());
+    // SQLite keeps a foreign key to a table that is gone.
+    auto const& formatter = GENERATE(as<SqlQueryFormatter const*> {},
+                                     &SqlQueryFormatter::Sqlite(),
+                                     &SqlQueryFormatter::SqlServer(),
+                                     &SqlQueryFormatter::PostgrSQL());
+    auto const fold = mgr.FoldRegisteredMigrations(*formatter);
 
     CHECK_FALSE(fold.tables.contains(SqlSchema::FullyQualifiedTableName { .catalog = {}, .schema = {}, .table = "users" }));
 
-    // The inline FK declaration in orders is reset, and the seed insert targeting
+    // The inline FK declaration in orders is reset elsewhere, and the seed insert targeting
     // the dropped table is erased from the folded data steps.
     auto const ordersIt =
         fold.tables.find(SqlSchema::FullyQualifiedTableName { .catalog = {}, .schema = {}, .table = "orders" });
@@ -3701,7 +3706,7 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "Fold: drop table resets inbound FKs a
     auto const userIdColumn =
         std::ranges::find_if(ordersIt->second.columns, [](SqlColumnDeclaration const& c) { return c.name == "user_id"; });
     REQUIRE(userIdColumn != ordersIt->second.columns.end());
-    CHECK_FALSE(userIdColumn->foreignKey.has_value());
+    CHECK(userIdColumn->foreignKey.has_value() == (formatter == &SqlQueryFormatter::Sqlite()));
     CHECK(fold.dataSteps.empty());
 }
 
@@ -3742,7 +3747,8 @@ TEST_CASE_METHOD(SqlMigrationTestFixture, "SetDefaultSchema post-connect hook ru
     // Installing a default schema registers a post-connect hook; opening a fresh
     // connection runs it. On DBMSes without a session default-schema statement the
     // hook is a no-op, which is exactly the path this test pins down.
-    mgr.SetDefaultSchema("main");
+    // PostgreSQL refuses a schema that is not there.
+    mgr.SetDefaultSchema(SqlConnection {}.ServerType() == SqlServerType::POSTGRESQL ? "public" : "main");
     {
         auto conn = SqlConnection {};
         CHECK(conn.IsAlive());
@@ -6393,14 +6399,8 @@ TEST_CASE_METHOD(SqlMigrationTestFixture,
         }
     };
 
-    auto const narrowText = ReportsNarrowText(stmt, {}, "uu_fk_child", "CODE");
+    // Some drivers report VARCHAR as wide text; the declaration tells.
     auto const result = mgr.UnicodeUpgradeTables(ExecutionMode::Execute);
-    if (!narrowText)
-    {
-        // Some SQLite ODBC builds report VARCHAR as wide text, so nothing qualifies.
-        CHECK(result.columns.empty());
-        return;
-    }
     REQUIRE(result.columns.size() == 1);
     auto const createSql = CatalogScalar(stmt, "SELECT sql FROM sqlite_master WHERE name = 'uu_fk_child'");
     INFO(createSql);

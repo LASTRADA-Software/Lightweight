@@ -71,12 +71,9 @@ struct SqlDataBinder<std::basic_string_view<char>>
                                                              std::basic_string_view<char> value,
                                                              SqlDataBinderCallback& cb) noexcept
     {
-        // Converts with the process code page where the driver would use the thread one (see
-        // SqlConnection::NarrowTextBindingMode). PostgreSQL keeps this narrow bind.
-        // SQL Server gets text that is not ASCII as UTF-16; see detail::NarrowTextBindingFor().
-        if (auto const binding = detail::NarrowTextBindingFor(value, cb);
-            binding == detail::NarrowTextBinding::WideFromProcessCodePage
-            || (binding == detail::NarrowTextBinding::WideFromUtf8 && cb.ServerType() == SqlServerType::MICROSOFT_SQL))
+        // A driver that would read the bytes in an encoding of its own gets the text as UTF-16, as for a std::string;
+        // see detail::NarrowTextBindingFor().
+        if (auto const binding = detail::NarrowTextBindingFor(value, cb); binding != detail::NarrowTextBinding::Narrow)
             return detail::BindNarrowTextAsUtf16(stmt, column, value, binding, cb);
 
         auto const [sqlType, columnSize] = detail::TextParameterType(cb.ServerType(), value.size(), false);

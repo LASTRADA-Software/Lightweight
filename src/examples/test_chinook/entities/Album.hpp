@@ -20,11 +20,11 @@ struct Album final
     Light::Field<Light::SqlDynamicUtf16String<160>, Light::SqlRealName { "Title" }> Title;
     Light::BelongsTo<&Artist::ArtistId, Light::SqlRealName { "ArtistId" }> ArtistId;
 
-    Light::HasMany<Track> Track_1 {};
+    Light::HasMany<struct Track> Track_1 {};
 };
 
 template <>
-struct Lightweight::Description<Album>
+struct Lightweight::Description<struct Album>
 {
     static constexpr std::size_t FieldCount = 4;
     using Members = Lightweight::RecordMemberList<&Album::AlbumId, &Album::Title, &Album::ArtistId, &Album::Track_1>;

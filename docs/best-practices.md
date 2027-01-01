@@ -36,6 +36,9 @@ This ensures that all operations are either committed or rolled back together.
 
 However, be careful when using transactions, as they can affect performance severely if not used properly.
 
+A `SqlTransaction` within another one on the same connection is a savepoint: its `Commit()` keeps its work for the outer
+transaction to store, and its `Rollback()` discards its own work only.
+
 ### Binding Output Parameters
 
 First things first, always favor using the `DataMapper` API over manual querying and binding of columns.

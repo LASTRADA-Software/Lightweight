@@ -165,6 +165,23 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         return false;
     }
 
+    [[nodiscard]] bool DropTableKeepsReferences() const noexcept override
+    {
+        return true;
+    }
+
+    [[nodiscard]] std::string VirtualTablesQuery(std::string_view schema) const override
+    {
+        return std::format("SELECT name, CASE type WHEN 'virtual' THEN 1 ELSE 0 END FROM pragma_table_list "
+                           "WHERE type IN ('virtual', 'shadow') AND schema = {}",
+                           StringLiteral(schema.empty() ? std::string_view { "main" } : schema));
+    }
+
+    [[nodiscard]] bool KeepsNotANumber() const noexcept override
+    {
+        return false;
+    }
+
     /// SQLite reads `[name]` up to the first `]`: doubling does not escape one.
     [[nodiscard]] BracketIdentifiers BracketIdentifierQuoting() const noexcept override
     {
@@ -189,20 +206,25 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         auto const arguments = PragmaArguments(schema, table);
         auto const schemaArgument = schema.empty() ? std::string {} : std::format(", {}", StringLiteral(schema));
         return std::format(
-            R"(SELECT "il"."name" AS "index_name", "il"."unique", "ix"."name", "ix"."desc", "il"."partial", "ix"."seqno")"
+            R"(SELECT "il"."name" AS "index_name", "il"."unique", "ix"."name", "ix"."desc", "il"."partial", NULL, "ix"."seqno")"
             R"( FROM pragma_index_list({0}) AS "il", pragma_index_xinfo("il"."name"{1}) AS "ix" WHERE "ix"."key" = 1)"
-            R"( UNION ALL SELECT 'sqlite_autoindex_0', 1, "ti"."name", 0, 0, 0 FROM pragma_table_info({0}) AS "ti")"
+            R"( UNION ALL SELECT 'sqlite_autoindex_0', 1, "ti"."name", 0, 0, NULL, 0 FROM pragma_table_info({0}) AS "ti")"
             R"( WHERE "ti"."pk" = 1 AND (SELECT count(*) FROM pragma_table_info({0}) WHERE "pk" > 0) = 1)"
-            R"( AND NOT EXISTS (SELECT 1 FROM pragma_index_list({0}) WHERE "origin" = 'pk') ORDER BY 1, 6)",
+            R"( AND NOT EXISTS (SELECT 1 FROM pragma_index_list({0}) WHERE "origin" = 'pk') ORDER BY 1, 7)",
             arguments,
             schemaArgument);
     }
 
     [[nodiscard]] std::string ColumnDetailsQuery(std::string_view schema, std::string_view table) const override
     {
-        return std::format(
-            R"(SELECT "name", "hidden" IN (2, 3), 0, NULL, NULL, 0, NULL, NULL, 0 FROM pragma_table_xinfo({}))",
-            PragmaArguments(schema, table));
+        // The last column is the declaration of a table whose only key column may count itself up.
+        return std::format(R"(SELECT "name", "hidden" IN (2, 3), 0, NULL, NULL, 0, NULL, NULL, 0,)"
+                           R"( CASE WHEN "pk" = 1 AND upper("type") = 'INTEGER' THEN (SELECT "sql" FROM {}"sqlite_master")"
+                           R"( WHERE "type" = 'table' AND "name" = {} COLLATE NOCASE AND "sql" LIKE '%AUTOINCREMENT%') END)"
+                           R"( FROM pragma_table_xinfo({}))",
+                           schema.empty() ? std::string {} : QuoteIdentifier(schema) + ".",
+                           StringLiteral(table),
+                           PragmaArguments(schema, table));
     }
 
     /// The driver hands out a REAL with 15 digits, and a date that is none it can read as NULL.
@@ -264,6 +286,7 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
         switch (value)
         {
             case CommonDefault::CurrentTimestamp:
+            case CommonDefault::CurrentZonedTimestamp:
             case CommonDefault::CurrentUtcTimestamp:
                 return "CURRENT_TIMESTAMP";
             case CommonDefault::CurrentDate:
@@ -541,12 +564,15 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
                                      std::string_view tableJoins,
                                      std::string_view whereCondition) const override
     {
+        // Neither SQLite nor PostgreSQL joins here; without the join the statement would delete rows it was to leave alone.
+        if (!tableJoins.empty())
+            throw std::logic_error {
+                "This database has no DELETE with a join. Restrict it with a sub-select in WhereIn() instead."
+            };
         auto const formattedTable = FormatFromTable(fromTable);
         if (fromTableAlias.empty())
-            return std::format("DELETE FROM {}{}{}", formattedTable, tableJoins, whereCondition);
-        else
-            return std::format(
-                "DELETE FROM {} AS {}{}{}", formattedTable, QuoteIdentifier(fromTableAlias), tableJoins, whereCondition);
+            return std::format("DELETE FROM {}{}", formattedTable, whereCondition);
+        return std::format("DELETE FROM {} AS {}{}", formattedTable, QuoteIdentifier(fromTableAlias), whereCondition);
     }
 
     [[nodiscard]] virtual std::string BuildColumnDefinition(SqlColumnDeclaration const& column) const
@@ -1107,6 +1133,15 @@ ALTER TABLE {2} DROP COLUMN {3};)",
         return detail::ToAsciiUpper(dialectTypeName);
     }
 
+    /// A declared type is a name only: one of the same meaning, or with other spaces, is the same.
+    [[nodiscard]] bool IsSameColumnType(std::string_view created,
+                                        SqlColumnTypeDefinition const& existing,
+                                        std::string_view dialectTypeName) const override
+    {
+        return IsSpelledLike(created, existing, dialectTypeName)
+               || created == ColumnType(ExistingColumnDefinition(existing, dialectTypeName));
+    }
+
     /// The type that is spelled like the text the column was declared with, else @p type.
     [[nodiscard]] SqlColumnTypeDefinition ExistingColumnDefinition(SqlColumnTypeDefinition const& type,
                                                                    std::string_view dialectTypeName) const override
@@ -1120,6 +1155,9 @@ ALTER TABLE {2} DROP COLUMN {3};)",
         for (auto const& candidate: candidates)
             if (ColumnType(candidate) == declared)
                 return candidate;
+        // Without a precision, it has no type of its own in the catalogs.
+        if (declared == "DECIMAL" || declared == "NUMERIC")
+            return Decimal { .precision = 0, .scale = 0 };
         return type;
     }
 

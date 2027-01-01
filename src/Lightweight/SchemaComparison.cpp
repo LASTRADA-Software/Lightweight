@@ -71,13 +71,6 @@ namespace
         return text;
     }
 
-    bool IsNumeric(SqlColumnTypeDefinition const& type)
-    {
-        using namespace SqlColumnTypeDefinitions;
-        return std::visit([]<typename T>(T const&) { return OneOf<T, Bigint, Decimal, Integer, Real, Smallint, Tinyint>; },
-                          type);
-    }
-
     /// Brings a default into the form it is compared in: the catalogs add parentheses and casts, and PostgreSQL reports
     /// a negative number as `'-1'::integer`.
     std::string ComparableDefault(SqlQueryFormatter const& formatter,
@@ -85,7 +78,7 @@ namespace
                                   std::string_view expression)
     {
         auto value = TranslateColumnDefault(formatter, type, expression);
-        if (IsNumeric(type) && value.size() > 2 && value.starts_with('\'') && value.ends_with('\''))
+        if (SqlQueryFormatter::IsNumericType(type) && value.size() > 2 && value.starts_with('\'') && value.ends_with('\''))
             value = value.substr(1, value.size() - 2);
         // Without a text in it, neither case nor spaces count.
         if (!value.contains('\''))
@@ -248,8 +241,6 @@ namespace
 
         void CompareColumns(std::vector<SqlColumnDeclaration> const& columns)
         {
-            // SqlSchema does not tell which column SQLite counts up.
-            auto const reportsCounting = _formatter.SupportsIdentityColumns();
             auto matched = std::set<SqlSchema::Column const*> {};
             for (auto const& column: columns)
             {
@@ -263,9 +254,10 @@ namespace
                 }
                 matched.insert(live);
                 auto const existing = ShapeOf(*live);
-                auto const sameType = WithoutSpaces(declared.type) == WithoutSpaces(existing.type)
-                                      && declared.isRequired == existing.isRequired;
-                auto const sameCounting = declared.countsUp == existing.countsUp || !reportsCounting;
+                auto const sameType =
+                    _formatter.IsSameColumnType(declared.type, live->type, live->dialectDependantTypeString)
+                    && declared.isRequired == existing.isRequired;
+                auto const sameCounting = declared.countsUp == existing.countsUp;
                 auto const sameDefault = ComparableDefault(_formatter, column.type, declared.defaultValue)
                                          == ComparableDefault(_formatter, column.type, existing.defaultValue);
                 if (sameType && sameCounting && sameDefault)
@@ -310,17 +302,22 @@ namespace
                       std::string const& columns,
                       bool isUnique,
                       bool isPartial,
+                      std::string_view peculiarity,
                       std::function<void()> addStep) const
         {
-            auto text =
-                std::format("{}({}){}", isUnique ? "UNIQUE " : "", columns, isPartial ? " for some of the rows" : "");
+            auto text = std::format("{}({}){}{}{}",
+                                    isUnique ? "UNIQUE " : "",
+                                    columns,
+                                    isPartial ? " for some of the rows" : "",
+                                    peculiarity.empty() ? "" : ", which ",
+                                    peculiarity);
             auto key = _schema.Key(text);
             definitions.emplace(std::move(key), Definition { .text = std::move(text), .addStep = std::move(addStep) });
         }
 
         void AddDeclaredIndex(Definitions& definitions, SqlCreateIndexPlan const& index) const
         {
-            AddIndex(definitions, Joined(index.columns), index.unique, !index.whereExpression.empty(), [this, index] {
+            AddIndex(definitions, Joined(index.columns), index.unique, !index.whereExpression.empty(), {}, [this, index] {
                 _steps.DropIndex(_declaredName, index);
             });
         }
@@ -362,7 +359,7 @@ namespace
                     if (std::ranges::contains(index.descendingColumns, column))
                         column += " DESC";
                 index.columns = DeclaredSpelling(declaredColumns, std::move(index.columns));
-                AddIndex(definitions, Joined(columns), index.isUnique, index.isPartial, [this, index] {
+                AddIndex(definitions, Joined(columns), index.isUnique, index.isPartial, index.peculiarity, [this, index] {
                     _steps.CreateIndex(_declaredName, index);
                 });
             };

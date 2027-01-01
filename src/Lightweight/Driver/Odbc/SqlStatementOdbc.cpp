@@ -49,7 +49,7 @@ void SqlStatement::RequireSuccessfulBatchExecute(SqlResult result,
     // SQL_SUCCESS_WITH_INFO may hide failed rows: only their status tells. The diagnostics are taken
     // before anything else runs on the handle, which would clear them.
     if (std::ranges::contains(outcome.status, Driver::Odbc::ParamStatusError))
-        throw SqlException(LastError(), sourceLocation);
+        ThrowFailedStatement(sourceLocation);
 
     // Guard against a driver that silently honours fewer parameter sets than requested. One that ignores the
     // processed-count pointer leaves the initial count, which is the number of sets.
@@ -126,11 +126,12 @@ SqlResultCursor SqlStatement::ExecuteBatch(std::span<SqlRawColumn const> columns
     // SQL_SUCCESS_WITH_INFO may hide failed rows: only their status tells. The diagnostics are taken
     // before anything else runs on the handle, which would clear them.
     if (std::ranges::contains(paramStatus.first(rowCount), Driver::Odbc::ParamStatusError))
-        throw SqlException(LastError());
+        ThrowFailedStatement(std::source_location::current());
     if (paramsProcessed < rowCount)
         throw SqlException(MakeShortBatchError(paramsProcessed, rowCount));
 
     ProcessPostExecuteCallbacks();
+    SumParameterSetRowsAffected();
     return SqlResultCursor { *this };
 }
 

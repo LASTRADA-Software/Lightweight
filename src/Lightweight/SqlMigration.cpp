@@ -17,6 +17,7 @@
 #include "SqlQuery/MigrationPlanText.hpp"
 #include "SqlSchema.hpp"
 #include "SqlServerDependentObjects.hpp"
+#include "SqlTextScan.hpp"
 #include "SqlTransaction.hpp"
 #include "UnicodeUpgradeProgress.hpp"
 #include "Utils.hpp"
@@ -38,6 +39,12 @@
 
 namespace Lightweight::SqlMigration
 {
+
+using ::Lightweight::detail::ClosingQuote;
+using ::Lightweight::detail::ContainsKeyword;
+using ::Lightweight::detail::SkipComment;
+using ::Lightweight::detail::SkipOpaque;
+using ::Lightweight::detail::SkipQuoted;
 
 namespace
 {
@@ -291,12 +298,22 @@ void MigrationManager::SetDefaultSchema(std::string schema)
             return; // DBMS has no session-level default-schema concept.
         SqlStatement stmt(conn);
         (void) stmt.ExecuteDirect(statement);
+        // The server takes the name of a schema that does not exist, and then goes on with the next one.
+        auto const query = formatter->SchemaExistsQuery(schemaCopy);
+        if (!query.empty() && stmt.ExecuteDirectScalar<int>(query).value_or(0) == 0)
+            throw std::runtime_error(std::format("There is no schema '{}' in the database.", schemaCopy));
     });
 }
 
 std::string_view MigrationManager::DefaultSchema() const noexcept
 {
     return _defaultSchema;
+}
+
+std::string_view MigrationManager::ChosenSchema() const
+{
+    auto const& formatter = GetDataMapper().Connection().QueryFormatter();
+    return formatter.SetDefaultSchemaStatement(_defaultSchema).empty() ? std::string_view {} : _defaultSchema;
 }
 
 namespace
@@ -312,15 +329,18 @@ namespace
     ///
     /// Reads only the columns the first release already had, because reading must not change the table.
     /// @param connection The connection to read from.
+    /// @param schema The schema of the table; empty for the one unqualified names lead to. Without it, the table of
+    /// another schema in the search path would be read where the chosen one has none.
     /// @return The entries, or nothing when the table does not exist. Any other error is thrown: to take it for an
     /// empty history would run every migration again.
-    std::optional<std::vector<HistoryEntry>> ReadMigrationHistory(SqlConnection& connection)
+    std::optional<std::vector<HistoryEntry>> ReadMigrationHistory(SqlConnection& connection, std::string_view schema)
     {
         try
         {
             auto stmt = SqlStatement { connection };
             auto cursor = stmt.ExecuteDirect(
-                std::format(R"(SELECT "version", "checksum" FROM "{}" ORDER BY "version")", SchemaMigration::TableName));
+                std::format(R"(SELECT "version", "checksum" FROM {} ORDER BY "version")",
+                            connection.QueryFormatter().QualifiedTableName(schema, SchemaMigration::TableName)));
             auto entries = std::vector<HistoryEntry> {};
             while (cursor.FetchRow())
             {
@@ -348,7 +368,7 @@ std::vector<MigrationTimestamp> MigrationManager::GetAppliedMigrationIds() const
     // any read-only command issued before the first apply), only the overlay counts. We deliberately
     // *do not* create the table here — read paths must remain side-effect free so `dbtool status`
     // against an untouched legacy database neither writes nor requires write permissions.
-    if (auto const history = ReadMigrationHistory(GetDataMapper().Connection()))
+    if (auto const history = ReadMigrationHistory(GetDataMapper().Connection(), ChosenSchema()))
         std::ranges::transform(*history, std::back_inserter(result), &HistoryEntry::timestamp);
     else
         Log("schema_migrations does not exist yet");
@@ -545,7 +565,7 @@ void MigrationManager::PersistVirtualAppliedMigrations()
     // `dbtool migrate` twice on the same legacy DB without restarting), or when an
     // earlier call wrote a part of the rows before it failed.
     auto realApplied = std::vector<MigrationTimestamp> {};
-    if (auto const history = ReadMigrationHistory(dm.Connection()))
+    if (auto const history = ReadMigrationHistory(dm.Connection(), ChosenSchema()))
         std::ranges::transform(*history, std::back_inserter(realApplied), &HistoryEntry::timestamp);
 
     // Index `_migrations` by timestamp so we can resolve each overlay entry
@@ -1321,81 +1341,6 @@ namespace
         SqlConnection& _connection;
         bool _wasOn;
     };
-
-    /// @brief The character that ends what starts with @p open, when that is an opaque quoted text of SQLite:
-    /// a string literal, a double-quoted, bracketed or backquoted identifier. 0 otherwise.
-    [[nodiscard]] constexpr char ClosingQuote(char open) noexcept
-    {
-        switch (open)
-        {
-            case '\'':
-            case '"':
-            case '`':
-                return open;
-            case '[':
-                return ']';
-            default:
-                return 0;
-        }
-    }
-
-    /// @brief Advance past a quoted text (see @ref ClosingQuote), honouring doubled quotes.
-    ///
-    /// Such a text can hold quotes, parentheses, commas and keywords, so scanners must treat it as opaque.
-    /// @param s The text being scanned.
-    /// @param from Index to inspect.
-    /// @return Index just past the closing quote, `s.size()` if it is unterminated, or @p from if no quoted
-    /// text starts there.
-    [[nodiscard]] size_t SkipQuoted(std::string_view s, size_t from) noexcept
-    {
-        if (from >= s.size())
-            return from;
-        auto const close = ClosingQuote(s[from]);
-        if (close == 0)
-            return from;
-        size_t scan = from + 1;
-        while (scan < s.size())
-        {
-            if (s[scan] != close)
-            {
-                ++scan;
-                continue;
-            }
-            // SQLite ends a bracketed name at the first `]`; every other quote is escaped by doubling it.
-            if (close != ']' && scan + 1 < s.size() && s[scan + 1] == close)
-            {
-                scan += 2;
-                continue;
-            }
-            return scan + 1;
-        }
-        return s.size();
-    }
-
-    /// @brief Advance past a comment, `-- ...` up to the end of its line or a block comment.
-    /// @param s The text being scanned.
-    /// @param from Index to inspect.
-    /// @return Index just past the comment, or @p from if none starts there.
-    [[nodiscard]] size_t SkipComment(std::string_view s, size_t from) noexcept
-    {
-        auto const rest = s.substr(std::min(from, s.size()));
-        auto const isLine = rest.starts_with("--");
-        if (!isLine && !rest.starts_with("/*"))
-            return from;
-        auto const terminator = isLine ? std::string_view { "\n" } : std::string_view { "*/" };
-        auto const end = rest.find(terminator, 2);
-        return end == std::string_view::npos ? s.size() : from + end + terminator.size();
-    }
-
-    /// @brief Advance past a quoted text or a comment.
-    /// @param s The text being scanned.
-    /// @param from Index to inspect.
-    /// @return Index just past it, or @p from if none starts there.
-    [[nodiscard]] size_t SkipOpaque(std::string_view s, size_t from) noexcept
-    {
-        auto const next = SkipQuoted(s, from);
-        return next != from ? next : SkipComment(s, from);
-    }
 
     /// @brief Whether @p c separates tokens.
     [[nodiscard]] constexpr bool IsSqlSpace(char c) noexcept
@@ -3094,7 +3039,7 @@ MigrationManager::RewriteChecksumsResult MigrationManager::RewriteChecksums(bool
     result.wasDryRun = dryRun;
 
     auto& dm = GetDataMapper();
-    auto const history = ReadMigrationHistory(dm.Connection()).value_or(std::vector<HistoryEntry> {});
+    auto const history = ReadMigrationHistory(dm.Connection(), ChosenSchema()).value_or(std::vector<HistoryEntry> {});
 
     auto transaction = SqlTransaction { dm.Connection(), SqlTransactionMode::ROLLBACK };
 
@@ -3143,7 +3088,7 @@ std::vector<ChecksumVerificationResult> MigrationManager::VerifyChecksums() cons
     // post-overlay design, so the result is empty then. Virtual-applied overlay
     // entries are deliberately not checked here: they carry no stored checksum and
     // behave like the pre-checksum legacy rows (storedChecksum empty ⇒ treated as match).
-    auto const history = ReadMigrationHistory(dm.Connection()).value_or(std::vector<HistoryEntry> {});
+    auto const history = ReadMigrationHistory(dm.Connection(), ChosenSchema()).value_or(std::vector<HistoryEntry> {});
 
     for (auto const& [timestamp, storedChecksum]: history)
     {
@@ -3314,412 +3259,507 @@ namespace
         };
     }
 
-    /// @brief Drops the FK whose local column matches `columnName`: from `state`'s
-    /// composite-FK list, and from the column declaration that carries it inline.
-    void DropFkByColumn(MigrationManager::PlanFoldingResult::TableState& state, std::string_view columnName)
-    {
-        std::erase_if(state.compositeForeignKeys, [&](SqlCompositeForeignKeyConstraint const& fk) {
-            return fk.columns.size() == 1 && fk.columns.front() == columnName;
-        });
-        for (auto& column: state.columns)
-            if (column.name == columnName)
-                column.foreignKey.reset();
-    }
-
-    /// @brief Drops the index of `columnName`: the one a separate step created, and the one its declaration asks for.
-    void DropIndexByColumn(MigrationManager::PlanFoldingResult::TableState& state,
-                           MigrationManager::PlanFoldingResult& result,
-                           std::string_view schema,
-                           std::string_view tableName,
-                           std::string_view columnName)
-    {
-        std::erase_if(result.indexes, [&](SqlCreateIndexPlan const& i) {
-            return i.schemaName == schema && i.tableName == tableName && i.columns.size() == 1
-                   && i.columns.front() == columnName;
-        });
-        for (auto& column: state.columns)
-            if (column.name == columnName && column.index && column.primaryKey == SqlPrimaryKeyType::NONE)
-            {
-                column.index = false;
-                column.unique = false; // was the uniqueness of the index
-            }
-    }
-
-    /// @brief Whether a data step of a fold is about a table.
-    /// @param step The insert, update or delete.
-    /// @param schema The schema of the table.
-    /// @param tableName The table.
-    /// @return True when the step changes the rows of the table.
-    bool IsAboutTable(auto const& step, std::string_view schema, std::string_view tableName)
-    {
-        return step.schemaName == schema && step.tableName == tableName;
-    }
-
-    /// @brief Replaces the quoted identifier @p oldName in the text of a condition or an expression, outside of string
-    /// literals.
+    /// @brief Accumulates the steps of migrations into the schema they produce.
     ///
-    /// The text of a sub-select names the columns of other tables too, so one that has any is left as it is.
-    /// @param expression The SQL text.
-    /// @param oldName The name, unquoted.
-    /// @param newName Its replacement, unquoted.
-    void RenameInExpression(std::string& expression, std::string_view oldName, std::string_view newName)
+    /// Migrations may write the same name in several ways: in another case where the database takes no notice of it,
+    /// and with or without the schema that unqualified names lead to. The name a table or column was created under is
+    /// the one it keeps in the result.
+    class PlanFolder
     {
-        if (::Lightweight::detail::ToAsciiUpper(expression).contains("SELECT"))
-            return;
+      public:
+        using Result = MigrationManager::PlanFoldingResult;
+        using TableName = SqlSchema::FullyQualifiedTableName;
 
-        auto const oldQuoted = SqlQueryFormatter::QuoteIdentifier(oldName);
-        auto const newQuoted = SqlQueryFormatter::QuoteIdentifier(newName);
-        auto result = std::string {};
-        auto position = std::size_t { 0 };
-        while (position < expression.size())
+        /// @param formatter The formatter of the database.
+        /// @param defaultSchema The schema unqualified names lead to; empty for the usual one of the database.
+        /// @param result Receives the schema.
+        PlanFolder(SqlQueryFormatter const& formatter, std::string_view defaultSchema, Result& result):
+            _formatter { formatter },
+            _defaultSchema { defaultSchema.empty() ? formatter.DefaultSchemaName() : defaultSchema },
+            _result { result }
         {
-            auto const next = (std::max) (SkipOpaque(expression, position), position + 1);
-            auto const part = std::string_view { expression }.substr(position, next - position);
-            result += part == oldQuoted ? std::string_view { newQuoted } : part;
-            position = next;
         }
-        expression = std::move(result);
-    }
 
-    /// @brief Renames a column where the recorded data steps of its table name it.
-    void RenameColumnInDataSteps(MigrationManager::PlanFoldingResult& result,
-                                 std::string_view schema,
-                                 std::string_view tableName,
-                                 std::string_view oldName,
-                                 std::string_view newName)
-    {
-        auto const rename = [&](std::string& name) {
-            if (name == oldName)
-                name = std::string { newName };
-        };
-        auto const renameCondition = [&](auto& step) {
-            rename(step.whereColumn);
-            RenameInExpression(step.whereExpression, oldName, newName);
-        };
-        for (auto& dataStep: result.dataSteps)
+        /// @brief Adds the effect of one step.
+        /// @param migration The migration the step is from.
+        /// @param step The step.
+        void Apply(MigrationBase const& migration, SqlMigrationPlanElement const& step)
+        {
             std::visit(::Lightweight::detail::overloaded {
-                           [&](SqlInsertDataPlan& step) {
-                               if (!IsAboutTable(step, schema, tableName))
-                                   return;
-                               for (auto& [name, _]: step.columns)
-                                   rename(name);
-                               std::ranges::for_each(step.keyColumns, rename);
+                           [&](SqlCreateTablePlan const& s) { CreateTable(s); },
+                           [&](SqlAlterTablePlan const& s) { AlterTable(s); },
+                           [&](SqlDropTablePlan const& s) { DropTable(NameInResult(s.schemaName, s.tableName)); },
+                           [&](SqlCreateIndexPlan const& s) { AddIndex(s); },
+                           [&](auto const& s) {
+                               _result.dataSteps.push_back(Result::DataStep {
+                                   .sourceTimestamp = migration.GetTimestamp(),
+                                   .sourceTitle = std::string(migration.GetTitle()),
+                                   .element = s,
+                               });
                            },
-                           [&](SqlUpdateDataPlan& step) {
-                               if (!IsAboutTable(step, schema, tableName))
-                                   return;
-                               for (auto& [name, _]: step.setColumns)
-                                   rename(name);
-                               for (auto& [name, expression]: step.setExpressions)
-                               {
-                                   rename(name);
-                                   RenameInExpression(expression, oldName, newName);
-                               }
-                               renameCondition(step);
-                           },
-                           [&](SqlDeleteDataPlan& step) {
-                               if (IsAboutTable(step, schema, tableName))
-                                   renameCondition(step);
-                           },
-                           [](auto&) {},
                        },
-                       dataStep.element);
-    }
+                       step);
+        }
 
-    /// @brief Takes the values of a dropped column out of the recorded data steps of its table. A step that set nothing
-    /// else goes. A condition on the column stays: which rows it chose can no longer be told.
-    void RemoveColumnFromDataSteps(MigrationManager::PlanFoldingResult& result,
-                                   std::string_view schema,
-                                   std::string_view tableName,
-                                   std::string_view columnName)
-    {
-        auto const isColumn = [&](auto const& entry) {
-            return entry.first == columnName;
-        };
-        std::erase_if(result.dataSteps, [&](MigrationManager::PlanFoldingResult::DataStep& dataStep) {
-            return std::visit(
-                ::Lightweight::detail::overloaded {
-                    [&](SqlInsertDataPlan& step) {
-                        if (!IsAboutTable(step, schema, tableName) || std::erase_if(step.columns, isColumn) == 0)
-                            return false;
-                        std::erase(step.keyColumns, columnName);
-                        return step.columns.empty();
-                    },
-                    [&](SqlUpdateDataPlan& step) {
-                        if (!IsAboutTable(step, schema, tableName)
-                            || std::erase_if(step.setColumns, isColumn) + std::erase_if(step.setExpressions, isColumn) == 0)
-                            return false;
-                        return step.setColumns.empty() && step.setExpressions.empty();
-                    },
-                    [](auto&) { return false; },
-                },
-                dataStep.element);
-        });
-    }
+      private:
+        // {{{ names
+        [[nodiscard]] bool Same(std::string_view a, std::string_view b) const
+        {
+            return _formatter.IdentifiersAreCaseInsensitive() ? IEqualsAscii(a, b) : a == b;
+        }
 
-    /// @brief Removes a column with what depends on it: its foreign keys, its indexes and its values in data steps.
-    void RemoveColumn(MigrationManager::PlanFoldingResult::TableState& state,
-                      MigrationManager::PlanFoldingResult& result,
-                      std::string_view schema,
-                      std::string_view tableName,
-                      std::string_view columnName)
-    {
-        std::erase_if(state.columns, [&](SqlColumnDeclaration const& c) { return c.name == columnName; });
-        std::erase_if(state.compositeForeignKeys, [&](SqlCompositeForeignKeyConstraint const& fk) {
-            return std::ranges::contains(fk.columns, columnName);
-        });
-        std::erase_if(result.indexes, [&](SqlCreateIndexPlan const& index) {
-            return index.schemaName == schema && index.tableName == tableName
-                   && std::ranges::contains(index.columns, columnName);
-        });
-        RemoveColumnFromDataSteps(result, schema, tableName, columnName);
-    }
+        [[nodiscard]] bool SameSchema(std::string_view a, std::string_view b) const
+        {
+            return !_formatter.SupportsSchemas() || Same(a.empty() ? _defaultSchema : a, b.empty() ? _defaultSchema : b);
+        }
 
-    /// @brief Whether a foreign key of a table refers to another one.
-    /// @param referencedSchema The schema the key names; empty for the one of its own table.
-    /// @param referencedTable The table the key names.
-    /// @param ownSchema The schema of the table that has the key.
-    /// @param schema The schema of the other table.
-    /// @param tableName The other table.
-    bool RefersToTable(std::string_view referencedSchema,
-                       std::string_view referencedTable,
-                       std::string_view ownSchema,
-                       std::string_view schema,
-                       std::string_view tableName)
-    {
-        return referencedTable == tableName && (referencedSchema.empty() ? ownSchema : referencedSchema) == schema;
-    }
+        [[nodiscard]] auto Named(std::string_view name) const
+        {
+            return [this, name](auto const& other) {
+                if constexpr (requires { other.name; })
+                    return Same(other.name, name);
+                else
+                    return Same(other, name);
+            };
+        }
 
-    /// @brief Renames a column in `state.columns`, plus any FK declaration referencing
-    /// the old name. Inline FKs on the renamed column are preserved.
-    void RenameColumnInState(MigrationManager::PlanFoldingResult::TableState& state,
-                             std::string_view oldName,
-                             std::string_view newName)
-    {
-        for (auto& c: state.columns)
-            if (c.name == oldName)
-                c.name = std::string(newName);
-        for (auto& fk: state.compositeForeignKeys)
-            for (auto& col: fk.columns)
-                if (col == oldName)
-                    col = std::string(newName);
-    }
+        /// The name under which the result has a table, or the given one when it has none.
+        [[nodiscard]] TableName NameInResult(std::string_view schema, std::string_view table) const
+        {
+            auto name = MakeFqtn(schema, table);
+            if (_result.tables.contains(name))
+                return name;
+            auto const it = std::ranges::find_if(_result.creationOrder, [&](TableName const& other) {
+                return Same(other.table, table) && SameSchema(other.schema, schema);
+            });
+            return it == _result.creationOrder.end() ? name : *it;
+        }
 
-    /// @brief Renames a column where other parts of the result name it: indexes and the FKs that refer to it.
-    void RenameColumnReferences(MigrationManager::PlanFoldingResult& result,
-                                std::string_view schema,
-                                std::string_view tableName,
-                                std::string_view oldName,
-                                std::string_view newName)
-    {
-        for (auto& index: result.indexes)
-            if (index.schemaName == schema && index.tableName == tableName)
+        /// Whether an index or a data step is about a table.
+        [[nodiscard]] bool IsAbout(auto const& step, TableName const& table) const
+        {
+            return Same(step.tableName, table.table) && SameSchema(step.schemaName, table.schema);
+        }
+
+        /// Whether a foreign key of the table @p owner refers to another one. The schema the key names is empty for that
+        /// of its owner.
+        [[nodiscard]] bool RefersTo(std::string_view referencedSchema,
+                                    std::string_view referencedTable,
+                                    TableName const& owner,
+                                    TableName const& table) const
+        {
+            return Same(referencedTable, table.table)
+                   && SameSchema(referencedSchema.empty() ? owner.schema : referencedSchema, table.schema);
+        }
+        // }}}
+
+        // {{{ columns in data steps and expressions
+        /// Renames a column in the text of a condition or an expression, outside of string literals.
+        ///
+        /// The text of a sub-select names the columns of other tables too, so one that has any is left as it is.
+        void RenameInExpression(std::string& expression, std::string_view oldName, std::string_view newName) const
+        {
+            if (ContainsKeyword(expression, "SELECT"))
+                return;
+
+            auto const oldQuoted = SqlQueryFormatter::QuoteIdentifier(oldName);
+            auto const newQuoted = SqlQueryFormatter::QuoteIdentifier(newName);
+            auto result = std::string {};
+            auto position = std::size_t { 0 };
+            while (position < expression.size())
             {
-                std::ranges::replace(index.columns, oldName, std::string { newName });
-                RenameInExpression(index.whereExpression, oldName, newName);
+                auto const next = (std::max) (SkipOpaque(expression, position), position + 1);
+                auto const part = std::string_view { expression }.substr(position, next - position);
+                result += part.starts_with('"') && Same(part, oldQuoted) ? std::string_view { newQuoted } : part;
+                position = next;
             }
-        RenameColumnInDataSteps(result, schema, tableName, oldName, newName);
-        for (auto& [key, other]: result.tables)
-        {
-            for (auto& fk: other.compositeForeignKeys)
-                if (RefersToTable(fk.referencedSchemaName, fk.referencedTableName, key.schema, schema, tableName))
-                    std::ranges::replace(fk.referencedColumns, oldName, std::string { newName });
-            for (auto& column: other.columns)
-                if (column.foreignKey && column.foreignKey->columnName == oldName
-                    && RefersToTable(
-                        column.foreignKey->schemaName, column.foreignKey->tableName, key.schema, schema, tableName))
-                    column.foreignKey->columnName = std::string { newName };
+            expression = std::move(result);
         }
-    }
 
-    /// @brief Rewrites the foreign keys of every table that refer to the table `oldName` to its new name.
-    void RenameReferencedTable(MigrationManager::PlanFoldingResult& result,
-                               std::string_view schema,
-                               std::string_view oldName,
-                               std::string_view newName)
-    {
-        for (auto& [key, otherState]: result.tables)
+        /// Renames a column where the recorded data steps of its table name it.
+        void RenameColumnInDataSteps(TableName const& table, std::string_view oldName, std::string_view newName)
         {
-            for (auto& fk: otherState.compositeForeignKeys)
-                if (RefersToTable(fk.referencedSchemaName, fk.referencedTableName, key.schema, schema, oldName))
-                    fk.referencedTableName = std::string(newName);
-            for (auto& col: otherState.columns)
-                if (col.foreignKey
-                    && RefersToTable(col.foreignKey->schemaName, col.foreignKey->tableName, key.schema, schema, oldName))
-                    col.foreignKey->tableName = std::string(newName);
-        }
-    }
-
-    /// @brief Re-keys a table in `tables` and `creationOrder` from `oldName` → `newName`.
-    /// Updates inbound FK references in every other table so they continue to point at
-    /// the renamed table. Indexes hosted on the renamed table are also rewritten.
-    void RenameTableInResult(MigrationManager::PlanFoldingResult& result,
-                             std::string_view schema,
-                             std::string_view oldName,
-                             std::string_view newName)
-    {
-        auto const oldKey = MakeFqtn(schema, oldName);
-        auto const newKey = MakeFqtn(schema, newName);
-        auto it = result.tables.find(oldKey);
-        if (it == result.tables.end())
-            return;
-        auto state = std::move(it->second);
-        result.tables.erase(it);
-        result.tables.emplace(newKey, std::move(state));
-
-        for (auto& entry: result.creationOrder)
-            if (entry == oldKey)
-                entry = newKey;
-
-        RenameReferencedTable(result, schema, oldName, newName);
-
-        // The recorded data steps run once the table has its last name.
-        for (auto& dataStep: result.dataSteps)
-            std::visit(::Lightweight::detail::overloaded {
-                           [](SqlRawSqlPlan&) {},
-                           [&](auto& step) {
-                               if constexpr (requires { step.tableName; })
-                                   if (IsAboutTable(step, schema, oldName))
-                                       step.tableName = std::string(newName);
+            auto const rename = [&](std::string& name) {
+                if (Same(name, oldName))
+                    name = std::string { newName };
+            };
+            auto const renameCondition = [&](auto& step) {
+                rename(step.whereColumn);
+                for (auto& condition: step.furtherConditions)
+                    rename(condition.column);
+                RenameInExpression(step.whereExpression, oldName, newName);
+            };
+            for (auto& dataStep: _result.dataSteps)
+                std::visit(::Lightweight::detail::overloaded {
+                               [&](SqlInsertDataPlan& step) {
+                                   if (!IsAbout(step, table))
+                                       return;
+                                   for (auto& [name, _]: step.columns)
+                                       rename(name);
+                                   std::ranges::for_each(step.keyColumns, rename);
+                               },
+                               [&](SqlUpdateDataPlan& step) {
+                                   if (!IsAbout(step, table))
+                                       return;
+                                   for (auto& [name, _]: step.setColumns)
+                                       rename(name);
+                                   for (auto& [name, expression]: step.setExpressions)
+                                   {
+                                       rename(name);
+                                       RenameInExpression(expression, oldName, newName);
+                                   }
+                                   renameCondition(step);
+                               },
+                               [&](SqlDeleteDataPlan& step) {
+                                   if (IsAbout(step, table))
+                                       renameCondition(step);
+                               },
+                               [](auto&) {},
                            },
-                       },
-                       dataStep.element);
+                           dataStep.element);
+        }
 
-        // Rewrite indexes hosted on the renamed table.
-        for (auto& idx: result.indexes)
-            if (idx.schemaName == schema && idx.tableName == oldName)
-                idx.tableName = std::string(newName);
-    }
+        /// Takes the values of a dropped column out of the recorded data steps of its table. A step that set nothing
+        /// else goes. A condition on the column stays: which rows it chose can no longer be told.
+        void RemoveColumnFromDataSteps(TableName const& table, std::string_view columnName)
+        {
+            auto const isColumn = [&](auto const& entry) {
+                return Same(entry.first, columnName);
+            };
+            std::erase_if(_result.dataSteps, [&](Result::DataStep& dataStep) {
+                return std::visit(::Lightweight::detail::overloaded {
+                                      [&](SqlInsertDataPlan& step) {
+                                          if (!IsAbout(step, table) || std::erase_if(step.columns, isColumn) == 0)
+                                              return false;
+                                          std::erase_if(step.keyColumns, Named(columnName));
+                                          return step.columns.empty();
+                                      },
+                                      [&](SqlUpdateDataPlan& step) {
+                                          if (!IsAbout(step, table)
+                                              || std::erase_if(step.setColumns, isColumn)
+                                                         + std::erase_if(step.setExpressions, isColumn)
+                                                     == 0)
+                                              return false;
+                                          return step.setColumns.empty() && step.setExpressions.empty();
+                                      },
+                                      [](auto&) { return false; },
+                                  },
+                                  dataStep.element);
+            });
+        }
+        // }}}
 
-    /// @brief Drops a table from the result and any side-effect references (indexes,
-    /// inbound FKs from other tables, queued data steps targeting the dropped table).
-    void DropTableFromResult(MigrationManager::PlanFoldingResult& result,
-                             std::string_view schema,
-                             std::string_view tableName)
-    {
-        auto const key = MakeFqtn(schema, tableName);
-        result.tables.erase(key);
-        std::erase(result.creationOrder, key);
+        // {{{ indexes
+        void AddIndex(SqlCreateIndexPlan index)
+        {
+            auto name = NameInResult(index.schemaName, index.tableName);
+            index.schemaName = std::move(name.schema);
+            index.tableName = std::move(name.table);
+            _result.indexes.push_back(std::move(index));
+        }
 
-        std::erase_if(result.indexes,
-                      [&](SqlCreateIndexPlan const& idx) { return idx.schemaName == schema && idx.tableName == tableName; });
+        /// The name AddIndex gives the index of a column.
+        [[nodiscard]] std::string GeneratedIndexName(SqlAlterTablePlan const& step, std::string_view columnName) const
+        {
+            return SqlQueryFormatter::IndexName(
+                _formatter.SupportsSchemas() ? step.schemaName : std::string {}, step.tableName, columnName);
+        }
 
-        // Drop inbound FKs from other tables — and inline FK declarations.
-        for (auto& [otherKey, state]: result.tables)
+        /// Drops an index as the migration runner does: the one of the given name; without one, that which has the
+        /// generated name of the column, or else the one that got its generated name before a table or column was
+        /// renamed. An index made under a name of its own is not found by its column.
+        void DropIndex(Result::TableState& state,
+                       TableName const& table,
+                       SqlAlterTablePlan const& step,
+                       std::string_view columnName,
+                       std::string_view indexName)
+        {
+            auto const canonical = indexName.empty() ? GeneratedIndexName(step, columnName) : std::string { indexName };
+            auto& indexes = _result.indexes;
+            auto found = std::ranges::find_if(indexes, [&](SqlCreateIndexPlan const& index) {
+                return IsAbout(index, table) && Same(index.indexName, canonical)
+                       && (!indexName.empty() || std::ranges::any_of(index.columns, Named(columnName)));
+            });
+            if (found == indexes.end())
+            {
+                auto const declared = std::ranges::find_if(state.columns, [&](SqlColumnDeclaration const& column) {
+                    return column.index && column.primaryKey == SqlPrimaryKeyType::NONE
+                           && (indexName.empty() ? Same(column.name, columnName)
+                                                 : Same(GeneratedIndexName(step, column.name), indexName));
+                });
+                if (declared != state.columns.end())
+                {
+                    declared->index = false;
+                    declared->unique = false; // was the uniqueness of the index
+                    return;
+                }
+                if (indexName.empty())
+                    found = std::ranges::find_if(indexes, [&](SqlCreateIndexPlan const& index) {
+                        return IsAbout(index, table) && index.columns.size() == 1 && Same(index.columns.front(), columnName)
+                               && index.indexName.ends_with("_index");
+                    });
+            }
+            if (found != indexes.end())
+                indexes.erase(found);
+        }
+        // }}}
+
+        // {{{ columns
+        void AddColumn(Result::TableState& state, auto const& command)
+        {
+            state.columns.push_back(SqlColumnDeclaration {
+                .name = command.columnName,
+                .type = command.columnType,
+                .required = command.nullable == SqlNullable::NotNull,
+            });
+        }
+
+        /// Drops the key of a table whose database drops it with one of its columns. The others stay NOT NULL.
+        void DropPrimaryKeyWith(Result::TableState& state, std::string_view columnName) const
+        {
+            auto const isKeyColumn = std::ranges::any_of(state.columns, [&](SqlColumnDeclaration const& column) {
+                return column.primaryKey != SqlPrimaryKeyType::NONE && Same(column.name, columnName);
+            });
+            if (!isKeyColumn || !_formatter.DropColumnDropsPrimaryKey())
+                return;
+            for (auto& column: state.columns)
+            {
+                if (column.primaryKey == SqlPrimaryKeyType::NONE)
+                    continue;
+                if (column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT && !column.identity)
+                    column.identity = SqlIdentityDefinition {};
+                column.primaryKey = SqlPrimaryKeyType::NONE;
+                column.primaryKeyIndex = 0;
+                column.required = true;
+                column.unique = false; // said of the key
+                column.index = false;
+            }
+        }
+
+        /// Removes a column with what depends on it: its foreign keys, its indexes and its values in data steps.
+        void RemoveColumn(Result::TableState& state, TableName const& table, std::string_view columnName)
+        {
+            DropPrimaryKeyWith(state, columnName);
+            std::erase_if(state.columns, Named(columnName));
+            std::erase_if(state.compositeForeignKeys, [&](SqlCompositeForeignKeyConstraint const& fk) {
+                return std::ranges::any_of(fk.columns, Named(columnName));
+            });
+            std::erase_if(_result.indexes, [&](SqlCreateIndexPlan const& index) {
+                return IsAbout(index, table) && std::ranges::any_of(index.columns, Named(columnName));
+            });
+            RemoveColumnFromDataSteps(table, columnName);
+        }
+
+        /// Renames a column of a table, and where indexes, foreign keys and data steps name it.
+        void RenameColumn(Result::TableState& state,
+                          TableName const& table,
+                          std::string_view oldName,
+                          std::string const& newName)
+        {
+            auto const renameIn = [&](std::vector<std::string>& names) {
+                std::ranges::replace_if(names, Named(oldName), newName);
+            };
+            for (auto& column: state.columns)
+                if (Same(column.name, oldName))
+                    column.name = newName;
+            for (auto& fk: state.compositeForeignKeys)
+                renameIn(fk.columns);
+            for (auto& index: _result.indexes)
+                if (IsAbout(index, table))
+                {
+                    renameIn(index.columns);
+                    RenameInExpression(index.whereExpression, oldName, newName);
+                }
+            RenameColumnInDataSteps(table, oldName, newName);
+            for (auto& [owner, other]: _result.tables)
+            {
+                for (auto& fk: other.compositeForeignKeys)
+                    if (RefersTo(fk.referencedSchemaName, fk.referencedTableName, owner, table))
+                        renameIn(fk.referencedColumns);
+                for (auto& column: other.columns)
+                    if (column.foreignKey && Same(column.foreignKey->columnName, oldName)
+                        && RefersTo(column.foreignKey->schemaName, column.foreignKey->tableName, owner, table))
+                        column.foreignKey->columnName = newName;
+            }
+        }
+        // }}}
+
+        // {{{ foreign keys
+        /// Drops the foreign key of one column: a separate one, and the one its declaration carries.
+        void DropForeignKey(Result::TableState& state, std::string_view columnName) const
         {
             std::erase_if(state.compositeForeignKeys, [&](SqlCompositeForeignKeyConstraint const& fk) {
-                return RefersToTable(fk.referencedSchemaName, fk.referencedTableName, otherKey.schema, schema, tableName);
+                return fk.columns.size() == 1 && Same(fk.columns.front(), columnName);
             });
-            for (auto& c: state.columns)
-                if (c.foreignKey
-                    && RefersToTable(c.foreignKey->schemaName, c.foreignKey->tableName, otherKey.schema, schema, tableName))
-                    c.foreignKey.reset();
+            for (auto& column: state.columns)
+                if (Same(column.name, columnName))
+                    column.foreignKey.reset();
+        }
+        // }}}
+
+        // {{{ tables
+        void CreateTable(SqlCreateTablePlan const& step)
+        {
+            auto const name = NameInResult(step.schemaName, step.tableName);
+            auto [it, inserted] = _result.tables.try_emplace(name);
+            if (inserted)
+                _result.creationOrder.push_back(name);
+            else if (step.ifNotExists)
+                return; // The statement changes nothing.
+            it->second.columns = step.columns;
+            it->second.compositeForeignKeys = step.foreignKeys;
+            it->second.ifNotExists = step.ifNotExists;
         }
 
-        // Drop queued data steps targeting the dropped table.
-        std::erase_if(result.dataSteps, [&](MigrationManager::PlanFoldingResult::DataStep const& step) {
-            return std::visit(
-                ::Lightweight::detail::overloaded {
-                    [&](SqlInsertDataPlan const& s) { return s.schemaName == schema && s.tableName == tableName; },
-                    [&](SqlUpdateDataPlan const& s) { return s.schemaName == schema && s.tableName == tableName; },
-                    [&](SqlDeleteDataPlan const& s) { return s.schemaName == schema && s.tableName == tableName; },
-                    [](auto const&) { return false; },
-                },
-                step.element);
-        });
-    }
+        void AlterTable(SqlAlterTablePlan const& step)
+        {
+            auto const name = NameInResult(step.schemaName, step.tableName);
+            for (auto const& command: step.commands)
+            {
+                // Looked up each time: a rename takes the table away from this name.
+                auto const it = _result.tables.find(name);
+                if (it == _result.tables.end())
+                    return;
+                Alter(it->second, name, step, command);
+            }
+        }
 
-    /// @brief Apply one ALTER TABLE command to the fold's `TableState`.
-    void ApplyAlterCommand(MigrationManager::PlanFoldingResult::TableState& state,
-                           MigrationManager::PlanFoldingResult& result,
-                           std::string_view schema,
-                           std::string_view tableName,
-                           SqlAlterTableCommand const& cmd)
-    {
-        std::visit(::Lightweight::detail::overloaded {
-                       [&](SqlAlterTableCommands::RenameTable const& c) {
-                           RenameTableInResult(result, schema, tableName, c.newTableName);
-                       },
-                       [&](SqlAlterTableCommands::AddColumn const& c) {
-                           state.columns.push_back(SqlColumnDeclaration {
-                               .name = c.columnName,
-                               .type = c.columnType,
-                               .required = c.nullable == SqlNullable::NotNull,
-                           });
-                       },
-                       [&](SqlAlterTableCommands::AddColumnIfNotExists const& c) {
-                           auto const exists = std::ranges::any_of(
-                               state.columns, [&](SqlColumnDeclaration const& d) { return d.name == c.columnName; });
-                           if (!exists)
-                               state.columns.push_back(SqlColumnDeclaration {
-                                   .name = c.columnName,
-                                   .type = c.columnType,
-                                   .required = c.nullable == SqlNullable::NotNull,
-                               });
-                       },
-                       [&](SqlAlterTableCommands::AlterColumn const& c) {
-                           for (auto& d: state.columns)
-                           {
-                               if (d.name == c.columnName)
-                               {
-                                   d.type = c.columnType;
-                                   d.required = c.nullable == SqlNullable::NotNull;
-                               }
-                           }
-                       },
-                       [&](SqlAlterTableCommands::RenameColumn const& c) {
-                           RenameColumnInState(state, c.oldColumnName, c.newColumnName);
-                           RenameColumnReferences(result, schema, tableName, c.oldColumnName, c.newColumnName);
-                       },
-                       [&](SqlAlterTableCommands::DropColumn const& c) {
-                           RemoveColumn(state, result, schema, tableName, c.columnName);
-                       },
-                       [&](SqlAlterTableCommands::DropColumnIfExists const& c) {
-                           RemoveColumn(state, result, schema, tableName, c.columnName);
-                       },
-                       [&](SqlAlterTableCommands::AddIndex const& c) {
-                           result.indexes.push_back(SqlCreateIndexPlan {
-                               .schemaName = std::string(schema),
-                               .indexName = SqlQueryFormatter::IndexName(schema, tableName, c.columnName),
-                               .tableName = std::string(tableName),
-                               .columns = { std::string(c.columnName) },
-                               .unique = c.unique,
-                           });
-                       },
-                       [&](SqlAlterTableCommands::DropIndex const& c) {
-                           DropIndexByColumn(state, result, schema, tableName, c.columnName);
-                       },
-                       [&](SqlAlterTableCommands::DropIndexIfExists const& c) {
-                           DropIndexByColumn(state, result, schema, tableName, c.columnName);
-                       },
-                       [&](SqlAlterTableCommands::AddForeignKey const& c) {
-                           // Promote single-column FK to composite list — same logical
-                           // shape, simpler to fold across renames/drops.
-                           state.compositeForeignKeys.push_back(SqlCompositeForeignKeyConstraint {
-                               .columns = { c.columnName },
-                               .referencedTableName = c.referencedColumn.tableName,
-                               .referencedColumns = { c.referencedColumn.columnName },
-                               .onDelete = c.referencedColumn.onDelete,
-                               .onUpdate = c.referencedColumn.onUpdate,
-                               .constraintName = c.constraintName,
-                               .referencedSchemaName = c.referencedColumn.schemaName,
-                           });
-                       },
-                       [&](SqlAlterTableCommands::AddCompositeForeignKey const& c) {
-                           state.compositeForeignKeys.push_back(SqlCompositeForeignKeyConstraint {
-                               .columns = c.columns,
-                               .referencedTableName = c.referencedTableName,
-                               .referencedColumns = c.referencedColumns,
-                               .onDelete = c.onDelete,
-                               .onUpdate = c.onUpdate,
-                               .constraintName = c.constraintName,
-                               .referencedSchemaName = c.referencedSchemaName,
-                           });
-                       },
-                       [&](SqlAlterTableCommands::DropForeignKey const& c) { DropFkByColumn(state, c.columnName); },
-                   },
-                   cmd);
-    }
+        /// Renames a table, and where indexes, foreign keys and data steps name it.
+        void RenameTable(TableName const& oldName, std::string const& newTable)
+        {
+            auto const newName = MakeFqtn(oldName.schema, newTable);
+            for (auto& [owner, state]: _result.tables)
+            {
+                for (auto& fk: state.compositeForeignKeys)
+                    if (RefersTo(fk.referencedSchemaName, fk.referencedTableName, owner, oldName))
+                        fk.referencedTableName = newTable;
+                for (auto& column: state.columns)
+                    if (column.foreignKey
+                        && RefersTo(column.foreignKey->schemaName, column.foreignKey->tableName, owner, oldName))
+                        column.foreignKey->tableName = newTable;
+            }
+
+            auto node = _result.tables.extract(oldName);
+            node.key() = newName;
+            _result.tables.insert(std::move(node));
+            std::ranges::replace(_result.creationOrder, oldName, newName);
+
+            // The recorded data steps run once the table has its last name.
+            for (auto& dataStep: _result.dataSteps)
+                std::visit(
+                    [&](auto& step) {
+                        if constexpr (requires { step.tableName; })
+                            if (IsAbout(step, oldName))
+                                step.tableName = newTable;
+                    },
+                    dataStep.element);
+            for (auto& index: _result.indexes)
+                if (IsAbout(index, oldName))
+                    index.tableName = newTable;
+        }
+
+        /// Drops a table with its indexes and the data steps about it, and the foreign keys that refer to it unless the
+        /// database keeps them.
+        void DropTable(TableName const& name)
+        {
+            _result.tables.erase(name);
+            std::erase(_result.creationOrder, name);
+            std::erase_if(_result.indexes, [&](SqlCreateIndexPlan const& index) { return IsAbout(index, name); });
+            std::erase_if(_result.dataSteps, [&](Result::DataStep const& dataStep) {
+                return std::visit(
+                    [&](auto const& step) {
+                        if constexpr (requires { step.tableName; })
+                            return IsAbout(step, name);
+                        else
+                            return false;
+                    },
+                    dataStep.element);
+            });
+            if (_formatter.DropTableKeepsReferences())
+                return;
+            for (auto& [owner, state]: _result.tables)
+            {
+                std::erase_if(state.compositeForeignKeys, [&](SqlCompositeForeignKeyConstraint const& fk) {
+                    return RefersTo(fk.referencedSchemaName, fk.referencedTableName, owner, name);
+                });
+                for (auto& column: state.columns)
+                    if (column.foreignKey
+                        && RefersTo(column.foreignKey->schemaName, column.foreignKey->tableName, owner, name))
+                        column.foreignKey.reset();
+            }
+        }
+
+        /// Applies one ALTER TABLE command to a table.
+        void Alter(Result::TableState& state,
+                   TableName const& table,
+                   SqlAlterTablePlan const& step,
+                   SqlAlterTableCommand const& command)
+        {
+            namespace Commands = SqlAlterTableCommands;
+            std::visit(
+                ::Lightweight::detail::overloaded {
+                    [&](Commands::RenameTable const& c) { RenameTable(table, c.newTableName); },
+                    [&](Commands::AddColumn const& c) { AddColumn(state, c); },
+                    [&](Commands::AddColumnIfNotExists const& c) {
+                        if (std::ranges::none_of(state.columns, Named(c.columnName)))
+                            AddColumn(state, c);
+                    },
+                    [&](Commands::AlterColumn const& c) {
+                        for (auto& column: state.columns)
+                            if (Same(column.name, c.columnName))
+                            {
+                                column.type = c.columnType;
+                                column.required = c.nullable == SqlNullable::NotNull;
+                            }
+                    },
+                    [&](Commands::RenameColumn const& c) { RenameColumn(state, table, c.oldColumnName, c.newColumnName); },
+                    [&](Commands::DropColumn const& c) { RemoveColumn(state, table, c.columnName); },
+                    [&](Commands::DropColumnIfExists const& c) { RemoveColumn(state, table, c.columnName); },
+                    [&](Commands::AddIndex const& c) {
+                        AddIndex({
+                            .schemaName = table.schema,
+                            .indexName = GeneratedIndexName(step, c.columnName),
+                            .tableName = table.table,
+                            .columns = { c.columnName },
+                            .unique = c.unique,
+                        });
+                    },
+                    [&](Commands::DropIndex const& c) { DropIndex(state, table, step, c.columnName, c.indexName); },
+                    [&](Commands::DropIndexIfExists const& c) { DropIndex(state, table, step, c.columnName, c.indexName); },
+                    [&](Commands::AddForeignKey const& c) {
+                        // A key of one column goes to the same list as the others, which is simpler to follow across
+                        // renames and drops.
+                        state.compositeForeignKeys.push_back(SqlCompositeForeignKeyConstraint {
+                            .columns = { c.columnName },
+                            .referencedTableName = c.referencedColumn.tableName,
+                            .referencedColumns = { c.referencedColumn.columnName },
+                            .onDelete = c.referencedColumn.onDelete,
+                            .onUpdate = c.referencedColumn.onUpdate,
+                            .constraintName = c.constraintName,
+                            .referencedSchemaName = c.referencedColumn.schemaName,
+                        });
+                    },
+                    [&](Commands::AddCompositeForeignKey const& c) {
+                        state.compositeForeignKeys.push_back(SqlCompositeForeignKeyConstraint {
+                            .columns = c.columns,
+                            .referencedTableName = c.referencedTableName,
+                            .referencedColumns = c.referencedColumns,
+                            .onDelete = c.onDelete,
+                            .onUpdate = c.onUpdate,
+                            .constraintName = c.constraintName,
+                            .referencedSchemaName = c.referencedSchemaName,
+                        });
+                    },
+                    [&](Commands::DropForeignKey const& c) { DropForeignKey(state, c.columnName); },
+                },
+                command);
+        }
+        // }}}
+
+        SqlQueryFormatter const& _formatter;
+        std::string_view _defaultSchema;
+        Result& _result;
+    };
 } // namespace
 
 MigrationManager::PlanFoldingResult MigrationManager::FoldRegisteredMigrations(
@@ -3730,7 +3770,7 @@ MigrationManager::PlanFoldingResult MigrationManager::FoldRegisteredMigrations(
         return !upToInclusive.has_value() || migration->GetTimestamp() <= *upToInclusive;
     });
 
-    auto result = FoldMigrations(formatter, migrations);
+    auto result = FoldMigrations(formatter, migrations, ChosenSchema());
 
     // Releases that fall within the fold range.
     auto const cutoff = upToInclusive.value_or(MigrationTimestamp { std::numeric_limits<uint64_t>::max() });
@@ -3742,9 +3782,11 @@ MigrationManager::PlanFoldingResult MigrationManager::FoldRegisteredMigrations(
 }
 
 MigrationManager::PlanFoldingResult MigrationManager::FoldMigrations(SqlQueryFormatter const& formatter,
-                                                                     MigrationList const& migrations)
+                                                                     MigrationList const& migrations,
+                                                                     std::string_view defaultSchema)
 {
-    PlanFoldingResult result;
+    auto result = PlanFoldingResult {};
+    auto folder = PlanFolder { formatter, defaultSchema, result };
 
     // Walk migrations in the order they are applied in.
     for (auto const* migration: InDependencyOrder(migrations))
@@ -3753,66 +3795,8 @@ MigrationManager::PlanFoldingResult MigrationManager::FoldMigrations(SqlQueryFor
 
         SqlMigrationQueryBuilder builder { formatter };
         migration->Up(builder);
-        SqlMigrationPlan plan = std::move(builder).GetPlan();
-
-        for (SqlMigrationPlanElement const& step: plan.steps)
-        {
-            std::visit(::Lightweight::detail::overloaded {
-                           [&](SqlCreateTablePlan const& s) {
-                               auto const key = MakeFqtn(s.schemaName, s.tableName);
-                               auto [it, inserted] = result.tables.try_emplace(key);
-                               if (inserted)
-                                   result.creationOrder.push_back(key);
-                               else if (s.ifNotExists)
-                                   return; // The statement changes nothing.
-                               it->second.columns = s.columns;
-                               it->second.compositeForeignKeys = s.foreignKeys;
-                               it->second.ifNotExists = s.ifNotExists;
-                           },
-                           [&](SqlAlterTablePlan const& s) {
-                               auto const key = MakeFqtn(s.schemaName, s.tableName);
-                               for (auto const& cmd: s.commands)
-                               {
-                                   // Looked up each time: a rename takes the table away from this key.
-                                   auto const it = result.tables.find(key);
-                                   if (it == result.tables.end())
-                                       return;
-                                   ApplyAlterCommand(it->second, result, s.schemaName, s.tableName, cmd);
-                               }
-                           },
-                           [&](SqlDropTablePlan const& s) { DropTableFromResult(result, s.schemaName, s.tableName); },
-                           [&](SqlCreateIndexPlan const& s) { result.indexes.push_back(s); },
-                           [&](SqlInsertDataPlan const& s) {
-                               result.dataSteps.push_back(PlanFoldingResult::DataStep {
-                                   .sourceTimestamp = migration->GetTimestamp(),
-                                   .sourceTitle = std::string(migration->GetTitle()),
-                                   .element = s,
-                               });
-                           },
-                           [&](SqlUpdateDataPlan const& s) {
-                               result.dataSteps.push_back(PlanFoldingResult::DataStep {
-                                   .sourceTimestamp = migration->GetTimestamp(),
-                                   .sourceTitle = std::string(migration->GetTitle()),
-                                   .element = s,
-                               });
-                           },
-                           [&](SqlDeleteDataPlan const& s) {
-                               result.dataSteps.push_back(PlanFoldingResult::DataStep {
-                                   .sourceTimestamp = migration->GetTimestamp(),
-                                   .sourceTitle = std::string(migration->GetTitle()),
-                                   .element = s,
-                               });
-                           },
-                           [&](SqlRawSqlPlan const& s) {
-                               result.dataSteps.push_back(PlanFoldingResult::DataStep {
-                                   .sourceTimestamp = migration->GetTimestamp(),
-                                   .sourceTitle = std::string(migration->GetTitle()),
-                                   .element = s,
-                               });
-                           },
-                       },
-                       step);
-        }
+        for (auto const& step: std::move(builder).GetPlan().steps)
+            folder.Apply(*migration, step);
     }
 
     return result;
@@ -3859,6 +3843,65 @@ namespace
                                      "to drop are not known. Check the plugins directory.");
         return applied;
     }
+
+    /// @brief The schemas the server resolves an unqualified table name through, in order: on SQL
+    /// Server the user's default schema, then `dbo`; on PostgreSQL every existing schema of the
+    /// search path. Empty for a dialect without schemas.
+    [[nodiscard]] std::vector<std::string> NameResolutionSchemas(SqlStatement& stmt)
+    {
+        switch (stmt.Connection().ServerType())
+        {
+            case SqlServerType::MICROSOFT_SQL:
+                return { stmt.ExecuteDirectScalar<std::string>("SELECT SCHEMA_NAME()").value_or(std::string {}), "dbo" };
+            case SqlServerType::POSTGRESQL: {
+                auto schemas = std::vector<std::string> {};
+                auto cursor = stmt.ExecuteDirect("SELECT CAST(path.name AS TEXT) FROM "
+                                                 "unnest(current_schemas(false)) WITH ORDINALITY AS path (name, position) "
+                                                 "ORDER BY path.position");
+                while (cursor.FetchRow())
+                    schemas.push_back(Lightweight::detail::GetTextColumn(cursor, 1));
+                return schemas;
+            }
+            default:
+                return {};
+        }
+    }
+
+    /// Lists what goes with the dropped tables although no migration made it: views on them, and foreign keys that
+    /// preserved tables have to them.
+    /// @param stmt The statement to read the catalog with.
+    /// @param liveTables The tables of the database.
+    /// @param[in,out] result Names the tables, and receives the rest.
+    void NoteDroppedDependents(SqlStatement& stmt,
+                               SqlSchema::TableList const& liveTables,
+                               MigrationManager::HardResetResult& result)
+    {
+        auto const& formatter = stmt.Connection().QueryFormatter();
+        auto views = std::set<std::string> {};
+        for (auto const& table: result.droppedTables)
+        {
+            auto const query = formatter.DependentViewsQuery(table.schema, table.table);
+            if (query.empty())
+                break;
+            auto cursor = stmt.ExecuteDirect(query);
+            while (cursor.FetchRow())
+                views.insert(::Lightweight::detail::GetTextColumn(cursor, 1));
+        }
+        result.droppedViews.assign(views.begin(), views.end());
+
+        if (formatter.DropTableKeepsReferences())
+            return;
+        auto const dropped = std::set(result.droppedTables.begin(), result.droppedTables.end());
+        auto const preserved = std::set(result.preservedTables.begin(), result.preservedTables.end());
+        for (auto const& table: liveTables)
+            if (preserved.contains(MakeFqtn(table.schema, table.name)))
+                std::ranges::copy_if(
+                    table.foreignKeys, std::back_inserter(result.droppedForeignKeys), [&](auto const& foreignKey) {
+                        auto const& referenced = foreignKey.primaryKey.table;
+                        return dropped.contains(
+                            MakeFqtn(referenced.schema.empty() ? table.schema : referenced.schema, referenced.table));
+                    });
+    }
 } // namespace
 
 MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode)
@@ -3871,8 +3914,9 @@ MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode
     auto const& formatter = dm.Connection().QueryFormatter();
 
     // Only what is applied made tables: a pending migration may create one of the name of a user's table.
-    auto const applied = MigrationsToReset(_migrations, GetAppliedMigrationIds(), ReadMigrationHistory(dm.Connection()));
-    auto const fold = FoldMigrations(formatter, applied);
+    auto const applied =
+        MigrationsToReset(_migrations, GetAppliedMigrationIds(), ReadMigrationHistory(dm.Connection(), ChosenSchema()));
+    auto const fold = FoldMigrations(formatter, applied, ChosenSchema());
 
     // Discover live tables. SchemaMigration handling is separate.
     auto stmt = SqlStatement { dm.Connection() };
@@ -3886,40 +3930,37 @@ MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode
     auto const bookkeepingTableNames = formatter.AdvisoryLockOps().BookkeepingTableNames();
     std::set<std::string_view> const bookkeepingNamesSet { bookkeepingTableNames.begin(), bookkeepingTableNames.end() };
 
-    std::set<std::string> intendedNames;
-    for (auto const& key: fold.creationOrder)
-        intendedNames.insert(key.table);
-
-    std::set<std::string> liveNames;
-    for (auto const& t: liveTables)
-        liveNames.insert(t.name);
+    // A name without a schema leads to the schemas in this order. The tables of any other are somebody else's.
+    auto const live = Lightweight::detail::LiveSchemaIndex {
+        liveTables,
+        fold,
+        formatter.IdentifiersAreCaseInsensitive(),
+        ChosenSchema().empty() ? NameResolutionSchemas(stmt) : std::vector { std::string { ChosenSchema() } },
+    };
+    auto const findLive = [&](std::string const& schema, std::string const& table) {
+        return formatter.SupportsSchemas() ? live.OwnLiveTable(schema, table) : live.LiveTable({}, table);
+    };
 
     // Walk in reverse creation order so dependent tables get dropped first.
+    auto dropped = std::set<SqlSchema::Table const*> {};
     for (auto const& key: std::ranges::reverse_view(fold.creationOrder))
     {
-        if (liveNames.contains(key.table))
-            result.droppedTables.push_back(key);
-        else
+        auto const* const table = findLive(key.schema, key.table);
+        if (!table)
             result.absentTables.push_back(key);
+        else if (dropped.insert(table).second)
+            result.droppedTables.push_back(MakeFqtn(table->schema, table->name));
     }
 
     // Live tables not declared by any migration → preserved (user-owned).
-    // Comparison is by name only because the engine resolves an unqualified plan
-    // (`schemaName=""`) into its default schema (`dbo` on MSSQL, `public` on
-    // Postgres, none on SQLite), so the live row's schema is engine-specific while
-    // the migration plan keeps its declared schema. Matching the dropped-tables
-    // half of this same function, which already uses `liveNames.contains(key.table)`.
+    auto const* const history = findLive({}, std::string { SchemaMigration::TableName });
+    auto const* const backupRecords = findLive({}, std::string { BackupRecordTableName });
     for (auto const& t: liveTables)
-    {
-        if (t.name == "schema_migrations" || t.name == BackupRecordTableName)
-            continue;
-        if (bookkeepingNamesSet.contains(t.name))
-            continue;
-        if (!intendedNames.contains(t.name))
+        if (&t != history && &t != backupRecords && !bookkeepingNamesSet.contains(t.name) && !dropped.contains(&t))
             result.preservedTables.push_back(MakeFqtn(t.schema, t.name));
-    }
 
-    result.schemaBackupsDropped = liveNames.contains(std::string { BackupRecordTableName });
+    result.schemaBackupsDropped = backupRecords != nullptr;
+    NoteDroppedDependents(stmt, liveTables, result);
 
     if (dryRun)
         return result;
@@ -3952,30 +3993,30 @@ MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode
         runBatch(batch);
 #else
     // Fallback for stdlibs that do not yet ship `std::views::chunk` (C++23).
-    auto const dropped = std::span { result.droppedTables };
-    for (std::size_t offset = 0; offset < dropped.size(); offset += dropBatchSize)
+    auto const tables = std::span { result.droppedTables };
+    for (std::size_t offset = 0; offset < tables.size(); offset += dropBatchSize)
     {
-        auto const count = std::min(dropBatchSize, dropped.size() - offset);
-        runBatch(dropped.subspan(offset, count));
+        auto const count = std::min(dropBatchSize, tables.size() - offset);
+        runBatch(tables.subspan(offset, count));
     }
 #endif
 
-    auto const dropInOwnTransaction = [&](std::string_view tableName) {
+    auto const dropInOwnTransaction = [&](SqlSchema::Table const& table) {
         auto transaction = SqlTransaction { dm.Connection(), SqlTransactionMode::ROLLBACK };
-        auto const sqls = formatter.DropTable(std::string_view {}, tableName, /*ifExists=*/true, /*cascade=*/true);
+        auto const sqls = formatter.DropTable(table.schema, table.name, /*ifExists=*/true, /*cascade=*/true);
         for (auto const& sql: sqls)
             stmt.ExecuteDirect(sql).ConsumePendingResults();
         transaction.Commit();
     };
 
-    if (liveNames.contains("schema_migrations"))
+    if (history)
     {
-        dropInOwnTransaction("schema_migrations");
+        dropInOwnTransaction(*history);
         result.schemaMigrationsDropped = true;
     }
 
-    if (result.schemaBackupsDropped)
-        dropInOwnTransaction(BackupRecordTableName);
+    if (backupRecords)
+        dropInOwnTransaction(*backupRecords);
 
     // Drop any advisory-lock bookkeeping tables (`_lightweight_locks` on
     // SQLite). On engines with server-native advisory locks the list is
@@ -3984,8 +4025,8 @@ MigrationManager::HardResetResult MigrationManager::HardReset(ExecutionMode mode
     // pass doesn't strand the lock table; the same `IF EXISTS` semantics
     // make the operation idempotent when tooling reruns hard-reset.
     for (auto const& tableName: bookkeepingTableNames)
-        if (liveNames.contains(std::string { tableName }))
-            dropInOwnTransaction(tableName);
+        if (auto const* const table = findLive({}, std::string { tableName }))
+            dropInOwnTransaction(*table);
 
     return result;
 }
@@ -4003,6 +4044,20 @@ namespace
         std::vector<SqlSchema::ForeignKeyConstraint> affectedFks;
     };
 
+    /// @brief Whether a list has a foreign key already: that of a table to itself is among its own keys and among those
+    /// of others. Not every driver tells the schema or the name of a key in both directions.
+    bool IsListed(std::vector<SqlSchema::ForeignKeyConstraint> const& keys, SqlSchema::ForeignKeyConstraint const& key)
+    {
+        return std::ranges::any_of(keys, [&](SqlSchema::ForeignKeyConstraint const& other) {
+            return IEqualsAscii(other.foreignKey.table.table, key.foreignKey.table.table)
+                   && IEqualsAscii(other.primaryKey.table.table, key.primaryKey.table.table)
+                   && other.foreignKey.columns == key.foreignKey.columns
+                   && other.primaryKey.columns == key.primaryKey.columns
+                   && (other.foreignKey.table.schema == key.foreignKey.table.schema || other.foreignKey.table.schema.empty()
+                       || key.foreignKey.table.schema.empty());
+        });
+    }
+
     /// @brief Walks one folded table's columns against the live schema and returns
     /// a `UnicodeUpgradePending` if any column qualifies. Returns `nullopt` when no
     /// columns drift. The entries carry the live table and column names.
@@ -4010,7 +4065,8 @@ namespace
         SqlSchema::FullyQualifiedTableName const& folded,
         MigrationManager::PlanFoldingResult::TableState const& foldedState,
         SqlSchema::Table const& live,
-        LiveSchemaIndex const& schema)
+        LiveSchemaIndex const& schema,
+        SqlQueryFormatter const& formatter)
     {
         UnicodeUpgradePending p;
         p.key = SqlSchema::FullyQualifiedTableName { .catalog = folded.catalog,
@@ -4021,12 +4077,17 @@ namespace
         for (auto const& intendedCol: foldedState.columns)
         {
             auto const* liveColumn = schema.LiveColumn(live, intendedCol.name);
-            if (!liveColumn || !IsUnicodeUpgradeCandidate(liveColumn->type, intendedCol.type))
+            if (!liveColumn)
+                continue;
+            // The driver may report another type than the one the column was declared with.
+            auto const liveType =
+                formatter.ExistingColumnDefinition(liveColumn->type, liveColumn->dialectDependantTypeString);
+            if (!IsUnicodeUpgradeCandidate(liveType, intendedCol.type))
                 continue;
             p.columns.push_back(MigrationManager::ColumnUpgradeEntry {
                 .table = p.key,
                 .column = liveColumn->name,
-                .liveType = liveColumn->type,
+                .liveType = liveType,
                 .intendedType = intendedCol.type,
                 .nullable = liveColumn->isNullable,
                 .joinedByForeignKeyTo = {},
@@ -4044,7 +4105,7 @@ namespace
             if (fkTouchesUpgradeCol(fk.foreignKey.columns))
                 p.affectedFks.push_back(fk);
         for (auto const& fk: live.externalForeignKeys)
-            if (fkTouchesUpgradeCol(fk.primaryKey.columns))
+            if (fkTouchesUpgradeCol(fk.primaryKey.columns) && !IsListed(p.affectedFks, fk))
                 p.affectedFks.push_back(fk);
 
         return p;
@@ -4418,29 +4479,6 @@ namespace
             execAlter(fk.foreignKey.table.schema, fk.foreignKey.table.table, { AddForeignKeyCommand(fk) });
     }
 
-    /// @brief The schemas the server resolves an unqualified table name through, in order: on SQL
-    /// Server the user's default schema, then `dbo`; on PostgreSQL every existing schema of the
-    /// search path. Empty for a dialect without schemas.
-    [[nodiscard]] std::vector<std::string> NameResolutionSchemas(SqlStatement& stmt)
-    {
-        switch (stmt.Connection().ServerType())
-        {
-            case SqlServerType::MICROSOFT_SQL:
-                return { stmt.ExecuteDirectScalar<std::string>("SELECT SCHEMA_NAME()").value_or(std::string {}), "dbo" };
-            case SqlServerType::POSTGRESQL: {
-                auto schemas = std::vector<std::string> {};
-                auto cursor = stmt.ExecuteDirect("SELECT CAST(path.name AS TEXT) FROM "
-                                                 "unnest(current_schemas(false)) WITH ORDINALITY AS path (name, position) "
-                                                 "ORDER BY path.position");
-                while (cursor.FetchRow())
-                    schemas.push_back(Lightweight::detail::GetTextColumn(cursor, 1));
-                return schemas;
-            }
-            default:
-                return {};
-        }
-    }
-
     /// @brief Union-find over the indexes `0 .. size - 1`.
     class DisjointSets
     {
@@ -4604,6 +4642,7 @@ namespace
     /// @brief The declared tables that have columns to widen, resolved to their live tables.
     /// @throws std::runtime_error when an ambiguous declared name has a holder with a column to widen.
     [[nodiscard]] std::vector<UnicodeUpgradePending> PlanUnicodeUpgrades(MigrationManager::PlanFoldingResult const& fold,
+                                                                         SqlQueryFormatter const& formatter,
                                                                          LiveSchemaIndex const& schema)
     {
         auto pending = std::vector<UnicodeUpgradePending> {};
@@ -4612,11 +4651,11 @@ namespace
             auto const resolution = schema.Resolve(folded.schema, folded.table);
             // An ambiguous name stops the upgrade only when one of its tables has something to widen.
             for (auto const* holder: resolution.ambiguous)
-                if (ComputeUpgradeForTable(folded, fold.tables.at(folded), *holder, schema))
+                if (ComputeUpgradeForTable(folded, fold.tables.at(folded), *holder, schema, formatter))
                     throw std::runtime_error(schema.AmbiguityMessage(folded.table, resolution.ambiguous));
             if (!resolution.table)
                 continue;
-            if (auto upgrade = ComputeUpgradeForTable(folded, fold.tables.at(folded), *resolution.table, schema))
+            if (auto upgrade = ComputeUpgradeForTable(folded, fold.tables.at(folded), *resolution.table, schema, formatter))
                 pending.push_back(std::move(*upgrade));
         }
         return pending;
@@ -4723,7 +4762,7 @@ MigrationManager::UnicodeUpgradeResult MigrationManager::UnicodeUpgradeTables(Ex
         auto const schema =
             LiveSchemaIndex { liveTables, fold, formatter.IdentifiersAreCaseInsensitive(), NameResolutionSchemas(stmt) };
 
-        auto pendingPerTable = PlanUnicodeUpgrades(fold, schema);
+        auto pendingPerTable = PlanUnicodeUpgrades(fold, formatter, schema);
         if (formatter.DistinguishesNarrowAndWideText())
             ForeignKeyJoinWalker { pendingPerTable, schema, formatter }.Run();
 
@@ -4809,7 +4848,7 @@ MigrationManager::DatabaseChanges MigrationManager::PlanDatabaseChanges() const
         else
             pending.push_back(migration->GetTimestamp());
     }
-    auto const fold = FoldMigrations(formatter, applied);
+    auto const fold = FoldMigrations(formatter, applied, ChosenSchema());
 
     auto stmt = SqlStatement { connection };
     auto liveTables = SqlSchema::ReadAllTables(stmt, std::string {}, std::string {});

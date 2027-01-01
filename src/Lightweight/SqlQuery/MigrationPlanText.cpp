@@ -620,7 +620,8 @@ namespace
                          whereColumn,
                          whereOp,
                          whereValue,
-                         whereExpression] = step;
+                         whereExpression,
+                         furtherConditions] = step;
             Open("update");
             Table(schemaName, tableName);
             Assignments("set", setColumns);
@@ -632,15 +633,19 @@ namespace
                 Close();
             }
             Condition(whereColumn, whereOp, whereValue, whereExpression);
+            for (auto const& [column, op, value]: furtherConditions)
+                Condition(column, op, value, {});
             Close();
         }
 
         void WriteStep(SqlDeleteDataPlan const& step)
         {
-            auto const& [schemaName, tableName, whereColumn, whereOp, whereValue, whereExpression] = step;
+            auto const& [schemaName, tableName, whereColumn, whereOp, whereValue, whereExpression, furtherConditions] = step;
             Open("delete");
             Table(schemaName, tableName);
             Condition(whereColumn, whereOp, whereValue, whereExpression);
+            for (auto const& [column, op, value]: furtherConditions)
+                Condition(column, op, value, {});
             Close();
         }
         // }}}

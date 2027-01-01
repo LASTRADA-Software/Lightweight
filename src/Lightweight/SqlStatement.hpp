@@ -418,6 +418,16 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     [[nodiscard]] SqlResultCursor ExecuteBatch(Rows const& rows, ColumnAccessors const&... accessors);
 
     /// Executes the given query directly.
+    ///
+    /// A text of several statements can fail in a later one. The native SQLite3 driver and PostgreSQL then throw here.
+    /// SQL Server reports such an error only when the results before it were passed, so this call succeeds: use
+    /// SqlResultCursor::ConsumePendingResults() on the returned cursor, which throws for it, after a text of several
+    /// statements. An error that nobody asked for is handed to the SqlLogger (OnError) when the cursor closes.
+    ///
+    /// @param query The SQL text.
+    /// @param location The caller's source location, reported with an error.
+    /// @return The cursor over the first result.
+    /// @throws SqlException The statement failed.
     [[nodiscard]] LIGHTWEIGHT_API SqlResultCursor
     ExecuteDirect(std::string_view const& query, std::source_location location = std::source_location::current());
 
@@ -530,6 +540,14 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// @return The number of rows the last query affected.
     /// @throws SqlException 08003 when the statement's connection session ended.
     [[nodiscard]] LIGHTWEIGHT_API size_t NumRowsAffected() const;
+    /// Adds the row count of the statement that was just executed, if the driver knows it.
+    /// @param total The sum so far.
+    LIGHTWEIGHT_API void AddRowsAffectedTo(std::size_t& total) const;
+    /// Sets what NumRowsAffected() answers for a batch that was executed row by row, until the next execution.
+    /// @param total The rows all of the batch affected.
+    LIGHTWEIGHT_API void SetBatchRowsAffected(std::size_t total) noexcept;
+    /// Adds up the row counts of the parameter sets of a native batch, where the driver reports each on its own.
+    LIGHTWEIGHT_API void SumParameterSetRowsAffected();
     /// @return The number of columns of the last query's result set.
     /// @throws SqlException 08003 when the statement's connection session ended.
     [[nodiscard]] LIGHTWEIGHT_API size_t NumColumnsAffected() const;
@@ -821,6 +839,8 @@ class [[nodiscard]] SqlStatement final: public SqlDataBinderCallback
     /// no rows). Mirrors @c Execute() so the batch execute paths tolerate zero-row updates.
     LIGHTWEIGHT_API void RequireExecuteSucceededOrNoData(
         SqlResult result, std::source_location sourceLocation = std::source_location::current()) const;
+    /// @brief Throws the error the driver reports last, after telling the connection that a statement failed.
+    [[noreturn]] LIGHTWEIGHT_API void ThrowFailedStatement(std::source_location sourceLocation) const;
     /// @brief The text of @p query that outlives the prepared query's: @p query itself, or @p storage holding a copy
     /// when it views the prepared query.
     [[nodiscard]] LIGHTWEIGHT_API std::string_view DetachedFromPreparedQuery(std::string_view query,
@@ -1925,12 +1945,7 @@ SqlResultCursor SqlStatement::Execute(Args const&... args)
     if (RetryStalePreparedStatement(result))
         result = Driver::Execute(m_handle);
 
-    if (result != SqlResult::NoData && result != SqlResult::Success && result != SqlResult::SuccessWithInfo)
-    {
-        auto const error = LastError();
-        m_connection->NoteFailedStatement(error);
-        throw SqlException(error, std::source_location::current());
-    }
+    RequireExecuteSucceededOrNoData(result);
 
     ProcessPostExecuteCallbacks();
     return SqlResultCursor { *this };
@@ -2147,6 +2162,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNative(FirstColumnBatch const& firstCo
         RequireSuccessfulBatchExecute(Driver::Execute(m_handle), outcome);
     }
     ProcessPostExecuteCallbacks();
+    SumParameterSetRowsAffected();
     return SqlResultCursor { *this };
 }
 #else
@@ -2220,6 +2236,7 @@ SqlResultCursor SqlStatement::ExecuteBatchSoft(FirstColumnBatch const& firstColu
     detail::RequireWritableYears(firstColumnBatch, std::identity {});
     (detail::RequireWritableYears(moreColumnBatches, std::identity {}), ...);
 
+    auto rowsAffected = std::size_t { 0 };
     for (auto const rowIndex: std::views::iota(size_t { 0 }, rowCount))
     {
         std::apply(
@@ -2235,12 +2252,14 @@ SqlResultCursor SqlStatement::ExecuteBatchSoft(FirstColumnBatch const& firstColu
                     RequireExecuteSucceededOrNoData(Driver::Execute(m_handle));
                 }
                 ProcessPostExecuteCallbacks();
+                AddRowsAffectedTo(rowsAffected);
             },
             std::make_tuple(
                 std::ref(*std::ranges::next(std::ranges::begin(firstColumnBatch), static_cast<std::ptrdiff_t>(rowIndex))),
                 std::ref(
                     *std::ranges::next(std::ranges::begin(moreColumnBatches), static_cast<std::ptrdiff_t>(rowIndex)))...));
     }
+    SetBatchRowsAffected(rowsAffected);
     return SqlResultCursor { *this };
 }
 
@@ -2413,6 +2432,7 @@ SqlResultCursor SqlStatement::ExecuteBatchNativeRowWise(Rows const& rows, Column
     ++m_executeAttempts;
     RequireSuccessfulBatchExecute(Driver::Execute(m_handle), outcome);
     ProcessPostExecuteCallbacks();
+    SumParameterSetRowsAffected();
 
     return SqlResultCursor { *this };
 }
@@ -2443,7 +2463,8 @@ SqlResultCursor SqlStatement::ExecuteBatchSoftRowMajor(Rows const& rows, ColumnA
     // The binders keep pointers into the values they bind, so each value must live until its row has executed.
     // The values are the arguments of one call: a value an accessor returns by value is a temporary that lives
     // until that call returns, and one it returns by reference is bound where it is, without a copy.
-    auto const bindAndExecuteRow = [this](auto const&... values) {
+    auto rowsAffected = std::size_t { 0 };
+    auto const bindAndExecuteRow = [this, &rowsAffected](auto const&... values) {
         Driver::Visit(m_handle, [&](auto& stmt) {
             SqlColumnIndex column = 0;
             ((++column, RequireSuccess(BindParameterValue(stmt, column, values, ParameterSlotReuse::InPlace))), ...);
@@ -2455,10 +2476,12 @@ SqlResultCursor SqlStatement::ExecuteBatchSoftRowMajor(Rows const& rows, ColumnA
             RequireExecuteSucceededOrNoData(Driver::Execute(m_handle));
         }
         ProcessPostExecuteCallbacks();
+        AddRowsAffectedTo(rowsAffected);
     };
     for (auto const rowIndex: std::views::iota(std::size_t { 0 }, rowCount))
         bindAndExecuteRow(accessors(rowData[rowIndex])...);
 
+    SetBatchRowsAffected(rowsAffected);
     return SqlResultCursor { *this };
 }
 
@@ -3506,8 +3529,8 @@ inline LIGHTWEIGHT_FORCE_INLINE void SqlStatement::CloseCursor() noexcept
     // cursor — remaining result sets stay pending on the *connection*, and
     // without MARS every subsequent statement on that connection fails with
     // HY000 "Connection is busy with results for another command". Drain via
-    // SQLMoreResults until SQL_NO_DATA (or an error), then close. An error found here is dropped;
-    // callers that must see it use ConsumePendingResults() first.
+    // SQLMoreResults until SQL_NO_DATA (or an error), then close. An error found here reaches the
+    // logger only; callers that must see it use ConsumePendingResults() first.
     //
     // SQLMoreResults is standard ODBC; SQLite and PostgreSQL drivers return
     // SQL_NO_DATA on the first call when nothing is pending, so the cost on

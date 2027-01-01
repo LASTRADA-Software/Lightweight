@@ -56,6 +56,8 @@ class LIGHTWEIGHT_API SqlDeleteQueryBuilder final: public SqlWhereClauseBuilder<
     }
 
     /// Finalizes building the query as DELETE FROM ... query.
+    /// @return The SQL text.
+    /// @throws std::logic_error A join was added, which only SQL Server supports: use a sub-select in WhereIn().
     [[nodiscard]] std::string ToSql() const;
 
   private:

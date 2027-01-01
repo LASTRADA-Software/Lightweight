@@ -374,7 +374,7 @@ inline void CloseCursor(StatementHandle& statement) noexcept
 }
 
 /// @brief Drains every pending result set and closes the cursor, so the handle can run another query.
-/// An error met while draining is not reported.
+/// An error met while draining is not returned.
 /// @param statement The statement.
 inline void DiscardResults(StatementHandle& statement) noexcept
 {
@@ -850,6 +850,23 @@ template <typename Info>
             return NarrowTextBinding(held, serverType, connectInfo);
         else
             return ::Lightweight::detail::NarrowTextBindingOf(serverType);
+    });
+}
+
+/// @brief Tells what a failed statement does to the transaction around it on a connection.
+/// @param connection The connected connection.
+/// @param serverType The connected backend.
+/// @param connectInfo What the connection was connected from.
+/// @return The driver's answer; @c AskServer for a driver without the operation.
+[[nodiscard]] inline StatementErrorEffect EffectOfStatementError(ConnectionHandle const& connection,
+                                                                 SqlServerType serverType,
+                                                                 SqlConnectInfo const& connectInfo)
+{
+    return Visit(connection, [&]([[maybe_unused]] auto const& held) {
+        if constexpr (requires { EffectOfStatementError(held, serverType, connectInfo); })
+            return EffectOfStatementError(held, serverType, connectInfo);
+        else
+            return StatementErrorEffect::AskServer;
     });
 }
 

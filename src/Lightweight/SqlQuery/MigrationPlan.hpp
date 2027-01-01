@@ -545,6 +545,21 @@ struct SqlInsertDataPlan
     std::vector<std::string> keyColumns;
 };
 
+/// @brief One `column op value` condition of a data step.
+///
+/// @ingroup QueryBuilder
+struct SqlDataCondition
+{
+    /// The column the condition is about.
+    std::string column;
+
+    /// The comparison operator (e.g., "=", "<>", etc.).
+    std::string op;
+
+    /// The value the column is compared with. A NULL compared with `=` or `<>` becomes `IS NULL` or `IS NOT NULL`.
+    SqlVariant value;
+};
+
 /// @brief Represents a SQL UPDATE data plan for migrations.
 ///
 /// This structure represents an UPDATE statement for a migration plan.
@@ -581,9 +596,11 @@ struct SqlUpdateDataPlan
     /// @brief Pre-rendered WHERE-clause body (the text after `WHERE`), used when the
     /// condition cannot be expressed with the simple `(whereColumn op whereValue)`
     /// triple — e.g. composite `AND`/`OR`/`NOT`, `IS NULL`, `IN (subquery)`, or
-    /// `EXISTS (subquery)`. When non-empty, this takes precedence over the
-    /// structured triple at SQL-emission time.
+    /// `EXISTS (subquery)`. Together with structured conditions, all of them must hold.
     std::string whereExpression;
+
+    /// The conditions after the first one, all of which must hold too.
+    std::vector<SqlDataCondition> furtherConditions {};
 };
 
 /// @brief Represents a SQL DELETE data plan for migrations.
@@ -610,6 +627,9 @@ struct SqlDeleteDataPlan
 
     /// Pre-rendered WHERE-clause body. See `SqlUpdateDataPlan::whereExpression`.
     std::string whereExpression;
+
+    /// The conditions after the first one. See `SqlUpdateDataPlan::furtherConditions`.
+    std::vector<SqlDataCondition> furtherConditions {};
 };
 
 /// @brief Represents a SQL CREATE INDEX plan for migrations.

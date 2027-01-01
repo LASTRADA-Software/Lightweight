@@ -23,7 +23,7 @@ struct Invoiceline final
 };
 
 template <>
-struct Lightweight::Description<Invoiceline>
+struct Lightweight::Description<struct Invoiceline>
 {
     static constexpr std::size_t FieldCount = 5;
     using Members = Lightweight::RecordMemberList<&Invoiceline::InvoiceLineId,

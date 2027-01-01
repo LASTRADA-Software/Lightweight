@@ -63,3 +63,18 @@ TEST_CASE("SqlDateTime::value() round-trips through the constructor", "[SqlDateT
     SqlDateTime const reconstructed { native };
     CHECK(reconstructed == kBase);
 }
+
+// Finding 45 of #741
+TEST_CASE("SqlDateTime arithmetic works outside the range of the system clock", "[SqlDateTime]")
+{
+    using std::chrono::year, std::chrono::month, std::chrono::day;
+    auto const lateEvening = SqlDateTime { year { 9999 }, month { 12 }, day { 31 }, 23h, 0min, 0s };
+    CHECK(lateEvening + 30min == SqlDateTime { year { 9999 }, month { 12 }, day { 31 }, 23h, 30min, 0s });
+    CHECK((lateEvening + 2h).sqlValue.year == 10000);
+    CHECK(lateEvening - 24h * 31 == SqlDateTime { year { 9999 }, month { 11 }, day { 30 }, 23h, 0min, 0s });
+    auto const early = SqlDateTime { year { 1 }, month { 1 }, day { 2 }, 0h, 0min, 0s };
+    CHECK(early - 1h == SqlDateTime { year { 1 }, month { 1 }, day { 1 }, 23h, 0min, 0s });
+    CHECK(early + -1h == early - 1h);
+    CHECK(early - -25h == SqlDateTime { year { 1 }, month { 1 }, day { 3 }, 1h, 0min, 0s });
+    CHECK(early - 24h == SqlDateTime { year { 1 }, month { 1 }, day { 1 }, 0h, 0min, 0s });
+}

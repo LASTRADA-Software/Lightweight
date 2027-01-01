@@ -159,17 +159,27 @@ LIGHTWEIGHT_API void CloseCursor(Statement& stmt) noexcept;
 /// @note Not part of the @ref Lightweight::Driver::SqlDriver concept: @c DiscardResults covers it there.
 LIGHTWEIGHT_API void ReleaseCursor(Statement& stmt) noexcept;
 
+/// @brief Hands the error of a result that nobody asked for to the @c SqlLogger (@c OnError), if the server reported it:
+/// a statement of a batch failed unnoticed.
+/// @param stmt The statement whose last call failed.
+LIGHTWEIGHT_API void ReportDiscardedError(Statement const& stmt) noexcept;
+
 /// @brief Drains every pending result set (@c SQLMoreResults until @c SQL_NO_DATA or an error), then closes
 /// the cursor (@c ReleaseCursor), so the handle can run another query. An error met while draining ends
-/// the drain and is not reported.
+/// the drain; it reaches the logger only (@c ReportDiscardedError).
 /// @param stmt The statement.
 inline void DiscardResults(Statement& stmt) noexcept
 {
     while (true)
     {
         auto const rc = MoreResults(stmt);
-        if (rc == SqlResult::NoData || !Succeeded(rc))
+        if (rc == SqlResult::NoData)
             break;
+        if (!Succeeded(rc))
+        {
+            ReportDiscardedError(stmt);
+            break;
+        }
     }
     ReleaseCursor(stmt);
 }

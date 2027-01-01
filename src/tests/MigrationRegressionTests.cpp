@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -83,6 +84,23 @@ class MigrationRegressionFixture: public SqlTestFixture
         return *found;
     }
 };
+
+/// Runs migrations one after another and checks that the schema computed from them is the one of the database.
+void CheckFoldIsTheDatabase(std::function<void(SqlMigrationQueryBuilder&)> const& first,
+                            std::function<void(SqlMigrationQueryBuilder&)> const& second)
+{
+    auto const one = Migration<20260101000001>("first", first);
+    auto const two = Migration<20260101000002>("second", second);
+    auto& manager = MigrationManager::GetInstance();
+    REQUIRE(manager.ApplyPendingMigrations() == 2);
+    for (auto const& difference: manager.CompareWithDatabase().differences)
+        FAIL_CHECK(std::format("{}.{} column '{}' declared '{}' existing '{}'",
+                               difference.table.schema,
+                               difference.table.table,
+                               difference.column,
+                               difference.declared,
+                               difference.existing));
+}
 
 /// Renders the steps @p build plans, one string each.
 template <typename Build>
@@ -788,4 +806,293 @@ TEST_CASE("A plan made from a table keeps its schema and that of its keys", "[Sq
     CAPTURE(sql);
     CHECK(sql.contains(R"("Sales"."Orders")"));
     CHECK(sql.contains(R"("Core"."Customer")"));
+}
+
+// ------------------------------------------------------------------------------------------------ issue #741
+
+// Finding 4 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "An indexed text column of the same or a greater length becomes NOT NULL",
+                 "[SqlMigration][regression]")
+{
+    CheckFoldIsTheDatabase(
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.CreateTable("T")
+                .PrimaryKey("id", Integer {})
+                .Column("c", Varchar { .size = 20 })
+                .Index()
+                .Column("d", Varchar { .size = 20 })
+                .Index();
+        },
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.AlterTable("T").AlterColumn("c", Varchar { .size = 40 }, SqlNullable::NotNull);
+            plan.AlterTable("T").AlterColumn("d", Varchar { .size = 20 }, SqlNullable::NotNull);
+        });
+}
+
+// Finding 5 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "The fold finds names in another case where the database does",
+                 "[SqlMigration][regression]")
+{
+    if (Server() == SqlServerType::POSTGRESQL)
+        SKIP("PostgreSQL tells the case of names");
+    CheckFoldIsTheDatabase(
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.CreateTable("Users").PrimaryKey("id", Integer {}).Column("Age", Integer {}).Column("Gone", Integer {});
+            plan.CreateTable("Old").PrimaryKey("id", Integer {});
+            plan.CreateTable("Dropped").PrimaryKey("id", Integer {});
+        },
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.AlterTable("users").AddNotRequiredColumn("note", Varchar { .size = 10 });
+            plan.AlterTable("USERS").AlterColumn("age", Bigint {}, SqlNullable::Null);
+            plan.AlterTable("users").DropColumn("gone");
+            plan.AlterTable("old").RenameTo("Renamed");
+            plan.DropTable("dropped");
+        });
+}
+
+// Finding 6 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "The fold takes the default schema and none for the same",
+                 "[SqlMigration][regression]")
+{
+    if (Server() == SqlServerType::SQLITE)
+        SKIP("SQLite has no schemas");
+    auto const* const schema = Server() == SqlServerType::POSTGRESQL ? "public" : "dbo";
+    CheckFoldIsTheDatabase(
+        [&](SqlMigrationQueryBuilder& plan) {
+            plan.CreateTable("parent").PrimaryKey("id", Integer {});
+            plan.WithSchema(schema)
+                .CreateTable("child")
+                .PrimaryKey("id", Integer {})
+                .ForeignKey("parent_id", Integer {}, { .tableName = "parent", .columnName = "id" });
+        },
+        [&](SqlMigrationQueryBuilder& plan) {
+            plan.WithSchema(schema).AlterTable("parent").AddNotRequiredColumn("note", Varchar { .size = 10 });
+            plan.WithSchema("").AlterTable("parent").RenameTo("ancestor");
+        });
+}
+
+// Finding 8 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "PostgreSQL drops the key with one of its columns, and so does the fold",
+                 "[SqlMigration][regression]")
+{
+    if (Server() != SqlServerType::POSTGRESQL)
+        SKIP("The other databases refuse the migration");
+    CheckFoldIsTheDatabase(
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.CreateTable("pair").PrimaryKey("a", Integer {}).PrimaryKey("b", Integer {});
+        },
+        [](SqlMigrationQueryBuilder& plan) { plan.AlterTable("pair").DropColumn("b"); });
+    CHECK(Read("pair").primaryKeys.empty());
+}
+
+// Finding 9 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "AlterColumn converts between numbers, texts and booleans, with a default",
+                 "[SqlMigration][regression]")
+{
+    auto const withDefault = [](std::string name, SqlColumnTypeDefinition type, std::string value) {
+        return SqlColumnDeclaration { .name = std::move(name), .type = type, .defaultValue = std::move(value) };
+    };
+    auto const create = Migration<20260101000001>("create", [&](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("conv")
+            .PrimaryKey("id", Integer {})
+            .Column("small_bool", Smallint {})
+            .Column(withDefault("int_bool", Integer {}, "1"))
+            .Column(withDefault("bool_int", Bool {}, Server() == SqlServerType::POSTGRESQL ? "true" : "1"))
+            .Column(withDefault("text_int", Varchar { .size = 10 }, "'7'"))
+            .Column(withDefault("text_dec", Varchar { .size = 10 }, "'7.5'"));
+    });
+    auto const alter = Migration<20260101000002>("alter", [](SqlMigrationQueryBuilder& plan) {
+        plan.AlterTable("conv")
+            .AlterColumn("small_bool", Bool {}, SqlNullable::Null)
+            .AlterColumn("int_bool", Bool {}, SqlNullable::Null)
+            .AlterColumn("bool_int", Integer {}, SqlNullable::Null)
+            .AlterColumn("text_int", Integer {}, SqlNullable::Null)
+            .AlterColumn("text_dec", Decimal { .precision = 10, .scale = 2 }, SqlNullable::Null);
+    });
+    Manager().CreateMigrationHistory();
+    Manager().ApplySingleMigration(create);
+    Execute(R"(INSERT INTO "conv" ("id", "small_bool") VALUES (1, 5))");
+    Manager().ApplySingleMigration(alter);
+    Execute(R"(INSERT INTO "conv" ("id") VALUES (2))");
+
+    auto const count = [](std::string_view condition) {
+        return Scalar(std::format(R"(SELECT COUNT(*) FROM "conv" WHERE {})", condition));
+    };
+    CHECK(count(R"("bool_int" = 1 AND "text_int" = 7 AND "text_dec" = 7.5)") == 2);
+    if (Server() == SqlServerType::POSTGRESQL)
+        CHECK(count(R"("id" = 1 AND "small_bool" AND "int_bool" OR "id" = 2 AND "int_bool")") == 2);
+    else
+        CHECK(count(R"("int_bool" = 1)") == 2);
+}
+
+// Finding 12 and 29 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "An index is dropped by its name, and DropIndex(column) leaves it alone",
+                 "[SqlMigration][regression]")
+{
+    CheckFoldIsTheDatabase(
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.CreateTable("Users")
+                .PrimaryKey("id", Integer {})
+                .Column("age", Integer {})
+                .Index()
+                .Column("city", Integer {});
+            plan.CreateIndex("custom", "Users", { "age" });
+            plan.CreateIndex("by_city_and_age", "Users", { "city", "age" });
+        },
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.AlterTable("Users").DropIndex("age");
+            plan.DropIndex("by_city_and_age", "Users");
+            plan.DropIndexIfExists("by_city_and_age", "Users");
+        });
+    auto const indexes = Read("Users").indexes;
+    CHECK(std::ranges::contains(indexes, "custom", &SqlSchema::IndexDefinition::name));
+    CHECK_FALSE(std::ranges::contains(indexes, "by_city_and_age", &SqlSchema::IndexDefinition::name));
+}
+
+// Finding 13 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "The fold keeps a foreign key to a dropped table where the database does",
+                 "[SqlMigration][regression]")
+{
+    if (Server() != SqlServerType::SQLITE)
+        SKIP("Only SQLite drops a table that others refer to, and keeps their keys");
+    CheckFoldIsTheDatabase(
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.CreateTable("parent").PrimaryKey("id", Integer {});
+            plan.CreateTable("child")
+                .PrimaryKey("id", Integer {})
+                .ForeignKey("parent_id", Integer {}, { .tableName = "parent", .columnName = "id" });
+        },
+        [](SqlMigrationQueryBuilder& plan) { plan.DropTable("parent"); });
+}
+
+// Finding 14 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "A column is renamed in a condition that only contains the letters of SELECT",
+                 "[SqlMigration][regression]")
+{
+    auto const migration = Migration<20260101000001>("rename", [](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("Items").PrimaryKey("id", Integer {}).Column("selected", Integer {});
+        plan.CreateIndex("picked", "Items", { "id" }, SqlCreateIndexOptions { .whereExpression = R"("selected" = 1)" });
+        plan.AlterTable("Items").RenameColumn("selected", "chosen");
+    });
+    auto const fold = Manager().FoldRegisteredMigrations(SqlQueryFormatter::Sqlite());
+    REQUIRE(fold.indexes.size() == 1);
+    CHECK(fold.indexes.front().whereExpression == R"("chosen" = 1)");
+}
+
+// Finding 20 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "PostgreSQL: a hard reset of one schema leaves the tables of another alone",
+                 "[SqlMigration][HardReset][regression]")
+{
+    if (Server() != SqlServerType::POSTGRESQL)
+        SKIP("Only PostgreSQL lets a connection choose its schema");
+    auto const migration = Migration<20260101000001>(
+        "create", [](SqlMigrationQueryBuilder& plan) { plan.CreateTable("shared_name").PrimaryKey("id", Integer {}); });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1); // in "public"
+    Execute(R"(CREATE SCHEMA "lw_reset")");
+    auto const cleanup = Lightweight::detail::Finally([] {
+        Manager().CloseDataMapper();
+        Manager().SetDefaultSchema("");
+        auto stmt = SqlStatement {};
+        (void) stmt.ExecuteDirect(R"(DROP SCHEMA "lw_reset" CASCADE)");
+    });
+
+    Manager().CloseDataMapper();
+    Manager().SetDefaultSchema("lw_reset");
+    // The history of "public" is not that of the schema.
+    CHECK(Manager().HardReset().droppedTables.empty());
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "public"."schema_migrations")") == 1);
+    Manager().CreateMigrationHistory();
+    CHECK(Manager().GetPending().size() == 1);
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "lw_reset"."schema_migrations")") == 1);
+
+    auto const result = Manager().HardReset();
+    REQUIRE(result.droppedTables.size() == 1);
+    CHECK(result.droppedTables.front().schema == "lw_reset");
+    CHECK(result.schemaMigrationsDropped);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "public"."shared_name")") == 0);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "public"."schema_migrations")") == 1);
+
+    Manager().CloseDataMapper();
+    Manager().SetDefaultSchema("lw_no_such_schema");
+    auto const quiet = ScopedSqlNullLogger {};
+    CHECK_THROWS(Manager().GetDataMapper());
+}
+
+// Finding 26 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "A hard reset lists the views and foreign keys that go with the tables",
+                 "[SqlMigration][HardReset][regression]")
+{
+    auto const migration = Migration<20260101000001>(
+        "create", [](SqlMigrationQueryBuilder& plan) { plan.CreateTable("owned").PrimaryKey("id", Integer {}); });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    Execute(R"(CREATE TABLE "mine" ("id" INTEGER PRIMARY KEY, "owned_id" INTEGER REFERENCES "owned" ("id")))");
+    Execute(R"(CREATE VIEW "owned_view" AS SELECT "id" FROM "owned")");
+
+    auto const planned = Manager().HardReset(ExecutionMode::DryRun);
+    auto const done = Manager().HardReset();
+    // Before the checks, or the next test meets a view without its table.
+    if (Server() != SqlServerType::POSTGRESQL)
+        Execute(R"(DROP VIEW "owned_view")");
+    Execute(R"(DROP TABLE "mine")");
+
+    for (auto const& result: { planned, done })
+    {
+        CHECK(result.droppedViews.size() == (Server() == SqlServerType::POSTGRESQL ? 1 : 0));
+        CHECK(result.droppedForeignKeys.size() == (Server() == SqlServerType::SQLITE ? 0 : 1));
+        if (!result.droppedForeignKeys.empty())
+            CHECK(result.droppedForeignKeys.front().foreignKey.table.table == "mine");
+    }
+}
+
+// Finding 27 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "SQLite: a column declared as wide text needs no Unicode upgrade",
+                 "[SqlMigration][UnicodeUpgrade][regression]")
+{
+    if (Server() != SqlServerType::SQLITE)
+        SKIP("The other databases report the type a column has");
+    auto const migration = Migration<20260101000001>("create", [](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("wide")
+            .PrimaryKey("code", NVarchar { .size = 20 })
+            .Column("note", NChar { 5 })
+            .ForeignKey("parent", NVarchar { .size = 20 }, { .tableName = "wide", .columnName = "code" });
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    CHECK(Manager().UnicodeUpgradeTables(ExecutionMode::DryRun).columns.empty());
+}
+
+// Finding 40, 44 of #741
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "Several conditions of a data step all hold, and NULL is a value to look for",
+                 "[SqlMigration][regression]")
+{
+    auto const migration = Migration<20260101000001>("data", [](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("Users")
+            .PrimaryKey("id", Integer {})
+            .Column("status", Varchar { .size = 10 })
+            .Column("n", Integer {});
+        plan.Insert("Users").Set("id", 1).Set("status", "deleted");
+        plan.Insert("Users").Set("id", 200).Set("status", "deleted");
+        plan.Insert("Users").Set("id", 300).Set("status", "active");
+        plan.Insert("Users").Set("id", 400);
+        plan.Delete("Users").Where("status", "=", "deleted").Where("id", ">", 100);
+        plan.Update("Users").Set("n", 5).Where("status", "=", SqlNullValue);
+        plan.Update("Users").Set("n", 6).Where("status", "<>", SqlNullValue).WhereExpression(R"("id" > 100)");
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "Users")") == 3);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "Users" WHERE "id" = 1 AND "n" IS NULL)") == 1);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "Users" WHERE "id" = 300 AND "n" = 6)") == 1);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "Users" WHERE "id" = 400 AND "n" = 5)") == 1);
 }

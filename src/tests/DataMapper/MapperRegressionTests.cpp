@@ -20,6 +20,8 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <vector>
 
 // NOLINTBEGIN(bugprone-unchecked-optional-access)
@@ -724,6 +726,103 @@ TEST_CASE_METHOD(SqlTestFixture, "A record reads and writes decimals of any prec
     // More digits than the type holds: refused, not rounded.
     (void) stmt.ExecuteDirect(R"(UPDATE "RegressionWideDecimal" SET "amount" = 1234567890123456789012345 WHERE "id" = 1)");
     CHECK_THROWS_AS(dm.QuerySingle<RegressionWideDecimal>(1), SqlException);
+}
+
+// ------------------------------------------------------------------------------------------------ issue #741
+
+struct RegressionCode
+{
+    static constexpr std::string_view TableName = "RegressionCode";
+
+    Field<std::string, PrimaryKey::Manual> code {};
+    Field<int> amount;
+};
+
+// Finding 1 of #741
+TEST_CASE_METHOD(SqlTestFixture, "A primary key can be assigned from its own value", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    SqlStatement { dm.Connection() }.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("RegressionCode")
+            .PrimaryKey("code", SqlColumnTypeDefinitions::Varchar { .size = 60 })
+            .RequiredColumn("amount", SqlColumnTypeDefinitions::Integer {});
+    });
+    auto record = RegressionCode { .code = "a code that is longer than a small string", .amount = 1 };
+    dm.CreateExplicit(record);
+
+    record.code = record.code.Value();
+    CHECK(record.code.Value() == "a code that is longer than a small string");
+    record.amount = 2;
+    dm.Update(record);
+    CHECK(dm.QuerySingle<RegressionCode>("a code that is longer than a small string").value().amount.Value() == 2);
+
+    record.code = std::string_view { record.code.Value() }.substr(0, 6);
+    CHECK(record.code.Value() == "a code");
+    dm.Update(record);
+    CHECK(dm.QuerySingle<RegressionCode>("a code").has_value());
+    CHECK(dm.Query<RegressionCode>().Count() == 1);
+}
+
+// Finding 3 of #741
+TEST_CASE_METHOD(SqlTestFixture, "A record inserted under another key stands for the new row", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<RegressionManual>();
+    auto const original = RegressionManual { .id = 10, .amount = 1 };
+    dm.CreateExplicit(original);
+
+    auto copy = dm.QuerySingle<RegressionManual>(10).value();
+    copy.id = 11;
+    dm.CreateExplicit(copy);
+    copy.amount = 5;
+    dm.Update(copy);
+    CHECK(dm.QuerySingle<RegressionManual>(10).value().amount.Value() == 1);
+    CHECK(dm.QuerySingle<RegressionManual>(11).value().amount.Value() == 5);
+    dm.Delete(copy);
+    CHECK(dm.QuerySingle<RegressionManual>(10).has_value());
+    CHECK_FALSE(dm.QuerySingle<RegressionManual>(11).has_value());
+}
+
+struct RegressionOwnTimestamps
+{
+    static constexpr std::string_view TableName = "RegressionOwnTimestamps";
+
+    Field<int, PrimaryKey::Manual> id {};
+    Field<SqlDateTime, FieldTimestamp::CreatedAt> created {};
+};
+
+// Finding 22 of #741
+TEST_CASE_METHOD(SqlTestFixture, "The timestamp clock of a borrower goes when the mapper is returned", "[Pool][regression]")
+{
+    auto pool = Pool<PoolConfig { .initialSize = 1, .maxSize = 1, .growthStrategy = GrowthStrategy::BoundedWait }> {};
+    auto const fixed =
+        SqlDateTime { std::chrono::year { 2001 }, std::chrono::month { 2 }, std::chrono::day { 3 }, 4h, 5min, 6s };
+    {
+        auto mapper = pool.Acquire();
+        mapper->CreateTable<RegressionOwnTimestamps>();
+        mapper->SetTimestampClock([fixed] { return fixed; });
+        auto record = RegressionOwnTimestamps {};
+        record.id = 1;
+        mapper->Create(record);
+        CHECK(record.created.Value() == fixed);
+    }
+    auto mapper = pool.Acquire();
+    auto record = RegressionOwnTimestamps {};
+    record.id = 2;
+    mapper->Create(record);
+    CHECK(record.created.Value() != fixed);
+}
+
+// Finding 34 of #741
+TEST_CASE_METHOD(SqlTestFixture, "Acquire() with the longest timeout waits", "[Pool][regression]")
+{
+    auto pool = Pool<PoolConfig { .initialSize = 1, .maxSize = 1, .growthStrategy = GrowthStrategy::BoundedWait }> {};
+    auto holder = std::optional { pool.Acquire() };
+    auto const returning = std::jthread { [&] {
+        std::this_thread::sleep_for(50ms);
+        holder.reset();
+    } };
+    CHECK(pool.Acquire((std::chrono::milliseconds::max) ()).has_value());
 }
 
 // NOLINTEND(bugprone-unchecked-optional-access)

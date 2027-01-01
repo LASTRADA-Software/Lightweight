@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Tests backing the code examples in docs/sql-to-lightweight.md, docs/data-binder.md, docs/usage.md, docs/drivers.md
-// and docs/logging.md.
+// Tests backing the code examples in docs/sql-to-lightweight.md, docs/data-binder.md, docs/usage.md, docs/drivers.md,
+// docs/logging.md, docs/async.md and docs/sql-migrations.md.
 //
 // Every fenced ```cpp block in that document is tagged with an
 // `<!-- snippet: <id> -->` marker and mirrored here by a matching
@@ -17,23 +17,32 @@
 
 #include "Utils.hpp"
 
+#include <Lightweight/Async/AsyncSqlTransaction.hpp>
+#include <Lightweight/Async/ManualExecutor.hpp>
+#include <Lightweight/Async/SyncWait.hpp>
+#include <Lightweight/Async/ThreadPoolExecutor.hpp>
 #include <Lightweight/DataMapper/QueryBuilders.hpp>
 #include <Lightweight/Lightweight.hpp>
+#include <Lightweight/SqlMigration.hpp>
 #include <Lightweight/SqlQuery/Core.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
 #include <chrono>
+#include <coroutine>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <optional>
 #include <print>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace Lightweight;
@@ -1294,6 +1303,97 @@ TEST_CASE_METHOD(SqlTestFixture, "Doc.Logger.HandBack", "[DocExample]")
 
     CHECK(status == EXIT_SUCCESS);
     CHECK(&SqlLogger::GetLogger() == &fixtureLogger);
+}
+
+// }}}
+
+// {{{ docs/async.md and docs/sql-migrations.md
+
+namespace docex
+{
+
+/// Stands for the event loop of an application.
+struct HostEventLoop
+{
+    std::vector<std::function<void()>> posted {};
+
+    void Post(std::function<void()> work)
+    {
+        posted.push_back(std::move(work));
+    }
+};
+
+//! [doc-async-host-loop]
+// Adapter: resume Lightweight coroutines on the host GUI/event loop.
+struct HostLoopScheduler final: Lightweight::Async::IResumeScheduler
+{
+    explicit HostLoopScheduler(HostEventLoop& loop):
+        loop { loop }
+    {
+    }
+
+    HostEventLoop& loop;
+    void Resume(std::coroutine_handle<> handle) override
+    {
+        loop.Post([handle] { handle.resume(); }); // hop onto the host loop's thread
+    }
+};
+//! [doc-async-host-loop]
+
+} // namespace docex
+
+TEST_CASE("Doc.Async.HostLoop", "[DocExample]")
+{
+    auto myLoop = docex::HostEventLoop {};
+    auto resumeOnHostLoop = docex::HostLoopScheduler { myLoop };
+    resumeOnHostLoop.Resume(std::noop_coroutine());
+    REQUIRE(myLoop.posted.size() == 1);
+    myLoop.posted.front()();
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "Doc.Async.Cancellation", "[DocExample]")
+{
+    auto dbWorkers = Async::ThreadPoolExecutor { 1 };
+    auto appLoop = Async::ManualExecutor {};
+    auto connection = SqlConnection {};
+    connection.EnableAsync(dbWorkers, appLoop);
+    auto const begin = [&]() -> Async::Task<void> {
+        //! [doc-async-cancellation]
+        std::stop_source source;
+        auto transaction = Async::AsyncSqlTransaction { connection };
+        co_await transaction.BeginAsync(SqlTransactionMode::ROLLBACK, SqlIsolationMode::DriverDefault, source.get_token());
+        // source.request_stop() cancels what has not started yet.
+        //! [doc-async-cancellation]
+        CHECK(connection.TransactionActive());
+        co_await transaction.RollbackAsync();
+    };
+    Async::SyncWaitPumping(begin(), appLoop);
+    CHECK_FALSE(connection.TransactionActive());
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "Doc.Migration.Class", "[DocExample]")
+{
+    using namespace SqlColumnTypeDefinitions;
+    auto& manager = SqlMigration::MigrationManager::GetInstance();
+    manager.RemoveAllMigrations();
+    auto const cleanup = Lightweight::detail::Finally([&] {
+        manager.RemoveAllMigrations();
+        manager.CloseDataMapper();
+    });
+
+    //! [doc-migration-class]
+    static Lightweight::SqlMigration::Migration<20260126120000> const createUsersTable(
+        "Create users table",
+        // Up migration
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.CreateTable("users").PrimaryKeyWithAutoIncrement("id").RequiredColumn("email", Varchar(255)).Timestamps();
+        },
+        // Down migration (optional)
+        [](SqlMigrationQueryBuilder& plan) { plan.DropTable("users"); });
+    //! [doc-migration-class]
+
+    CHECK(manager.ApplyPendingMigrations() == 1);
+    manager.RevertSingleMigration(createUsersTable);
 }
 
 // }}}

@@ -6,10 +6,13 @@
 #include "SqlConnection.hpp"
 #include "SqlError.hpp"
 
+#include <cstdint>
 #include <format>
+#include <memory>
 #include <optional>
 #include <source_location>
 #include <stdexcept>
+#include <string>
 
 namespace Lightweight
 {
@@ -45,6 +48,10 @@ class SqlTransactionException: public std::runtime_error
 /// This class is designed with RAII in mind, so that the transaction is automatically committed or rolled back
 /// when the object goes out of scope.
 ///
+/// A transaction started while another one is open on the same connection is a savepoint of it: its Commit() keeps its
+/// work for the outer transaction to store, and its Rollback() discards its own work only. It runs in the isolation mode
+/// of the outer one and has to end before it: once the outer one has ended, its Commit() fails.
+///
 /// @code
 ///
 /// void doSomeWork(SqlTransaction& transaction)
@@ -78,7 +85,7 @@ class SqlTransaction
     LIGHTWEIGHT_API SqlTransaction& operator=(SqlTransaction&& other) noexcept;
 
     /// Construct a new SqlTransaction object, and disable the auto-commit mode, so that the transaction can be
-    /// controlled manually.
+    /// controlled manually. Within another open transaction of the connection, sets a savepoint instead.
     LIGHTWEIGHT_API explicit SqlTransaction(SqlConnection& connection,
                                             SqlTransactionMode defaultMode = SqlTransactionMode::COMMIT,
                                             SqlIsolationMode isolationMode = SqlIsolationMode::DriverDefault,
@@ -125,7 +132,36 @@ class SqlTransaction
         return m_lastError;
     }
 
+    /// Whether this is a savepoint of another transaction, started while that one was open on the connection.
+    [[nodiscard]] bool IsNested() const noexcept
+    {
+        return !m_savepoint.empty();
+    }
+
   private:
+    /// Turns autocommit off and registers this as the outermost transaction of the connection.
+    /// @return The driver's result.
+    SqlResult Begin();
+
+    /// Registers this as the outermost transaction of the connection.
+    void RegisterAsOutermost();
+
+    /// Runs the statements for the savepoint of this nested transaction.
+    /// @param action What to do with it.
+    void RunSavepoint(SqlSavepointAction action);
+
+    /// Ends this nested transaction.
+    /// @param action Whether to release the savepoint or to roll back to it.
+    /// @return Whether that succeeded; LastError() tells why it did not.
+    bool EndNested(SqlSavepointAction action) noexcept;
+
+    /// Makes the destructor roll back after a commit that failed.
+    /// @return False.
+    LIGHTWEIGHT_API bool FailCommit() noexcept;
+
+    /// Starts the transaction this object took over anew, after the one it replaces, which it was started within, ended.
+    void Restart() noexcept;
+
     /// Ends the transaction as the default mode says: commits (rolling back if that fails), rolls back,
     /// or, in @c NONE mode, leaves it open.
     void End() noexcept;
@@ -155,6 +191,12 @@ class SqlTransaction
     std::source_location m_location {};
     /// The diagnostic of the last failed commit or rollback (see LastError()).
     std::optional<SqlErrorInfo> m_lastError {};
+    /// Lives as long as this is the open outermost transaction of the connection.
+    std::shared_ptr<void> m_openToken {};
+    /// The outermost transaction a nested one belongs to.
+    std::weak_ptr<void> m_outermost {};
+    /// The savepoint of a nested transaction; empty for an outermost one.
+    std::string m_savepoint {};
 };
 
 inline SqlConnection& SqlTransaction::Connection() noexcept

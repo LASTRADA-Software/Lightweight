@@ -17,11 +17,11 @@ struct Mediatype final
     Light::Field<int32_t, Light::PrimaryKey::AutoAssign, Light::SqlRealName { "MediaTypeId" }> MediaTypeId {};
     Light::Field<std::optional<Light::SqlDynamicUtf16String<120>>, Light::SqlRealName { "Name" }> Name {};
 
-    Light::HasMany<Track> Track_1 {};
+    Light::HasMany<struct Track> Track_1 {};
 };
 
 template <>
-struct Lightweight::Description<Mediatype>
+struct Lightweight::Description<struct Mediatype>
 {
     static constexpr std::size_t FieldCount = 3;
     using Members = Lightweight::RecordMemberList<&Mediatype::MediaTypeId, &Mediatype::Name, &Mediatype::Track_1>;

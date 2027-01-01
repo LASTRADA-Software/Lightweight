@@ -41,26 +41,16 @@ leaves no dangling pointer behind in the manager it registered with.
 
 For more control, including rollback support:
 
+<!-- snippet: doc-migration-class -->
 ```cpp
-#include <Lightweight/SqlMigration.hpp>
-
-using namespace Lightweight::SqlMigration;
-
-static Migration createUsersTable(
-    MigrationTimestamp { 20260126120000 },
+static Lightweight::SqlMigration::Migration<20260126120000> const createUsersTable(
     "Create users table",
     // Up migration
     [](SqlMigrationQueryBuilder& plan) {
-        plan.CreateTable("users")
-            .PrimaryKeyWithAutoIncrement("id")
-            .RequiredColumn("email", Varchar(255))
-            .Timestamps();
+        plan.CreateTable("users").PrimaryKeyWithAutoIncrement("id").RequiredColumn("email", Varchar(255)).Timestamps();
     },
     // Down migration (optional)
-    [](SqlMigrationQueryBuilder& plan) {
-        plan.DropTable("users");
-    }
-);
+    [](SqlMigrationQueryBuilder& plan) { plan.DropTable("users"); });
 ```
 
 ### Timestamp Format
@@ -194,8 +184,19 @@ collation. A primary key or a foreign key on the column still has to be dropped 
 plan.AlterTable("users")
     .AddColumnIfNotExists("phone", Varchar(20))
     .DropColumnIfExists("obsolete_field")
-    .DropIndexIfExists("old_index");
+    .DropIndexIfExists("email");
 ```
+
+`DropIndex` and `DropIndexIfExists` of `AlterTable` take the column of an index that a migration made for it. An
+index of any other name or over several columns is dropped by its name, through the plan:
+
+```cpp
+plan.DropIndex("orders_by_customer_and_date", "orders");
+plan.DropIndexIfExists("orders_by_date", "orders");
+```
+
+On PostgreSQL, dropping a column of a primary key drops the whole key, and so does the schema that is computed from
+the migrations. Add a new key if the table still needs one.
 
 ### DropTable
 

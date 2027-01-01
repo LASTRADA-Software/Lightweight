@@ -102,7 +102,7 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlAdvisoryLockHandler
     ///
     /// @param connection The SQL connection to acquire the lock on.
     /// @param lockName The name of the lock (advisory; backends hash or quote as needed).
-    /// @param timeout Maximum time to wait for lock acquisition.
+    /// @param timeout Maximum time to wait for lock acquisition, from 0 to 2^31 - 1 ms.
     /// @return Empty `expected` on success, populated `SqlLockError` on failure.
     [[nodiscard]] virtual std::expected<void, SqlLockError> TryAcquire(SqlConnection& connection,
                                                                        std::string_view lockName,

@@ -2,6 +2,8 @@
 
 #include "SqlResultModel.hpp"
 
+#include <algorithm>
+#include <string_view>
 #include <utility>
 
 #include <QtCore/QJsonDocument>
@@ -90,6 +92,27 @@ void SqlResultModel::clearRows()
     endResetModel();
 }
 
+namespace
+{
+    /// @param cells The cells of a row, or the headers.
+    /// @return The cells joined by tabs. One that holds a tab, a line break or a quote stands between quotes, as
+    ///         spreadsheets read it; NULL is an empty one.
+    QString AsTsv(QVariantList const& cells)
+    {
+        constexpr auto Special = std::string_view { "\t\r\n\"" };
+        auto parts = QStringList {};
+        parts.reserve(cells.size());
+        for (auto const& cell: cells)
+        {
+            auto text = cell.isNull() ? QString {} : cell.toString();
+            if (std::ranges::any_of(text, [&](QChar c) { return Special.contains(c.toLatin1()); }))
+                text = QLatin1Char('"') + text.replace(QLatin1Char('"'), QStringLiteral("\"\"")) + QLatin1Char('"');
+            parts << text;
+        }
+        return parts.join(QLatin1Char('\t'));
+    }
+} // namespace
+
 QString SqlResultModel::cellText(int row, int column) const
 {
     if (row < 0 || static_cast<size_t>(row) >= _rows.size())
@@ -107,12 +130,7 @@ QString SqlResultModel::rowAsTsv(int row) const
 {
     if (row < 0 || static_cast<size_t>(row) >= _rows.size())
         return {};
-    auto const& cells = _rows[static_cast<size_t>(row)];
-    QStringList parts;
-    parts.reserve(cells.size());
-    for (auto const& cell: cells)
-        parts << (cell.isNull() ? QString {} : cell.toString());
-    return parts.join(QLatin1Char('\t'));
+    return AsTsv(_rows[static_cast<size_t>(row)]);
 }
 
 QString SqlResultModel::rowAsJson(int row) const
@@ -124,11 +142,12 @@ QString SqlResultModel::rowAsJson(int row) const
     auto const cols = std::min<qsizetype>(cells.size(), _headers.size());
     for (qsizetype i = 0; i < cols; ++i)
     {
+        // A result may have several columns of the same name, an object may not.
+        auto name = _headers.at(i);
+        for (auto number = 2; obj.contains(name); ++number)
+            name = QStringLiteral("%1_%2").arg(_headers.at(i)).arg(number);
         auto const& cell = cells.at(i);
-        if (cell.isNull())
-            obj.insert(_headers.at(i), QJsonValue::Null);
-        else
-            obj.insert(_headers.at(i), cell.toString());
+        obj.insert(name, cell.isNull() ? QJsonValue { QJsonValue::Null } : QJsonValue { cell.toString() });
     }
     return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
 }
@@ -144,15 +163,9 @@ QString SqlResultModel::allAsTsv() const
 {
     QStringList lines;
     lines.reserve(static_cast<int>(_rows.size()) + 1);
-    lines << _headers.join(QLatin1Char('\t'));
+    lines << AsTsv(QVariantList(_headers.begin(), _headers.end()));
     for (auto const& cells: _rows)
-    {
-        QStringList parts;
-        parts.reserve(cells.size());
-        for (auto const& cell: cells)
-            parts << (cell.isNull() ? QString {} : cell.toString());
-        lines << parts.join(QLatin1Char('\t'));
-    }
+        lines << AsTsv(cells);
     return lines.join(QLatin1Char('\n'));
 }
 

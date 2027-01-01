@@ -463,6 +463,26 @@ SqlMigrationInsertBuilder& SqlMigrationInsertBuilder::IfNotExists(std::vector<st
     return *this;
 }
 
+SqlMigrationQueryBuilder& SqlMigrationQueryBuilder::DropIndex(std::string indexName, std::string tableName)
+{
+    _migrationPlan.steps.emplace_back(SqlAlterTablePlan {
+        .schemaName = _schemaName,
+        .tableName = std::move(tableName),
+        .commands = { SqlAlterTableCommands::DropIndex { .columnName = {}, .indexName = std::move(indexName) } },
+    });
+    return *this;
+}
+
+SqlMigrationQueryBuilder& SqlMigrationQueryBuilder::DropIndexIfExists(std::string indexName, std::string tableName)
+{
+    _migrationPlan.steps.emplace_back(SqlAlterTablePlan {
+        .schemaName = _schemaName,
+        .tableName = std::move(tableName),
+        .commands = { SqlAlterTableCommands::DropIndexIfExists { .columnName = {}, .indexName = std::move(indexName) } },
+    });
+    return *this;
+}
+
 SqlMigrationUpdateBuilder SqlMigrationQueryBuilder::Update(std::string_view tableName)
 {
     _migrationPlan.steps.emplace_back(SqlUpdateDataPlan {

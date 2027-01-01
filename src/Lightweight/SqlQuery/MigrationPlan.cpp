@@ -67,25 +67,31 @@ namespace
     }
 
     /// @brief Renders the trailing ` WHERE …` for an UPDATE/DELETE plan, or empty
-    /// when neither a raw expression nor a structured `(column, op, value)` triple
-    /// has been supplied.
-    ///
-    /// `whereExpression` (a pre-rendered clause body) takes precedence; the structured
-    /// form is the fallback for the simple `Where(col, op, value)` builder API.
-    std::string FormatWhereClause(SqlQueryFormatter const& formatter,
-                                  std::string_view whereExpression,
-                                  std::string_view whereColumn,
-                                  std::string_view whereOp,
-                                  SqlVariant const& whereValue)
+    /// when no condition has been supplied. A row must meet every condition.
+    template <typename Plan>
+    std::string FormatWhereClause(SqlQueryFormatter const& formatter, Plan const& step)
     {
-        if (!whereExpression.empty())
-            return std::format(" WHERE {}", whereExpression);
-        if (!whereColumn.empty())
-            return std::format(" WHERE {} {} {}",
-                               SqlQueryFormatter::QuoteIdentifier(whereColumn),
-                               whereOp,
-                               FormatSqlLiteral(formatter, whereValue));
-        return {};
+        auto conditions = std::vector<std::string> {};
+        auto const add = [&](std::string_view column, std::string_view op, SqlVariant const& value) {
+            // A comparison with NULL is never true.
+            auto const isEqual = op == "=";
+            auto const quoted = SqlQueryFormatter::QuoteIdentifier(column);
+            if (value.IsNull() && (isEqual || op == "<>" || op == "!="))
+                conditions.push_back(std::format("{} {}", quoted, isEqual ? "IS NULL" : "IS NOT NULL"));
+            else
+                conditions.push_back(std::format("{} {} {}", quoted, op, FormatSqlLiteral(formatter, value)));
+        };
+        if (!step.whereColumn.empty())
+            add(step.whereColumn, step.whereOp, step.whereValue);
+        for (auto const& [column, op, value]: step.furtherConditions)
+            add(column, op, value);
+        if (!step.whereExpression.empty())
+            conditions.push_back(conditions.empty() ? step.whereExpression : std::format("({})", step.whereExpression));
+
+        auto clause = std::string {};
+        for (auto const& condition: conditions)
+            clause += std::format("{}{}", clause.empty() ? " WHERE " : " AND ", condition);
+        return clause;
     }
 
     /// @brief Returns the value of each key column of an `IfNotExists` insert, in key order.
@@ -216,7 +222,7 @@ namespace
 
         auto tableName = FormatTableName(step.schemaName, step.tableName);
         std::string sql = std::format("UPDATE {} SET {}", tableName, setClause);
-        sql += FormatWhereClause(formatter, step.whereExpression, step.whereColumn, step.whereOp, step.whereValue);
+        sql += FormatWhereClause(formatter, step);
         return { std::move(sql) };
     }
 
@@ -224,7 +230,7 @@ namespace
     {
         auto tableName = FormatTableName(step.schemaName, step.tableName);
         std::string sql = std::format("DELETE FROM {}", tableName);
-        sql += FormatWhereClause(formatter, step.whereExpression, step.whereColumn, step.whereOp, step.whereValue);
+        sql += FormatWhereClause(formatter, step);
         return { std::move(sql) };
     }
 

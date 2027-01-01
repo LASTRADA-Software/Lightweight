@@ -27,11 +27,11 @@ struct Invoice final
         BillingPostalCode {};
     Light::Field<Light::SqlNumeric<10, 2>, Light::SqlRealName { "Total" }> Total;
 
-    Light::HasMany<Invoiceline> InvoiceLine {};
+    Light::HasMany<struct Invoiceline> InvoiceLine {};
 };
 
 template <>
-struct Lightweight::Description<Invoice>
+struct Lightweight::Description<struct Invoice>
 {
     static constexpr std::size_t FieldCount = 10;
     using Members = Lightweight::RecordMemberList<&Invoice::InvoiceId,

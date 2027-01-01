@@ -113,6 +113,15 @@ struct SqlConnection::Data
     bool transactionHasWork = false;
     // The error with which the server ended the current SqlTransaction by itself; none while it exists.
     std::optional<SqlErrorInfo> transactionLostBy;
+    // The outermost SqlTransaction that is open, which keeps the other end alive, and the session it was started in:
+    // one started within it is a savepoint of it.
+    std::weak_ptr<void> openTransaction;
+    uint64_t openTransactionSession = 0;
+    // What a failed statement does to the transaction around it, which an option of the driver can decide.
+    Driver::StatementErrorEffect statementErrorEffect = Driver::StatementErrorEffect::AskServer;
+    // The first statement that failed in the current SqlTransaction, where the server has to be asked at the commit
+    // whether the transaction survived it.
+    std::optional<SqlErrorInfo> failedInTransaction;
     SqliteConnectionSettings sqliteSettings; // Applied on every Connect() to a SQLite database.
 #if defined(LIGHTWEIGHT_DRIVER_ODBC)
     // The dialect that chose the driver attributes of the last connect by connection string, and the attributes it

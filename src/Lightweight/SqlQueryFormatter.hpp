@@ -7,6 +7,7 @@
 #include "SqlConnection.hpp"
 #include "SqlQuery/MigrationPlan.hpp"
 #include "SqlServerType.hpp"
+#include "Utils.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -110,6 +111,8 @@ enum class CommonDefault : std::uint8_t
 {
     /// The date and time of the session.
     CurrentTimestamp,
+    /// The moment, for a column with a time zone.
+    CurrentZonedTimestamp,
     /// The date and time in UTC.
     CurrentUtcTimestamp,
     /// The date of the session.
@@ -246,6 +249,32 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     [[nodiscard]] std::string QuoteTableReference(std::string_view table) const
     {
         return FormatTableReference(table, BracketIdentifierQuoting());
+    }
+
+    /// Like QuoteTableReference(), for where the dialect is not known: a name quoted for any of them is used as it is.
+    /// @param table The table name, plain or already quoted, or an alias.
+    /// @return The name as it goes in front of a column.
+    [[nodiscard]] static std::string QuoteTableOfColumn(std::string_view table)
+    {
+        return detail::IsQuotedIdentifierChain(table) ? std::string { table } : QuoteIdentifier(table);
+    }
+
+    /// Quotes a column together with its table.
+    /// @param table The table name, plain or already quoted, or an alias.
+    /// @param column The name of the column.
+    /// @return The column as it goes into a statement.
+    [[nodiscard]] std::string QuoteColumnReference(std::string_view table, std::string_view column) const
+    {
+        return WithColumn(QuoteTableReference(table), column);
+    }
+
+    /// Like QuoteColumnReference(), for where the dialect is not known (see QuoteTableOfColumn()).
+    /// @param table The table name, plain or already quoted, or an alias.
+    /// @param column The name of the column.
+    /// @return The column as it goes into a statement.
+    [[nodiscard]] static std::string QuoteColumnOfTable(std::string_view table, std::string_view column)
+    {
+        return WithColumn(QuoteTableOfColumn(table), column);
     }
 
     /// Constructs an SQL INSERT query.
@@ -606,7 +635,8 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     ///
     /// One row per key column, ordered by index name and position: 1 the index name, 2 whether it is unique (0/1),
     /// 3 the column (NULL for an expression), 4 whether the column is in descending order (0/1), 5 whether the index has
-    /// a filter (0/1). The index of the primary key and those of unique constraints are listed too.
+    /// a filter (0/1), and 6 what else sets the index apart (see SqlSchema::IndexDefinition::peculiarity), or NULL.
+    /// The index of the primary key and those of unique constraints are listed too.
     /// @param schema The schema of the table; empty for the default one.
     /// @param table The table.
     /// @return The query; empty when SqlSchema reads the indexes of this dialect otherwise.
@@ -617,6 +647,8 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
     }
 
     /// @brief Builds a query for what the driver's catalog does not tell about the columns of a table, for SqlSchema.
+    ///
+    /// A 10th column, if any, is the text of CREATE TABLE where that may declare the column as AUTOINCREMENT.
     ///
     /// One row per column: 1 the name, 2 whether the column is computed from others (0/1), 3 how it counts itself up
     /// (0 not, 1 unless the insert gives a value, 2 always), 4 the first value and 5 the step of that (NULL for none),
@@ -1201,7 +1233,139 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
                || std::holds_alternative<Text>(type);
     }
 
+    /// @brief Whether @p type is one for numbers.
+    /// @param type The column type.
+    /// @return True for the integers, DECIMAL and REAL, but not for BOOL.
+    [[nodiscard]] static constexpr bool IsNumericType(SqlColumnTypeDefinition const& type) noexcept
+    {
+        using namespace SqlColumnTypeDefinitions;
+        return std::visit(
+            []<typename T>(T const&) { return detail::OneOf<T, Bigint, Decimal, Integer, Real, Smallint, Tinyint>; }, type);
+    }
+
+    /// @brief Returns a query that fails in a transaction which the server will not commit any more.
+    ///
+    /// PostgreSQL refuses every statement after one that failed, and answers a commit by rolling back. Its driver hides
+    /// that behind a savepoint for each statement, unless its @c Protocol option says otherwise.
+    /// @return A query for one integer; empty where a failed statement leaves the transaction as it is.
+    [[nodiscard]] virtual std::string_view AbortedTransactionProbe() const noexcept
+    {
+        return {};
+    }
+
+    /// @brief Tells whether an error says that the transaction can only be rolled back (see AbortedTransactionProbe()).
+    /// @param error The error of the probe.
+    /// @return True for that error.
+    [[nodiscard]] virtual bool IsAbortedTransactionError([[maybe_unused]] SqlErrorInfo const& error) const noexcept
+    {
+        return false;
+    }
+
+    /// @brief Returns the statements for a savepoint, which an SqlTransaction within another one is made of.
+    /// @param action What to do.
+    /// @param name The name of the savepoint: letters, digits and underscores.
+    /// @return The statements, in order; the default implementation writes those of standard SQL.
+    [[nodiscard]] virtual StringList SavepointStatements(SqlSavepointAction action, std::string_view name) const
+    {
+        return StandardSavepointStatements(action, name);
+    }
+
+    /// @brief The statements of standard SQL for a savepoint, also for a server without a formatter.
+    /// @param action What to do.
+    /// @param name The name of the savepoint: letters, digits and underscores.
+    /// @return The statements, in order.
+    [[nodiscard]] static StringList StandardSavepointStatements(SqlSavepointAction action, std::string_view name)
+    {
+        switch (action)
+        {
+            case SqlSavepointAction::Set:
+                return { std::format("SAVEPOINT {}", name) };
+            case SqlSavepointAction::Release:
+                return { std::format("RELEASE SAVEPOINT {}", name) };
+            case SqlSavepointAction::Rollback:
+                return { std::format("ROLLBACK TO SAVEPOINT {}", name), std::format("RELEASE SAVEPOINT {}", name) };
+        }
+        return {};
+    }
+
+    /// @brief The schema that unqualified names usually lead to.
+    /// @return The name; empty when the dialect has no schemas.
+    [[nodiscard]] virtual std::string_view DefaultSchemaName() const noexcept
+    {
+        return {};
+    }
+
+    /// @brief Returns a query that counts the schemas of a name.
+    /// @param schema The name.
+    /// @return The query; empty when the dialect has no schemas that a connection can choose
+    /// (see SetDefaultSchemaStatement()).
+    [[nodiscard]] virtual std::string SchemaExistsQuery([[maybe_unused]] std::string_view schema) const
+    {
+        return {};
+    }
+
+    /// @brief Returns a query for the virtual tables of a database and the tables these keep their data in.
+    /// @param schema The schema; empty for the default one.
+    /// @return A query for the name of each, and 1 for a virtual table or 0 for a table behind one; empty when the
+    /// dialect has none.
+    [[nodiscard]] virtual std::string VirtualTablesQuery([[maybe_unused]] std::string_view schema) const
+    {
+        return {};
+    }
+
+    /// @brief Whether a floating-point column holds NaN. SQLite stores it as NULL.
+    /// @return Whether it does, or refuses one.
+    [[nodiscard]] virtual bool KeepsNotANumber() const noexcept
+    {
+        return true;
+    }
+
+    /// @brief Whether an existing column has the type that CREATE TABLE gives a declared one.
+    /// @param created The type of the declared column (see CreatedColumnType()).
+    /// @param existing The type of the existing column.
+    /// @param dialectTypeName Its type as the catalog spells it.
+    /// @return Whether both are the same type.
+    [[nodiscard]] virtual bool IsSameColumnType(std::string_view created,
+                                                SqlColumnTypeDefinition const& existing,
+                                                std::string_view dialectTypeName) const
+    {
+        return IsSpelledLike(created, existing, dialectTypeName);
+    }
+
+    /// @brief Whether a column of a primary key can be dropped, which then drops the whole key.
+    /// @return False where such a column cannot be dropped.
+    [[nodiscard]] virtual bool DropColumnDropsPrimaryKey() const noexcept
+    {
+        return false;
+    }
+
+    /// @brief Whether the foreign keys that refer to a table stay when it is dropped.
+    /// @return False where the table cannot be dropped before them, or they go with it.
+    [[nodiscard]] virtual bool DropTableKeepsReferences() const noexcept
+    {
+        return false;
+    }
+
   protected:
+    /// @param quotedTable The quoted table.
+    /// @param column The name of the column.
+    /// @return Both, with a dot in between.
+    [[nodiscard]] static std::string WithColumn(std::string quotedTable, std::string_view column)
+    {
+        quotedTable += '.';
+        AppendQuotedIdentifier(quotedTable, column);
+        return quotedTable;
+    }
+
+    /// Whether the text of a type is that of an existing column, except for spaces. See IsSameColumnType().
+    /// @param created The text.
+    /// @param existing The type of the existing column.
+    /// @param dialectTypeName Its type as the catalog spells it.
+    /// @return Whether it is.
+    [[nodiscard]] bool IsSpelledLike(std::string_view created,
+                                     SqlColumnTypeDefinition const& existing,
+                                     std::string_view dialectTypeName) const;
+
     /// Formats a table name for a FROM, INSERT, UPDATE or DELETE clause.
     ///
     /// A name that is already a complete quoted identifier, or a dot-separated chain of them (what

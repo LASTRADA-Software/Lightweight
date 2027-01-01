@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -430,15 +431,54 @@ namespace
                 std::ranges::find_if_not(*texts, [](std::string const& text) { return SurvivesAsDouble(text); });
             if (rounded == texts->end() || !ctx.roundedColumns.Add(std::format("{}.{}", tableName, columns[index].name)))
                 continue;
-            ctx.progress.Update({ .state = Progress::State::Warning,
-                                  .tableName = tableName,
-                                  .currentRows = 0,
-                                  .totalRows = std::nullopt,
-                                  .message = std::format("Values of the column {} lose digits, as the database stores a "
-                                                         "decimal as a floating-point number: the first is {}",
-                                                         QuotedName(columns[index].name),
-                                                         EscapedName(*rounded)) });
+            detail::Warn(ctx.progress,
+                         tableName,
+                         std::format("Values of the column {} lose digits, as the database stores a "
+                                     "decimal as a floating-point number: the first is {}",
+                                     QuotedName(columns[index].name),
+                                     EscapedName(*rounded)));
         }
+    }
+
+    /// Warns, once per column, about values that the database stores as NULL because it has no NaN.
+    /// @param ctx The restore context.
+    /// @param tableName The table.
+    /// @param columns The columns of @p batch.
+    /// @param batch The values.
+    void WarnAboutNotANumber(RestoreContext& ctx,
+                             std::string const& tableName,
+                             std::vector<SqlColumnDeclaration> const& columns,
+                             ColumnBatch const& batch)
+    {
+        for (auto const index: std::views::iota(std::size_t { 0 }, columns.size()))
+        {
+            auto const* const numbers = std::get_if<std::vector<double>>(&batch.columns[index]);
+            if (numbers == nullptr || std::ranges::none_of(*numbers, [](double number) { return std::isnan(number); })
+                || !ctx.notANumberColumns.Add(std::format("{}.{}", tableName, columns[index].name)))
+                continue;
+            detail::Warn(ctx.progress,
+                         tableName,
+                         std::format("Values of the column {} are NaN, which the database stores as NULL",
+                                     QuotedName(columns[index].name)));
+        }
+    }
+
+    /// Warns, once per column, about numbers that the database cannot store as they are.
+    /// @param ctx The restore context.
+    /// @param formatter The formatter of the database.
+    /// @param tableName The table.
+    /// @param columns The columns of @p batch.
+    /// @param batch The values.
+    void WarnAboutLostNumbers(RestoreContext& ctx,
+                              SqlQueryFormatter const& formatter,
+                              std::string const& tableName,
+                              std::vector<SqlColumnDeclaration> const& columns,
+                              ColumnBatch const& batch)
+    {
+        if (!formatter.StoresExactDecimals())
+            WarnAboutRoundedDecimals(ctx, tableName, columns, batch);
+        if (!formatter.KeepsNotANumber())
+            WarnAboutNotANumber(ctx, tableName, columns, batch);
     }
 
     /// Inserts the rows of @p chunk that @p state does not mark settled, as `state.mode` says: in one
@@ -552,8 +592,7 @@ namespace
             if (batch.rowCount == 0)
                 continue;
             loaded.EraseOthersFrom(batch);
-            if (!workerConn.QueryFormatter().StoresExactDecimals())
-                WarnAboutRoundedDecimals(ctx, tableName, loaded.columns, batch);
+            WarnAboutLostNumbers(ctx, workerConn.QueryFormatter(), tableName, loaded.columns, batch);
 
             // Rows an earlier attempt settled are not inserted again.
             auto const skipRows =
@@ -1103,12 +1142,8 @@ void RestoreIndexes(SqlConnectionString const& connectionString,
             {
                 // Index may already exist or there might be other issues
                 // Log as warning but continue with other indexes
-                progress.Update(
-                    { .state = Progress::State::Warning,
-                      .tableName = tableName,
-                      .currentRows = 0,
-                      .totalRows = std::nullopt,
-                      .message = std::format("Failed to create index {}: {}", idx.name, EscapedName(e.what())) });
+                detail::Warn(
+                    progress, tableName, std::format("Failed to create index {}: {}", idx.name, EscapedName(e.what())));
             }
         }
     }
@@ -1440,13 +1475,10 @@ static void WarnAboutDependentViews(SqlConnection& conn,
     auto stmt = SqlStatement { conn };
     auto cursor = stmt.ExecuteDirect(query);
     while (cursor.FetchRow())
-        progress.Update(
-            { .state = Progress::State::Warning,
-              .tableName = tableName,
-              .currentRows = 0,
-              .totalRows = std::nullopt,
-              .message = std::format("The view {} reads this table and is dropped with it; it must be created again",
-                                     QuotedName(Lightweight::detail::GetTextColumn(cursor, 1))) });
+        detail::Warn(progress,
+                     tableName,
+                     std::format("The view {} reads this table and is dropped with it; it must be created again",
+                                 QuotedName(Lightweight::detail::GetTextColumn(cursor, 1))));
 }
 
 /// Reads the foreign keys that tables outside a restore have on the tables of it.
@@ -1513,13 +1545,11 @@ std::set<std::string> CreateTablesInOrder(SqlConnection& conn,
                 // Until the rows are loaded with the values they have (FinishLoadingIdentityColumns()).
                 column.identity->generatedAlways = false;
                 if (!formatter.SupportsIdentityColumns() && column.primaryKey != SqlPrimaryKeyType::AUTO_INCREMENT)
-                    progress.Update({ .state = Progress::State::Warning,
-                                      .tableName = tableName,
-                                      .currentRows = 0,
-                                      .totalRows = std::nullopt,
-                                      .message = std::format("The column {} does not count itself up here, as the database "
-                                                             "does so for an integer primary key only",
-                                                             QuotedName(column.name)) });
+                    detail::Warn(progress,
+                                 tableName,
+                                 std::format("The column {} does not count itself up here, as the database "
+                                             "does so for an integer primary key only",
+                                             QuotedName(column.name)));
             }
             acceptedColumns.emplace(tableName, std::move(*columns));
         }

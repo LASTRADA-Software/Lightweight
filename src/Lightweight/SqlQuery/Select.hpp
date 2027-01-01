@@ -36,9 +36,9 @@ namespace Aggregate
             throw std::invalid_argument {
                 "The rows of one table cannot be counted by its wildcard; count its primary key."
             };
-        return SqlFieldExpression { .expression = std::format("COUNT({}.{})",
-                                                              SqlQueryFormatter::QuoteIdentifier(field.tableName),
-                                                              SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
+        return SqlFieldExpression {
+            .expression = std::format("COUNT({})", SqlQueryFormatter::QuoteColumnOfTable(field.tableName, field.columnName))
+        };
     }
 
     inline SqlFieldExpression Sum(std::string_view field) noexcept
@@ -48,9 +48,9 @@ namespace Aggregate
 
     inline SqlFieldExpression Sum(SqlQualifiedTableColumnName const& field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format("SUM({}.{})",
-                                                              SqlQueryFormatter::QuoteIdentifier(field.tableName),
-                                                              SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
+        return SqlFieldExpression {
+            .expression = std::format("SUM({})", SqlQueryFormatter::QuoteColumnOfTable(field.tableName, field.columnName))
+        };
     }
 
     inline SqlFieldExpression Avg(std::string_view field) noexcept
@@ -60,9 +60,9 @@ namespace Aggregate
 
     inline SqlFieldExpression Avg(SqlQualifiedTableColumnName const& field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format("AVG({}.{})",
-                                                              SqlQueryFormatter::QuoteIdentifier(field.tableName),
-                                                              SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
+        return SqlFieldExpression {
+            .expression = std::format("AVG({})", SqlQueryFormatter::QuoteColumnOfTable(field.tableName, field.columnName))
+        };
     }
 
     inline SqlFieldExpression Min(std::string_view field) noexcept
@@ -72,9 +72,9 @@ namespace Aggregate
 
     inline SqlFieldExpression Min(SqlQualifiedTableColumnName const& field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format("MIN({}.{})",
-                                                              SqlQueryFormatter::QuoteIdentifier(field.tableName),
-                                                              SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
+        return SqlFieldExpression {
+            .expression = std::format("MIN({})", SqlQueryFormatter::QuoteColumnOfTable(field.tableName, field.columnName))
+        };
     }
 
     inline SqlFieldExpression Max(std::string_view field) noexcept
@@ -84,9 +84,9 @@ namespace Aggregate
 
     inline SqlFieldExpression Max(SqlQualifiedTableColumnName const& field) noexcept
     {
-        return SqlFieldExpression { .expression = std::format("MAX({}.{})",
-                                                              SqlQueryFormatter::QuoteIdentifier(field.tableName),
-                                                              SqlQueryFormatter::QuoteIdentifier(field.columnName)) };
+        return SqlFieldExpression {
+            .expression = std::format("MAX({})", SqlQueryFormatter::QuoteColumnOfTable(field.tableName, field.columnName))
+        };
     }
 
 } // namespace Aggregate

@@ -240,12 +240,11 @@ struct SqlDataBinder<SqlDynamicBinary<N>>
     {
         value._indicator = static_cast<SQLLEN>(value.size());
 
-        auto const sqlType = static_cast<SQLSMALLINT>(value.size() > 8000 ? SQL_LONGVARBINARY : SQL_VARBINARY);
-        auto const bufferSize = detail::NonZeroColumnSize(value.size());
+        auto const columnSize = detail::VarBinaryColumnSize(value.size());
         auto* const ptr = (SQLPOINTER) value.data();
 
         return Driver::Odbc::ToResult(SQLBindParameter(
-            stmt.handle, column, SQL_PARAM_INPUT, SQL_C_BINARY, sqlType, bufferSize, 0, ptr, 0, &value._indicator));
+            stmt.handle, column, SQL_PARAM_INPUT, SQL_C_BINARY, SQL_VARBINARY, columnSize, 0, ptr, 0, &value._indicator));
     }
 
     static LIGHTWEIGHT_FORCE_INLINE SqlResult OutputColumn(Driver::Odbc::Statement& stmt,

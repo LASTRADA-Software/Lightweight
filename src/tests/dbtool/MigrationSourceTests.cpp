@@ -32,6 +32,7 @@ using DatabaseChanges = SqlMigration::MigrationManager::DatabaseChanges;
     plan.AlterTable("users").DropForeignKey("old_group");                                                                \
     plan.AlterTable("users").DropIndex("email");                                                                         \
     plan.DropTable("gone");                                                                                              \
+    plan.DropIndex("by_name_and_note", "users");                                                                         \
     plan.AlterTable("users").DropColumn("nick");                                                                         \
     plan.CreateTable("orders")                                                                                           \
         .PrimaryKeyWithAutoIncrement("id", Bigint {})                                                                    \
