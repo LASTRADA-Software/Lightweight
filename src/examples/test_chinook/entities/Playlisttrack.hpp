@@ -19,7 +19,7 @@ struct Playlisttrack final
 };
 
 template <>
-struct Lightweight::Description<Playlisttrack>
+struct Lightweight::Description<struct Playlisttrack>
 {
     static constexpr std::size_t FieldCount = 2;
     using Members = Lightweight::RecordMemberList<&Playlisttrack::PlaylistId, &Playlisttrack::TrackId>;

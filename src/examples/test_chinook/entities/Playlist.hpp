@@ -17,7 +17,7 @@ struct Playlist final
 };
 
 template <>
-struct Lightweight::Description<Playlist>
+struct Lightweight::Description<struct Playlist>
 {
     static constexpr std::size_t FieldCount = 2;
     using Members = Lightweight::RecordMemberList<&Playlist::PlaylistId, &Playlist::Name>;

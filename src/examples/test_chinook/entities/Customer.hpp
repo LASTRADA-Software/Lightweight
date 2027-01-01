@@ -30,11 +30,11 @@ struct Customer final
     Light::Field<Light::SqlDynamicUtf16String<60>, Light::SqlRealName { "Email" }> Email;
     Light::BelongsTo<&Employee::EmployeeId, Light::SqlRealName { "SupportRepId" }, Light::SqlNullable::Null> SupportRepId {};
 
-    Light::HasMany<Invoice> Invoice_1 {};
+    Light::HasMany<struct Invoice> Invoice_1 {};
 };
 
 template <>
-struct Lightweight::Description<Customer>
+struct Lightweight::Description<struct Customer>
 {
     static constexpr std::size_t FieldCount = 14;
     using Members = Lightweight::RecordMemberList<&Customer::CustomerId,

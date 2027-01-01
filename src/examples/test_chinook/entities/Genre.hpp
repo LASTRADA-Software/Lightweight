@@ -17,11 +17,11 @@ struct Genre final
     Light::Field<int32_t, Light::PrimaryKey::AutoAssign, Light::SqlRealName { "GenreId" }> GenreId {};
     Light::Field<std::optional<Light::SqlDynamicUtf16String<120>>, Light::SqlRealName { "Name" }> Name {};
 
-    Light::HasMany<Track> Track_1 {};
+    Light::HasMany<struct Track> Track_1 {};
 };
 
 template <>
-struct Lightweight::Description<Genre>
+struct Lightweight::Description<struct Genre>
 {
     static constexpr std::size_t FieldCount = 3;
     using Members = Lightweight::RecordMemberList<&Genre::GenreId, &Genre::Name, &Genre::Track_1>;

@@ -14,10 +14,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -26,7 +28,10 @@
 using namespace Lightweight;
 using namespace std::string_literals;
 using SqlBackup::Tests::BackupRegressionFixture;
+using SqlBackup::Tests::ChunkNames;
+using SqlBackup::Tests::MakeChunk;
 using SqlBackup::Tests::RecordingProgressManager;
+using SqlBackup::Tests::RewriteChunks;
 using SqlBackup::Tests::ScopedFileRemoved;
 
 // ------------------------------------------------------------------------------------------------ SQLite
@@ -440,19 +445,39 @@ TEST_CASE_METHOD(BackupRegressionFixture, "A backup warns about what a restore w
 }
 
 // Finding 46 of #741
-TEST_CASE_METHOD(BackupRegressionFixture, "A restore warns about NaN that SQLite stores as NULL", "[SqlBackup][regression]")
+TEST_CASE_METHOD(BackupRegressionFixture, "PostgreSQL keeps NaN without a warning", "[SqlBackup][regression]")
 {
-    REQUIRES_ODBC_DRIVER();
     ONLY_ON(SqlServerType::POSTGRESQL);
     Execute({ R"(CREATE TABLE "n" ("id" INTEGER PRIMARY KEY, "x" DOUBLE PRECISION))",
               R"(INSERT INTO "n" VALUES (1, 'NaN'), (2, 1.5))" });
     CHECK(BackupWarnings().empty());
-    // PostgreSQL keeps it.
     CHECK_FALSE(RestoreWarnings().contains("NaN"));
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "n" WHERE "x" = 'NaN')") == 1);
+}
 
-    auto const file = ScopedDatabaseFile { UniqueTempPath("nan", ".db") };
+// Finding 46 of #741
+TEST_CASE_METHOD(BackupRegressionFixture, "A restore warns about NaN that SQLite stores as NULL", "[SqlBackup][regression]")
+{
+    REQUIRES_ODBC_DRIVER();
+    ONLY_ON(SqlServerType::SQLITE);
+    Execute({ R"(CREATE TABLE "n" ("id" INTEGER PRIMARY KEY, "x" DOUBLE PRECISION))",
+              R"(INSERT INTO "n" VALUES (1, 0.5), (2, 1.5))" });
+    CHECK(BackupWarnings().empty());
+
+    // The archive as a database that has NaN writes it.
+    auto const chunks = ChunkNames(Archive(), "n");
+    REQUIRE(chunks.size() == 1);
+    auto const withNaN = ScopedFileRemoved { UniqueTempPath("nan", ".zip") };
+    RewriteChunks(
+        Archive(),
+        withNaN.path,
+        { { chunks.front(),
+            MakeChunk({ { int64_t { 1 }, std::numeric_limits<double>::quiet_NaN() }, { int64_t { 2 }, 1.5 } }) } });
+
     auto progress = RecordingProgressManager {};
-    (void) SqlBackup::Restore(
-        Archive(), SqlConnectionString { std::format("DRIVER=SQLite3;Database={}", Utf8Path(file.Path())) }, 1, progress);
-    CHECK(std::ranges::any_of(progress.messages, [](auto const& message) { return message.contains("are NaN"); }));
+    (void) SqlBackup::Restore(withNaN.path, SqlConnection::DefaultConnectionString(), 1, progress);
+    CAPTURE(progress.messages);
+    CHECK(std::ranges::count_if(progress.messages, [](auto const& message) { return message.contains("are NaN"); }) == 1);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "n" WHERE "x" IS NULL)") == 1);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "n" WHERE "x" = 1.5)") == 1);
 }
