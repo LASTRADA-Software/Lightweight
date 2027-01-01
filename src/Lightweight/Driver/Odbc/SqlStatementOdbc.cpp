@@ -257,7 +257,11 @@ SqlVariant SqlStatement::MakePrefetchVariantCell(RowArrayCursor const& cursor, s
             if (serverType == SqlServerType::SQLITE)
                 if (auto const maybeGuid = SqlGuid::TryParse(text); maybeGuid)
                     return SqlVariant { SqlVariant::InnerType { *maybeGuid } };
-            return SqlVariant { SqlVariant::InnerType { std::move(text) } };
+            auto cell = SqlVariant { SqlVariant::InnerType { std::move(text) } };
+            // The cursor reads a Unicode column as UTF-16 and returns it as UTF-8.
+            auto const type = cursor.ColumnResultType(column);
+            cell.isUtf8Text = type == SqlResultColumnType::WChar || type == SqlResultColumnType::WVarChar;
+            return cell;
         }
         case SqlResultColumnType::Date:
             return SqlVariant { SqlVariant::InnerType { cursor.GetDate(row, column).value_or(SqlDate {}) } };
