@@ -125,7 +125,7 @@ Public Attributes</h2></td></tr>
 <div class="textblock"><p>Verdict of a non-throwing checked driver call, carrying the diagnostic that justifies a failure verdict whenever that failure was injected rather than real. </p>
 <p>A bare <code>bool</code> is not enough here. When an installed fault source overrides a real success into a failure, the underlying driver call genuinely succeeded, so the handle holds no diagnostic records at all: a caller that recovers by <em>inspecting</em> the error (rather than merely branching on it) would read an empty or stale diagnostic off the handle and take the wrong recovery arm. Carrying the injected error alongside the verdict is what makes such an arm reachable from a test, which is the whole point of the seam. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00075">75</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00084">84</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="a217c382b0510b7f504f4081b0a6b2128" name="a217c382b0510b7f504f4081b0a6b2128"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a217c382b0510b7f504f4081b0a6b2128">&#9670;&#160;</a></span>operator bool()</h2>
@@ -151,9 +151,9 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 <dl class="section return"><dt>Returns</dt><dd><a class="el" href="../../dd/d7d/structLightweight_1_1Driver_1_1CallOutcome.html#aff5a8d473ce0f4667bb2975f98450903">succeeded</a>, so an outcome can be tested directly in an <code>if</code>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00086">86</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00095">95</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00078">succeeded</a>.</p>
+<p class="reference">References <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00087">succeeded</a>.</p>
 
 </div>
 </div>
@@ -193,9 +193,9 @@ requires std::is_invocable_r_v&lt;<a class="el" href="../../d8/d5b/structLightwe
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The injected diagnostic when there is one, otherwise <code>readFromHandle's</code> result. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00101">101</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00110">110</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00083">injectedError</a>.</p>
+<p class="reference">References <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00092">injectedError</a>.</p>
 
 </div>
 </div>
@@ -214,9 +214,9 @@ requires std::is_invocable_r_v&lt;<a class="el" href="../../d8/d5b/structLightwe
 
 <p>Whether the checked call should be treated as having succeeded. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00078">78</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00087">87</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../de/dc0/Sqlite3_2Connection_8hpp_source.html#l00170">Lightweight::Driver::Sqlite3::CheckResult()</a>, <a class="el" href="../../d9/d91/Sqlite3_2Statement_8hpp_source.html#l00259">Lightweight::Driver::Sqlite3::CheckResult()</a>, and <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00086">operator bool()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../de/dc0/Sqlite3_2Connection_8hpp_source.html#l00170">Lightweight::Driver::Sqlite3::CheckResult()</a>, <a class="el" href="../../d9/d91/Sqlite3_2Statement_8hpp_source.html#l00259">Lightweight::Driver::Sqlite3::CheckResult()</a>, and <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00095">operator bool()</a>.</p>
 
 </div>
 </div>
@@ -233,9 +233,9 @@ requires std::is_invocable_r_v&lt;<a class="el" href="../../d8/d5b/structLightwe
 </div><div class="memdoc">
 <p>The injected diagnostic, engaged only when a fault source turned a real success into a failure. Never engaged for a genuine failure — that one's diagnostic is on the handle, where the caller can read it. Prefer <a class="el" href="../../dd/d7d/structLightweight_1_1Driver_1_1CallOutcome.html#a0c7f6cda2b17192a60b6bde156c813d9">EffectiveError</a> over branching on this directly. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00083">83</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00092">92</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00101">EffectiveError()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00110">EffectiveError()</a>.</p>
 
 </div>
 </div>

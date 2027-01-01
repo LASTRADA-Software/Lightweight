@@ -119,36 +119,23 @@ Using the LIGHTWEIGHT_SQL_MIGRATION Macro</h2>
 <div class="line">        .Column(<span class="stringliteral">&quot;phone&quot;</span>, Varchar(20))</div>
 <div class="line">        .Timestamps();</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_ga41dacd6fabd65f95ca0dfb209e7d187e"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga41dacd6fabd65f95ca0dfb209e7d187e">LIGHTWEIGHT_SQL_MIGRATION</a></div><div class="ttdeci">#define LIGHTWEIGHT_SQL_MIGRATION(timestamp, description)</div><div class="ttdoc">Creates a new migration.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01744">SqlMigration.hpp:1744</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga41dacd6fabd65f95ca0dfb209e7d187e"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga41dacd6fabd65f95ca0dfb209e7d187e">LIGHTWEIGHT_SQL_MIGRATION</a></div><div class="ttdeci">#define LIGHTWEIGHT_SQL_MIGRATION(timestamp, description)</div><div class="ttdoc">Creates a new migration.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01760">SqlMigration.hpp:1760</a></div></div>
 </div><!-- fragment --><p>The migration is automatically registered with the MigrationManager when the program starts, and unregistered again when it is destroyed. Registration is tied to the object's lifetime, so a migration that does not live for the whole program &ndash; one with automatic storage duration, say &ndash; leaves no dangling pointer behind in the manager it registered with.</p>
 <h2><a class="anchor" id="using-the-migration-class"></a>
 Using the Migration Class</h2>
 <p>For more control, including rollback support:</p>
-<div class="fragment"><div class="line"><span class="preprocessor">#include &lt;Lightweight/SqlMigration.hpp&gt;</span></div>
-<div class="line"> </div>
-<div class="line"><span class="keyword">using namespace </span>Lightweight::SqlMigration;</div>
-<div class="line"> </div>
-<div class="line"><span class="keyword">static</span> Migration createUsersTable(</div>
-<div class="line">    <a class="code hl_struct" href="../../d3/d3b/structLightweight_1_1SqlMigration_1_1MigrationTimestamp.html">MigrationTimestamp</a> { 20260126120000 },</div>
+<div class="fragment"><div class="line"><span class="keyword">static</span> Lightweight::SqlMigration::Migration&lt;20260126120000&gt; <span class="keyword">const</span> createUsersTable(</div>
 <div class="line">    <span class="stringliteral">&quot;Create users table&quot;</span>,</div>
 <div class="line">    <span class="comment">// Up migration</span></div>
-<div class="line">    [](<a class="code hl_class" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html">SqlMigrationQueryBuilder</a>&amp; plan) {</div>
-<div class="line">        plan.CreateTable(<span class="stringliteral">&quot;users&quot;</span>)</div>
-<div class="line">            .PrimaryKeyWithAutoIncrement(<span class="stringliteral">&quot;id&quot;</span>)</div>
-<div class="line">            .RequiredColumn(<span class="stringliteral">&quot;email&quot;</span>, Varchar(255))</div>
-<div class="line">            .Timestamps();</div>
+<div class="line">    [](SqlMigrationQueryBuilder&amp; plan) {</div>
+<div class="line">        plan.CreateTable(<span class="stringliteral">&quot;users&quot;</span>).PrimaryKeyWithAutoIncrement(<span class="stringliteral">&quot;id&quot;</span>).RequiredColumn(<span class="stringliteral">&quot;email&quot;</span>, Varchar(255)).Timestamps();</div>
 <div class="line">    },</div>
 <div class="line">    <span class="comment">// Down migration (optional)</span></div>
-<div class="line">    [](<a class="code hl_class" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html">SqlMigrationQueryBuilder</a>&amp; plan) {</div>
-<div class="line">        plan.DropTable(<span class="stringliteral">&quot;users&quot;</span>);</div>
-<div class="line">    }</div>
-<div class="line">);</div>
-<div class="ttc" id="aclassLightweight_1_1SqlMigrationQueryBuilder_html"><div class="ttname"><a href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html">Lightweight::SqlMigrationQueryBuilder</a></div><div class="ttdoc">Query builder for building SQL migration queries.</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d6b/Migrate_8hpp_source.html#l00531">Migrate.hpp:532</a></div></div>
-<div class="ttc" id="astructLightweight_1_1SqlMigration_1_1MigrationTimestamp_html"><div class="ttname"><a href="../../d3/d3b/structLightweight_1_1SqlMigration_1_1MigrationTimestamp.html">Lightweight::SqlMigration::MigrationTimestamp</a></div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l00054">SqlMigration.hpp:55</a></div></div>
+<div class="line">    [](SqlMigrationQueryBuilder&amp; plan) { plan.DropTable(<span class="stringliteral">&quot;users&quot;</span>); });</div>
 </div><!-- fragment --><h2><a class="anchor" id="timestamp-format"></a>
 Timestamp Format</h2>
 <p>Migration timestamps use the format <b>YYYYMMDDHHMMSS</b> (14 digits):</p>
-<div class="fragment"><div class="line"><a class="code hl_struct" href="../../d3/d3b/structLightweight_1_1SqlMigration_1_1MigrationTimestamp.html">MigrationTimestamp</a> { 20260126143052 }  <span class="comment">// 2026-01-26 14:30:52</span></div>
+<div class="fragment"><div class="line">MigrationTimestamp { 20260126143052 }  <span class="comment">// 2026-01-26 14:30:52</span></div>
 </div><!-- fragment --><p><code>dbtool new-migration &lt;title&gt;</code> creates a source file with the current UTC time filled in (see <a href="../../dbtool.md#new-migration-title">dbtool.md</a>). <code>dbtool generate &lt;title&gt;</code> also fills in the steps, from changes made to a database by hand.</p>
 <p>Timestamps must be:</p><ul>
 <li><b>Unique</b> across all migrations</li>
@@ -166,7 +153,7 @@ Plugin Macro for Shared Libraries</h2>
 <div class="line">{</div>
 <div class="line">    <span class="comment">// ...</span></div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_gaef227c1f2230d962d19572a234ceaa73"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN()</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01321">SqlMigration.hpp:1321</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_gaef227c1f2230d962d19572a234ceaa73"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN()</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01337">SqlMigration.hpp:1337</a></div></div>
 </div><!-- fragment --><p>The <code><a class="el" href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN()</a></code> macro exports the <code>AcquireMigrationManager()</code> function that dbtool uses to load migrations from the plugin.</p>
 <p>A plugin can also export two optional hooks, described in <a href="../../dbtool.md#optional-post-init-hook">dbtool.md</a>:</p>
 <table class="markdownTable">
@@ -250,8 +237,12 @@ AlterTable</h2>
 <div class="fragment"><div class="line">plan.AlterTable(<span class="stringliteral">&quot;users&quot;</span>)</div>
 <div class="line">    .AddColumnIfNotExists(<span class="stringliteral">&quot;phone&quot;</span>, Varchar(20))</div>
 <div class="line">    .DropColumnIfExists(<span class="stringliteral">&quot;obsolete_field&quot;</span>)</div>
-<div class="line">    .DropIndexIfExists(<span class="stringliteral">&quot;old_index&quot;</span>);</div>
-</div><!-- fragment --><h2><a class="anchor" id="droptable"></a>
+<div class="line">    .DropIndexIfExists(<span class="stringliteral">&quot;email&quot;</span>);</div>
+</div><!-- fragment --><p><code>DropIndex</code> and <code>DropIndexIfExists</code> of <code>AlterTable</code> take the column of an index that a migration made for it. An index of any other name or over several columns is dropped by its name, through the plan:</p>
+<div class="fragment"><div class="line">plan.DropIndex(<span class="stringliteral">&quot;orders_by_customer_and_date&quot;</span>, <span class="stringliteral">&quot;orders&quot;</span>);</div>
+<div class="line">plan.DropIndexIfExists(<span class="stringliteral">&quot;orders_by_date&quot;</span>, <span class="stringliteral">&quot;orders&quot;</span>);</div>
+</div><!-- fragment --><p>On PostgreSQL, dropping a column of a primary key drops the whole key, and so does the schema that is computed from the migrations. Add a new key if the table still needs one.</p>
+<h2><a class="anchor" id="droptable"></a>
 DropTable</h2>
 <p>Remove a table:</p>
 <div class="fragment"><div class="line">plan.DropTable(<span class="stringliteral">&quot;obsolete_table&quot;</span>);</div>
@@ -417,11 +408,9 @@ Progress reporting</h2>
 Pre-migrate steps</h2>
 <p>A plugin can register work that runs before the first pending migration, such as widening columns the migrations then rely on. Register it from the post-init hook:</p>
 <div class="fragment"><div class="line">MigrationManager::AddPreMigrateStep(std::string title,</div>
-<div class="line">                                    <a class="code hl_struct" href="../../de/dfb/structLightweight_1_1SqlMigration_1_1PreMigrateStepOptions.html">PreMigrateStepOptions</a> options,</div>
-<div class="line">                                    <a class="code hl_typedef" href="../../db/df6/group__SqlMigration.html#gaa69c7762f67912d76fe146c91015dff2">PreMigrateStep</a> step);</div>
+<div class="line">                                    PreMigrateStepOptions options,</div>
+<div class="line">                                    PreMigrateStep step);</div>
 <div class="line"><span class="comment">// PreMigrateStep = std::function&lt;void(SqlConnection&amp;, MigrationManager&amp;, ProgressTask&amp;, ExecutionMode)&gt;</span></div>
-<div class="ttc" id="agroup__SqlMigration_html_gaa69c7762f67912d76fe146c91015dff2"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#gaa69c7762f67912d76fe146c91015dff2">Lightweight::SqlMigration::PreMigrateStep</a></div><div class="ttdeci">std::function&lt; void(SqlConnection &amp;, MigrationManager &amp;, ProgressTask &amp;, ExecutionMode)&gt; PreMigrateStep</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l00414">SqlMigration.hpp:414</a></div></div>
-<div class="ttc" id="astructLightweight_1_1SqlMigration_1_1PreMigrateStepOptions_html"><div class="ttname"><a href="../../de/dfb/structLightweight_1_1SqlMigration_1_1PreMigrateStepOptions.html">Lightweight::SqlMigration::PreMigrateStepOptions</a></div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l00398">SqlMigration.hpp:399</a></div></div>
 </div><!-- fragment --><ul>
 <li><b>When they run:</b> <code>migrate</code>, <code>apply</code> and <code>migrate-to-release</code> run the steps in registration order whenever they reach their apply phase, also with nothing pending (<code>apply</code> once its migration is found; <code>migrate-to-release</code> after its "already at or past" check). Status and read-only commands never run them.</li>
 <li><b>Lock and connection:</b> a step gets the migration connection, on which the command holds the migration lock unless it opted out of locking.</li>
@@ -436,18 +425,17 @@ Pre-migrate steps</h2>
 <div class="line">{</div>
 <div class="line">    <span class="keywordflow">if</span> (NeedsTextWidening(connection))</div>
 <div class="line">        manager.AddPreMigrateStep(<span class="stringliteral">&quot;Widen text columns&quot;</span>,</div>
-<div class="line">                                  { .requiresBackup = [](<a class="code hl_class" href="../../da/da8/classLightweight_1_1SqlConnection.html">SqlConnection</a>&amp;, <a class="code hl_class" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html">MigrationManager</a>&amp; m) {</div>
+<div class="line">                                  { .requiresBackup = [](<a class="code hl_class" href="../../da/da8/classLightweight_1_1SqlConnection.html">SqlConnection</a>&amp;, MigrationManager&amp; m) {</div>
 <div class="line">                                        <span class="keywordflow">return</span> !m.UnicodeUpgradeTables(ExecutionMode::DryRun).columns.empty();</div>
 <div class="line">                                    } },</div>
-<div class="line">                                  [](<a class="code hl_class" href="../../da/da8/classLightweight_1_1SqlConnection.html">SqlConnection</a>&amp;, <a class="code hl_class" href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html">MigrationManager</a>&amp; m, <a class="code hl_class" href="../../d2/d3e/classLightweight_1_1ProgressTask.html">ProgressTask</a>&amp; progress, <a class="code hl_enumeration" href="../../db/df6/group__SqlMigration.html#ga5af50b883bf2abc7126d3944fd4a99c5">ExecutionMode</a> mode) {</div>
+<div class="line">                                  [](<a class="code hl_class" href="../../da/da8/classLightweight_1_1SqlConnection.html">SqlConnection</a>&amp;, MigrationManager&amp; m, <a class="code hl_class" href="../../d2/d3e/classLightweight_1_1ProgressTask.html">ProgressTask</a>&amp; progress, <a class="code hl_enumeration" href="../../db/df6/group__SqlMigration.html#ga5af50b883bf2abc7126d3944fd4a99c5">ExecutionMode</a> mode) {</div>
 <div class="line">                                      std::ignore = m.UnicodeUpgradeTables(mode, &amp;progress);</div>
 <div class="line">                                  });</div>
 <div class="line">}</div>
 <div class="ttc" id="aclassLightweight_1_1ProgressTask_html"><div class="ttname"><a href="../../d2/d3e/classLightweight_1_1ProgressTask.html">Lightweight::ProgressTask</a></div><div class="ttdoc">Progress of one task, which the library reports and a host (a CLI, a GUI) renders.</div><div class="ttdef"><b>Definition</b> <a href="../../dd/de8/ProgressTask_8hpp_source.html#l00018">ProgressTask.hpp:19</a></div></div>
 <div class="ttc" id="aclassLightweight_1_1SqlConnection_html"><div class="ttname"><a href="../../da/da8/classLightweight_1_1SqlConnection.html">Lightweight::SqlConnection</a></div><div class="ttdoc">Represents a connection to a SQL database.</div><div class="ttdef"><b>Definition</b> <a href="../../d5/df9/SqlConnection_8hpp_source.html#l00087">SqlConnection.hpp:88</a></div></div>
-<div class="ttc" id="aclassLightweight_1_1SqlMigration_1_1MigrationManager_html"><div class="ttname"><a href="../../d4/d5c/classLightweight_1_1SqlMigration_1_1MigrationManager.html">Lightweight::SqlMigration::MigrationManager</a></div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l00463">SqlMigration.hpp:464</a></div></div>
 <div class="ttc" id="agroup__SqlMigration_html_ga5af50b883bf2abc7126d3944fd4a99c5"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga5af50b883bf2abc7126d3944fd4a99c5">Lightweight::SqlMigration::ExecutionMode</a></div><div class="ttdeci">ExecutionMode</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l00389">SqlMigration.hpp:390</a></div></div>
-<div class="ttc" id="agroup__SqlMigration_html_ga8292c8bc098a73ae82344c31693bb4ff"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga8292c8bc098a73ae82344c31693bb4ff">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01380">SqlMigration.hpp:1380</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga8292c8bc098a73ae82344c31693bb4ff"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga8292c8bc098a73ae82344c31693bb4ff">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01396">SqlMigration.hpp:1396</a></div></div>
 </div><!-- fragment --><h2><a class="anchor" id="backup-requirement-1"></a>
 Backup requirement</h2>
 <p>Work that is hard to undo can demand a backup of the database first. Three things can:</p>
@@ -503,9 +491,9 @@ Applying Migrations Programmatically</h2>
 <div class="line">);</div>
 <div class="line"> </div>
 <div class="line">std::println(<span class="stringliteral">&quot;Applied {} migrations&quot;</span>, applied);</div>
-<div class="ttc" id="aclassLightweight_1_1SqlMigration_1_1MigrationBase_html"><div class="ttname"><a href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html">Lightweight::SqlMigration::MigrationBase</a></div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01422">SqlMigration.hpp:1423</a></div></div>
-<div class="ttc" id="aclassLightweight_1_1SqlMigration_1_1MigrationBase_html_a0ab6e8c26f230333862500cc5e39a03e"><div class="ttname"><a href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a0ab6e8c26f230333862500cc5e39a03e">Lightweight::SqlMigration::MigrationBase::GetTimestamp</a></div><div class="ttdeci">MigrationTimestamp GetTimestamp() const noexcept</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01519">SqlMigration.hpp:1519</a></div></div>
-<div class="ttc" id="aclassLightweight_1_1SqlMigration_1_1MigrationBase_html_a120faae4809045b0fd412b6550b634f0"><div class="ttname"><a href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a120faae4809045b0fd412b6550b634f0">Lightweight::SqlMigration::MigrationBase::GetTitle</a></div><div class="ttdeci">std::string_view GetTitle() const noexcept</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01527">SqlMigration.hpp:1527</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlMigration_1_1MigrationBase_html"><div class="ttname"><a href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html">Lightweight::SqlMigration::MigrationBase</a></div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01438">SqlMigration.hpp:1439</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlMigration_1_1MigrationBase_html_a0ab6e8c26f230333862500cc5e39a03e"><div class="ttname"><a href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a0ab6e8c26f230333862500cc5e39a03e">Lightweight::SqlMigration::MigrationBase::GetTimestamp</a></div><div class="ttdeci">MigrationTimestamp GetTimestamp() const noexcept</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01535">SqlMigration.hpp:1535</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlMigration_1_1MigrationBase_html_a120faae4809045b0fd412b6550b634f0"><div class="ttname"><a href="../../de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a120faae4809045b0fd412b6550b634f0">Lightweight::SqlMigration::MigrationBase::GetTitle</a></div><div class="ttdeci">std::string_view GetTitle() const noexcept</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01543">SqlMigration.hpp:1543</a></div></div>
 <div class="ttc" id="astructLightweight_1_1SqlMigration_1_1MigrationTimestamp_html_a7ff59005141458f049508004b33e77ee"><div class="ttname"><a href="../../d3/d3b/structLightweight_1_1SqlMigration_1_1MigrationTimestamp.html#a7ff59005141458f049508004b33e77ee">Lightweight::SqlMigration::MigrationTimestamp::value</a></div><div class="ttdeci">uint64_t value</div><div class="ttdoc">The numeric timestamp value identifying the migration.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l00057">SqlMigration.hpp:57</a></div></div>
 </div><!-- fragment --><h2><a class="anchor" id="status--verification"></a>
 Status &amp; Verification</h2>
@@ -579,6 +567,7 @@ Rollback</h2>
 <div class="line"><span class="keywordflow">if</span> (result.failedAt) {</div>
 <div class="line">    std::println(<span class="stringliteral">&quot;Failed at {}: {}&quot;</span>, result.failedAt-&gt;value, result.errorMessage);</div>
 <div class="line">}</div>
+<div class="ttc" id="astructLightweight_1_1SqlMigration_1_1MigrationTimestamp_html"><div class="ttname"><a href="../../d3/d3b/structLightweight_1_1SqlMigration_1_1MigrationTimestamp.html">Lightweight::SqlMigration::MigrationTimestamp</a></div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l00054">SqlMigration.hpp:55</a></div></div>
 </div><!-- fragment --><p><code>RevertToMigration</code> takes a third, optional argument: a function that returns <code>true</code> when the rollback should stop. It is asked before each migration, and <code>result.stopped</code> tells that it did. A migration that is not applied is not reverted, and neither is one that another applied migration still depends on.</p>
 <h2><a class="anchor" id="mark-as-applied"></a>
 Mark as Applied</h2>
@@ -634,7 +623,7 @@ Concurrency Control</h2>
 <div class="line"><a class="code hl_class" href="../../d3/de6/classLightweight_1_1SqlScopedLock.html">SqlScopedLock</a> lock { connection, <span class="stringliteral">&quot;lightweight_migration&quot;</span>, std::chrono::seconds(30) };</div>
 <div class="line">manager.ApplyPendingMigrations();</div>
 <div class="line"><span class="comment">// Lock released automatically at scope exit.</span></div>
-<div class="ttc" id="aclassLightweight_1_1SqlScopedLock_html"><div class="ttname"><a href="../../d3/de6/classLightweight_1_1SqlScopedLock.html">Lightweight::SqlScopedLock</a></div><div class="ttdef"><b>Definition</b> <a href="../../d2/d7c/SqlScopedLock_8hpp_source.html#l00045">SqlScopedLock.hpp:46</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlScopedLock_html"><div class="ttname"><a href="../../d3/de6/classLightweight_1_1SqlScopedLock.html">Lightweight::SqlScopedLock</a></div><div class="ttdef"><b>Definition</b> <a href="../../d2/d7c/SqlScopedLock_8hpp_source.html#l00048">SqlScopedLock.hpp:49</a></div></div>
 </div><!-- fragment --><p><code>SqlScopedLock</code> is <b>not migration-specific</b> — any caller that needs a named cross-process token can use it (cron leadership, "only one worker
 processes batch X", queue ownership, …). Pick any string for the lock name; two processes that pass the same string will serialise on it.</p>
 <p>For structured error handling — distinguishing timeout from deadlock from driver error programmatically — use the non-throwing <code>SqlScopedLock::TryConstruct(connection, name, timeout)</code> factory, which returns <code>std::expected&lt;SqlScopedLock, SqlLockError&gt;</code>.</p>

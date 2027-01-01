@@ -16,6 +16,8 @@ var classLightweight_1_1SqlMigrationQueryBuilder =
     [ "CreateIndex", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a24d91208b7dbab7ad8e565b85039760b", null ],
     [ "CreateIndex", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#aaab2dd2f4d14f0548fa2d913284e7591", null ],
     [ "CreateUniqueIndex", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a8364a9d3f3c11bad337d461b51a3df6b", null ],
+    [ "DropIndex", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#ae36808d753860971683f7a972af9b43a", null ],
+    [ "DropIndexIfExists", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a970b5b74a722a0558116c403fe18476d", null ],
     [ "CreateIndex", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a6b6a91e9a51a6f601b7073269ce28f2e", null ],
     [ "Insert", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a864f9b5e3f759b096b505b66b999c887", null ],
     [ "Update", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a6f66ef03096fe468348719335050a313", null ],

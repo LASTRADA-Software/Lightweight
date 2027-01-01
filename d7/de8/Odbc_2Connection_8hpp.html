@@ -184,6 +184,9 @@ Functions</h2></td></tr>
 <tr class="memitem:a665c8902afcf1e3811f7e7e39f24403c" id="r_a665c8902afcf1e3811f7e7e39f24403c"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API::Lightweight::detail::NarrowTextBinding&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/de8/Odbc_2Connection_8hpp.html#a665c8902afcf1e3811f7e7e39f24403c">Lightweight::Driver::Odbc::NarrowTextBinding</a> (<a class="el" href="../../dd/d61/structLightweight_1_1Driver_1_1Odbc_1_1Connection.html">Connection</a> const &amp;connection, SqlServerType serverType, <a class="el" href="../../d9/d8a/group__CoreApi.html#ga7662ebb9f07fdff6d04db6fc708ace77">SqlConnectInfo</a> const &amp;connectInfo)</td></tr>
 <tr class="memdesc:a665c8902afcf1e3811f7e7e39f24403c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tells how narrow strings are bound on a connection to <code>serverType</code>.  <br /></td></tr>
 <tr class="separator:a665c8902afcf1e3811f7e7e39f24403c"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a455d069696b050249f0708d1303a8eca" id="r_a455d069696b050249f0708d1303a8eca"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API StatementErrorEffect&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/de8/Odbc_2Connection_8hpp.html#a455d069696b050249f0708d1303a8eca">Lightweight::Driver::Odbc::EffectOfStatementError</a> (<a class="el" href="../../dd/d61/structLightweight_1_1Driver_1_1Odbc_1_1Connection.html">Connection</a> const &amp;connection, SqlServerType serverType, <a class="el" href="../../d9/d8a/group__CoreApi.html#ga7662ebb9f07fdff6d04db6fc708ace77">SqlConnectInfo</a> const &amp;connectInfo)</td></tr>
+<tr class="memdesc:a455d069696b050249f0708d1303a8eca"><td class="mdescLeft">&#160;</td><td class="mdescRight">Tells what a failed statement does to the transaction around it.  <br /></td></tr>
+<tr class="separator:a455d069696b050249f0708d1303a8eca"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a76833d90245a45f125fae52b8ee7f0b6" id="r_a76833d90245a45f125fae52b8ee7f0b6"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API std::expected&lt; void, <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d7/de8/Odbc_2Connection_8hpp.html#a76833d90245a45f125fae52b8ee7f0b6">Lightweight::Driver::Odbc::Connect</a> (<a class="el" href="../../dd/d61/structLightweight_1_1Driver_1_1Odbc_1_1Connection.html">Connection</a> &amp;connection, <a class="el" href="../../de/d6a/structLightweight_1_1SqlConnectionString.html">SqlConnectionString</a> const &amp;connectionString, std::source_location location)</td></tr>
 <tr class="memdesc:a76833d90245a45f125fae52b8ee7f0b6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Connects through a connection string (<code>SQLDriverConnect</code>) and switches autocommit on.  <br /></td></tr>
 <tr class="separator:a76833d90245a45f125fae52b8ee7f0b6"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -334,7 +337,7 @@ Functions</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The driver's name or library path, or empty. </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00863">Lightweight::Driver::DriverNameOf()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00880">Lightweight::Driver::DriverNameOf()</a>.</p>
 
 </div>
 </div>
@@ -1085,6 +1088,54 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a455d069696b050249f0708d1303a8eca" name="a455d069696b050249f0708d1303a8eca"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a455d069696b050249f0708d1303a8eca">&#9670;&#160;</a></span>EffectOfStatementError()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_API StatementErrorEffect Lightweight::Driver::Odbc::EffectOfStatementError </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../dd/d61/structLightweight_1_1Driver_1_1Odbc_1_1Connection.html">Connection</a> const &amp;&#160;</td>
+          <td class="paramname"><em>connection</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">SqlServerType&#160;</td>
+          <td class="paramname"><em>serverType</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="../../d9/d8a/group__CoreApi.html#ga7662ebb9f07fdff6d04db6fc708ace77">SqlConnectInfo</a> const &amp;&#160;</td>
+          <td class="paramname"><em>connectInfo</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Tells what a failed statement does to the transaction around it. </p>
+<p>The PostgreSQL ODBC driver rolls the whole transaction back by itself when its <code>Protocol</code> option ends in "-1", and begins another one with the next statement. The option is read from the connection string, and on Windows also from the profile of its data source.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">connection</td><td>The connected connection. </td></tr>
+    <tr><td class="paramname">serverType</td><td>The connected backend. </td></tr>
+    <tr><td class="paramname">connectInfo</td><td>What the connection was connected from. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The effect. </dd></dl>
+
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00861">Lightweight::Driver::EffectOfStatementError()</a>.</p>
+
+</div>
+</div>
 <a id="a76833d90245a45f125fae52b8ee7f0b6" name="a76833d90245a45f125fae52b8ee7f0b6"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a76833d90245a45f125fae52b8ee7f0b6">&#9670;&#160;</a></span>Connect() <span class="overload">[1/2]</span></h2>
 
@@ -1302,7 +1353,7 @@ Functions</h2></td></tr>
   </dd>
 </dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00879">Lightweight::Driver::RegisterTextEntry()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00896">Lightweight::Driver::RegisterTextEntry()</a>.</p>
 
 </div>
 </div>

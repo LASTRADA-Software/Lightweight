@@ -17,6 +17,7 @@ var classLightweight_1_1SqlQueryFormatter =
     [ "BinaryLiteral", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#ae999d42f3595eb42865e6e1929ec14f2", null ],
     [ "QualifiedTableName", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a28d630a4ecd3bb5946d20de498d95176", null ],
     [ "QuoteTableReference", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#ae680fffcf821bca42e922d29ba12a4ab", null ],
+    [ "QuoteColumnReference", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a42a9c78ac7ba99aa1d307f44bafaf640", null ],
     [ "Insert", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#aa82cdee7e05bc78bca8345a4bebea3fd", null ],
     [ "Insert", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#ad79a80ce62604a72855a4de796655131", null ],
     [ "QueryLastInsertId", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#ae5c1899d98fac7ec8340f1cd0cfeae1a", null ],
@@ -92,5 +93,16 @@ var classLightweight_1_1SqlQueryFormatter =
     [ "CreatedColumnType", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a099715c3b88650c7aecb58a1888c4838", null ],
     [ "ExistingColumnType", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a3887a48c9c4c9d939112677a27b968e8", null ],
     [ "ExistingColumnDefinition", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#acc17f0027b4e2e5af01d9804ede09025", null ],
-    [ "SupportsForeignKeyRestrict", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a9bd30a8ac688c6e02fef6bfd911e7712", null ]
+    [ "SupportsForeignKeyRestrict", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a9bd30a8ac688c6e02fef6bfd911e7712", null ],
+    [ "AbortedTransactionProbe", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#aa997b13b5239655ec80a5fbcbb625429", null ],
+    [ "IsAbortedTransactionError", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a0246ec55de21c64f14d403ced825355c", null ],
+    [ "SavepointStatements", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#acda44de156737185226df8334ee2b226", null ],
+    [ "DefaultSchemaName", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a1f70e0381cbbdaddd5f9ca119f7b87bd", null ],
+    [ "SchemaExistsQuery", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a7a4274de5202bb433c8ca10400490e0d", null ],
+    [ "VirtualTablesQuery", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a8857604c610159ec8c65d3dcfc4861db", null ],
+    [ "KeepsNotANumber", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#aa6ddb4de708d113ec9b5f1f125e2ca63", null ],
+    [ "IsSameColumnType", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a3976f062199015ee95abea056f82ec61", null ],
+    [ "DropColumnDropsPrimaryKey", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#a2517ce787d6a934a4b0879cfbfd2b94b", null ],
+    [ "DropTableKeepsReferences", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#af53820a0929d0e09808d2788271e0e4b", null ],
+    [ "IsSpelledLike", "d8/df7/classLightweight_1_1SqlQueryFormatter.html#af3040afb4ebe398dafb7a53205c55c34", null ]
 ];

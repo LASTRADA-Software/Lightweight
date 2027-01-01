@@ -208,7 +208,7 @@ $(document).ready(function(){initNavTree('d4/d68/SchemaChangeSteps_8hpp_source.h
 <div class="line"><a id="l00108" name="l00108"></a><span class="lineno">  108</span><span class="comment"></span>    [[nodiscard]] <span class="keywordtype">bool</span> RefersToOneOf(std::set&lt;TableName&gt; <span class="keyword">const</span>&amp; tables, SqlSchema::Table <span class="keyword">const</span>&amp; live) <span class="keyword">const</span>;</div>
 <div class="line"><a id="l00109" name="l00109"></a><span class="lineno">  109</span>    <span class="keywordtype">void</span> DeclareColumns(SqlSchema::Table <span class="keyword">const</span>&amp; live, SqlCreateTablePlan&amp; plan) <span class="keyword">const</span>;</div>
 <div class="line"><a id="l00110" name="l00110"></a><span class="lineno">  110</span>    <span class="keywordtype">void</span> CreateIndexes(TableName <span class="keyword">const</span>&amp; table, SqlSchema::Table <span class="keyword">const</span>&amp; live);</div>
-<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>    <span class="keywordtype">void</span> NoteUnknown(TableName <span class="keyword">const</span>&amp; table, SqlSchema::Table <span class="keyword">const</span>&amp; live);</div>
+<div class="line"><a id="l00111" name="l00111"></a><span class="lineno">  111</span>    <span class="keywordtype">void</span> NoteUndescribed(TableName <span class="keyword">const</span>&amp; table, SqlSchema::Table <span class="keyword">const</span>&amp; live);</div>
 <div class="line"><a id="l00112" name="l00112"></a><span class="lineno">  112</span>    <span class="keywordtype">void</span> MoveCreatedTablesInto(std::vector&lt;SqlMigrationPlanElement&gt;&amp; steps);</div>
 <div class="line"><a id="l00113" name="l00113"></a><span class="lineno">  113</span>    <span class="keywordtype">void</span> DeclareForeignKeys(SqlSchema::Table <span class="keyword">const</span>&amp; live,</div>
 <div class="line"><a id="l00114" name="l00114"></a><span class="lineno">  114</span>                            std::set&lt;TableName&gt; <span class="keyword">const</span>&amp; notYetCreated,</div>
@@ -228,7 +228,7 @@ $(document).ready(function(){initNavTree('d4/d68/SchemaChangeSteps_8hpp_source.h
 <div class="line"><a id="l00128" name="l00128"></a><span class="lineno">  128</span>    Alterations _addedForeignKeys;</div>
 <div class="line"><a id="l00129" name="l00129"></a><span class="lineno">  129</span>    std::vector&lt;SqlMigrationPlanElement&gt; _createdIndexes;</div>
 <div class="line"><a id="l00130" name="l00130"></a><span class="lineno">  130</span>    std::set&lt;std::pair&lt;TableName, std::string&gt;&gt; _droppedColumnNames;</div>
-<div class="line"><a id="l00131" name="l00131"></a><span class="lineno">  131</span>    std::vector&lt;std::pair&lt;TableName, SqlCreateIndexPlan&gt;&gt; _undroppableIndexes;</div>
+<div class="line"><a id="l00131" name="l00131"></a><span class="lineno">  131</span>    std::vector&lt;std::pair&lt;TableName, std::vector&lt;std::string&gt;&gt;&gt; _undroppableConstraints;</div>
 <div class="line"><a id="l00132" name="l00132"></a><span class="lineno">  132</span>    std::vector&lt;std::string&gt; _byHand;</div>
 <div class="line"><a id="l00133" name="l00133"></a><span class="lineno">  133</span>};</div>
 <div class="line"><a id="l00134" name="l00134"></a><span class="lineno">  134</span> </div>

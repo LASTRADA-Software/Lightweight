@@ -126,14 +126,17 @@ Public Attributes</h2></td></tr>
 <tr class="memdesc:a308a8fc35020d61bb42ec5733e425f4f"><td class="mdescLeft">&#160;</td><td class="mdescRight">The value for the WHERE clause.  <br /></td></tr>
 <tr class="separator:a308a8fc35020d61bb42ec5733e425f4f"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a4ba3ee45a117b2883222f58f6606bbbb" id="r_a4ba3ee45a117b2883222f58f6606bbbb"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a4ba3ee45a117b2883222f58f6606bbbb">whereExpression</a></td></tr>
-<tr class="memdesc:a4ba3ee45a117b2883222f58f6606bbbb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Pre-rendered WHERE-clause body (the text after <code>WHERE</code>), used when the condition cannot be expressed with the simple <code>(whereColumn op whereValue)</code> triple — e.g. composite <code>AND</code>/<code>OR</code>/<code>NOT</code>, <code>IS NULL</code>, <code>IN (subquery)</code>, or <code>EXISTS (subquery)</code>. When non-empty, this takes precedence over the structured triple at SQL-emission time.  <br /></td></tr>
+<tr class="memdesc:a4ba3ee45a117b2883222f58f6606bbbb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Pre-rendered WHERE-clause body (the text after <code>WHERE</code>), used when the condition cannot be expressed with the simple <code>(whereColumn op whereValue)</code> triple — e.g. composite <code>AND</code>/<code>OR</code>/<code>NOT</code>, <code>IS NULL</code>, <code>IN (subquery)</code>, or <code>EXISTS (subquery)</code>. Together with structured conditions, all of them must hold.  <br /></td></tr>
 <tr class="separator:a4ba3ee45a117b2883222f58f6606bbbb"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a66afa87a2597c0d8b33b1227049e5f51" id="r_a66afa87a2597c0d8b33b1227049e5f51"><td class="memItemLeft" align="right" valign="top">std::vector&lt; <a class="el" href="../../da/d79/structLightweight_1_1SqlDataCondition.html">SqlDataCondition</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a66afa87a2597c0d8b33b1227049e5f51">furtherConditions</a> {}</td></tr>
+<tr class="memdesc:a66afa87a2597c0d8b33b1227049e5f51"><td class="mdescLeft">&#160;</td><td class="mdescRight">The conditions after the first one, all of which must hold too.  <br /></td></tr>
+<tr class="separator:a66afa87a2597c0d8b33b1227049e5f51"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Represents a SQL UPDATE data plan for migrations. </p>
 <p>This structure represents an UPDATE statement for a migration plan. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00553">553</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00568">568</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 </div><h2 class="groupheader">Member Data Documentation</h2>
 <a id="a25b926fb9c37a75042b19820cf17c724" name="a25b926fb9c37a75042b19820cf17c724"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a25b926fb9c37a75042b19820cf17c724">&#9670;&#160;</a></span>schemaName</h2>
@@ -149,7 +152,7 @@ Public Attributes</h2></td></tr>
 
 <p>The schema name of the table to update. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00556">556</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00571">571</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -167,7 +170,7 @@ Public Attributes</h2></td></tr>
 
 <p>The name of the table to update. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00559">559</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00574">574</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -185,7 +188,7 @@ Public Attributes</h2></td></tr>
 
 <p>The columns and their values to set. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00562">562</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00577">577</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -204,7 +207,7 @@ Public Attributes</h2></td></tr>
 <p>Column-to-expression assignments that cannot be represented as a literal value. </p>
 <p>Each entry is <code>(column name, raw SQL expression)</code>. The expression is emitted verbatim after <code>"col" =</code> at SQL-rendering time — used for things like <code>set TARGET = SOURCE</code> or <code>set CTR = CTR + 1</code> where the RHS references another column or contains arithmetic. Entries here are appended to the SET clause after <code>setColumns</code>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00570">570</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00585">585</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -222,7 +225,7 @@ Public Attributes</h2></td></tr>
 
 <p>The column name for the WHERE clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00573">573</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00588">588</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -240,7 +243,7 @@ Public Attributes</h2></td></tr>
 
 <p>The comparison operator for the WHERE clause (e.g., "=", "&lt;&gt;", etc.). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00576">576</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00591">591</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -258,7 +261,7 @@ Public Attributes</h2></td></tr>
 
 <p>The value for the WHERE clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00579">579</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00594">594</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -274,9 +277,27 @@ Public Attributes</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Pre-rendered WHERE-clause body (the text after <code>WHERE</code>), used when the condition cannot be expressed with the simple <code>(whereColumn op whereValue)</code> triple — e.g. composite <code>AND</code>/<code>OR</code>/<code>NOT</code>, <code>IS NULL</code>, <code>IN (subquery)</code>, or <code>EXISTS (subquery)</code>. When non-empty, this takes precedence over the structured triple at SQL-emission time. </p>
+<p>Pre-rendered WHERE-clause body (the text after <code>WHERE</code>), used when the condition cannot be expressed with the simple <code>(whereColumn op whereValue)</code> triple — e.g. composite <code>AND</code>/<code>OR</code>/<code>NOT</code>, <code>IS NULL</code>, <code>IN (subquery)</code>, or <code>EXISTS (subquery)</code>. Together with structured conditions, all of them must hold. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00586">586</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00600">600</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a66afa87a2597c0d8b33b1227049e5f51" name="a66afa87a2597c0d8b33b1227049e5f51"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a66afa87a2597c0d8b33b1227049e5f51">&#9670;&#160;</a></span>furtherConditions</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt;<a class="el" href="../../da/d79/structLightweight_1_1SqlDataCondition.html">SqlDataCondition</a>&gt; Lightweight::SqlUpdateDataPlan::furtherConditions {}</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>The conditions after the first one, all of which must hold too. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00603">603</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>

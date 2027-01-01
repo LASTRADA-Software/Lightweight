@@ -184,7 +184,8 @@ var group__CoreApi =
       [ "primaryKeys", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a887fd3f6aeda2b77532b4ad88c9c9ed3", null ],
       [ "indexes", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#afb92036f7695851c2246f5574d7f3bde", null ],
       [ "undescribed", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a29206ea7cb06c75928db4e1a05602eee", null ],
-      [ "hasInheritingTables", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a93459914d1583bd68115b910bffb28be", null ]
+      [ "hasInheritingTables", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a93459914d1583bd68115b910bffb28be", null ],
+      [ "isVirtual", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a84a98741f89c9bf5303fe8953ed90c05", null ]
     ] ],
     [ "Lightweight::SqlScopedLock", "d3/de6/classLightweight_1_1SqlScopedLock.html", [
       [ "SqlScopedLock", "d3/de6/classLightweight_1_1SqlScopedLock.html#a6d7295c0894b8901cf1835927d76c693", null ],
@@ -346,7 +347,8 @@ var group__CoreApi =
       [ "TryRollback", "d0/ddc/classLightweight_1_1SqlTransaction.html#ad2c493184413ef5bb279704c66febaad", null ],
       [ "Commit", "d0/ddc/classLightweight_1_1SqlTransaction.html#abf53df501043f0a82fb306232e339e0a", null ],
       [ "TryCommit", "d0/ddc/classLightweight_1_1SqlTransaction.html#a0bd596d2a637709abc81b396c7b2ce70", null ],
-      [ "LastError", "d0/ddc/classLightweight_1_1SqlTransaction.html#a5829c6436eb4d08dbbfe215560e68fa0", null ]
+      [ "LastError", "d0/ddc/classLightweight_1_1SqlTransaction.html#a5829c6436eb4d08dbbfe215560e68fa0", null ],
+      [ "IsNested", "d0/ddc/classLightweight_1_1SqlTransaction.html#a640f2cf59a4ef3e8ec47948b9753237f", null ]
     ] ],
     [ "Lightweight::SqlConnectInfo", "d9/d8a/group__CoreApi.html#ga7662ebb9f07fdff6d04db6fc708ace77", null ],
     [ "Lightweight::SqlEncryptionMode", "d9/d8a/group__CoreApi.html#ga8be4e3766b268b1d751ef7df237af144", [

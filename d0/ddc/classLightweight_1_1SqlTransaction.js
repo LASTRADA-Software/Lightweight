@@ -9,5 +9,6 @@ var classLightweight_1_1SqlTransaction =
     [ "TryRollback", "d0/ddc/classLightweight_1_1SqlTransaction.html#ad2c493184413ef5bb279704c66febaad", null ],
     [ "Commit", "d0/ddc/classLightweight_1_1SqlTransaction.html#abf53df501043f0a82fb306232e339e0a", null ],
     [ "TryCommit", "d0/ddc/classLightweight_1_1SqlTransaction.html#a0bd596d2a637709abc81b396c7b2ce70", null ],
-    [ "LastError", "d0/ddc/classLightweight_1_1SqlTransaction.html#a5829c6436eb4d08dbbfe215560e68fa0", null ]
+    [ "LastError", "d0/ddc/classLightweight_1_1SqlTransaction.html#a5829c6436eb4d08dbbfe215560e68fa0", null ],
+    [ "IsNested", "d0/ddc/classLightweight_1_1SqlTransaction.html#a640f2cf59a4ef3e8ec47948b9753237f", null ]
 ];

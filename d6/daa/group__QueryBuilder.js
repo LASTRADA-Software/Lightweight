@@ -185,6 +185,8 @@ var group__QueryBuilder =
       [ "CreateIndex", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a24d91208b7dbab7ad8e565b85039760b", null ],
       [ "CreateIndex", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#aaab2dd2f4d14f0548fa2d913284e7591", null ],
       [ "CreateUniqueIndex", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a8364a9d3f3c11bad337d461b51a3df6b", null ],
+      [ "DropIndex", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#ae36808d753860971683f7a972af9b43a", null ],
+      [ "DropIndexIfExists", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a970b5b74a722a0558116c403fe18476d", null ],
       [ "CreateIndex", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a6b6a91e9a51a6f601b7073269ce28f2e", null ],
       [ "Insert", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a864f9b5e3f759b096b505b66b999c887", null ],
       [ "Update", "d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a6f66ef03096fe468348719335050a313", null ],
@@ -249,6 +251,11 @@ var group__QueryBuilder =
       [ "columns", "dd/d76/structLightweight_1_1SqlInsertDataPlan.html#a0428d0b2e06f4760a9bc3c31cff19327", null ],
       [ "keyColumns", "dd/d76/structLightweight_1_1SqlInsertDataPlan.html#a959e4f65383c549b2d25bb2605ccbc4a", null ]
     ] ],
+    [ "Lightweight::SqlDataCondition", "da/d79/structLightweight_1_1SqlDataCondition.html", [
+      [ "column", "da/d79/structLightweight_1_1SqlDataCondition.html#aae711dd4de0aba9091f06d1d44565fd6", null ],
+      [ "op", "da/d79/structLightweight_1_1SqlDataCondition.html#aabe100ceac137186aeeef2fe28dbbe52", null ],
+      [ "value", "da/d79/structLightweight_1_1SqlDataCondition.html#a84cad87ab967ccd20b2a23e8acb647b4", null ]
+    ] ],
     [ "Lightweight::SqlUpdateDataPlan", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html", [
       [ "schemaName", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a25b926fb9c37a75042b19820cf17c724", null ],
       [ "tableName", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a78f9661e7bf0cb5adee8cc38e65edcf0", null ],
@@ -257,7 +264,8 @@ var group__QueryBuilder =
       [ "whereColumn", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#aeaa5a99453909f230477cff8b907e15e", null ],
       [ "whereOp", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#ad6ac77aebdac142a100fe41d746fca54", null ],
       [ "whereValue", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a308a8fc35020d61bb42ec5733e425f4f", null ],
-      [ "whereExpression", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a4ba3ee45a117b2883222f58f6606bbbb", null ]
+      [ "whereExpression", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a4ba3ee45a117b2883222f58f6606bbbb", null ],
+      [ "furtherConditions", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a66afa87a2597c0d8b33b1227049e5f51", null ]
     ] ],
     [ "Lightweight::SqlDeleteDataPlan", "d2/d72/structLightweight_1_1SqlDeleteDataPlan.html", [
       [ "schemaName", "d2/d72/structLightweight_1_1SqlDeleteDataPlan.html#a54a966f69099e0159e32c1a8c8be4fab", null ],
@@ -265,7 +273,8 @@ var group__QueryBuilder =
       [ "whereColumn", "d2/d72/structLightweight_1_1SqlDeleteDataPlan.html#a497f383c5c3a27a5056f21546eb14172", null ],
       [ "whereOp", "d2/d72/structLightweight_1_1SqlDeleteDataPlan.html#a12c99a15d0f64b3c5b9a1015c29cef84", null ],
       [ "whereValue", "d2/d72/structLightweight_1_1SqlDeleteDataPlan.html#a8e30d14cbde38ffc82f6a713be4ed89d", null ],
-      [ "whereExpression", "d2/d72/structLightweight_1_1SqlDeleteDataPlan.html#a0a13f6feba23b295778a7517bd9fc457", null ]
+      [ "whereExpression", "d2/d72/structLightweight_1_1SqlDeleteDataPlan.html#a0a13f6feba23b295778a7517bd9fc457", null ],
+      [ "furtherConditions", "d2/d72/structLightweight_1_1SqlDeleteDataPlan.html#a4b957974c75138f9b6c7a766ac23eb78", null ]
     ] ],
     [ "Lightweight::SqlCreateIndexPlan", "dd/d2b/structLightweight_1_1SqlCreateIndexPlan.html", [
       [ "schemaName", "dd/d2b/structLightweight_1_1SqlCreateIndexPlan.html#a601ee8dc6af98175063c3b6b5917aff9", null ],

@@ -305,7 +305,7 @@ new-migration &lt;TITLE&gt;</h2>
 <div class="line">    <span class="comment">// Remove the line below once `plan` is used. See docs/sql-migrations.md.</span></div>
 <div class="line">    <span class="keyword">static_cast&lt;</span><span class="keywordtype">void</span><span class="keyword">&gt;</span>(plan);</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_ga41dacd6fabd65f95ca0dfb209e7d187e"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga41dacd6fabd65f95ca0dfb209e7d187e">LIGHTWEIGHT_SQL_MIGRATION</a></div><div class="ttdeci">#define LIGHTWEIGHT_SQL_MIGRATION(timestamp, description)</div><div class="ttdoc">Creates a new migration.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01744">SqlMigration.hpp:1744</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga41dacd6fabd65f95ca0dfb209e7d187e"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga41dacd6fabd65f95ca0dfb209e7d187e">LIGHTWEIGHT_SQL_MIGRATION</a></div><div class="ttdeci">#define LIGHTWEIGHT_SQL_MIGRATION(timestamp, description)</div><div class="ttdoc">Creates a new migration.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01760">SqlMigration.hpp:1760</a></div></div>
 </div><!-- fragment --><ul>
 <li>The timestamp is the current time in <b>UTC</b>, so developers in different time zones sort consistently. When a file in the target directory already starts with that timestamp or a later one, the new timestamp is one second after the latest of them: timestamps stay unique and increasing there.</li>
 <li>The file goes into the current directory, or into <code>--output-dir</code>, which must exist. It is a plain source file: add it to your plugin's build yourself, and keep <code><a class="el" href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN()</a></code> in exactly one source file of the plugin (see <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#plugin-system">Plugin System</a>).</li>
@@ -422,7 +422,7 @@ diff</h2>
 <ul>
 <li>pending migrations, which are listed below the differences;</li>
 <li>what a migration does with raw SQL, or a migration that is applied but not registered. A table made that way shows as only in the database, and the migrations are listed;</li>
-<li>the names of indexes and constraints, collations, the conditions of partial indexes, check constraints, views and triggers, and on SQLite <code>AUTOINCREMENT</code>;</li>
+<li>the names of indexes and constraints, collations, the conditions of partial indexes, check constraints, views and triggers;</li>
 <li>tables in schemas that no migration uses; these schemas are listed. <code>dbtool</code>'s own tables are left out.</li>
 </ul>
 <p>A renamed column or table shows as one that is missing and one that is new. With the compatibility flag <code>fk-match-referenced-text</code>, a foreign-key column that took the text type of the column it refers to shows as different, because the migration declares the other type.</p>
@@ -463,10 +463,10 @@ generate &lt;TITLE&gt;</h2>
 <ul>
 <li>the default of a new or changed column of an existing table, and whether it counts itself up;</li>
 <li>a changed primary key;</li>
-<li>partial indexes and indexes with descending columns;</li>
-<li>dropping a UNIQUE constraint, or an index whose name does not end in <code>_index</code> as those of <code>Index()</code> and <code>AddIndex()</code> do;</li>
-<li>foreign keys of several columns, when they are dropped, have <code>ON DELETE</code> / <code>ON UPDATE</code> actions, or refer to another schema;</li>
-<li>on SQLite, whether the integer key of a new table counts itself up.</li>
+<li>partial indexes, indexes with descending columns, and on PostgreSQL those that are on an expression, no B-tree, have <code>INCLUDE</code> columns, put their NULLs elsewhere or have an operator class;</li>
+<li>virtual tables of SQLite;</li>
+<li>dropping a UNIQUE constraint;</li>
+<li>foreign keys of several columns, when they are dropped, have <code>ON DELETE</code> / <code>ON UPDATE</code> actions, or refer to another schema.</li>
 </ul>
 <p>What <code>diff</code> does not compare is not in the file either.</p>
 <h2><a class="anchor" id="apply-timestamp"></a>
@@ -515,6 +515,8 @@ hard-reset</h2>
 </div><!-- fragment --><p>The pairing with <code>migrate</code> is the point: <code>hard-reset</code> returns the database to "no migrations
 applied" so the full set can be replayed from scratch. Which tables count as migration-owned is computed by folding the registered migration plan, not by guessing from the live schema, so user tables survive. Like <code>rewrite-checksums</code>, it refuses to run without <code>--yes</code>.</p>
 <p><code>--dry-run</code> prints the three groups it computed — tables to drop, migration-declared but absent, and user-owned tables it will preserve — and whether it would drop <code>schema_backups</code>, without touching anything.</p>
+<p>Two things go with the dropped tables although no migration made them, and nobody creates them again. Both are listed, in the dry run too: views on these tables (PostgreSQL), and foreign keys that preserved tables have to them (PostgreSQL and SQL Server).</p>
+<p>With <code>--schema</code> on PostgreSQL, only the tables of that schema are dropped, next to those of the schemas that migrations name. Tables of the same name in other schemas are left alone.</p>
 <h2><a class="anchor" id="unicode-upgrade-tables"></a>
 unicode-upgrade-tables</h2>
 <p>Rewrites legacy <code>VARCHAR</code>/<code>CHAR</code> columns to <code>NVARCHAR</code>/<code>NCHAR</code> where the registered migrations now declare wide types:</p>
@@ -758,7 +760,7 @@ Size Suffixes</h2>
 </ul>
 <h1><a class="anchor" id="plugin-system"></a>
 Plugin System</h1>
-<p>Migrations can be packaged as shared library plugins. dbtool scans the plugins directory for <code>.so</code>, <code>.dll</code>, or <code>.dylib</code> files.</p>
+<p>Migrations can be packaged as shared library plugins. dbtool scans the plugins directory for <code>.so</code>, <code>.dll</code>, or <code>.dylib</code> files whose name ends in <code>Plugin</code> before the extension, such as <code>MigrationsPlugin.so</code>. This keeps it from loading other libraries that lie there. With <code>--verbose</code>, it names each library it did not load for that reason.</p>
 <h2><a class="anchor" id="creating-a-migration-plugin"></a>
 Creating a Migration Plugin</h2>
 <ol type="1">
@@ -778,7 +780,7 @@ Creating a Migration Plugin</h2>
 <div class="line">        .RequiredColumn(<span class="stringliteral">&quot;email&quot;</span>, Varchar(255))</div>
 <div class="line">        .Timestamps();</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_gaef227c1f2230d962d19572a234ceaa73"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN()</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01321">SqlMigration.hpp:1321</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_gaef227c1f2230d962d19572a234ceaa73"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#gaef227c1f2230d962d19572a234ceaa73">LIGHTWEIGHT_MIGRATION_PLUGIN</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN()</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01337">SqlMigration.hpp:1337</a></div></div>
 </div><!-- fragment --><h2><a class="anchor" id="loading-plugins"></a>
 Loading Plugins</h2>
 <div class="fragment"><div class="line">dbtool migrate --plugins-dir ./build/plugins</div>
@@ -796,7 +798,7 @@ Optional Post-Init Hook</h2>
 <div class="line">    <span class="comment">// to do.</span></div>
 <div class="line">    MyPlugin::BridgeLegacyState(manager, connection);</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_ga8292c8bc098a73ae82344c31693bb4ff"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga8292c8bc098a73ae82344c31693bb4ff">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01380">SqlMigration.hpp:1380</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga8292c8bc098a73ae82344c31693bb4ff"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga8292c8bc098a73ae82344c31693bb4ff">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTINIT(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01396">SqlMigration.hpp:1396</a></div></div>
 </div><!-- fragment --><p>The hook is <b>optional</b> — plugins that don't export the symbol behave exactly as before. Per-plugin exceptions are logged to stderr but do not abort <code>dbtool</code>: the macro's entry point catches them, so none crosses the plugin boundary. A plugin built against an older Lightweight exports only <code>LightweightMigrationPluginPostInit</code>, whose signature differs; <code>dbtool</code> does not call it and logs a warning to rebuild the plugin.</p>
 <p>Post-init runs before every command, read-only ones included, and before the migration lock is taken and any migration runs. It is therefore the wrong place for work that needs the migrated schema; use the post-migrate hook for that.</p>
 <h2><a class="anchor" id="optional-post-migrate-hook"></a>
@@ -812,7 +814,7 @@ Optional Post-Migrate Hook</h2>
 <div class="line">    <span class="comment">// successful migrate, including runs where nothing was pending.</span></div>
 <div class="line">    MyPlugin::SeedReferenceData(connection);</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__SqlMigration_html_ga1035792e18e9c01e4d09f2ff9a19f7f6"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga1035792e18e9c01e4d09f2ff9a19f7f6">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01405">SqlMigration.hpp:1405</a></div></div>
+<div class="ttc" id="agroup__SqlMigration_html_ga1035792e18e9c01e4d09f2ff9a19f7f6"><div class="ttname"><a href="../../db/df6/group__SqlMigration.html#ga1035792e18e9c01e4d09f2ff9a19f7f6">LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE</a></div><div class="ttdeci">#define LIGHTWEIGHT_MIGRATION_PLUGIN_POSTMIGRATE(connArg, mgrArg)</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d35/SqlMigration_8hpp_source.html#l01421">SqlMigration.hpp:1421</a></div></div>
 </div><!-- fragment --><p>The hook is <b>optional</b> — plugins that don't export the symbol behave exactly as before. Unlike post-init, a failure is fatal for the command: when the body throws, the error is reported on stderr (<code>Plugin post-migrate failed (&lt;plugin&gt;): &lt;message&gt;</code>) and <code>dbtool</code> exits non-zero. The migrations that ran before the hook stay applied; the remaining plugins' hooks still run. The macro exports a non-throwing entry point that catches the exception inside the plugin, so it never crosses the shared-library boundary.</p>
 <h2><a class="anchor" id="optional-pre-migrate-steps"></a>
 Optional Pre-Migrate Steps</h2>

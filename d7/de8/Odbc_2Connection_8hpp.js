@@ -23,6 +23,7 @@ var Odbc_2Connection_8hpp =
     [ "CheckResult", "d7/de8/Odbc_2Connection_8hpp.html#a4814262df11429be0a1781010b8f5de8", null ],
     [ "ReadsBoundColumnsAgain", "d7/de8/Odbc_2Connection_8hpp.html#a9a27c8f15b522122da3ed0dd38171e57", null ],
     [ "NarrowTextBinding", "d7/de8/Odbc_2Connection_8hpp.html#a665c8902afcf1e3811f7e7e39f24403c", null ],
+    [ "EffectOfStatementError", "d7/de8/Odbc_2Connection_8hpp.html#a455d069696b050249f0708d1303a8eca", null ],
     [ "Connect", "d7/de8/Odbc_2Connection_8hpp.html#a76833d90245a45f125fae52b8ee7f0b6", null ],
     [ "Connect", "d7/de8/Odbc_2Connection_8hpp.html#a1fddf0d14ccc65b8407f8b36adae67e1", null ],
     [ "AcceptsWideQueryText", "d7/de8/Odbc_2Connection_8hpp.html#af8bfea63caf18b96ee02ba3c390d2fb6", null ],

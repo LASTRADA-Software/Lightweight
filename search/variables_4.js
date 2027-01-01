@@ -26,6 +26,8 @@ var searchData=
   ['directreuses_23',['directReuses',['../d7/dd3/structLightweight_1_1SqlPreparedStatementCache_1_1Statistics.html#a919a87788cedd2b83f983666d284b704',1,'Lightweight::SqlPreparedStatementCache::Statistics']]],
   ['discarded_24',['discarded',['../da/da6/structLightweight_1_1SqlPoolStatistics.html#a18c2c21391e5400271d03e1676e75a45',1,'Lightweight::SqlPoolStatistics']]],
   ['doublequotedstrings_25',['doubleQuotedStrings',['../d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#afd3b8606700c1f8eae80d8283ce54514',1,'Lightweight::ColumnDefaultGrammar']]],
-  ['droppedtables_26',['droppedTables',['../d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult.html#abfd242340ca076711738bf65659e5081',1,'Lightweight::SqlMigration::MigrationManager::HardResetResult']]],
-  ['dynamiccapacity_27',['dynamiccapacity',['../d6/db6/classLightweight_1_1SqlDynamicBinary.html#ababc7f508bb66c88f96847906bc6fff3',1,'Lightweight::SqlDynamicBinary::DynamicCapacity'],['../d7/d9a/classLightweight_1_1SqlDynamicString.html#a02df0e015d38e31d7226dd74de0d30a6',1,'Lightweight::SqlDynamicString::DynamicCapacity']]]
+  ['droppedforeignkeys_26',['droppedForeignKeys',['../d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult.html#aa92a90be0cc644a9a7739d631185dff9',1,'Lightweight::SqlMigration::MigrationManager::HardResetResult']]],
+  ['droppedtables_27',['droppedTables',['../d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult.html#abfd242340ca076711738bf65659e5081',1,'Lightweight::SqlMigration::MigrationManager::HardResetResult']]],
+  ['droppedviews_28',['droppedViews',['../d5/d72/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1HardResetResult.html#a2d7af21c8c0765201247ed602d543c46',1,'Lightweight::SqlMigration::MigrationManager::HardResetResult']]],
+  ['dynamiccapacity_29',['dynamiccapacity',['../d6/db6/classLightweight_1_1SqlDynamicBinary.html#ababc7f508bb66c88f96847906bc6fff3',1,'Lightweight::SqlDynamicBinary::DynamicCapacity'],['../d7/d9a/classLightweight_1_1SqlDynamicString.html#a02df0e015d38e31d7226dd74de0d30a6',1,'Lightweight::SqlDynamicString::DynamicCapacity']]]
 ];

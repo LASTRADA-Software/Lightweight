@@ -163,6 +163,7 @@ var hierarchy =
     [ "Lightweight::SqlDataBinderCallback", "d9/dbb/classLightweight_1_1SqlDataBinderCallback.html", [
       [ "Lightweight::SqlStatement", "db/dad/classLightweight_1_1SqlStatement.html", null ]
     ] ],
+    [ "Lightweight::SqlDataCondition", "da/d79/structLightweight_1_1SqlDataCondition.html", null ],
     [ "Lightweight::SqlDate", "d9/de1/structLightweight_1_1SqlDate.html", null ],
     [ "Lightweight::SqlDateStorage", "d2/d4d/structLightweight_1_1SqlDateStorage.html", null ],
     [ "Lightweight::SqlDateTime", "d6/dfa/structLightweight_1_1SqlDateTime.html", null ],

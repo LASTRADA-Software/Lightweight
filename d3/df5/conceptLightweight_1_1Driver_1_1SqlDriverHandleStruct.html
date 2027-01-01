@@ -102,13 +102,13 @@ $(document).ready(function(){initNavTree('d3/df5/conceptLightweight_1_1Driver_1_
 <div class="fragment"><div class="line"><span class="keyword">template</span>&lt;<span class="keyword">typename</span> H&gt;</div>
 <div class="line"><span class="keyword">concept </span><a class="code hl_concept" href="../../d3/df5/conceptLightweight_1_1Driver_1_1SqlDriverHandleStruct.html">Lightweight::Driver::SqlDriverHandleStruct</a> = </div>
 <div class="line">    std::default_initializable&lt;H&gt; &amp;&amp; std::is_trivially_copyable_v&lt;H&gt; &amp;&amp; std::equality_comparable&lt;H&gt;</div>
-<div class="ttc" id="aconceptLightweight_1_1Driver_1_1SqlDriverHandleStruct_html"><div class="ttname"><a href="../../d3/df5/conceptLightweight_1_1Driver_1_1SqlDriverHandleStruct.html">Lightweight::Driver::SqlDriverHandleStruct</a></div><div class="ttdoc">A per-driver handle struct: plain data the tagged handles store verbatim.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d3d/Concept_8hpp_source.html#l00192">Concept.hpp:192</a></div></div>
+<div class="ttc" id="aconceptLightweight_1_1Driver_1_1SqlDriverHandleStruct_html"><div class="ttname"><a href="../../d3/df5/conceptLightweight_1_1Driver_1_1SqlDriverHandleStruct.html">Lightweight::Driver::SqlDriverHandleStruct</a></div><div class="ttdoc">A per-driver handle struct: plain data the tagged handles store verbatim.</div><div class="ttdef"><b>Definition</b> <a href="../../d6/d3d/Concept_8hpp_source.html#l00201">Concept.hpp:201</a></div></div>
 </div><!-- fragment --><a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>A per-driver handle struct: plain data the tagged handles store verbatim. </p>
 <p>A driver handle struct is a handle: it is trivially copyable, copies alias one native resource, and every piece of mutable driver state lives behind the native handle, never in the struct. That is what makes the copies the library takes correct — deferred binder callbacks capture the struct by value (a reference would dangle once the owning <code>SqlStatement</code> is moved), and a cursor keeps its own copy — while the owning <code>SqlStatement</code> / <code>SqlConnection</code>, which frees the native resource, is never copied. A driver that cached state in the struct would see each copy diverge.</p>
 <p>It is trivially copyable, so storing and moving it costs no more than its bytes, and equality comparable, so a handle can tell whether it holds anything: a value-initialized struct holds nothing. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00192">192</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00201">201</a> of file <a class="el" href="../../d6/d3d/Concept_8hpp_source.html">Concept.hpp</a>.</p>
 </div></div><!-- contents -->
 </div><!-- doc-content -->
 <!-- start footer part -->

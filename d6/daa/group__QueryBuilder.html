@@ -170,6 +170,9 @@ Classes</h2></td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../dd/d76/structLightweight_1_1SqlInsertDataPlan.html">Lightweight::SqlInsertDataPlan</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Represents a SQL INSERT data plan for migrations.  <a href="../../dd/d76/structLightweight_1_1SqlInsertDataPlan.html#details">More...</a><br /></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../da/d79/structLightweight_1_1SqlDataCondition.html">Lightweight::SqlDataCondition</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">One <code>column op value</code> condition of a data step.  <a href="../../da/d79/structLightweight_1_1SqlDataCondition.html#details">More...</a><br /></td></tr>
+<tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/db0/structLightweight_1_1SqlUpdateDataPlan.html">Lightweight::SqlUpdateDataPlan</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Represents a SQL UPDATE data plan for migrations.  <a href="../../d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#details">More...</a><br /></td></tr>
 <tr class="separator:"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -288,7 +291,7 @@ Variables</h2></td></tr>
 <p>Represents a single SQL migration plan element. </p>
 <p>This variant represents a single SQL migration plan element. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00655">655</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00675">675</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -536,7 +539,7 @@ Variables</h2></td></tr>
 <p>Most parameters a statement may have for WhereIn to pass its set as bound parameters. </p>
 <p>Beyond this the set is written into the SQL text as literals, which is what WhereIn did before it learned to bind. Drivers cap how many parameters one statement may carry (see <a class="el" href="../../d6/daa/group__QueryBuilder.html#gaf6b6b014d13c3258a4162ed01d671f3b">SqlMaxBoundParameters</a>), and a caller filtering on a few thousand keys would otherwise build a statement no driver accepts. The margin below that cap leaves room for the parameters the rest of the statement contributes. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01378">1378</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01374">1374</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>
@@ -563,7 +566,7 @@ Variables</h2></td></tr>
 <p>Most parameters a statement may have, those bound ahead of a WhereIn() set included, for the set to be passed as bound parameters. </p>
 <p>MS SQL Server refuses more than 2100 with "07002 COUNT field incorrect", and its driver needs some for itself. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01386">1386</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html#l01382">1382</a> of file <a class="el" href="../../db/d83/SqlQuery_2Core_8hpp_source.html">Core.hpp</a>.</p>
 
 </div>
 </div>

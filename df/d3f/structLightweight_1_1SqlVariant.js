@@ -44,6 +44,5 @@ var structLightweight_1_1SqlVariant =
     [ "TryGetNumeric", "df/d3f/structLightweight_1_1SqlVariant.html#a0f850e66d1dfecd9d333a5ef2beffca6", null ],
     [ "TryGetBinary", "df/d3f/structLightweight_1_1SqlVariant.html#a8ab06b8e1024a734ee68ab1a4e737bbf", null ],
     [ "ToString", "df/d3f/structLightweight_1_1SqlVariant.html#a04b24b9c04888b9b4d3f550c96f8bc29", null ],
-    [ "value", "df/d3f/structLightweight_1_1SqlVariant.html#a4f64e61f01ab290315362b696a6d7f90", null ],
-    [ "isUtf8Text", "df/d3f/structLightweight_1_1SqlVariant.html#a7b5f392bb57109c8d2bc53801dbc8572", null ]
+    [ "value", "df/d3f/structLightweight_1_1SqlVariant.html#a4f64e61f01ab290315362b696a6d7f90", null ]
 ];

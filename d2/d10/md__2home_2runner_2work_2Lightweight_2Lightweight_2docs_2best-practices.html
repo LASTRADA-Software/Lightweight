@@ -116,6 +116,7 @@ Use Transactions with Care</h2>
 <p>Use transactions to group multiple database operations into a single unit of work. <br  />
  This ensures that all operations are either committed or rolled back together.</p>
 <p>However, be careful when using transactions, as they can affect performance severely if not used properly.</p>
+<p>A <code>SqlTransaction</code> within another one on the same connection is a savepoint: its <code>Commit()</code> keeps its work for the outer transaction to store, and its <code>Rollback()</code> discards its own work only.</p>
 <h2><a class="anchor" id="binding-output-parameters"></a>
 Binding Output Parameters</h2>
 <p>First things first, always favor using the <code>DataMapper</code> API over manual querying and binding of columns.</p>

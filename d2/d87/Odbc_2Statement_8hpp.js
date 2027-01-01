@@ -14,6 +14,7 @@ var Odbc_2Statement_8hpp =
     [ "MoreResults", "d2/d87/Odbc_2Statement_8hpp.html#a864086a49a3aad6bfdf2c658763e635a", null ],
     [ "CloseCursor", "d2/d87/Odbc_2Statement_8hpp.html#a1131e315e293cd4ffd0a9ff2d6aa5c75", null ],
     [ "ReleaseCursor", "d2/d87/Odbc_2Statement_8hpp.html#a28250c1e1c83b4f3766bb839df6610cf", null ],
+    [ "ReportDiscardedError", "d2/d87/Odbc_2Statement_8hpp.html#a1aaff50ca0e0e76d8dc94e54d7464107", null ],
     [ "DiscardResults", "d2/d87/Odbc_2Statement_8hpp.html#a57f16af154b3996f76d9bf58e43682d0", null ],
     [ "UnbindColumns", "d2/d87/Odbc_2Statement_8hpp.html#ac70317a22f42c4d55444a5740718bf42", null ],
     [ "ResetParameters", "d2/d87/Odbc_2Statement_8hpp.html#a53e2d6ed0fe07e689b645921676478e7", null ],

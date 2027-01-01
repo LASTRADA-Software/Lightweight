@@ -116,7 +116,7 @@ Public Member Functions</h2></td></tr>
 <tr class="separator:ac701438a61c7d2f150b24aa536e1779a"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a1ce4484daf2a224ff8f4ca1fc74793a6" id="r_a1ce4484daf2a224ff8f4ca1fc74793a6"><td class="memTemplParams" colspan="2">template&lt;typename T &gt; </td></tr>
 <tr class="memitem:a1ce4484daf2a224ff8f4ca1fc74793a6"><td class="memTemplItemLeft" align="right" valign="top"><a class="el" href="../../db/d8c/classLightweight_1_1SqlMigrationUpdateBuilder.html">SqlMigrationUpdateBuilder</a> &amp;&#160;</td><td class="memTemplItemRight" valign="bottom"><a class="el" href="../../db/d8c/classLightweight_1_1SqlMigrationUpdateBuilder.html#a1ce4484daf2a224ff8f4ca1fc74793a6">Where</a> (std::string columnName, std::string op, T const &amp;value)</td></tr>
-<tr class="memdesc:a1ce4484daf2a224ff8f4ca1fc74793a6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Adds a WHERE condition to the UPDATE.  <br /></td></tr>
+<tr class="memdesc:a1ce4484daf2a224ff8f4ca1fc74793a6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Adds a WHERE condition to the UPDATE. Called more than once, or together with <a class="el" href="../../db/d8c/classLightweight_1_1SqlMigrationUpdateBuilder.html#a66b58e33428cc7a16fa1ca967e2db0a5" title="Supplies a pre-rendered WHERE-clause body for cases that don&#39;t fit the simple (column,...">WhereExpression()</a>, a row must meet every condition.  <br /></td></tr>
 <tr class="separator:a1ce4484daf2a224ff8f4ca1fc74793a6"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a66b58e33428cc7a16fa1ca967e2db0a5" id="r_a66b58e33428cc7a16fa1ca967e2db0a5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="../../db/d8c/classLightweight_1_1SqlMigrationUpdateBuilder.html">SqlMigrationUpdateBuilder</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../db/d8c/classLightweight_1_1SqlMigrationUpdateBuilder.html#a66b58e33428cc7a16fa1ca967e2db0a5">WhereExpression</a> (std::string expression)</td></tr>
 <tr class="memdesc:a66b58e33428cc7a16fa1ca967e2db0a5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Supplies a pre-rendered WHERE-clause body for cases that don't fit the simple <code>(column, op, value)</code> form — composite <code>AND</code>/<code>OR</code>/<code>NOT</code>, <code>IS NULL</code>, <code>IN (subquery)</code>, <code>EXISTS (subquery)</code>, etc.  <br /></td></tr>
@@ -126,7 +126,7 @@ Public Member Functions</h2></td></tr>
 <div class="textblock"><p>Query builder for building UPDATE queries in migrations. </p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html" title="Query builder for building SQL migration queries.">SqlMigrationQueryBuilder</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00438">438</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00469">469</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
 </div><h2 class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="aef625c1fdddcae0cdb986548f30f2ff9" name="aef625c1fdddcae0cdb986548f30f2ff9"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aef625c1fdddcae0cdb986548f30f2ff9">&#9670;&#160;</a></span>SqlMigrationUpdateBuilder()</h2>
@@ -154,7 +154,7 @@ Public Member Functions</h2></td></tr>
 
 <p>Constructs a migration UPDATE builder. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00442">442</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00473">473</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
 
 </div>
 </div>
@@ -197,7 +197,7 @@ template&lt;typename T &gt; </div>
 
 <p>Sets a column value for the UPDATE. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00449">449</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00480">480</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
 
 </div>
 </div>
@@ -244,7 +244,7 @@ template&lt;typename T &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00462">462</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00493">493</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
 
 </div>
 </div>
@@ -290,9 +290,17 @@ template&lt;typename T &gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p>Adds a WHERE condition to the UPDATE. </p>
+<p>Adds a WHERE condition to the UPDATE. Called more than once, or together with <a class="el" href="../../db/d8c/classLightweight_1_1SqlMigrationUpdateBuilder.html#a66b58e33428cc7a16fa1ca967e2db0a5" title="Supplies a pre-rendered WHERE-clause body for cases that don&#39;t fit the simple (column,...">WhereExpression()</a>, a row must meet every condition. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">columnName</td><td>The column to compare. </td></tr>
+    <tr><td class="paramname">op</td><td>The comparison operator. Comparing with NULL by <code>=</code> or <code>&lt;&gt;</code> tests for NULL. </td></tr>
+    <tr><td class="paramname">value</td><td>The value to compare with. </td></tr>
+  </table>
+  </dd>
+</dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00470">470</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00506">506</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
 
 </div>
 </div>
@@ -328,7 +336,7 @@ template&lt;typename T &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00485">485</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00521">521</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
 
 </div>
 </div>

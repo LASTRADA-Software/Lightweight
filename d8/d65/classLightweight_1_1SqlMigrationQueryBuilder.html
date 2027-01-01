@@ -155,6 +155,12 @@ LIGHTWEIGHT_API <a class="el" href="../../d8/d65/classLightweight_1_1SqlMigratio
 <tr class="separator:aaab2dd2f4d14f0548fa2d913284e7591"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a8364a9d3f3c11bad337d461b51a3df6b" id="r_a8364a9d3f3c11bad337d461b51a3df6b"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html">SqlMigrationQueryBuilder</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a8364a9d3f3c11bad337d461b51a3df6b">CreateUniqueIndex</a> (std::string indexName, std::string tableName, std::vector&lt; std::string &gt; columns)</td></tr>
 <tr class="separator:a8364a9d3f3c11bad337d461b51a3df6b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ae36808d753860971683f7a972af9b43a" id="r_ae36808d753860971683f7a972af9b43a"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html">SqlMigrationQueryBuilder</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#ae36808d753860971683f7a972af9b43a">DropIndex</a> (std::string indexName, std::string tableName)</td></tr>
+<tr class="memdesc:ae36808d753860971683f7a972af9b43a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Drops an index by its name, such as one that <a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a24d91208b7dbab7ad8e565b85039760b">CreateIndex()</a> made.  <br /></td></tr>
+<tr class="separator:ae36808d753860971683f7a972af9b43a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a970b5b74a722a0558116c403fe18476d" id="r_a970b5b74a722a0558116c403fe18476d"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html">SqlMigrationQueryBuilder</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a970b5b74a722a0558116c403fe18476d">DropIndexIfExists</a> (std::string indexName, std::string tableName)</td></tr>
+<tr class="memdesc:a970b5b74a722a0558116c403fe18476d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Drops an index by its name if it exists.  <br /></td></tr>
+<tr class="separator:a970b5b74a722a0558116c403fe18476d"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a6b6a91e9a51a6f601b7073269ce28f2e" id="r_a6b6a91e9a51a6f601b7073269ce28f2e"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API <a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html">SqlMigrationQueryBuilder</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a6b6a91e9a51a6f601b7073269ce28f2e">CreateIndex</a> (std::string tableName, std::vector&lt; std::string &gt; columns, <a class="el" href="../../d6/daa/group__QueryBuilder.html#ga17470447b60d4554d19d30e877645d07">IndexType</a> type=<a class="el" href="../../d6/daa/group__QueryBuilder.html#gga17470447b60d4554d19d30e877645d07a40fd8860f93339c96fc54abffc1f7594">IndexType::NonUnique</a>)</td></tr>
 <tr class="separator:a6b6a91e9a51a6f601b7073269ce28f2e"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a864f9b5e3f759b096b505b66b999c887" id="r_a864f9b5e3f759b096b505b66b999c887"><td class="memItemLeft" align="right" valign="top"><a id="a864f9b5e3f759b096b505b66b999c887" name="a864f9b5e3f759b096b505b66b999c887"></a>
@@ -187,7 +193,7 @@ LIGHTWEIGHT_API <a class="el" href="../../d3/ded/structLightweight_1_1SqlMigrati
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Query builder for building SQL migration queries. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00531">531</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00572">572</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
 </div><h2 class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="acf94f2759fca0c7925114b0608acfba2" name="acf94f2759fca0c7925114b0608acfba2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#acf94f2759fca0c7925114b0608acfba2">&#9670;&#160;</a></span>SqlMigrationQueryBuilder()</h2>
@@ -215,7 +221,7 @@ LIGHTWEIGHT_API <a class="el" href="../../d3/ded/structLightweight_1_1SqlMigrati
 
 <p>Constructs a migration query builder. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00535">535</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00576">576</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
 
 </div>
 </div>
@@ -311,7 +317,7 @@ template&lt;typename Record &gt; </div>
 
 <p>Creates a new table for the given record type. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00581">581</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00622">622</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
 
 </div>
 </div>
@@ -342,7 +348,7 @@ template&lt;typename Record &gt; </div>
 
 <p>Alters an existing table. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00592">592</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html#l00633">633</a> of file <a class="el" href="../../d9/d6b/Migrate_8hpp_source.html">Migrate.hpp</a>.</p>
 
 </div>
 </div>
@@ -496,6 +502,80 @@ template&lt;typename Record &gt; </div>
     <tr><td class="paramname">indexName</td><td>The name of the index to create. </td></tr>
     <tr><td class="paramname">tableName</td><td>The name of the table to create the index on. </td></tr>
     <tr><td class="paramname">columns</td><td>The columns to include in the index. </td></tr>
+  </table>
+  </dd>
+</dl>
+
+</div>
+</div>
+<a id="ae36808d753860971683f7a972af9b43a" name="ae36808d753860971683f7a972af9b43a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae36808d753860971683f7a972af9b43a">&#9670;&#160;</a></span>DropIndex()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_API <a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html">SqlMigrationQueryBuilder</a> &amp; Lightweight::SqlMigrationQueryBuilder::DropIndex </td>
+          <td>(</td>
+          <td class="paramtype">std::string&#160;</td>
+          <td class="paramname"><em>indexName</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::string&#160;</td>
+          <td class="paramname"><em>tableName</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Drops an index by its name, such as one that <a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html#a24d91208b7dbab7ad8e565b85039760b">CreateIndex()</a> made. </p>
+<p><code>AlterTable(...).DropIndex(column)</code> drops the index that AddIndex() made for a column instead. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">indexName</td><td>The name of the index. </td></tr>
+    <tr><td class="paramname">tableName</td><td>The table the index is on. </td></tr>
+  </table>
+  </dd>
+</dl>
+
+</div>
+</div>
+<a id="a970b5b74a722a0558116c403fe18476d" name="a970b5b74a722a0558116c403fe18476d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a970b5b74a722a0558116c403fe18476d">&#9670;&#160;</a></span>DropIndexIfExists()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_API <a class="el" href="../../d8/d65/classLightweight_1_1SqlMigrationQueryBuilder.html">SqlMigrationQueryBuilder</a> &amp; Lightweight::SqlMigrationQueryBuilder::DropIndexIfExists </td>
+          <td>(</td>
+          <td class="paramtype">std::string&#160;</td>
+          <td class="paramname"><em>indexName</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::string&#160;</td>
+          <td class="paramname"><em>tableName</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Drops an index by its name if it exists. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">indexName</td><td>The name of the index. </td></tr>
+    <tr><td class="paramname">tableName</td><td>The table the index is on. </td></tr>
   </table>
   </dd>
 </dl>

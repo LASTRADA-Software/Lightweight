@@ -122,12 +122,15 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a0a13f6feba23b295778a7517bd9fc457" id="r_a0a13f6feba23b295778a7517bd9fc457"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/d72/structLightweight_1_1SqlDeleteDataPlan.html#a0a13f6feba23b295778a7517bd9fc457">whereExpression</a></td></tr>
 <tr class="memdesc:a0a13f6feba23b295778a7517bd9fc457"><td class="mdescLeft">&#160;</td><td class="mdescRight">Pre-rendered WHERE-clause body. See <code><a class="el" href="../../d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a4ba3ee45a117b2883222f58f6606bbbb" title="Pre-rendered WHERE-clause body (the text after WHERE), used when the condition cannot be expressed wi...">SqlUpdateDataPlan::whereExpression</a></code>.  <br /></td></tr>
 <tr class="separator:a0a13f6feba23b295778a7517bd9fc457"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a4b957974c75138f9b6c7a766ac23eb78" id="r_a4b957974c75138f9b6c7a766ac23eb78"><td class="memItemLeft" align="right" valign="top">std::vector&lt; <a class="el" href="../../da/d79/structLightweight_1_1SqlDataCondition.html">SqlDataCondition</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/d72/structLightweight_1_1SqlDeleteDataPlan.html#a4b957974c75138f9b6c7a766ac23eb78">furtherConditions</a> {}</td></tr>
+<tr class="memdesc:a4b957974c75138f9b6c7a766ac23eb78"><td class="mdescLeft">&#160;</td><td class="mdescRight">The conditions after the first one. See <code><a class="el" href="../../d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a66afa87a2597c0d8b33b1227049e5f51" title="The conditions after the first one, all of which must hold too.">SqlUpdateDataPlan::furtherConditions</a></code>.  <br /></td></tr>
+<tr class="separator:a4b957974c75138f9b6c7a766ac23eb78"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Represents a SQL DELETE data plan for migrations. </p>
 <p>This structure represents a DELETE statement for a migration plan. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00594">594</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00611">611</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 </div><h2 class="groupheader">Member Data Documentation</h2>
 <a id="a54a966f69099e0159e32c1a8c8be4fab" name="a54a966f69099e0159e32c1a8c8be4fab"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a54a966f69099e0159e32c1a8c8be4fab">&#9670;&#160;</a></span>schemaName</h2>
@@ -143,7 +146,7 @@ Public Attributes</h2></td></tr>
 
 <p>The schema name of the table to delete from. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00597">597</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00614">614</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -161,7 +164,7 @@ Public Attributes</h2></td></tr>
 
 <p>The name of the table to delete from. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00600">600</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00617">617</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -179,7 +182,7 @@ Public Attributes</h2></td></tr>
 
 <p>The column name for the WHERE clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00603">603</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00620">620</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -197,7 +200,7 @@ Public Attributes</h2></td></tr>
 
 <p>The comparison operator for the WHERE clause (e.g., "=", "&lt;&gt;", etc.). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00606">606</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00623">623</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -215,7 +218,7 @@ Public Attributes</h2></td></tr>
 
 <p>The value for the WHERE clause. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00609">609</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00626">626</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>
@@ -233,7 +236,25 @@ Public Attributes</h2></td></tr>
 
 <p>Pre-rendered WHERE-clause body. See <code><a class="el" href="../../d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a4ba3ee45a117b2883222f58f6606bbbb" title="Pre-rendered WHERE-clause body (the text after WHERE), used when the condition cannot be expressed wi...">SqlUpdateDataPlan::whereExpression</a></code>. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00612">612</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00629">629</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a4b957974c75138f9b6c7a766ac23eb78" name="a4b957974c75138f9b6c7a766ac23eb78"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4b957974c75138f9b6c7a766ac23eb78">&#9670;&#160;</a></span>furtherConditions</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::vector&lt;<a class="el" href="../../da/d79/structLightweight_1_1SqlDataCondition.html">SqlDataCondition</a>&gt; Lightweight::SqlDeleteDataPlan::furtherConditions {}</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>The conditions after the first one. See <code><a class="el" href="../../d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a66afa87a2597c0d8b33b1227049e5f51" title="The conditions after the first one, all of which must hold too.">SqlUpdateDataPlan::furtherConditions</a></code>. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00632">632</a> of file <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html">MigrationPlan.hpp</a>.</p>
 
 </div>
 </div>

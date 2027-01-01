@@ -497,19 +497,19 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "annotated.html",
-"d2/d2f/structLightweight_1_1Driver_1_1Sqlite3_1_1BoundColumn.html#a28a45551e74b2daec0c18f1edad49fd0",
-"d3/d37/structLightweight_1_1SqlCatalogQueries.html#a8d75b90126ea3374e5ea64f6cb0020ac",
-"d4/d9e/classLightweight_1_1ThreadSafeQueue.html#a8269838dffc128e1d78bbf6dd643e7b2",
-"d6/dac/Field_8hpp_source.html",
-"d7/d8f/structLightweight_1_1SqlBackup_1_1RestoreReport.html#a3f72469fb9e727496021899d870ac37d",
-"d7/de8/Odbc_2Connection_8hpp.html#a9b5ae88fdd48ee4a2520dd9a8277e582",
-"d9/d0c/classLightweight_1_1Async_1_1AsyncSqlTransaction.html#a7f619a389828acf836750ddc971a82db",
-"d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#aa81e412a6d6b23847fae4ece37f4c27e",
-"db/d4d/classLightweight_1_1SqlRetryClassifier.html#ad1cb796dc6a43390e66b5a02567ab5ac",
-"dd/d2a/TracyProfiler_8hpp_source.html",
-"de/d61/classLightweight_1_1DataMapper.html#aa17c743b55af25f5de7ccdc7a5264661",
-"df/d3f/structLightweight_1_1SqlVariant.html#a0810e8424573975660165d16b06c9236",
-"index.html#features"
+"d2/d2f/structLightweight_1_1Driver_1_1Sqlite3_1_1BoundColumn.html",
+"d3/d37/structLightweight_1_1SqlCatalogQueries.html",
+"d4/d8a/classLightweight_1_1Zip_1_1ZipArchive.html#af449187dfe800cec24becdcc4ac7ed6c",
+"d6/daa/group__QueryBuilder.html#gaf6b6b014d13c3258a4162ed01d671f3b",
+"d7/d53/structLightweight_1_1SqlTime.html#a9b72124521fa13dbc3b084e948cec1e5",
+"d7/de8/Odbc_2Connection_8hpp.html#a3084b7ca680343f24bfa465130a5b2cc",
+"d8/df7/classLightweight_1_1SqlQueryFormatter.html#acda44de156737185226df8334ee2b226",
+"d9/dd1/structLightweight_1_1SqlAlterTableCommands_1_1DropIndexIfExists.html#a596e4866ff359a5c173d8641501746d4",
+"da/df4/classLightweight_1_1HasMany.html#a201e9d6dd6aa3f6566b0239ec1386ee7",
+"dc/dbc/SqlRetryClassifier_8hpp_source.html",
+"de/d61/classLightweight_1_1DataMapper.html#a004c9eaa70d2a33b3533ffa9381995c4",
+"de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#abf76f7e1b5519cef9ca2aee981d9054b",
+"functions_vars_d.html"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';

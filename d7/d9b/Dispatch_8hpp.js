@@ -64,6 +64,7 @@ var Dispatch_8hpp =
     [ "AcceptsWideQueryText", "d7/d9b/Dispatch_8hpp.html#ac8f1b33df32a7b190d1a15023ecec85a", null ],
     [ "ReadsBoundColumnsAgain", "d7/d9b/Dispatch_8hpp.html#a3077e50421584389a9913508ababe031", null ],
     [ "NarrowTextBinding", "d7/d9b/Dispatch_8hpp.html#aaf002be8f2896683a1fb45fef4a741a6", null ],
+    [ "EffectOfStatementError", "d7/d9b/Dispatch_8hpp.html#ae98164efbafddc691b0b278399acd8ae", null ],
     [ "DriverNameOf", "d7/d9b/Dispatch_8hpp.html#a4a694ce75765c67945313581bafa5270", null ],
     [ "RegisterTextEntry", "d7/d9b/Dispatch_8hpp.html#aad04f7d8c6820a11af84329e4c005eec", null ],
     [ "RegisterAnsiOnly", "d7/d9b/Dispatch_8hpp.html#a4c246ddde00582c5354042cbb3023a4b", null ],

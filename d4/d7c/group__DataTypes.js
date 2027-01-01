@@ -301,8 +301,7 @@ var group__DataTypes =
       [ "TryGetNumeric", "df/d3f/structLightweight_1_1SqlVariant.html#a0f850e66d1dfecd9d333a5ef2beffca6", null ],
       [ "TryGetBinary", "df/d3f/structLightweight_1_1SqlVariant.html#a8ab06b8e1024a734ee68ab1a4e737bbf", null ],
       [ "ToString", "df/d3f/structLightweight_1_1SqlVariant.html#a04b24b9c04888b9b4d3f550c96f8bc29", null ],
-      [ "value", "df/d3f/structLightweight_1_1SqlVariant.html#a4f64e61f01ab290315362b696a6d7f90", null ],
-      [ "isUtf8Text", "df/d3f/structLightweight_1_1SqlVariant.html#a7b5f392bb57109c8d2bc53801dbc8572", null ]
+      [ "value", "df/d3f/structLightweight_1_1SqlVariant.html#a4f64e61f01ab290315362b696a6d7f90", null ]
     ] ],
     [ "Lightweight::Field< T, P1, P2 >", "d2/dd0/structLightweight_1_1Field.html", [
       [ "ValueType", "d2/dd0/structLightweight_1_1Field.html#a0fd8a939fbdd169391d529caf940ad40", null ],
@@ -325,6 +324,7 @@ var group__DataTypes =
       [ "IsModified", "d2/dd0/structLightweight_1_1Field.html#a4296163dab8a3ce341e2b52a18c7c7b7", null ],
       [ "Value", "d2/dd0/structLightweight_1_1Field.html#a757ce7d3d9533493051cd9b402482b41", null ],
       [ "StoredKey", "d2/dd0/structLightweight_1_1Field.html#a3374a8983c69866bb89434df91bcef09", null ],
+      [ "AdoptKeyAsStored", "d2/dd0/structLightweight_1_1Field.html#a33d5b52d0481b78949754c9c0f7fa2ce", null ],
       [ "ValueOr", "d2/dd0/structLightweight_1_1Field.html#aaf257a679d7d4340a4514a567f03a27a", null ],
       [ "MutableValue", "d2/dd0/structLightweight_1_1Field.html#a46aa0ba0864c6602fd06e8dcc6fed2d3", null ],
       [ "operator=", "d2/dd0/structLightweight_1_1Field.html#a2c60afcc1bbc8a99d32b12422d7f5df1", null ],

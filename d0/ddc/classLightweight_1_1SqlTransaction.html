@@ -132,11 +132,15 @@ LIGHTWEIGHT_API&#160;</td><td class="memItemRight" valign="bottom"><b>~SqlTransa
 <tr class="separator:a0bd596d2a637709abc81b396c7b2ce70"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a5829c6436eb4d08dbbfe215560e68fa0" id="r_a5829c6436eb4d08dbbfe215560e68fa0"><td class="memItemLeft" align="right" valign="top">std::optional&lt; <a class="el" href="../../d8/d5b/structLightweight_1_1SqlErrorInfo.html">SqlErrorInfo</a> &gt; const &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html#a5829c6436eb4d08dbbfe215560e68fa0">LastError</a> () const noexcept</td></tr>
 <tr class="separator:a5829c6436eb4d08dbbfe215560e68fa0"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a640f2cf59a4ef3e8ec47948b9753237f" id="r_a640f2cf59a4ef3e8ec47948b9753237f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html#a640f2cf59a4ef3e8ec47948b9753237f">IsNested</a> () const noexcept</td></tr>
+<tr class="memdesc:a640f2cf59a4ef3e8ec47948b9753237f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether this is a savepoint of another transaction, started while that one was open on the connection.  <br /></td></tr>
+<tr class="separator:a640f2cf59a4ef3e8ec47948b9753237f"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Represents a transaction to a SQL database.</p>
 <p>This class is used to control the transaction manually. It disables the auto-commit mode when constructed, and automatically commits the transaction when destructed if not done so.</p>
 <p>This class is designed with RAII in mind, so that the transaction is automatically committed or rolled back when the object goes out of scope.</p>
+<p>A transaction started while another one is open on the same connection is a savepoint of it: its <a class="el" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html#abf53df501043f0a82fb306232e339e0a">Commit()</a> keeps its work for the outer transaction to store, and its <a class="el" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html#a6ed3f7b26252e7d105675187cd37d71b">Rollback()</a> discards its own work only. It runs in the isolation mode of the outer one and has to end before it: once the outer one has ended, its <a class="el" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html#abf53df501043f0a82fb306232e339e0a">Commit()</a> fails.</p>
 <div class="fragment"><div class="line"><span class="keywordtype">void</span> doSomeWork(<a class="code hl_class" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html">SqlTransaction</a>&amp; transaction)</div>
 <div class="line">{</div>
 <div class="line">   <span class="keyword">auto</span> stmt = <a class="code hl_class" href="../../db/dad/classLightweight_1_1SqlStatement.html">SqlStatement</a> { transaction.<a class="code hl_function" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html#a52d573eb151960d042cab0bd2eda54b2">Connection</a>() };</div>
@@ -153,11 +157,11 @@ LIGHTWEIGHT_API&#160;</td><td class="memItemRight" valign="bottom"><b>~SqlTransa
 <div class="line">    transaction.<a class="code hl_function" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html#abf53df501043f0a82fb306232e339e0a">Commit</a>();</div>
 <div class="line">}</div>
 <div class="ttc" id="aclassLightweight_1_1SqlStatement_html"><div class="ttname"><a href="../../db/dad/classLightweight_1_1SqlStatement.html">Lightweight::SqlStatement</a></div><div class="ttdoc">High level API for (prepared) raw SQL statements.</div><div class="ttdef"><b>Definition</b> <a href="../../d9/d6e/SqlStatement_8hpp_source.html#l00099">SqlStatement.hpp:100</a></div></div>
-<div class="ttc" id="aclassLightweight_1_1SqlTransaction_html"><div class="ttname"><a href="../../d0/ddc/classLightweight_1_1SqlTransaction.html">Lightweight::SqlTransaction</a></div><div class="ttdef"><b>Definition</b> <a href="../../d9/da6/SqlTransaction_8hpp_source.html#l00066">SqlTransaction.hpp:67</a></div></div>
-<div class="ttc" id="aclassLightweight_1_1SqlTransaction_html_a52d573eb151960d042cab0bd2eda54b2"><div class="ttname"><a href="../../d0/ddc/classLightweight_1_1SqlTransaction.html#a52d573eb151960d042cab0bd2eda54b2">Lightweight::SqlTransaction::Connection</a></div><div class="ttdeci">SqlConnection &amp; Connection() noexcept</div><div class="ttdoc">Get the connection object associated with this transaction.</div><div class="ttdef"><b>Definition</b> <a href="../../d9/da6/SqlTransaction_8hpp_source.html#l00160">SqlTransaction.hpp:160</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlTransaction_html"><div class="ttname"><a href="../../d0/ddc/classLightweight_1_1SqlTransaction.html">Lightweight::SqlTransaction</a></div><div class="ttdef"><b>Definition</b> <a href="../../d9/da6/SqlTransaction_8hpp_source.html#l00073">SqlTransaction.hpp:74</a></div></div>
+<div class="ttc" id="aclassLightweight_1_1SqlTransaction_html_a52d573eb151960d042cab0bd2eda54b2"><div class="ttname"><a href="../../d0/ddc/classLightweight_1_1SqlTransaction.html#a52d573eb151960d042cab0bd2eda54b2">Lightweight::SqlTransaction::Connection</a></div><div class="ttdeci">SqlConnection &amp; Connection() noexcept</div><div class="ttdoc">Get the connection object associated with this transaction.</div><div class="ttdef"><b>Definition</b> <a href="../../d9/da6/SqlTransaction_8hpp_source.html#l00202">SqlTransaction.hpp:202</a></div></div>
 <div class="ttc" id="aclassLightweight_1_1SqlTransaction_html_abf53df501043f0a82fb306232e339e0a"><div class="ttname"><a href="../../d0/ddc/classLightweight_1_1SqlTransaction.html#abf53df501043f0a82fb306232e339e0a">Lightweight::SqlTransaction::Commit</a></div><div class="ttdeci">LIGHTWEIGHT_API void Commit()</div></div>
 </div><!-- fragment --> 
-<p class="definition">Definition at line <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html#l00066">66</a> of file <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html">SqlTransaction.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html#l00073">73</a> of file <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html">SqlTransaction.hpp</a>.</p>
 </div><h2 class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="a0c3e9dfaf889f3d5efc73683daf4328a" name="a0c3e9dfaf889f3d5efc73683daf4328a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a0c3e9dfaf889f3d5efc73683daf4328a">&#9670;&#160;</a></span>SqlTransaction()</h2>
@@ -204,7 +208,7 @@ LIGHTWEIGHT_API&#160;</td><td class="memItemRight" valign="bottom"><b>~SqlTransa
   </tr>
 </table>
 </div><div class="memdoc">
-<p>Construct a new <a class="el" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html">SqlTransaction</a> object, and disable the auto-commit mode, so that the transaction can be controlled manually. </p>
+<p>Construct a new <a class="el" href="../../d0/ddc/classLightweight_1_1SqlTransaction.html">SqlTransaction</a> object, and disable the auto-commit mode, so that the transaction can be controlled manually. Within another open transaction of the connection, sets a savepoint instead. </p>
 
 </div>
 </div>
@@ -261,7 +265,7 @@ LIGHTWEIGHT_API&#160;</td><td class="memItemRight" valign="bottom"><b>~SqlTransa
 
 <p>Get the connection object associated with this transaction. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html#l00160">160</a> of file <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html">SqlTransaction.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html#l00202">202</a> of file <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html">SqlTransaction.hpp</a>.</p>
 
 </div>
 </div>
@@ -379,7 +383,36 @@ LIGHTWEIGHT_API&#160;</td><td class="memItemRight" valign="bottom"><b>~SqlTransa
 </div><div class="memdoc">
 <p>The diagnostic of the last failed commit, rollback or autocommit switch; empty after a success. It is read right after the failing call, so it stays available after the driver discarded it. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html#l00123">123</a> of file <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html">SqlTransaction.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html#l00130">130</a> of file <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html">SqlTransaction.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a640f2cf59a4ef3e8ec47948b9753237f" name="a640f2cf59a4ef3e8ec47948b9753237f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a640f2cf59a4ef3e8ec47948b9753237f">&#9670;&#160;</a></span>IsNested()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool Lightweight::SqlTransaction::IsNested </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Whether this is a savepoint of another transaction, started while that one was open on the connection. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html#l00136">136</a> of file <a class="el" href="../../d9/da6/SqlTransaction_8hpp_source.html">SqlTransaction.hpp</a>.</p>
 
 </div>
 </div>

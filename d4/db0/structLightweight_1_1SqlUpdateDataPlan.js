@@ -7,5 +7,6 @@ var structLightweight_1_1SqlUpdateDataPlan =
     [ "whereColumn", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#aeaa5a99453909f230477cff8b907e15e", null ],
     [ "whereOp", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#ad6ac77aebdac142a100fe41d746fca54", null ],
     [ "whereValue", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a308a8fc35020d61bb42ec5733e425f4f", null ],
-    [ "whereExpression", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a4ba3ee45a117b2883222f58f6606bbbb", null ]
+    [ "whereExpression", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a4ba3ee45a117b2883222f58f6606bbbb", null ],
+    [ "furtherConditions", "d4/db0/structLightweight_1_1SqlUpdateDataPlan.html#a66afa87a2597c0d8b33b1227049e5f51", null ]
 ];

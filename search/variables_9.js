@@ -47,6 +47,6 @@ var searchData=
   ['isthrough_44',['IsThrough',['../d7/d2f/group__DataMapper.html#ga518337f590f7d557558dd7cd74c49a9e',1,'Lightweight']]],
   ['isunique_45',['isunique',['../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#afc6863e451eb5828a2c241e56743c600',1,'Lightweight::SqlSchema::IndexDefinition::isUnique'],['../d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#ad3c7ea6282f46828e0e6ba653fd2aafe',1,'Lightweight::SqlSchema::Column::isUnique']]],
   ['isupdatedattimestamp_46',['IsUpdatedAtTimestamp',['../d2/dd0/structLightweight_1_1Field.html#a6ecde94f928dba36141802de12692c39',1,'Lightweight::Field']]],
-  ['isutf8text_47',['isUtf8Text',['../df/d3f/structLightweight_1_1SqlVariant.html#a7b5f392bb57109c8d2bc53801dbc8572',1,'Lightweight::SqlVariant']]],
-  ['isverbatimcolumn_48',['isVerbatimColumn',['../d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#ace9aa4807604404802d49f2560662a1c',1,'Lightweight::SqlBackup::TableInfo']]]
+  ['isverbatimcolumn_47',['isVerbatimColumn',['../d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#ace9aa4807604404802d49f2560662a1c',1,'Lightweight::SqlBackup::TableInfo']]],
+  ['isvirtual_48',['isVirtual',['../d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a84a98741f89c9bf5303fe8953ed90c05',1,'Lightweight::SqlSchema::Table']]]
 ];

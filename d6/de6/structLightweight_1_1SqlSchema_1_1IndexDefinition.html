@@ -118,6 +118,11 @@ Public Attributes</h2></td></tr>
 <tr class="separator:ad197e9b7825965251810272e419a1b2b"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a3867927a52a82239856b23c0109cf6fd" id="r_a3867927a52a82239856b23c0109cf6fd"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#a3867927a52a82239856b23c0109cf6fd">isPartial</a> = false</td></tr>
 <tr class="separator:a3867927a52a82239856b23c0109cf6fd"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a730a42460690a675dc3b31808e3777b0" id="r_a730a42460690a675dc3b31808e3777b0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#a730a42460690a675dc3b31808e3777b0">hasExpression</a> = false</td></tr>
+<tr class="memdesc:a730a42460690a675dc3b31808e3777b0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether the index holds an expression.  <br /></td></tr>
+<tr class="separator:a730a42460690a675dc3b31808e3777b0"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:acb5968a62b8bf1b46266dae3af341fda" id="r_acb5968a62b8bf1b46266dae3af341fda"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#acb5968a62b8bf1b46266dae3af341fda">peculiarity</a> {}</td></tr>
+<tr class="separator:acb5968a62b8bf1b46266dae3af341fda"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Represents an index definition on a table. </p>
@@ -210,6 +215,41 @@ Public Attributes</h2></td></tr>
 <p>Whether the index covers some of the rows only (it has a filter), or holds an expression that <a class="el" href="../../d6/de6/structLightweight_1_1SqlSchema_1_1IndexDefinition.html#ab877b33adddf8288d0b91db1d1cef4a2">columns</a> leaves out. Such an index cannot be created again from this description, and a unique one does not make its columns unique. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00259">259</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a730a42460690a675dc3b31808e3777b0" name="a730a42460690a675dc3b31808e3777b0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a730a42460690a675dc3b31808e3777b0">&#9670;&#160;</a></span>hasExpression</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool Lightweight::SqlSchema::IndexDefinition::hasExpression = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Whether the index holds an expression. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00262">262</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+
+</div>
+</div>
+<a id="acb5968a62b8bf1b46266dae3af341fda" name="acb5968a62b8bf1b46266dae3af341fda"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acb5968a62b8bf1b46266dae3af341fda">&#9670;&#160;</a></span>peculiarity</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::string Lightweight::SqlSchema::IndexDefinition::peculiarity {}</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>What else sets the index apart from a plain one of the same columns, as the predicate of a sentence about it, such as "is a hash index"; empty for a plain one. An index created from this description lacks it. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00266">266</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>

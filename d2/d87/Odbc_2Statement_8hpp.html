@@ -171,8 +171,11 @@ Functions</h2></td></tr>
 <tr class="memitem:a28250c1e1c83b4f3766bb839df6610cf" id="r_a28250c1e1c83b4f3766bb839df6610cf"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a28250c1e1c83b4f3766bb839df6610cf">Lightweight::Driver::Odbc::ReleaseCursor</a> (<a class="el" href="../../d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement.html">Statement</a> &amp;stmt) noexcept</td></tr>
 <tr class="memdesc:a28250c1e1c83b4f3766bb839df6610cf"><td class="mdescLeft">&#160;</td><td class="mdescRight">Closes any open cursor and discards its pending rows (<code>SQLFreeStmt</code> with <code>SQL_CLOSE</code>), so the handle can run another query. Pending result sets are left alone; the result is not reported.  <br /></td></tr>
 <tr class="separator:a28250c1e1c83b4f3766bb839df6610cf"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a1aaff50ca0e0e76d8dc94e54d7464107" id="r_a1aaff50ca0e0e76d8dc94e54d7464107"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a1aaff50ca0e0e76d8dc94e54d7464107">Lightweight::Driver::Odbc::ReportDiscardedError</a> (<a class="el" href="../../d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement.html">Statement</a> const &amp;stmt) noexcept</td></tr>
+<tr class="memdesc:a1aaff50ca0e0e76d8dc94e54d7464107"><td class="mdescLeft">&#160;</td><td class="mdescRight">Hands the error of a result that nobody asked for to the <code><a class="el" href="../../db/dfd/classLightweight_1_1SqlLogger.html">SqlLogger</a></code> (<code>OnError</code>), if the server reported it: a statement of a batch failed unnoticed.  <br /></td></tr>
+<tr class="separator:a1aaff50ca0e0e76d8dc94e54d7464107"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a57f16af154b3996f76d9bf58e43682d0" id="r_a57f16af154b3996f76d9bf58e43682d0"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a57f16af154b3996f76d9bf58e43682d0">Lightweight::Driver::Odbc::DiscardResults</a> (<a class="el" href="../../d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement.html">Statement</a> &amp;stmt) noexcept</td></tr>
-<tr class="memdesc:a57f16af154b3996f76d9bf58e43682d0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Drains every pending result set (<code>SQLMoreResults</code> until <code>SQL_NO_DATA</code> or an error), then closes the cursor (<code>ReleaseCursor</code>), so the handle can run another query. An error met while draining ends the drain and is not reported.  <br /></td></tr>
+<tr class="memdesc:a57f16af154b3996f76d9bf58e43682d0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Drains every pending result set (<code>SQLMoreResults</code> until <code>SQL_NO_DATA</code> or an error), then closes the cursor (<code>ReleaseCursor</code>), so the handle can run another query. An error met while draining ends the drain; it reaches the logger only (<code>ReportDiscardedError</code>).  <br /></td></tr>
 <tr class="separator:a57f16af154b3996f76d9bf58e43682d0"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ac70317a22f42c4d55444a5740718bf42" id="r_ac70317a22f42c4d55444a5740718bf42"><td class="memItemLeft" align="right" valign="top">LIGHTWEIGHT_API SqlResult&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#ac70317a22f42c4d55444a5740718bf42">Lightweight::Driver::Odbc::UnbindColumns</a> (<a class="el" href="../../d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement.html">Statement</a> &amp;stmt) noexcept</td></tr>
 <tr class="memdesc:ac70317a22f42c4d55444a5740718bf42"><td class="mdescLeft">&#160;</td><td class="mdescRight">Unbinds every bound result column (<code>SQLFreeStmt</code> with <code>SQL_UNBIND</code>).  <br /></td></tr>
@@ -723,7 +726,45 @@ Variables</h2></td></tr>
 
 <p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a28250c1e1c83b4f3766bb839df6610cf">Lightweight::Driver::Odbc::ReleaseCursor()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00166">Lightweight::Driver::Odbc::DiscardResults()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a28250c1e1c83b4f3766bb839df6610cf">Lightweight::Driver::Odbc::ReleaseCursor()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00171">Lightweight::Driver::Odbc::DiscardResults()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a28250c1e1c83b4f3766bb839df6610cf">Lightweight::Driver::Odbc::ReleaseCursor()</a>.</p>
+
+</div>
+</div>
+<a id="a1aaff50ca0e0e76d8dc94e54d7464107" name="a1aaff50ca0e0e76d8dc94e54d7464107"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1aaff50ca0e0e76d8dc94e54d7464107">&#9670;&#160;</a></span>ReportDiscardedError()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">LIGHTWEIGHT_API void Lightweight::Driver::Odbc::ReportDiscardedError </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="../../d4/d12/structLightweight_1_1Driver_1_1Odbc_1_1Statement.html">Statement</a> const &amp;&#160;</td>
+          <td class="paramname"><em>stmt</em></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Hands the error of a result that nobody asked for to the <code>SqlLogger</code> (<code>OnError</code>), if the server reported it: a statement of a batch failed unnoticed. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">stmt</td><td>The statement whose last call failed. </td></tr>
+  </table>
+  </dd>
+</dl>
+
+<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a1aaff50ca0e0e76d8dc94e54d7464107">Lightweight::Driver::Odbc::ReportDiscardedError()</a>.</p>
+
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00171">Lightweight::Driver::Odbc::DiscardResults()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a1aaff50ca0e0e76d8dc94e54d7464107">Lightweight::Driver::Odbc::ReportDiscardedError()</a>.</p>
 
 </div>
 </div>
@@ -751,7 +792,7 @@ Variables</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p>Drains every pending result set (<code>SQLMoreResults</code> until <code>SQL_NO_DATA</code> or an error), then closes the cursor (<code>ReleaseCursor</code>), so the handle can run another query. An error met while draining ends the drain and is not reported. </p>
+<p>Drains every pending result set (<code>SQLMoreResults</code> until <code>SQL_NO_DATA</code> or an error), then closes the cursor (<code>ReleaseCursor</code>), so the handle can run another query. An error met while draining ends the drain; it reaches the logger only (<code>ReportDiscardedError</code>). </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">stmt</td><td>The statement. </td></tr>
@@ -759,9 +800,9 @@ Variables</h2></td></tr>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00166">166</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00171">171</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00379">Lightweight::Driver::DiscardResults()</a>, <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00364">Lightweight::Driver::MoreResults()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a28250c1e1c83b4f3766bb839df6610cf">Lightweight::Driver::Odbc::ReleaseCursor()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00379">Lightweight::Driver::DiscardResults()</a>, <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00364">Lightweight::Driver::MoreResults()</a>, <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a28250c1e1c83b4f3766bb839df6610cf">Lightweight::Driver::Odbc::ReleaseCursor()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a1aaff50ca0e0e76d8dc94e54d7464107">Lightweight::Driver::Odbc::ReportDiscardedError()</a>.</p>
 
 </div>
 </div>
@@ -1137,7 +1178,7 @@ Variables</h2></td></tr>
 
 <p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a828b596a4d1d1331f0e6115a80fc819d">Lightweight::Driver::Odbc::ToResultColumnType()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00348">Lightweight::Driver::Odbc::CatalogColumnType()</a>, <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00533">Lightweight::Driver::Odbc::DescribeColumn()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a828b596a4d1d1331f0e6115a80fc819d">Lightweight::Driver::Odbc::ToResultColumnType()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00358">Lightweight::Driver::Odbc::CatalogColumnType()</a>, <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00543">Lightweight::Driver::Odbc::DescribeColumn()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a828b596a4d1d1331f0e6115a80fc819d">Lightweight::Driver::Odbc::ToResultColumnType()</a>.</p>
 
 </div>
 </div>
@@ -1287,7 +1328,7 @@ Variables</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The driver's return code. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00256">256</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00266">266</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00535">Lightweight::Driver::DescribeResultColumnSqlType()</a>.</p>
 
@@ -1335,7 +1376,7 @@ Variables</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The SQL type, or <code>std::nullopt</code> when the driver cannot describe the column. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00278">278</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00288">288</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00535">Lightweight::Driver::DescribeResultColumnSqlType()</a>.</p>
 
@@ -1383,7 +1424,7 @@ Variables</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The SQL type, or <code>std::nullopt</code> when the driver cannot describe the column. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00291">291</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00301">301</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00535">Lightweight::Driver::DescribeResultColumnSqlType()</a>.</p>
 
@@ -1439,11 +1480,11 @@ Variables</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The row size and parameter set size of a row-wise binding, otherwise the column-wise layout. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00312">312</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00322">322</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00312">Lightweight::Driver::Odbc::CurrentParameterArrayLayout()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00301">Lightweight::Driver::Odbc::ParameterArrayLayout::rowStride</a>.</p>
+<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00322">Lightweight::Driver::Odbc::CurrentParameterArrayLayout()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00311">Lightweight::Driver::Odbc::ParameterArrayLayout::rowStride</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00312">Lightweight::Driver::Odbc::CurrentParameterArrayLayout()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00322">Lightweight::Driver::Odbc::CurrentParameterArrayLayout()</a>.</p>
 
 </div>
 </div>
@@ -1498,7 +1539,7 @@ Variables</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The verdict, plus the injected diagnostic when one was injected. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00335">335</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00345">345</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00489">Lightweight::Driver::CheckResult()</a>, and <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>.</p>
 
@@ -1548,7 +1589,7 @@ Variables</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The mapped type; <code>SqlResultColumnType::Unknown</code> for a code without an enumerator, or outside the range of an <code>SQLSMALLINT</code>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00348">348</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00358">358</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00512">Lightweight::Driver::CatalogColumnType()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a828b596a4d1d1331f0e6115a80fc819d">Lightweight::Driver::Odbc::ToResultColumnType()</a>.</p>
 
@@ -1660,9 +1701,9 @@ Variables</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The result of <code>SQLDescribeCol</code>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00533">533</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00543">543</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00522">Lightweight::Driver::DescribeColumn()</a>, <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a828b596a4d1d1331f0e6115a80fc819d">Lightweight::Driver::Odbc::ToResultColumnType()</a>, and <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00174">Lightweight::Driver::SqlColumnDescription::type</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00522">Lightweight::Driver::DescribeColumn()</a>, <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp.html#a828b596a4d1d1331f0e6115a80fc819d">Lightweight::Driver::Odbc::ToResultColumnType()</a>, and <a class="el" href="../../d6/d3d/Concept_8hpp_source.html#l00183">Lightweight::Driver::SqlColumnDescription::type</a>.</p>
 
 </div>
 </div>
@@ -1709,7 +1750,7 @@ Variables</h2></td></tr>
   </dd>
 </dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00891">Lightweight::Driver::RegisterAnsiOnly()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00908">Lightweight::Driver::RegisterAnsiOnly()</a>.</p>
 
 </div>
 </div>
@@ -1800,11 +1841,11 @@ template&lt;typename Check &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00399">399</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00409">409</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00399">Lightweight::Driver::Odbc::SetColumnWiseParameterArray()</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00409">Lightweight::Driver::Odbc::SetColumnWiseParameterArray()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00399">Lightweight::Driver::Odbc::SetColumnWiseParameterArray()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00409">Lightweight::Driver::Odbc::SetColumnWiseParameterArray()</a>.</p>
 
 </div>
 </div>
@@ -1866,11 +1907,11 @@ template&lt;typename Check &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00414">414</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00424">424</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00414">Lightweight::Driver::Odbc::SetRowWiseParameterArray()</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00424">Lightweight::Driver::Odbc::SetRowWiseParameterArray()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00414">Lightweight::Driver::Odbc::SetRowWiseParameterArray()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00424">Lightweight::Driver::Odbc::SetRowWiseParameterArray()</a>.</p>
 
 </div>
 </div>
@@ -1925,11 +1966,11 @@ template&lt;typename Check &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00430">430</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00440">440</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00430">Lightweight::Driver::Odbc::SetParameterStatusArrays()</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00440">Lightweight::Driver::Odbc::SetParameterStatusArrays()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00430">Lightweight::Driver::Odbc::SetParameterStatusArrays()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00440">Lightweight::Driver::Odbc::SetParameterStatusArrays()</a>.</p>
 
 </div>
 </div>
@@ -1998,11 +2039,11 @@ template&lt;typename Check &gt; </div>
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00445">445</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00455">455</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00445">Lightweight::Driver::Odbc::SetRowArray()</a>.</p>
+<p class="reference">References <a class="el" href="../../d5/d24/Odbc_2Handles_8hpp_source.html#l00045">Lightweight::Driver::Odbc::Statement::handle</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00455">Lightweight::Driver::Odbc::SetRowArray()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00445">Lightweight::Driver::Odbc::SetRowArray()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00455">Lightweight::Driver::Odbc::SetRowArray()</a>.</p>
 
 </div>
 </div>
@@ -2078,11 +2119,11 @@ template&lt;typename Check &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The result of <code>SQLBindCol</code>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00466">466</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00476">476</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00466">Lightweight::Driver::Odbc::BindColumn()</a>.</p>
+<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00476">Lightweight::Driver::Odbc::BindColumn()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00466">Lightweight::Driver::Odbc::BindColumn()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00483">Lightweight::Driver::Odbc::BindTextColumn()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00476">Lightweight::Driver::Odbc::BindColumn()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00493">Lightweight::Driver::Odbc::BindTextColumn()</a>.</p>
 
 </div>
 </div>
@@ -2151,11 +2192,11 @@ template&lt;typename Check &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The result of <code>SQLBindCol</code>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00483">483</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00493">493</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00466">Lightweight::Driver::Odbc::BindColumn()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00483">Lightweight::Driver::Odbc::BindTextColumn()</a>.</p>
+<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00476">Lightweight::Driver::Odbc::BindColumn()</a>, and <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00493">Lightweight::Driver::Odbc::BindTextColumn()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00483">Lightweight::Driver::Odbc::BindTextColumn()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00493">Lightweight::Driver::Odbc::BindTextColumn()</a>.</p>
 
 </div>
 </div>
@@ -2225,11 +2266,11 @@ template&lt;typename Check &gt; </div>
 <dl class="section return"><dt>Returns</dt><dd>The result of <code>SQLBindParameter</code>. </dd></dl>
 <dl class="section note"><dt>Note</dt><dd>Part of the <a class="el" href="../../d6/d50/conceptLightweight_1_1Driver_1_1SqlDriver.html">Lightweight::Driver::SqlDriver</a> concept: SqlSchema binds the names of its SQL Server catalog queries (<code>sys</code>.*) through it, without naming the driver. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00501">501</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00511">511</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00501">Lightweight::Driver::Odbc::BindUtf16TextParameter()</a>.</p>
+<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00511">Lightweight::Driver::Odbc::BindUtf16TextParameter()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00501">Lightweight::Driver::Odbc::BindUtf16TextParameter()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00511">Lightweight::Driver::Odbc::BindUtf16TextParameter()</a>.</p>
 
 </div>
 </div>
@@ -2266,11 +2307,11 @@ template&lt;typename Check &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The result of <code>SQLFetchScroll</code>; <code>SqlResult::NoData</code> past the last row. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00519">519</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00529">529</a> of file <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html">Statement.hpp</a>.</p>
 
-<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00519">Lightweight::Driver::Odbc::FetchNextBlock()</a>.</p>
+<p class="reference">References <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00529">Lightweight::Driver::Odbc::FetchNextBlock()</a>.</p>
 
-<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00519">Lightweight::Driver::Odbc::FetchNextBlock()</a>.</p>
+<p class="reference">Referenced by <a class="el" href="../../d2/d87/Odbc_2Statement_8hpp_source.html#l00529">Lightweight::Driver::Odbc::FetchNextBlock()</a>.</p>
 
 </div>
 </div>
@@ -2365,7 +2406,7 @@ template&lt;typename Check &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>One <code>SQL_*</code> type per parameter, <code>UnknownParameterType</code> where the driver could not say. </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00905">Lightweight::Driver::DescribeParameterTypes()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00922">Lightweight::Driver::DescribeParameterTypes()</a>.</p>
 
 </div>
 </div>
@@ -2402,7 +2443,7 @@ template&lt;typename Check &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The bound parameter count, or -1 if the descriptor cannot be read. </dd></dl>
 
-<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00918">Lightweight::Driver::BoundParameterCount()</a>.</p>
+<p class="reference">References <a class="el" href="../../d7/d9b/Dispatch_8hpp_source.html#l00935">Lightweight::Driver::BoundParameterCount()</a>.</p>
 
 </div>
 </div>

@@ -152,6 +152,9 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnIndexes</b>
 <tr class="separator:a286d76cbfaa1046897785df1f70ed7e7"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:af0f682446bbbc637f8cb683f392d3497" id="r_af0f682446bbbc637f8cb683f392d3497"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../df/da2/classLightweight_1_1SqlSchema_1_1EventHandler.html#af0f682446bbbc637f8cb683f392d3497">OnUndescribed</a> (std::string const &amp;description)</td></tr>
 <tr class="separator:af0f682446bbbc637f8cb683f392d3497"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ab5aabef1d78ccf9fca47cf3370673e07" id="r_ab5aabef1d78ccf9fca47cf3370673e07"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../df/da2/classLightweight_1_1SqlSchema_1_1EventHandler.html#ab5aabef1d78ccf9fca47cf3370673e07">OnVirtualTable</a> ()</td></tr>
+<tr class="memdesc:ab5aabef1d78ccf9fca47cf3370673e07"><td class="mdescLeft">&#160;</td><td class="mdescRight">Called for a virtual table (see <a class="el" href="../../d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a84a98741f89c9bf5303fe8953ed90c05">Table::isVirtual</a>).  <br /></td></tr>
+<tr class="separator:ab5aabef1d78ccf9fca47cf3370673e07"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a68c45a3bcd95c96b9eaee2253af5d209" id="r_a68c45a3bcd95c96b9eaee2253af5d209"><td class="memItemLeft" align="right" valign="top"><a id="a68c45a3bcd95c96b9eaee2253af5d209" name="a68c45a3bcd95c96b9eaee2253af5d209"></a>
 virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnTableEnd</b> ()=0</td></tr>
 <tr class="memdesc:a68c45a3bcd95c96b9eaee2253af5d209"><td class="mdescLeft">&#160;</td><td class="mdescRight">Called when a table's schema reading is complete. <br /></td></tr>
@@ -160,7 +163,7 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnTableEnd</b
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Callback interface for handling events while reading a database schema. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00322">322</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00329">329</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 </div><h2 class="groupheader">Member Function Documentation</h2>
 <a id="a8870abb3a72671cdff7649b1b65f1db2" name="a8870abb3a72671cdff7649b1b65f1db2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a8870abb3a72671cdff7649b1b65f1db2">&#9670;&#160;</a></span>OnTable()</h2>
@@ -235,7 +238,36 @@ virtual void&#160;</td><td class="memItemRight" valign="bottom"><b>OnTableEnd</b
   </dd>
 </dl>
 
-<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00356">356</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00363">363</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+
+</div>
+</div>
+<a id="ab5aabef1d78ccf9fca47cf3370673e07" name="ab5aabef1d78ccf9fca47cf3370673e07"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab5aabef1d78ccf9fca47cf3370673e07">&#9670;&#160;</a></span>OnVirtualTable()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual void Lightweight::SqlSchema::EventHandler::OnVirtualTable </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Called for a virtual table (see <a class="el" href="../../d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#a84a98741f89c9bf5303fe8953ed90c05">Table::isVirtual</a>). </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00368">368</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>

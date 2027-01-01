@@ -143,6 +143,7 @@ var annotated_dup =
       [ "SqlDataBinder< char >", "d8/dca/structLightweight_1_1SqlDataBinder_3_01char_01_4.html", null ],
       [ "SqlDataBinder< SqlDynamicNumeric >", "da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4.html", "da/d2d/structLightweight_1_1SqlDataBinder_3_01SqlDynamicNumeric_01_4" ],
       [ "SqlDataBinderCallback", "d9/dbb/classLightweight_1_1SqlDataBinderCallback.html", "d9/dbb/classLightweight_1_1SqlDataBinderCallback" ],
+      [ "SqlDataCondition", "da/d79/structLightweight_1_1SqlDataCondition.html", "da/d79/structLightweight_1_1SqlDataCondition" ],
       [ "SqlDate", "d9/de1/structLightweight_1_1SqlDate.html", "d9/de1/structLightweight_1_1SqlDate" ],
       [ "SqlDateStorage", "d2/d4d/structLightweight_1_1SqlDateStorage.html", "d2/d4d/structLightweight_1_1SqlDateStorage" ],
       [ "SqlDateTime", "d6/dfa/structLightweight_1_1SqlDateTime.html", "d6/dfa/structLightweight_1_1SqlDateTime" ],

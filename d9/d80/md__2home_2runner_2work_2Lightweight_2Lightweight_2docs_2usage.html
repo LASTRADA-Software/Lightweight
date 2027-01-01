@@ -417,7 +417,7 @@ Query timeouts</h1>
 <li>Read <code>QueryTimeout()</code> back to learn whether the driver honours the timeout. Do not rely on it to stop a query on SQLite.</li>
 <li>Under <code>SqlRetryPolicy</code> on SQL Server, <code>HYT00</code> counts as transient, so a statement can run for <code>(maxRetries + 1) * timeout</code> plus the delays between attempts. Keep the timeout out of a retried operation, or pass the policy a <code>SqlRetryClassifier</code> that refuses <code>IsQueryTimeoutError</code>.</li>
 <li><code>57014</code> also reports an explicit cancel, so <code>IsQueryTimeoutError</code> cannot tell the two apart on PostgreSQL.</li>
-<li>PostgreSQL keeps the transaction open because psqlODBC wraps statements in a savepoint by default; a connection string that sets <code>Protocol=7.4-0</code> turns that off, and then the failure aborts the transaction.</li>
+<li>PostgreSQL keeps the transaction open because psqlODBC wraps statements in a savepoint by default; a connection string that sets <code>Protocol=7.4-0</code> turns that off, and then the failure aborts the transaction. <code>SqlTransaction::TryCommit()</code> returns <code>false</code> for such a transaction, and <code>Commit()</code> throws, because PostgreSQL answers the commit by rolling back.</li>
 </ul>
 <h1><a class="anchor" id="sql-query-builder"></a>
 SQL Query Builder</h1>

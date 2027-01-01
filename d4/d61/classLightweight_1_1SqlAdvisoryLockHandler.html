@@ -178,7 +178,7 @@ virtual&#160;</td><td class="memItemRight" valign="bottom"><b>~SqlAdvisoryLockHa
   <table class="params">
     <tr><td class="paramname">connection</td><td>The SQL connection to acquire the lock on. </td></tr>
     <tr><td class="paramname">lockName</td><td>The name of the lock (advisory; backends hash or quote as needed). </td></tr>
-    <tr><td class="paramname">timeout</td><td>Maximum time to wait for lock acquisition. </td></tr>
+    <tr><td class="paramname">timeout</td><td>Maximum time to wait for lock acquisition, from 0 to 2^31 - 1 ms. </td></tr>
   </table>
   </dd>
 </dl>
