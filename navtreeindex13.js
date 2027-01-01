@@ -1,5 +1,6 @@
 var NAVTREEINDEX13 =
 {
+"index.html#features":[0,0],
 "index.html#foreign-keys-relation":[0,6,1],
 "index.html#generate-example-for-the-existing-database":[0,11],
 "index.html#high-level-api":[0,6],

@@ -18,6 +18,7 @@ var NAVTREEINDEX12 =
 "df/d3f/structLightweight_1_1SqlVariant.html#a4e0a180a943441452a695ffb2a053e3a":[21,1,16,19],
 "df/d3f/structLightweight_1_1SqlVariant.html#a4f64e61f01ab290315362b696a6d7f90":[21,1,16,44],
 "df/d3f/structLightweight_1_1SqlVariant.html#a6457e307fb255ca89589215d0e699b8e":[21,1,16,1],
+"df/d3f/structLightweight_1_1SqlVariant.html#a7b5f392bb57109c8d2bc53801dbc8572":[21,1,16,45],
 "df/d3f/structLightweight_1_1SqlVariant.html#a80480b203ee9b980bac598dd88f78f2d":[21,1,16,29],
 "df/d3f/structLightweight_1_1SqlVariant.html#a85d63925ea745ef33eb62b182563b1d7":[21,1,16,14],
 "df/d3f/structLightweight_1_1SqlVariant.html#a8ab06b8e1024a734ee68ab1a4e737bbf":[21,1,16,42],
@@ -167,8 +168,8 @@ var NAVTREEINDEX12 =
 "functions_e.html":[24,2,0,5],
 "functions_enum.html":[24,2,4],
 "functions_f.html":[24,2,0,6],
-"functions_func.html":[24,2,1],
 "functions_func.html":[24,2,1,0],
+"functions_func.html":[24,2,1],
 "functions_func_b.html":[24,2,1,1],
 "functions_func_c.html":[24,2,1,2],
 "functions_func_d.html":[24,2,1,3],
@@ -248,6 +249,5 @@ var NAVTREEINDEX12 =
 "index.html#backup-and-restore":[0,8],
 "index.html#building-with-c20-modules":[0,13],
 "index.html#compile-using-c26-reflection-support":[0,12],
-"index.html#embedding-lightweight-from-source":[0,14],
-"index.html#features":[0,0]
+"index.html#embedding-lightweight-from-source":[0,14]
 };

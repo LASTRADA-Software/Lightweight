@@ -509,7 +509,7 @@ var NAVTREEINDEX =
 "dd/d2a/TracyProfiler_8hpp_source.html",
 "de/d61/classLightweight_1_1DataMapper.html#aa17c743b55af25f5de7ccdc7a5264661",
 "df/d3f/structLightweight_1_1SqlVariant.html#a0810e8424573975660165d16b06c9236",
-"index.html#foreign-keys-relation"
+"index.html#features"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';
