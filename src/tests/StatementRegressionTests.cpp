@@ -583,9 +583,8 @@ TEST_CASE_METHOD(SqlTestFixture,
                   stmt.ExecuteDirectScalar<SqlVariant>(R"(SELECT "m" FROM "Wide" WHERE "id" = 1)"));
     }
 
-    SECTION("read in a block")
+    SECTION("read row by row")
     {
-        // Without the unbounded column, which is never read in a block.
         auto values = std::vector<SqlVariant> {};
         {
             auto cursor = stmt.ExecuteDirect(R"(SELECT "v" FROM "Wide" ORDER BY "id")");
