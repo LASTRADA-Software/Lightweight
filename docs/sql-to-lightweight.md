@@ -181,7 +181,8 @@ auto rows = dm.Query<Employee>()
 ```
 
 `And()`, `Or()`, and `Not()` apply to the *next* `Where(...)`. The query builder exposes the same
-clause builder, plus `WhereRaw(...)` when you want to inject a literal predicate.
+clause builder, plus `WhereRaw(...)` when you want to inject a literal predicate. It goes
+into the statement in parentheses, so that an `OR` in it does not join the other conditions.
 
 ### WHERE IN
 
@@ -201,7 +202,7 @@ The values become bound parameters — `IN (?, ?, ?)` — whenever the query car
 vector, which is always the case for `DataMapper` queries. On the low-level `SqlQueryBuilder`
 without one, they are inlined into the SQL text as escaped literals instead.
 
-An **empty** range means "match nothing", and emits `WHERE 1 = 0` rather than omitting the condition.
+An **empty** range means "match nothing", and emits `WHERE (1 = 0)` rather than omitting the condition.
 This matters most for `Delete()`: `dm.FromTable("Employees").Delete().WhereIn("department_id", ids)`
 with an empty `ids` deletes no rows, instead of every row in the table.
 

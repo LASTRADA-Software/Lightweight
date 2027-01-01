@@ -217,6 +217,16 @@ Rectangle {
                             onClicked: root.runQuery()
                         }
                         LsButton {
+                            objectName: "cancelQueryButton"
+                            text: qsTr("Cancel")
+                            variant: "ghost"
+                            visible: AppController.sqlQueryRunner.busy
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                            ToolTip.text: qsTr("Stop the running query.")
+                            onClicked: AppController.sqlQueryRunner.cancel()
+                        }
+                        LsButton {
                             text: qsTr("Clear")
                             variant: "ghost"
                             enabled: editor.text.length > 0 || root.hasError || root.rowCount > 0

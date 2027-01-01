@@ -594,3 +594,100 @@ TEST_CASE_METHOD(SqlTestFixture,
     target.Commit();
     CHECK_FALSE(otherConnection.TransactionActive());
 }
+
+// ================================================================================================
+// A transaction within another one is a savepoint (finding 21 of #741)
+// ================================================================================================
+
+TEST_CASE_METHOD(SqlTestFixture, "SqlTransaction: a nested transaction does not end the outer one", "[SqlTransaction]")
+{
+    auto stmt = SqlStatement {};
+    CreateEmployeesTable(stmt);
+    auto const insert = [&](std::string_view name) {
+        (void) stmt.ExecuteDirect(
+            std::format(R"(INSERT INTO "Employees" ("FirstName", "LastName", "Salary") VALUES ('{}', 'x', 1))", name));
+    };
+
+    {
+        auto outer = SqlTransaction { stmt.Connection(), SqlTransactionMode::ROLLBACK };
+        CHECK_FALSE(outer.IsNested());
+        insert("outer");
+        {
+            auto inner = SqlTransaction { stmt.Connection(), SqlTransactionMode::ROLLBACK };
+            CHECK(inner.IsNested());
+            insert("kept");
+            inner.Commit();
+        }
+        CHECK(stmt.Connection().TransactionActive());
+        CHECK(RowCountInEmployees(stmt) == 2);
+        {
+            auto inner = SqlTransaction { stmt.Connection(), SqlTransactionMode::COMMIT };
+            insert("dropped");
+            inner.Rollback();
+        }
+        CHECK(RowCountInEmployees(stmt) == 2);
+        {
+            auto inner = SqlTransaction { stmt.Connection(), SqlTransactionMode::ROLLBACK };
+            insert("dropped by the destructor");
+        }
+        CHECK(RowCountInEmployees(stmt) == 2);
+        CHECK(outer.TryRollback());
+    }
+    CHECK_FALSE(stmt.Connection().TransactionActive());
+    CHECK(RowCountInEmployees(stmt) == 0);
+}
+
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlTransaction: the outer transaction stores what a nested one committed",
+                 "[SqlTransaction]")
+{
+    auto stmt = SqlStatement {};
+    CreateEmployeesTable(stmt);
+    auto outer = SqlTransaction { stmt.Connection(), SqlTransactionMode::ROLLBACK };
+    auto inner = SqlTransaction { stmt.Connection(), SqlTransactionMode::ROLLBACK };
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "Employees" ("FirstName", "LastName", "Salary") VALUES ('a', 'x', 1))");
+    inner.Commit();
+    outer.Commit();
+    CHECK(RowCountInEmployees(stmt) == 1);
+
+    // A nested transaction that outlives its outer one has nothing left to commit.
+    auto late = SqlTransaction { stmt.Connection(), SqlTransactionMode::ROLLBACK };
+    auto orphan = SqlTransaction { stmt.Connection(), SqlTransactionMode::ROLLBACK };
+    late.Commit();
+    auto const quiet = ScopedSqlNullLogger {};
+    CHECK_FALSE(orphan.TryCommit());
+}
+
+#if defined(LIGHTWEIGHT_DRIVER_ODBC)
+// Finding 30 of #741
+TEST_CASE_METHOD(SqlTestFixture,
+                 "SqlTransaction: a commit that PostgreSQL answers with a rollback fails",
+                 "[SqlTransaction]")
+{
+    REQUIRES_ODBC_DRIVER();
+    if (SqlConnection {}.ServerType() != SqlServerType::POSTGRESQL)
+        SKIP("The option is one of psqlODBC");
+    for (auto const* const protocol: { "7.4-0", "7.4-1", "7.4-2" })
+    {
+        CAPTURE(protocol);
+        auto connection = SqlConnection { SqlConnectionString {
+            std::format("{};Protocol={}", SqlConnection::DefaultConnectionString().value, protocol) } };
+        auto stmt = SqlStatement { connection };
+        auto const quiet = ScopedSqlNullLogger {};
+        auto transaction = SqlTransaction { connection, SqlTransactionMode::ROLLBACK };
+        CHECK_THROWS_AS((void) stmt.ExecuteDirect("SELECT 1 / 0"), SqlException);
+        // Of 7.4-2 on, the driver rolls back to before the statement, or reports the failure itself.
+        auto const usable = [&] {
+            try
+            {
+                return stmt.ExecuteDirectScalar<int>("SELECT 1") == 1;
+            }
+            catch (SqlException const&)
+            {
+                return false;
+            }
+        }();
+        CHECK(transaction.TryCommit() == usable);
+    }
+}
+#endif

@@ -9,6 +9,8 @@
 #include "../ManagedBackupCore.hpp"
 #include "../MigrationRunner.hpp"
 #include "../Models/BackupStatusListModel.hpp"
+#include "../Models/SqlResultModel.hpp"
+#include "../SqlQueryRunner.hpp"
 #include "ControllerTestSupport.hpp"
 #include "MigrationRunnerTestSupport.hpp"
 #include "SqliteDriver.hpp"
@@ -165,4 +167,55 @@ TEST_CASE("Reloading the same profiles keeps their run states", "[dbtool-gui][ma
     CHECK(model->data(model->index(0, 0), BackupStatusListModel::RunStateRole).toString() == "success");
     controller.setProfiles({ named("a") });
     CHECK(model->data(model->index(0, 0), BackupStatusListModel::RunStateRole).toString() != "success");
+}
+
+// ------------------------------------------------------------------------------------------------ issue #741
+
+// Finding 31 of #741
+TEST_CASE("The name of a result column may be longer than any buffer", "[dbtool-gui][regression]")
+{
+    auto const database = ScratchDatabase {};
+    auto runner = SqlQueryRunner {};
+    auto done = QSignalSpy { &runner, &SqlQueryRunner::finished };
+    auto const name = QString(1000, QLatin1Char('n'));
+    runner.execute(QStringLiteral("SELECT 1 AS \"%1\", 2 AS \"short\"").arg(name));
+    REQUIRE(WaitFor(done));
+    // The SQLite ODBC driver cuts a name to the first buffer it is given, without saying so.
+    auto const header = runner.model()->columnHeader(0);
+    CHECK(header.size() >= 255);
+    CHECK(name.startsWith(header));
+    CHECK(runner.model()->columnHeader(1) == QStringLiteral("short"));
+}
+
+// Finding 32 of #741
+TEST_CASE("A query can be cancelled right after its start", "[dbtool-gui][regression]")
+{
+    auto const database = ScratchDatabase {};
+    auto runner = SqlQueryRunner {};
+    auto done = QSignalSpy { &runner, &SqlQueryRunner::finished };
+    auto failed = QSignalSpy { &runner, &SqlQueryRunner::errorOccurred };
+    // Counts for minutes unless it is stopped.
+    runner.execute(QStringLiteral("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3000000000) "
+                                  "SELECT COUNT(*) FROM c"));
+    runner.cancel();
+    // SQLCancel() is asked again, because the first one may come before the driver runs the statement.
+    for (auto attempt = 0; attempt < 100 && !runner.WaitForDone(std::chrono::milliseconds { 100 }); ++attempt)
+        runner.cancel();
+    REQUIRE(runner.WaitForDone(std::chrono::milliseconds { 0 }));
+    QCoreApplication::processEvents();
+    CHECK(done.count() + failed.count() == 1);
+    CHECK_FALSE(runner.busy());
+}
+
+// Finding 33 of #741
+TEST_CASE("Copied query results keep their cells apart", "[dbtool-gui][regression]")
+{
+    auto model = SqlResultModel {};
+    model.resetRows({ QStringLiteral("id"), QStringLiteral("id"), QStringLiteral("a\tb") },
+                    { { QStringLiteral("1"), QStringLiteral("two\nlines"), QStringLiteral("say \"x\"") },
+                      { QStringLiteral("2"), QVariant {}, QStringLiteral("plain") } });
+    CHECK(model.rowAsTsv(0) == QStringLiteral("1\t\"two\nlines\"\t\"say \"\"x\"\"\""));
+    CHECK(model.rowAsTsv(1) == QStringLiteral("2\t\tplain"));
+    CHECK(model.allAsTsv().startsWith(QStringLiteral("id\tid\t\"a\tb\"\n1\t")));
+    CHECK(model.rowAsJson(1) == QStringLiteral(R"({"a\tb":"plain","id":"2","id_2":null})"));
 }

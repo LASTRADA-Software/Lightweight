@@ -578,4 +578,71 @@ TEST_CASE_METHOD(SqlTestFixture, "Every integer type fits the column made for it
     CHECK(stmt.ExecuteDirectScalar<int64_t>(R"(SELECT "c" FROM "Unsigned")") == 4000000000);
 }
 
+// ------------------------------------------------------------------------------------------------ issue #741
+
+// Finding 25 of #741
+TEST_CASE("Delete with a join is refused where the database has none", "[SqlQueryBuilder][regression]")
+{
+    auto const joined = [](SqlQueryFormatter const& formatter) {
+        return SqlQueryBuilder(formatter).FromTable("A").Delete().InnerJoin("B", "a_id", "id").Where("x", 1).ToSql();
+    };
+    CHECK_THROWS_AS((void) joined(SqlQueryFormatter::Sqlite()), std::logic_error);
+    CHECK_THROWS_AS((void) joined(SqlQueryFormatter::PostgrSQL()), std::logic_error);
+    CHECK(OneLine(joined(SqlQueryFormatter::SqlServer())).starts_with(R"(DELETE "A" FROM "A" INNER JOIN "B" ON)"));
+}
+
+// Finding 42 of #741
+TEST_CASE("WhereRaw() does not join its OR with the other conditions", "[SqlQueryBuilder][regression]")
+{
+    CheckEveryDialect(
+        [](auto& builder) {
+            return builder.FromTable("T").Delete().Where("tenant", 1).WhereRaw("a = 1 OR a = 2").Where("b", 3);
+        },
+        R"(DELETE FROM "T" WHERE "tenant" = 1 AND (a = 1 OR a = 2) AND "b" = 3)");
+}
+
+// Finding 28 of #741
+TEST_CASE_METHOD(SqlTestFixture, "A qualified table name stands in front of columns, too", "[SqlQueryBuilder][regression]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("Qualified").Column("id", SqlColumnTypeDefinitions::Integer {});
+    });
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "Qualified" VALUES (1))");
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "Qualified" VALUES (2))");
+
+    auto const schema = [&] {
+        switch (stmt.Connection().ServerType())
+        {
+            case SqlServerType::SQLITE:
+                return "main"sv;
+            case SqlServerType::POSTGRESQL:
+                return "public"sv;
+            default:
+                return "dbo"sv;
+        }
+    }();
+    auto const name = stmt.Connection().QueryFormatter().QualifiedTableName(schema, "Qualified");
+    auto const id = SqlQualifiedTableColumnName { .tableName = name, .columnName = "id" };
+    auto query = stmt.Query(name).Select().Field(id).Where(id, ">", 1).OrderBy(id).All();
+    CAPTURE(query.ToSql());
+    CHECK(stmt.ExecuteDirectScalar<int>(query.ToSql()) == 2);
+    auto sum = stmt.Query(name).Select().Field(Aggregate::Sum(id)).GroupBy(id).Where(id, 1).All();
+    CAPTURE(sum.ToSql());
+    CHECK(stmt.ExecuteDirectScalar<int>(sum.ToSql()) == 1);
+    auto fields = stmt.Query(name).Select().Fields(std::vector { "id"sv }, name).Field(id).As("again").Where(id, 1).All();
+    CAPTURE(fields.ToSql());
+    CHECK(stmt.ExecuteDirectScalar<int>(fields.ToSql()) == 1);
+}
+
+// Finding 28 of #741
+TEST_CASE("A quoted name is told from a plain one", "[SqlQueryFormatter][regression]")
+{
+    CHECK(SqlQueryFormatter::QuoteTableOfColumn(R"("s"."t")") == R"("s"."t")");
+    CHECK(SqlQueryFormatter::QuoteTableOfColumn("[s].[t]]x]") == "[s].[t]]x]");
+    CHECK(SqlQueryFormatter::QuoteTableOfColumn("t") == R"("t")");
+    CHECK(SqlQueryFormatter::QuoteTableOfColumn(R"("s".t)") == R"("""s"".t")");
+    CHECK(SqlQueryFormatter::QuoteTableOfColumn(R"("s".)") == R"("""s"".")");
+}
+
 // NOLINTEND(readability-container-size-empty)

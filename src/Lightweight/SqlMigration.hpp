@@ -950,8 +950,8 @@ namespace SqlMigration
         /// steps as the source file of a migration.
         ///
         /// Not expressed as steps, but listed in `byHand`: the default of a new or changed column, a changed primary key,
-        /// a changed auto increment, partial and descending indexes, dropping an index that has a name of its own or a
-        /// UNIQUE constraint, and foreign keys of several columns that have actions or are dropped.
+        /// a changed auto increment, partial, descending and other special indexes, virtual tables, dropping a UNIQUE
+        /// constraint, and foreign keys of several columns that have actions or are dropped.
         ///
         /// Registered migrations that are not applied, and applied ones that are not registered, falsify the steps: they
         /// are listed in the comparison, and so are those with raw SQL, whose effect shows as a change.
@@ -981,6 +981,11 @@ namespace SqlMigration
             /// Whether `schema_backups` exists and was dropped (or, in a dry run, would be), with every
             /// backup, restore and waived record in it.
             bool schemaBackupsDropped = false;
+            /// Views on the dropped tables, which go with them (PostgreSQL). Nobody creates them again.
+            std::vector<std::string> droppedViews {};
+            /// Foreign keys that preserved tables have to dropped ones, which go with these (SQL Server and
+            /// PostgreSQL). Nobody creates them again.
+            std::vector<SqlSchema::ForeignKeyConstraint> droppedForeignKeys {};
         };
 
         /// @brief Drops every table the registered migrations would create (incl.
@@ -993,7 +998,11 @@ namespace SqlMigration
         /// registered-migrations stream.
         ///
         /// Tables present in the live DB but not in the migration plan are left alone and
-        /// reported under `preservedTables` so operators can spot them.
+        /// reported under `preservedTables` so operators can spot them. Their foreign keys to
+        /// dropped tables go, and so do views on these: see `droppedForeignKeys` and `droppedViews`.
+        ///
+        /// With a schema chosen by SetDefaultSchema(), only the tables of that schema are dropped, next
+        /// to those of the schemas that migrations name.
         ///
         /// Also drops `schema_backups`: its records describe backups of the migration state being discarded.
         ///
@@ -1276,8 +1285,12 @@ namespace SqlMigration
 
         /// Folds @p migrations, in the order they are applied in, into the schema they produce. The releases of
         /// the result stay empty.
+        /// @param formatter The formatter of the database.
+        /// @param migrations The migrations.
+        /// @param defaultSchema The schema unqualified names lead to; empty for the usual one of the database.
         [[nodiscard]] static PlanFoldingResult FoldMigrations(SqlQueryFormatter const& formatter,
-                                                              MigrationList const& migrations);
+                                                              MigrationList const& migrations,
+                                                              std::string_view defaultSchema);
 
         /// @brief Counts the rows a committed migration's `IfNotExists` inserts skipped and logs
         /// each of @p skippedRows via @ref Log.
@@ -1297,6 +1310,9 @@ namespace SqlMigration
         /// The @ref SqlConnection::DefaultConnectInfoGeneration @c _dataMapper was connected under.
         std::uint32_t _dataMapperGeneration {};
         CompatPolicy _compatPolicy;
+        /// The schema of SetDefaultSchema(), where the database lets a connection choose one; else empty.
+        [[nodiscard]] std::string_view ChosenSchema() const;
+
         std::string _defaultSchema; ///< Default schema applied to migration connections, empty when unset.
 
         /// @brief In-memory overlay of applied migration timestamps that are

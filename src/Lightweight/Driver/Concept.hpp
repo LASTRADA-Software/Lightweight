@@ -53,6 +53,15 @@ inline constexpr std::int16_t SqlUnknownParameterType = 0;
 namespace Lightweight::Driver
 {
 
+/// @brief What a failed statement does to the transaction around it.
+enum class StatementErrorEffect : std::uint8_t
+{
+    /// The server decides, and is asked where it matters.
+    AskServer,
+    /// The driver rolls the whole transaction back, and begins another one with the next statement.
+    RollsBackTransaction,
+};
+
 /// @brief Whether closing a connection reads the driver's diagnostic of a disconnect it refuses.
 enum class CloseDiagnostic : std::uint8_t
 {

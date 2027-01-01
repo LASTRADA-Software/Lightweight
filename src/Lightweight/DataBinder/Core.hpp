@@ -555,6 +555,17 @@ namespace detail
         return std::max<std::size_t>(length, 1);
     }
 
+    /// @brief Column size to declare for a variable-length binary parameter of @p length bytes.
+    /// @param length The length of the value.
+    /// @return The length, at least 1 (see NonZeroColumnSize()); or 0 for more than SQL Server's `VARBINARY(n)` holds,
+    /// which its driver reads as `VARBINARY(MAX)`. As `SQL_LONGVARBINARY` it would be an `image`, which compares with
+    /// nothing.
+    [[nodiscard]] constexpr std::size_t VarBinaryColumnSize(std::size_t length) noexcept
+    {
+        constexpr auto MaxBoundedLength = std::size_t { 8000 };
+        return length > MaxBoundedLength ? 0 : NonZeroColumnSize(length);
+    }
+
     /// @brief Satisfied when @p T is the same type as at least one of @p Us.
     ///
     /// Mirrors @c Lightweight::detail::OneOf, but lives in the DataBinder layer so the low-level binder

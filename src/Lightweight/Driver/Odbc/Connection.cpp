@@ -452,6 +452,33 @@ bool ReadsBoundColumnsAgain(Connection const& connection) noexcept
     return ::Lightweight::detail::NarrowTextBindingOf(serverType);
 }
 
+StatementErrorEffect EffectOfStatementError(Connection const& /*connection*/,
+                                            SqlServerType serverType,
+                                            SqlConnectInfo const& connectInfo)
+{
+    if (serverType != SqlServerType::POSTGRESQL)
+        return StatementErrorEffect::AskServer;
+
+    auto protocol = std::string {};
+    if (auto const* connectionString = std::get_if<SqlConnectionString>(&connectInfo))
+    {
+        auto const options = ParseConnectionString(*connectionString);
+        // The driver knows the option under its short name as well.
+        for (auto const* const name: { "PROTOCOL", "A1" })
+            if (auto const option = options.find(name); option != options.end() && protocol.empty())
+                protocol = option->second;
+#if defined(_WIN32) || defined(_WIN64)
+        if (auto const dataSource = options.find("DSN"); dataSource != options.end() && protocol.empty())
+            protocol = ReadDataSourceProfileValue(dataSource->second, L"Protocol").value_or(std::string {});
+#endif
+    }
+#if defined(_WIN32) || defined(_WIN64)
+    else if (auto const* dataSource = std::get_if<SqlConnectionDataSource>(&connectInfo))
+        protocol = ReadDataSourceProfileValue(dataSource->datasource, L"Protocol").value_or(std::string {});
+#endif
+    return protocol.ends_with("-1") ? StatementErrorEffect::RollsBackTransaction : StatementErrorEffect::AskServer;
+}
+
 bool IsAlive(Connection const& connection) noexcept
 {
     SQLUINTEGER state {};

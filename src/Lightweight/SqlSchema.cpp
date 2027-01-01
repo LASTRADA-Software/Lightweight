@@ -10,6 +10,7 @@
 #include "SqlQueryFormatter.hpp"
 #include "SqlSchema.hpp"
 #include "SqlStatement.hpp"
+#include "SqlTextScan.hpp"
 #include "SqliteDeclaredTypes.hpp"
 
 #include <algorithm>
@@ -38,6 +39,7 @@ namespace Lightweight::SqlSchema
 using namespace std::string_literals;
 using namespace std::string_view_literals;
 
+using ::Lightweight::detail::ContainsKeyword;
 using ::Lightweight::detail::GetNullableTextColumn;
 using ::Lightweight::detail::GetTextColumn;
 using ::Lightweight::detail::Utf8ToUtf16;
@@ -569,6 +571,28 @@ namespace
         return result;
     }
 
+    /// Names the columns of keys that refer to a table without naming any, which means its primary key. The SQLite ODBC
+    /// driver does not say which columns these are.
+    /// @param stmt The statement whose connection reads the primary keys (on a statement of its own).
+    /// @param[in,out] foreignKeys The keys.
+    void NameReferencedColumns(SqlStatement& stmt, std::vector<ForeignKeyConstraint>& foreignKeys)
+    {
+        auto primaryKeys = std::map<FullyQualifiedTableName, std::vector<std::string>> {};
+        for (auto& [table, columns]: foreignKeys | std::views::transform(&ForeignKeyConstraint::primaryKey))
+        {
+            if (!std::ranges::all_of(columns, &std::string::empty))
+                continue;
+            auto const [entry, isFirst] = primaryKeys.try_emplace(table);
+            if (isFirst)
+            {
+                auto keyStmt = SqlStatement { stmt.Connection() };
+                entry->second = AllPrimaryKeys(keyStmt, table);
+            }
+            if (entry->second.size() == columns.size())
+                columns = entry->second;
+        }
+    }
+
     std::vector<ForeignKeyConstraint> AllForeignKeys(SqlStatement& stmt,
                                                      FullyQualifiedTableName const& primaryKey,
                                                      FullyQualifiedTableName const& foreignKey)
@@ -701,6 +725,7 @@ namespace
                 .name = catalog ? std::string {} : key.fkName,
             });
         }
+        NameReferencedColumns(stmt, result);
         return result;
     }
 
@@ -890,6 +915,8 @@ namespace
             bool hasFilter = false;
             /// Whether the index belongs to a UNIQUE constraint.
             bool isUniqueConstraint = false;
+            /// What else sets the index apart (see IndexDefinition::peculiarity).
+            std::string peculiarity {};
         };
 
         /// Adds the next key column.
@@ -898,14 +925,19 @@ namespace
         {
             if (_indexes.empty() || _indexes.back().definition.name != key.indexName)
                 _indexes.push_back(CatalogIndex {
-                    .definition =
-                        IndexDefinition { .name = std::move(key.indexName), .columns = {}, .isUnique = key.isUnique },
+                    .definition = IndexDefinition { .name = std::move(key.indexName),
+                                                    .columns = {},
+                                                    .isUnique = key.isUnique,
+                                                    .peculiarity = std::move(key.peculiarity) },
                     .isUniqueConstraint = key.isUniqueConstraint,
                 });
             auto& definition = _indexes.back().definition;
             definition.isPartial = definition.isPartial || key.hasFilter || key.columnName.empty();
             if (key.columnName.empty())
+            {
+                definition.hasExpression = true;
                 return;
+            }
             if (key.isDescending)
                 definition.descendingColumns.push_back(key.columnName);
             definition.columns.push_back(std::move(key.columnName));
@@ -1025,7 +1057,11 @@ namespace
                 return {};
             auto cursor = indexStmt.ExecuteDirect(query);
             while (cursor.FetchRow())
-                collector.Add(ReadIndexKeyColumn(cursor, 1, 5));
+            {
+                auto key = ReadIndexKeyColumn(cursor, 1, 5);
+                key.peculiarity = GetNullableTextColumn(cursor, 6).value_or("");
+                collector.Add(std::move(key));
+            }
             return collector.Take();
         }
         catch (std::exception const& error)
@@ -1075,7 +1111,8 @@ namespace
         std::string declaredType {};
         /// The type, where the driver describes another one.
         std::optional<SqlColumnTypeDefinition> correctedType {};
-        /// Whether its default draws from a sequence that belongs to the column, as that of a PostgreSQL SERIAL does.
+        /// Whether its default draws from a sequence that belongs to the column, as that of a PostgreSQL SERIAL does, or
+        /// it is an AUTOINCREMENT column of SQLite.
         bool countsWithOwnSequence = false;
         /// Its collation, where that is not the one of the database.
         std::string collation {};
@@ -1180,6 +1217,7 @@ namespace
                 return columns;
             auto detailsStmt = SqlStatement { stmt.Connection() };
             auto cursor = detailsStmt.ExecuteDirect(query);
+            auto const tellsDeclaration = cursor.NumColumnsAffected() >= 10;
             while (cursor.FetchRow())
             {
                 auto name = GetTextColumn(cursor, 1);
@@ -1198,6 +1236,9 @@ namespace
                 details.declaredType = GetNullableTextColumn(cursor, 8).value_or("");
                 details.correctedType = MisreportedPostgreSqlType(details.declaredType);
                 details.countsWithOwnSequence = cursor.GetNullableColumn<int>(9).value_or(0) != 0;
+                if (tellsDeclaration)
+                    details.countsWithOwnSequence =
+                        ContainsKeyword(GetNullableTextColumn(cursor, 10).value_or(""), "AUTOINCREMENT");
                 columns.emplace(std::move(name), std::move(details));
             }
             return columns;
@@ -2302,6 +2343,34 @@ namespace detail
         eventHandler.OnTableEnd();
     }
 
+    /// The virtual tables of a schema, and the tables these keep their data in.
+    /// @param stmt The statement whose connection reads them (on a statement of its own).
+    /// @param schema The schema, or empty.
+    /// @return The names, each with whether it is a virtual table; empty when the library is too old to tell.
+    [[nodiscard]] static std::map<std::string, bool> VirtualTables(SqlStatement& stmt, std::string_view schema)
+    {
+        auto tables = std::map<std::string, bool> {};
+        auto const query = stmt.Connection().QueryFormatter().VirtualTablesQuery(schema);
+        if (query.empty())
+            return tables;
+        try
+        {
+            auto tablesStmt = SqlStatement { stmt.Connection() };
+            auto cursor = tablesStmt.ExecuteDirect(query);
+            while (cursor.FetchRow())
+            {
+                auto name = GetTextColumn(cursor, 1);
+                tables.emplace(std::move(name), cursor.GetColumn<int>(2) != 0);
+            }
+        }
+        catch (SqlException const&)
+        {
+            // SQLite has the pragma since version 3.37.
+            tables.clear();
+        }
+        return tables;
+    }
+
     void ReadAllTablesLegacy(SqlStatement& stmt,
                              std::string_view database,
                              std::string_view schema,
@@ -2311,8 +2380,13 @@ namespace detail
         if (!schema.empty())
             ZoneTextObject(schema);
 
-        auto const tablesWithSchema = AllTables(stmt, database, schema);
+        auto tablesWithSchema = AllTables(stmt, database, schema);
         auto const escape = SearchPatternEscape(stmt);
+        auto const virtualTables = VirtualTables(stmt, schema);
+        std::erase_if(tablesWithSchema, [&](TableWithSchema const& table) {
+            auto const it = virtualTables.find(table.name);
+            return it != virtualTables.end() && !it->second;
+        });
 
         // Extract just table names for the EventHandler interface
         std::vector<std::string> tableNames;
@@ -2333,6 +2407,8 @@ namespace detail
 
             if (!eventHandler.OnTable(tableSchema, tableName))
                 continue;
+            if (virtualTables.contains(tableName))
+                eventHandler.OnVirtualTable();
 
             ReadOneTableLegacy(stmt, database, tableSchema, tableName, escape, eventHandler, TableReadScope::Full);
         }
@@ -2690,6 +2766,11 @@ TableList ReadAllTables(SqlStatement& stmt,
         void OnUndescribed(std::string const& description) override
         {
             tables.back().undescribed.push_back(description);
+        }
+
+        void OnVirtualTable() override
+        {
+            tables.back().isVirtual = true;
         }
     } eventHandler { tables, tableNameCaseMap, std::move(callback), std::move(tableReadyCallback), std::move(tableFilter),
                      schema };

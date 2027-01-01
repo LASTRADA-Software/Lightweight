@@ -11,6 +11,7 @@
 #include <exception>
 #include <functional>
 #include <mutex>
+#include <ranges>
 #include <utility>
 #include <vector>
 
@@ -58,36 +59,19 @@ namespace
         std::function<void()> _fn;
     };
 
-    /// Reads column display names off the live cursor via raw ODBC. The
-    /// Lightweight `SqlStatement` layer has no high-level column-name API
-    /// (its callers know the schema at compile time and bind to records),
-    /// so we drop down to `SQLDescribeColW` / `SQLDescribeCol` here.
+    /// @param stmt The statement of the live cursor.
+    /// @param numColumns The number of its columns.
+    /// @return The names of the columns; `col_<n>` for one without a name.
     QStringList ReadColumnNames(Lightweight::SqlStatement& stmt, SQLSMALLINT numColumns)
     {
-        QStringList names;
+        auto names = QStringList {};
         names.reserve(numColumns);
-        SQLHSTMT const hStmt = Lightweight::Driver::Odbc::NativeHandle(stmt);
-        for (SQLSMALLINT i = 1; i <= numColumns; ++i)
+        for (auto const i: std::views::iota(1, numColumns + 1))
         {
-            SQLCHAR buffer[256] = {};
-            SQLSMALLINT nameLen = 0;
-            SQLSMALLINT dataType = 0;
-            SQLULEN columnSize = 0;
-            SQLSMALLINT decimalDigits = 0;
-            SQLSMALLINT nullable = 0;
-            auto const ret = SQLDescribeColA(hStmt,
-                                             static_cast<SQLUSMALLINT>(i),
-                                             buffer,
-                                             static_cast<SQLSMALLINT>(sizeof(buffer)),
-                                             &nameLen,
-                                             &dataType,
-                                             &columnSize,
-                                             &decimalDigits,
-                                             &nullable);
-            if (SQL_SUCCEEDED(ret) && nameLen > 0)
-                names << QString::fromUtf8(reinterpret_cast<char const*>(buffer), nameLen);
-            else
-                names << QStringLiteral("col_%1").arg(i);
+            auto const name = stmt.VisitDriver("column name", [&](Lightweight::Driver::Odbc::Statement const& statement) {
+                return Lightweight::Driver::Odbc::ColumnName(statement, static_cast<Lightweight::SqlColumnIndex>(i));
+            });
+            names << (name && !name->empty() ? QString::fromStdString(*name) : QStringLiteral("col_%1").arg(i));
         }
         return names;
     }
@@ -173,6 +157,15 @@ void SqlQueryRunner::execute(QString const& sql)
             runner->PublishActiveStatement(Lightweight::Driver::Odbc::NativeHandle(stmt));
             auto const withdraw =
                 Lightweight::detail::Finally([runner]() noexcept { runner->PublishActiveStatement(nullptr); });
+
+            // A request from before the handle was published could not interrupt anything.
+            if (stopToken.stop_requested())
+            {
+                PostResetModel(model, QStringList {}, {});
+                PostFinished(runner, 0, timer.elapsed(), QStringLiteral("cancelled before it ran"));
+                runner->SetBusy(false);
+                return;
+            }
 
             auto cursor = stmt.ExecuteDirect(queryStd);
             auto const numColumns = static_cast<SQLSMALLINT>(cursor.NumColumnsAffected());

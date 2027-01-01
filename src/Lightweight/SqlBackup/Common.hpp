@@ -35,6 +35,19 @@
 namespace Lightweight::SqlBackup::detail
 {
 
+/// @brief Reports a warning about a table.
+/// @param progress Receives it.
+/// @param tableName The table.
+/// @param message What to say.
+inline void Warn(ProgressManager& progress, std::string tableName, std::string message)
+{
+    progress.Update({ .state = Progress::State::Warning,
+                      .tableName = std::move(tableName),
+                      .currentRows = 0,
+                      .totalRows = std::nullopt,
+                      .message = std::move(message) });
+}
+
 /// Maximum declared buffer size for binary LOB columns during backup.
 /// The actual data can grow beyond this via automatic ODBC buffer resizing.
 /// Set to 16MB to handle typical BLOB/VARBINARY(MAX) columns.

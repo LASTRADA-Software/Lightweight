@@ -195,7 +195,14 @@ void SqlStatement::RequireExecuteSucceededOrNoData(SqlResult result, std::source
     // A searched UPDATE/DELETE that matched no rows returns SQL_NO_DATA (per the ODBC spec): the
     // statement executed, it simply changed nothing. Treat it as success, matching Execute().
     if (result != SqlResult::NoData && result != SqlResult::Success && result != SqlResult::SuccessWithInfo)
-        throw SqlException(LastError(), sourceLocation);
+        ThrowFailedStatement(sourceLocation);
+}
+
+void SqlStatement::ThrowFailedStatement(std::source_location sourceLocation) const
+{
+    auto error = LastError();
+    m_connection->NoteFailedStatement(error);
+    throw SqlException(std::move(error), sourceLocation);
 }
 
 void SqlStatement::PlanPostExecuteCallback(std::function<void()>&& cb)
@@ -340,6 +347,7 @@ SqlStatement::SqlStatement():
                  .declaredOutputColumnSizes = {},
                  .declaredNumericDigits = {},
                  .resultColumnTypes = {},
+                 .batchRowsAffected = {},
                  .describedParameterTypes = {},
                  .inputParameterError = {},
                  .prefetchMode = Data::PrefetchMode::Unarmed,
@@ -1088,9 +1096,42 @@ SqlResultCursor SqlStatement::ExecuteWithVariants(std::vector<SqlVariant> const&
 size_t SqlStatement::NumRowsAffected() const
 {
     RequireLiveHandle();
+    if (m_data->batchRowsAffected)
+        return *m_data->batchRowsAffected;
     auto numRowsAffected = std::ptrdiff_t {};
     RequireSuccess(Driver::NumRowsAffected(m_handle, numRowsAffected));
     return static_cast<size_t>(numRowsAffected);
+}
+
+void SqlStatement::AddRowsAffectedTo(std::size_t& total) const
+{
+    // A driver answers -1 where it does not know the count.
+    auto count = std::ptrdiff_t {};
+    if (Succeeded(Driver::NumRowsAffected(m_handle, count)) && count > 0)
+        total += static_cast<std::size_t>(count);
+}
+
+void SqlStatement::SetBatchRowsAffected(std::size_t total) noexcept
+{
+    m_data->batchRowsAffected = total;
+}
+
+void SqlStatement::SumParameterSetRowsAffected()
+{
+    // One count per parameter set comes as a result each. A set that gives rows is the caller's to read.
+    if (NumColumnsAffected() != 0)
+        return;
+    auto total = std::size_t { 0 };
+    AddRowsAffectedTo(total);
+    while (true)
+    {
+        auto const result = Driver::MoreResults(m_handle);
+        if (result == SqlResult::NoData)
+            break;
+        RequireSuccess(result);
+        AddRowsAffectedTo(total);
+    }
+    SetBatchRowsAffected(total);
 }
 
 // Retrieves the number of columns affected by the last query.

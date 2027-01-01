@@ -2209,6 +2209,20 @@ int RewriteChecksums(MigrationManager& manager, ExecutionMode mode, Confirmation
         [](auto const& r) { std::println("Rewrote {} checksum(s).", r.entries.size()); });
 }
 
+/// @brief Prints a headline and the names below it, or nothing when there are none.
+/// @param headline The format of the headline, which gets the number of names.
+/// @param entries What has the names.
+/// @param nameOf Returns the name of an entry.
+template <typename Entries, typename NameOf>
+void PrintNames(std::format_string<std::size_t> headline, Entries const& entries, NameOf const& nameOf)
+{
+    if (entries.empty())
+        return;
+    std::println("{}", std::format(headline, entries.size()));
+    for (auto const& entry: entries)
+        std::println("  {}", nameOf(entry));
+}
+
 /// @brief Drops every migration-owned table, preserves user tables.
 int HardReset(MigrationManager& manager, ExecutionMode mode, Confirmation confirmation)
 {
@@ -2221,27 +2235,24 @@ int HardReset(MigrationManager& manager, ExecutionMode mode, Confirmation confir
             return r.droppedTables.empty() && r.absentTables.empty() && r.preservedTables.empty() && !r.schemaBackupsDropped;
         },
         [](auto const& r) {
-            if (!r.droppedTables.empty())
-            {
-                std::println("Tables to drop ({}):", r.droppedTables.size());
-                for (auto const& t: r.droppedTables)
-                    std::println("  {}", t.table);
-            }
+            auto const nameOf = [](auto const& table) {
+                return table.table;
+            };
+            PrintNames("Tables to drop ({}):", r.droppedTables, nameOf);
+            PrintNames("Views that go with them ({}), to be created again by hand:", r.droppedViews, std::identity {});
+            PrintNames("Foreign keys of preserved tables that go with them ({}), to be created again by hand:",
+                       r.droppedForeignKeys,
+                       [](auto const& key) {
+                           return std::format("{} -> {}", key.foreignKey.table.table, key.primaryKey.table.table);
+                       });
             if (r.schemaBackupsDropped)
                 std::println("Backup records to drop: {} (backup, restore and waived rows)",
                              SqlMigration::BackupRecordTableName);
-            if (!r.absentTables.empty())
-            {
-                std::println("Migration-declared but absent ({}): no-op", r.absentTables.size());
-                for (auto const& t: r.absentTables)
-                    std::println("  {}", t.table);
-            }
+            PrintNames("Migration-declared but absent ({}): no-op", r.absentTables, nameOf);
             if (!r.preservedTables.empty())
             {
                 std::println("");
-                std::println("USER-OWNED tables (preserved, NOT dropped) ({}):", r.preservedTables.size());
-                for (auto const& t: r.preservedTables)
-                    std::println("  {}", t.table);
+                PrintNames("USER-OWNED tables (preserved, NOT dropped) ({}):", r.preservedTables, nameOf);
                 std::println("");
             }
         },

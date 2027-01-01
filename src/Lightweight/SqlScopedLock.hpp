@@ -29,6 +29,9 @@ namespace Lightweight
 /// `dbtool hard-reset`. For the same reason SQLite refuses to take the lock inside a transaction
 /// (`SqlLockFailureReason::ParameterError`): the row would vanish with the transaction's rollback.
 ///
+/// Do not take a lock that the connection already holds: SQL Server and PostgreSQL grant it again, and it is free
+/// once both are released, while SQLite waits for its own lock until the timeout.
+///
 /// `SqlScopedLock` itself contains zero per-DBMS branching — adding a new
 /// dialect only requires implementing a `SqlAdvisoryLockHandler` and wiring
 /// it to the new formatter's `AdvisoryLockOps()`.
@@ -49,8 +52,9 @@ class SqlScopedLock
     ///
     /// @param connection Database connection to use for locking.
     /// @param lockName Name of the lock (cooperative; any string).
-    /// @param timeout Maximum time to wait for lock acquisition; zero means not to wait. The session's own
-    ///                lock timeout is the same afterwards as before.
+    /// @param timeout Maximum time to wait for lock acquisition; zero or less means not to wait. More than about
+    ///                24 days (2^31 - 1 ms) count as that. The session's own lock timeout is the same afterwards as
+    ///                before.
     /// @throws std::runtime_error if the lock cannot be acquired (timeout, deadlock,
     ///         or driver error). The thrown exception's `what()` contains a
     ///         human-readable explanation. For programmatic access to the failure

@@ -513,6 +513,54 @@ constexpr inline auto FullyQualifiedNameOf = SqlQualifiedTableColumnName {
 
 namespace detail
 {
+    /// The length of the quoted identifier that starts a text: `"..."` with inner quotes doubled, or `[...]`.
+    /// @param text The text.
+    /// @param readsBrackets Whether `[...]` is a quoted identifier.
+    /// @param doublesClosingBracket Whether `]]` inside one stands for a bracket instead of ending it.
+    /// @return The number of characters, the quotes included, or 0 when none starts the text or it is not closed.
+    [[nodiscard]] constexpr std::size_t QuotedIdentifierLength(std::string_view text,
+                                                               bool readsBrackets,
+                                                               bool doublesClosingBracket) noexcept
+    {
+        auto const bracketed = text.starts_with('[') && readsBrackets;
+        if (!text.starts_with('"') && !bracketed)
+            return 0;
+        auto const close = bracketed ? ']' : '"';
+        auto const doubling = !bracketed || doublesClosingBracket;
+        // Up to the closing character that is not doubled (where doubling escapes it).
+        auto position = std::size_t { 1 };
+        while (position < text.size())
+        {
+            if (text[position] != close)
+                ++position;
+            else if (doubling && position + 1 < text.size() && text[position + 1] == close)
+                position += 2;
+            else
+                return position + 1;
+        }
+        return 0;
+    }
+
+    /// Whether a name is made of quoted identifiers joined by dots, as SqlQueryFormatter::QualifiedTableName() returns
+    /// it in any of the dialects.
+    /// @param name The name.
+    /// @return Whether it is.
+    [[nodiscard]] constexpr bool IsQuotedIdentifierChain(std::string_view name) noexcept
+    {
+        while (true)
+        {
+            auto const length = QuotedIdentifierLength(name, true, true);
+            if (length == 0)
+                return false;
+            name.remove_prefix(length);
+            if (name.empty())
+                return true;
+            if (name.front() != '.')
+                return false;
+            name.remove_prefix(1);
+        }
+    }
+
     template <auto ReferencedField>
     struct FullyQualifiedQuotedNameOfImpl
     {
@@ -522,19 +570,22 @@ namespace detail
         static constexpr auto ClassName = RecordTableName<MemberClassType<decltype(ReferencedField)>>;
 #endif
         static constexpr auto FieldName = FieldNameOf<ReferencedField>;
-        static constexpr auto StorageSize = ClassName.size() + FieldName.size() + 6;
+        // A table in a schema has a name that is quoted already.
+        static constexpr auto TableQuote =
+            IsQuotedIdentifierChain(ClassName) ? std::string_view {} : std::string_view { "\"" };
+        static constexpr auto StorageSize = ClassName.size() + FieldName.size() + (2 * TableQuote.size()) + 4;
 
         // Holds the full field name in the format "ClassName"."FieldName"
         static constexpr auto Storage = []() constexpr -> std::array<char, StorageSize> {
-            // clang-format off
             auto storage = std::array<char, StorageSize> {};
-            std::ranges::copy("\"",      storage.begin());
-            std::ranges::copy(ClassName, storage.begin() + 1);
-            std::ranges::copy("\".\"",   storage.begin() + 1 + ClassName.size());
-            std::ranges::copy(FieldName, storage.begin() + 1 + ClassName.size() + 3);
-            std::ranges::copy("\"",      storage.begin() + 1 + ClassName.size() + 3 + FieldName.size());
-            storage.back() = '\0';
-            // clang-format on
+            auto end = storage.begin();
+            for (auto const part: { TableQuote,
+                                    ClassName,
+                                    TableQuote,
+                                    std::string_view { ".\"" },
+                                    std::string_view { FieldName },
+                                    std::string_view { "\"" } })
+                end = std::ranges::copy(part, end).out;
             return storage;
         }();
         static constexpr auto value = std::string_view(Storage.data(), Storage.size() - 1);

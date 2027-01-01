@@ -9,6 +9,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -243,4 +244,72 @@ TEST_CASE("Only a key that the database counts up is declared so", "[CxxModelPri
     auto text = Id();
     text.type = Varchar { .size = 10 };
     CHECK(memberOf(text).contains("PrimaryKey::Manual> id"));
+}
+
+// ------------------------------------------------------------------------------------------------ issue #741
+
+// Finding 10 of #741
+TEST_CASE("Tables whose names make the same C++ name each get a record", "[CxxModelPrinter][regression]")
+{
+    auto const plain = [](std::string name) {
+        return Table { .schema = {}, .name = std::move(name), .columns = { Id() }, .primaryKeys = { "id" } };
+    };
+    auto const tables = std::vector { plain("a b"), Child("a_b", "other", Key("a_b", "other", "a b", "id")), plain("a-b") };
+    for (auto const makeAliases: { false, true })
+    {
+        CAPTURE(makeAliases);
+        auto config = CxxModelPrinter::Config {};
+        config.makeAliases = makeAliases;
+        auto const text = Printed(tables, config).ToString("N");
+        CAPTURE(text);
+        for (auto const* const record:
+             makeAliases ? std::array { "A_b", "A_b2", "AB" } : std::array { "a_b", "a_b_2", "a_b_3" })
+            CHECK(text.contains(std::format("struct {} final", record)));
+        CHECK(text.contains(R"(TableName = "\"a b\"")") != text.contains(R"(TableName = "a b")"));
+        if (!makeAliases)
+            CHECK(text.contains("Light::BelongsTo<&a_b_2::id"));
+    }
+}
+
+// Finding 11 of #741
+TEST_CASE("A record outside of a namespace is named as the class it is", "[CxxModelPrinter][regression]")
+{
+    auto const log = Table { .schema = {}, .name = "log", .columns = { Id() }, .primaryKeys = { "id" } };
+    auto config = CxxModelPrinter::Config {};
+    config.generateInstantiations = true;
+    auto printer = Printed({ log, Child("line", "log_id", Key("line", "log_id", "log", "id")) }, config);
+    auto const header = printer.HeaderFileForTheTable("", "log");
+    CAPTURE(header);
+    CHECK(header.contains("struct Lightweight::Description<struct log>"));
+    CHECK(header.contains("ConfigureRelationAutoLoading<struct log>(struct log&)"));
+    CHECK(header.contains("Light::HasMany<struct line>"));
+    // In a namespace, the function of the same name does not hide it.
+    CHECK(printer.HeaderFileForTheTable("N", "log").contains("struct Lightweight::Description<N::log>"));
+}
+
+// Finding 16 of #741
+TEST_CASE("A table that refers to itself may have a column of its own name", "[CxxModelPrinter][regression]")
+{
+    auto self = Child("self", "parent", Key("self", "parent", "self", "id"));
+    self.columns.push_back({ .name = "self", .type = Integer {}, .isNullable = true });
+    auto printer = Printed({ self });
+    auto const header = printer.HeaderFileForTheTable("", "self");
+    CAPTURE(header);
+    CHECK(header.contains("Light::BelongsTo<&::self::id"));
+    CHECK(printer.HeaderFileForTheTable("N", "self").contains("Light::BelongsTo<&::N::self::id"));
+}
+
+// Finding 17 of #741
+TEST_CASE("A column named TableName does not collide with the constant", "[CxxModelPrinter][regression]")
+{
+    auto table = Table { .schema = {}, .name = "class", .columns = { Id() }, .primaryKeys = { "id" } };
+    table.columns.push_back({ .name = "TableName", .type = Integer {}, .isNullable = true });
+    auto config = CxxModelPrinter::Config {};
+    config.formatType = Lightweight::FormatType::preserve;
+    auto printer = Printed({ table }, config);
+    auto const header = printer.HeaderFileForTheTable("N", "class");
+    CAPTURE(header);
+    CHECK(header.contains("std::string_view TableName = "));
+    CHECK(header.contains("TableName_2"));
+    CHECK_FALSE(header.contains("> TableName "));
 }

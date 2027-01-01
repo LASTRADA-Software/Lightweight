@@ -241,14 +241,17 @@ without an intervening commit/rollback is a programmer error (`std::logic_error`
 
 ## Cancellation
 
-Async-runtime calls (e.g. `BeginAsync`, the offloaded query/record methods) accept an optional
-`std::stop_token`. A default-constructed token is non-cancellable, so omit it when you do not need
-cancellation. To cancel, hold a `std::stop_source` and pass its token:
+`AsyncSqlTransaction::BeginAsync` and the building blocks `Async::Offload` and `Async::ScheduleTask` accept an
+optional `std::stop_token`. A default-constructed token is non-cancellable, so omit it when you do not need
+cancellation. The query and record methods (`AllAsync`, `CreateAsync`, ...) have no such parameter: to cancel
+between them, check the token before the next call. To cancel, hold a `std::stop_source` and pass its token:
 
+<!-- snippet: doc-async-cancellation -->
 ```cpp
 std::stop_source source;
-auto token = source.get_token();
-// ... pass token where supported; source.request_stop() to cancel.
+auto transaction = Async::AsyncSqlTransaction { connection };
+co_await transaction.BeginAsync(SqlTransactionMode::ROLLBACK, SqlIsolationMode::DriverDefault, source.get_token());
+// source.request_stop() cancels what has not started yet.
 ```
 
 Cancellation is honored **only before a step is dispatched**: if the token is already requested when the
@@ -284,17 +287,25 @@ The library only ever holds references to these; it never owns a loop. To resume
 coroutines on a host event loop, implement `IResumeScheduler` as a thin adapter that posts the
 resume onto that loop:
 
+<!-- snippet: doc-async-host-loop -->
 ```cpp
 // Adapter: resume Lightweight coroutines on the host GUI/event loop.
 struct HostLoopScheduler final: Lightweight::Async::IResumeScheduler
 {
+    explicit HostLoopScheduler(HostEventLoop& loop):
+        loop { loop }
+    {
+    }
+
     HostEventLoop& loop;
     void Resume(std::coroutine_handle<> handle) override
     {
         loop.Post([handle] { handle.resume(); }); // hop onto the host loop's thread
     }
 };
+```
 
+```cpp
 HostLoopScheduler resumeOnHostLoop { myLoop };
 connection.EnableAsync(dbWorkerPool, resumeOnHostLoop);
 // or, for a pool:  pool.SetAsyncExecutors(dbWorkerPool, resumeOnHostLoop);

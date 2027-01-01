@@ -2,6 +2,7 @@
 
 #include "../../DataBinder/Core.hpp"
 #include "../../DataBinder/UnicodeConverter.hpp"
+#include "../../SqlLogger.hpp"
 #include "../../SqliteDeclaredTypes.hpp"
 #include "NativeColumnType.hpp"
 #include "SqlOdbcWide.hpp"
@@ -220,6 +221,15 @@ SqlResult ExecuteDirect(Statement& stmt, std::string_view query, bool wideQueryT
 void CloseCursor(Statement& stmt) noexcept
 {
     SQLCloseCursor(stmt.handle);
+}
+
+void ReportDiscardedError(Statement const& stmt) noexcept
+{
+    ::Lightweight::detail::ReportToLogger([&stmt](SqlLogger& logger) {
+        // The driver's own errors (there is no result to go on to) are nobody's loss.
+        if (auto const error = Diagnose(stmt); error.nativeErrorCode != 0)
+            logger.OnError(error);
+    });
 }
 
 void ReleaseCursor(Statement& stmt) noexcept

@@ -168,6 +168,7 @@ set(HEADER_FILES
     ImmortalInstance.hpp
     ProgressTask.hpp
     AsciiCase.hpp
+    SqlTextScan.hpp
     SqlAdvisoryLock.hpp
     SqlBindingTypes.hpp
     SqlColumnText.hpp

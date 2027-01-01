@@ -69,6 +69,17 @@ class PlannedMigration final: public MigrationBase
 
     static void Declare(SqlMigrationQueryBuilder& plan, SqlAlterTablePlan const& step)
     {
+        auto const isNamedDrop = [](SqlAlterTableCommand const& command) {
+            auto const* const drop = std::get_if<SqlAlterTableCommands::DropIndex>(&command);
+            return drop && !drop->indexName.empty();
+        };
+        if (std::ranges::all_of(step.commands, isNamedDrop))
+        {
+            for (auto const& command: step.commands)
+                plan.WithSchema(step.schemaName)
+                    .DropIndex(std::get<SqlAlterTableCommands::DropIndex>(command).indexName, step.tableName);
+            return;
+        }
         auto table = plan.WithSchema(step.schemaName).AlterTable(step.tableName);
         for (auto const& command: step.commands)
             std::visit([&table](auto const& alteration) { Declare(table, alteration); }, command);
@@ -337,7 +348,12 @@ TEST_CASE_METHOD(SchemaChangeStepsFixture, "PlanDatabaseChanges: created and dro
     CHECK_THAT(CreatedTables(changes.steps),
                Catch::Matchers::RangeEquals(std::vector<std::string> { "z_order", "a_line", "b_part" }));
     CHECK(Mentions(changes.byHand, "RenameTo"));
-    CHECK(Mentions(changes.byHand, "PrimaryKeyWithAutoIncrement") == !Formatter().SupportsIdentityColumns());
+    auto const order = std::ranges::find_if(changes.steps, [](SqlMigrationPlanElement const& step) {
+        auto const* const create = std::get_if<SqlCreateTablePlan>(&step);
+        return create && create->tableName == "z_order";
+    });
+    REQUIRE(order != changes.steps.end());
+    CHECK(std::get<SqlCreateTablePlan>(*order).columns.front().primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT);
 }
 
 TEST_CASE_METHOD(SchemaChangeStepsFixture,
@@ -470,11 +486,111 @@ TEST_CASE("PlanSchemaChanges: what the builders cannot express is left to the us
     CHECK(Mentions(changes.byHand, "t: the new column fresh has the default 7"));
     CHECK(Mentions(changes.byHand, "t: the new column fresh is NOT NULL"));
     CHECK(Mentions(changes.byHand, "t: the UNIQUE constraint on (b) is gone"));
-    CHECK(Mentions(changes.byHand, "t: the index idx_named on (a) is gone"));
+    CHECK(!Mentions(changes.byHand, "idx_named"));
     CHECK(!Mentions(changes.byHand, "idx_goes_along"));
     CHECK(Mentions(changes.byHand, "t: the new index partial on (b) covers some of the rows only"));
     CHECK(Mentions(changes.byHand, "t: the new index falling on (b) has descending columns"));
     CHECK(Mentions(changes.byHand, "t: the new foreign key (a, b) -> v(x, y) has ON DELETE or ON UPDATE actions"));
     CHECK(Mentions(changes.byHand, "t: the foreign key on (a, b) to u is gone"));
-    CHECK(changes.steps.size() == 2); // drops "gone" and adds "fresh"
+    CHECK(changes.steps.size() == 3); // drops "idx_named" and "gone", and adds "fresh"
+}
+
+// ------------------------------------------------------------------------------------------------ issue #741
+
+// Finding 29 of #741
+TEST_CASE_METHOD(SchemaChangeStepsFixture, "PlanDatabaseChanges: a named index is dropped", "[SqlMigration][generate]")
+{
+    auto const changes = PlanAndReplay(
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.CreateTable("users").PrimaryKey("id", Integer {}).Column("a", Integer {}).Column("b", Integer {});
+            plan.CreateIndex("by_both", "users", { "a", "b" });
+        },
+        [](SqlMigrationQueryBuilder& plan) { plan.DropIndex("by_both", "users"); });
+    CHECK(changes.byHand.empty());
+}
+
+// Finding 15 of #741
+TEST_CASE_METHOD(SchemaChangeStepsFixture,
+                 "PlanDatabaseChanges: PostgreSQL's special indexes are noted",
+                 "[SqlMigration][generate]")
+{
+    if (Manager().GetDataMapper().Connection().ServerType() != SqlServerType::POSTGRESQL)
+        SKIP("The other databases have no such indexes, or report them otherwise");
+    auto const create = Migration<20260101000001>("create", [](SqlMigrationQueryBuilder& plan) {
+        plan.CreateTable("t").PrimaryKey("id", Integer {}).Column("a", Integer {}).Column("s", Varchar { .size = 20 });
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    auto stmt = SqlStatement { Manager().GetDataMapper().Connection() };
+    for (auto const* const sql: { R"(CREATE INDEX "plain" ON "t" ("a"))",
+                                  R"(CREATE INDEX "hashed" ON "t" USING hash ("a"))",
+                                  R"(CREATE INDEX "including" ON "t" ("a") INCLUDE ("s"))",
+                                  R"(CREATE INDEX "nulls" ON "t" ("a" NULLS FIRST))",
+                                  R"(CREATE INDEX "pattern" ON "t" ("s" varchar_pattern_ops))",
+                                  R"(CREATE INDEX "expression" ON "t" ((lower("s"))))" })
+        (void) stmt.ExecuteDirect(sql);
+
+    auto const changes = Manager().PlanDatabaseChanges();
+    CHECK(changes.steps.size() == 1); // the plain one, which none of the others stands for
+    for (auto const* const text: { "hashed on (a) is a hash index",
+                                   "has INCLUDE columns",
+                                   "puts its NULLs elsewhere",
+                                   "has an operator class",
+                                   "is on an expression" })
+    {
+        CAPTURE(text);
+        CHECK(Mentions(changes.byHand, text));
+    }
+    CHECK_FALSE(Mentions(changes.byHand, "covers some of the rows"));
+}
+
+// Finding 7, 19 and 24 of #741
+TEST_CASE_METHOD(SchemaChangeStepsFixture,
+                 "PlanDatabaseChanges: SQLite types of any spelling are known after they were marked as applied",
+                 "[SqlMigration][generate]")
+{
+    if (Manager().GetDataMapper().Connection().ServerType() != SqlServerType::SQLITE)
+        SKIP("The types of the other databases have one spelling");
+    Manager().CreateMigrationHistory();
+    auto stmt = SqlStatement { Manager().GetDataMapper().Connection() };
+    (void) stmt.ExecuteDirect(
+        R"(CREATE TABLE "t" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "a" INT, "b" DOUBLE, "c" DOUBLE PRECISION, "d" FLOAT,
+           "e" NUMERIC(10,2), "f" NUMERIC, "g" VARCHAR, "h" CHARACTER(20), "i" CLOB, "j"))");
+    auto const hasFullText =
+        stmt.ExecuteDirectScalar<int>("SELECT sqlite_compileoption_used('ENABLE_FTS5')").value_or(0) != 0;
+    if (hasFullText)
+        (void) stmt.ExecuteDirect(R"(CREATE VIRTUAL TABLE "ft" USING fts5(body))");
+
+    auto const changes = Manager().PlanDatabaseChanges();
+    if (hasFullText)
+        (void) stmt.ExecuteDirect(R"(DROP TABLE "ft")");
+    REQUIRE(CreatedTables(changes.steps) == std::vector { std::string { "t" } });
+    CHECK(Mentions(changes.byHand, "virtual") == hasFullText);
+    auto const& columns = std::get<SqlCreateTablePlan>(changes.steps.front()).columns;
+    CHECK(columns.at(0).primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT);
+    CHECK(std::holds_alternative<Decimal>(columns.at(6).type));
+
+    auto const planned = PlannedMigration { MigrationTimestamp { 20260101000003 }, changes.steps };
+    Manager().MarkMigrationAsApplied(planned);
+    for (auto const& difference: Manager().CompareWithDatabase().differences)
+        FAIL_CHECK(difference.column << ": declared " << difference.declared << ", existing " << difference.existing);
+}
+
+// Finding 47 of #741
+TEST_CASE_METHOD(SchemaChangeStepsFixture,
+                 "PlanDatabaseChanges: the time a column with a time zone defaults to keeps its zone",
+                 "[SqlMigration][generate]")
+{
+    auto stmt = SqlStatement { Manager().GetDataMapper().Connection() };
+    auto const server = stmt.Connection().ServerType();
+    if (server == SqlServerType::SQLITE)
+        SKIP("SQLite has no time zones");
+    Manager().CreateMigrationHistory();
+    (void) stmt.ExecuteDirect(
+        server == SqlServerType::MICROSOFT_SQL
+            ? R"(CREATE TABLE "t" ("id" INT PRIMARY KEY, "at" DATETIMEOFFSET DEFAULT SYSDATETIMEOFFSET()))"
+            : R"(CREATE TABLE "t" ("id" INT PRIMARY KEY, "at" TIMESTAMPTZ DEFAULT now()))");
+    auto const changes = Manager().PlanDatabaseChanges();
+    REQUIRE(changes.steps.size() == 1);
+    CHECK(std::get<SqlCreateTablePlan>(changes.steps.front()).columns.at(1).defaultValue
+          == (server == SqlServerType::MICROSOFT_SQL ? "SYSDATETIMEOFFSET()" : "CURRENT_TIMESTAMP"));
 }

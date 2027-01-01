@@ -656,7 +656,7 @@ It does not compare:
 - what a migration does with raw SQL, or a migration that is applied but not registered. A table made that way
   shows as only in the database, and the migrations are listed;
 - the names of indexes and constraints, collations, the conditions of partial indexes, check constraints, views
-  and triggers, and on SQLite `AUTOINCREMENT`;
+  and triggers;
 - tables in schemas that no migration uses; these schemas are listed. `dbtool`'s own tables are left out.
 
 A renamed column or table shows as one that is missing and one that is new. With the compatibility flag
@@ -713,12 +713,12 @@ Notes at the top of the file list what the migration functions cannot express, o
 
 - the default of a new or changed column of an existing table, and whether it counts itself up;
 - a changed primary key;
-- partial indexes and indexes with descending columns;
-- dropping a UNIQUE constraint, or an index whose name does not end in `_index` as those of `Index()` and `AddIndex()`
-  do;
+- partial indexes, indexes with descending columns, and on PostgreSQL those that are on an expression, no B-tree, have
+  `INCLUDE` columns, put their NULLs elsewhere or have an operator class;
+- virtual tables of SQLite;
+- dropping a UNIQUE constraint;
 - foreign keys of several columns, when they are dropped, have `ON DELETE` / `ON UPDATE` actions, or refer to another
-  schema;
-- on SQLite, whether the integer key of a new table counts itself up.
+  schema.
 
 What `diff` does not compare is not in the file either.
 
@@ -825,6 +825,13 @@ tables survive. Like `rewrite-checksums`, it refuses to run without `--yes`.
 `--dry-run` prints the three groups it computed — tables to drop, migration-declared but absent, and
 user-owned tables it will preserve — and whether it would drop `schema_backups`, without touching
 anything.
+
+Two things go with the dropped tables although no migration made them, and nobody creates them again. Both are
+listed, in the dry run too: views on these tables (PostgreSQL), and foreign keys that preserved tables have to them
+(PostgreSQL and SQL Server).
+
+With `--schema` on PostgreSQL, only the tables of that schema are dropped, next to those of the schemas that migrations name. Tables
+of the same name in other schemas are left alone.
 
 ### unicode-upgrade-tables
 
@@ -1283,7 +1290,9 @@ The `--chunk-size` option accepts size suffixes:
 
 ## Plugin System
 
-Migrations can be packaged as shared library plugins. dbtool scans the plugins directory for `.so`, `.dll`, or `.dylib` files.
+Migrations can be packaged as shared library plugins. dbtool scans the plugins directory for `.so`, `.dll`, or `.dylib` files
+whose name ends in `Plugin` before the extension, such as `MigrationsPlugin.so`. This keeps it from loading other libraries that
+lie there. With `--verbose`, it names each library it did not load for that reason.
 
 ### Creating a Migration Plugin
 

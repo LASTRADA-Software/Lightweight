@@ -150,8 +150,9 @@ concept FieldElementType = SqlInputParameterBinder<T> && SqlOutputColumnBinder<T
     template <typename T>
     struct FieldStoredKey<T, true>
     {
-        /// The key of the row in the database; none while the field still holds it.
-        std::optional<T> storedKey {};
+        /// The key of the row in the database; none while the field still holds it. Mutable, because inserting a record
+        /// through a reference to const makes it stand for another row (see Field::AdoptKeyAsStored()).
+        mutable std::optional<T> storedKey {};
     };
 } // namespace detail
 
@@ -289,6 +290,16 @@ struct Field: private detail::FieldStoredKey<T, detail::Choose<PrimaryKey>(Prima
         return this->storedKey ? *this->storedKey : _value;
     }
 
+    /// Makes the value of the field the primary key the row has in the database: the record was inserted under it. Does
+    /// nothing unless another value was assigned since the record was loaded, so that an unchanged record, which several
+    /// threads may share, is only read.
+    constexpr void AdoptKeyAsStored() const noexcept
+        requires IsPrimaryKey
+    {
+        if (this->storedKey)
+            *this->storedKey = _value;
+    }
+
     /// When the field type is optional, returns the value or the given default value.
     [[nodiscard]] constexpr auto ValueOr(auto&& defaultValue) const noexcept
         requires IsOptional
@@ -379,9 +390,15 @@ template <typename S>
 constexpr LIGHTWEIGHT_FORCE_INLINE Field<T, P1, P2>& Field<T, P1, P2>::operator=(S&& value) noexcept
 {
     if constexpr (IsPrimaryKey)
+    {
+        // The new value is built first, because it may be made from the old one.
+        auto newValue = T(std::forward<S>(value));
         if (!_modified && !this->storedKey)
             this->storedKey.emplace(std::move(_value));
-    _value = std::forward<S>(value);
+        _value = std::move(newValue);
+    }
+    else
+        _value = std::forward<S>(value);
     SetModified(true);
     return *this;
 }

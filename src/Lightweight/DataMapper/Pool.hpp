@@ -284,6 +284,8 @@ class Pool
     ///
     /// - Puts back the string-truncation mode the connection was opened with, which the caller may have changed.
     ///
+    /// - Puts back the default timestamp clock: one the caller set may refer to objects that are gone.
+    ///
     /// All of it runs on the returning thread, after the caller awaited every async operation: the
     /// connection, its statements and their destruction are used by one thread at a time, and this
     /// thread is the one using it now.
@@ -296,6 +298,7 @@ class Pool
     {
         auto& connection = entry.mapper->Connection();
         connection.DisableAsync();
+        entry.mapper->SetTimestampClock({});
         if (!connection.RollbackOpenTransaction())
             entry.unusable = true;
         if (entry.unusable || connection.StringTruncationMode() == entry.stringTruncationMode)
@@ -794,7 +797,8 @@ class Pool
     /// Bounds how long an exhausted BoundedWait pool may park the calling thread, so a stuck or
     /// overloaded pool surfaces as an error the caller can act on rather than as an indefinite hang.
     ///
-    /// @param timeout How long to wait for a data mapper to be returned. A non-positive value makes
+    /// @param timeout How long to wait for a data mapper to be returned; `milliseconds::max()` waits without
+    ///                a limit. A non-positive value makes
     ///                this a pure try-acquire. The time a new connection takes to stand up, when the
     ///                pool is below capacity, comes on top and is bounded by the connection's login timeout.
     /// @return The acquired data mapper, or @ref PoolError::Timeout if @p timeout elapsed first.
@@ -809,7 +813,11 @@ class Pool
 
         auto node = std::make_shared<WaiterNode>(WaiterNode::Kind::Sync);
         _waiters.push_back(node);
-        if (!node->cv.wait_for(lock, timeout, [&node] { return node->state == WaiterNode::State::Fulfilled; }))
+        // The deadline is the current time plus the timeout, which must not leave the range of the clock.
+        auto const longestWait = std::chrono::floor<std::chrono::milliseconds>(
+            (std::chrono::steady_clock::time_point::max) () - std::chrono::steady_clock::now());
+        auto const wait = (std::min) (timeout, longestWait / 2);
+        if (!node->cv.wait_for(lock, wait, [&node] { return node->state == WaiterNode::State::Fulfilled; }))
         {
             // wait_for evaluates the predicate under the lock and reports its final value, so a false
             // result proves this node is still Parked and no hand-off can be in flight. De-registering

@@ -38,15 +38,6 @@ std::string SourceTableReference(SqlQueryFormatter const& formatter, SqlSchema::
 
 namespace
 {
-    void Warn(ProgressManager& progress, std::string tableName, std::string message)
-    {
-        progress.Update({ .state = Progress::State::Warning,
-                          .tableName = std::move(tableName),
-                          .currentRows = 0,
-                          .totalRows = std::nullopt,
-                          .message = std::move(message) });
-    }
-
     /// A table by its schema and name.
     using TableKey = std::pair<std::string, std::string>;
 

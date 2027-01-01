@@ -204,6 +204,20 @@ LIGHTWEIGHT_API void Allocate(Connection& connection) noexcept;
                                                                                          SqlServerType serverType,
                                                                                          SqlConnectInfo const& connectInfo);
 
+/// @brief Tells what a failed statement does to the transaction around it.
+///
+/// The PostgreSQL ODBC driver rolls the whole transaction back by itself when its @c Protocol option ends in "-1", and
+/// begins another one with the next statement. The option is read from the connection string, and on Windows also from
+/// the profile of its data source.
+///
+/// @param connection The connected connection.
+/// @param serverType The connected backend.
+/// @param connectInfo What the connection was connected from.
+/// @return The effect.
+[[nodiscard]] LIGHTWEIGHT_API StatementErrorEffect EffectOfStatementError(Connection const& connection,
+                                                                          SqlServerType serverType,
+                                                                          SqlConnectInfo const& connectInfo);
+
 // }}}
 
 // {{{ ODBC-only connection operations

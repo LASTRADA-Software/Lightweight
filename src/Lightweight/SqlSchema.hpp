@@ -257,6 +257,13 @@ namespace SqlSchema
         /// leaves out. Such an index cannot be created again from this description, and a unique one does not make its
         /// columns unique.
         bool isPartial = false;
+
+        /// Whether the index holds an expression.
+        bool hasExpression = false;
+
+        /// What else sets the index apart from a plain one of the same columns, as the predicate of a sentence about it,
+        /// such as "is a hash index"; empty for a plain one. An index created from this description lacks it.
+        std::string peculiarity {};
     };
 
     using KeyPair = std::pair<FullyQualifiedTableName /*fk table*/, FullyQualifiedTableName /*pk table*/>;
@@ -357,6 +364,8 @@ namespace SqlSchema
         {
             (void) description;
         }
+        /// Called for a virtual table (see Table::isVirtual).
+        virtual void OnVirtualTable() {}
         /// Called when a table's schema reading is complete.
         virtual void OnTableEnd() = 0;
     };
@@ -413,6 +422,10 @@ namespace SqlSchema
         /// Whether other tables inherit from this one, whose rows a query of it reads too (PostgreSQL). Only a backup
         /// looks for them.
         bool hasInheritingTables = false;
+
+        /// Whether it is a virtual table (SQLite), such as one for a full-text search. A table created from this
+        /// description is an ordinary one.
+        bool isVirtual = false;
     };
 
     /// A list of tables.
@@ -452,6 +465,8 @@ namespace SqlSchema
     /// the one named (an attached database's name, @c main or @c temp), else @c main. A temporary table that shadows a
     /// table of @c main is therefore not read under the main table's name, and a schema that does not exist holds no
     /// table. (Through the SQLite ODBC driver a schema that does not exist makes the read throw.)
+    ///
+    /// The tables in which the virtual tables of SQLite keep their data are left out.
     LIGHTWEIGHT_API TableList ReadAllTables(SqlStatement& stmt,
                                             std::string_view database,
                                             std::string_view schema = {},

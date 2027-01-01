@@ -347,17 +347,51 @@ namespace
     void WarnAboutUndescribed(SqlSchema::Table const& table, ProgressManager& progress)
     {
         auto const warn = [&](std::string const& what) {
-            progress.Update({ .state = Progress::State::Warning,
-                              .tableName = table.name,
-                              .currentRows = 0,
-                              .totalRows = std::nullopt,
-                              .message = std::format("Not in the archive as it is in the database: {}", what) });
+            detail::Warn(progress, table.name, std::format("Not in the archive as it is in the database: {}", what));
         };
         for (auto const& description: table.undescribed)
             warn(description);
         for (auto const& index: table.indexes)
             if (index.isPartial)
                 warn(std::format("the index \"{}\" has a filter or an expression and is left out", index.name));
+    }
+
+    /// Warns about what the archive holds that a restore refuses by design (see docs/sql-backup-format.md), so that it
+    /// does not first show when the backup is needed.
+    /// @param table The table.
+    /// @param formatter The formatter of the database it is from, whose defaults a restore into the same kind checks.
+    /// @param progress Receives the warnings.
+    void WarnAboutRefusedOnRestore(SqlSchema::Table const& table,
+                                   SqlQueryFormatter const& formatter,
+                                   ProgressManager& progress)
+    {
+        auto const warn = [&](std::string message) {
+            detail::Warn(progress, table.name, std::move(message));
+        };
+        auto const checkName = [&](std::string_view what, std::string_view name) {
+            if (::Lightweight::detail::HoldsControlCharacter(name))
+                warn(std::format("A restore will refuse the whole archive, because {} {} holds a control character",
+                                 what,
+                                 detail::QuotedName(name)));
+        };
+
+        checkName("the table name", table.name);
+        for (auto const& column: table.columns)
+        {
+            checkName("the column name", column.name);
+            if (column.defaultValue.empty())
+                continue;
+            if (auto const problem = formatter.ColumnDefaultProblem(column.defaultValue))
+                warn(std::format("A restore will refuse the default of the column {}, and with it the table, unless it is "
+                                 "told to drop such defaults (dbtool: --drop-refused-defaults): {}",
+                                 detail::QuotedName(column.name),
+                                 *problem));
+        }
+        for (auto const& foreignKey: table.foreignKeys)
+            checkName("a foreign key names the table", foreignKey.primaryKey.table.table);
+        for (auto const& index: table.indexes)
+            if (!index.isPartial)
+                checkName("the index name", index.name);
     }
 
     /// Opens @p path for reading, as a source of zip entries.
@@ -922,6 +956,15 @@ void BackupSchemas(std::filesystem::path const& outputFile,
         // Table-ready callback: called when each table's schema is complete.
         // Collect tables for later processing (after schema scanning completes).
         SqlSchema::TableReadyCallback tableReadyCallback = [&](SqlSchema::Table&& table) {
+            if (table.isVirtual)
+            {
+                detail::Warn(progress,
+                             table.name,
+                             "Not in the archive: a virtual table, which has to be created and filled "
+                             "again after a restore");
+                return;
+            }
+
             // Update max table name length for progress display
             size_t currentMax = maxTableNameLength.load();
             while (table.name.size() > currentMax
@@ -986,7 +1029,10 @@ void BackupSchemas(std::filesystem::path const& outputFile,
             detail::FindForeignValues(stmt, completedTables, progress);
 
         for (auto const& table: completedTables)
+        {
             WarnAboutUndescribed(table, progress);
+            WarnAboutRefusedOnRestore(table, mainConn.QueryFormatter(), progress);
+        }
 
         // The schema scan above enumerated every table that will be backed up,
         // so the denominator for a "n / total tables" readout is known here —
@@ -2241,6 +2287,7 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
 
     detail::FailedTables failedDataTables;
     detail::FailedTables roundedColumns;
+    detail::FailedTables notANumberColumns;
     detail::RestoreFailureLog failureLog;
     detail::RestoreContext ctx {
         .connectionString = connectionString,
@@ -2263,6 +2310,7 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
         .failureLog = failureLog,
         .sourceServerType = sourceServerType,
         .roundedColumns = roundedColumns,
+        .notANumberColumns = notANumberColumns,
     };
 
     // All databases restore multi-threaded. (Historically MS SQL Server was clamped to a single

@@ -135,6 +135,8 @@ struct RestoreContext
     SqlServerType sourceServerType = SqlServerType::UNKNOWN;
     /// The columns, as `table.column`, whose decimals were reported to lose digits.
     FailedTables& roundedColumns;
+    /// The columns, as `table.column`, whose NaN values were reported to become NULL.
+    FailedTables& notANumberColumns;
 };
 
 /// Counts one more chunk of @p tableName as processed; once all are, reports the table's single

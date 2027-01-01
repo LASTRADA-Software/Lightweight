@@ -120,6 +120,7 @@ class CxxModelPrinter
     /// Prints the records of all tables of a database, each after those it needs.
     /// @param schemaTables The tables. Of those with the same name in several schemas, the one in Config::defaultSchema,
     ///                     or else the first, gives its record that name; the names of the others get the schema in front.
+    ///                     Names that differ but make the same C++ name get a number behind them.
     void ResolveOrderAndPrintTable(std::vector<SqlSchema::Table> const& schemaTables);
 
     /// @brief One inverse or through relation to emit on a record.

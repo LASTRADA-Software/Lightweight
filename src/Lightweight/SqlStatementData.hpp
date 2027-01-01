@@ -146,6 +146,8 @@ struct SqlStatement::Data
     // The SQL type of each result column, asked of the driver once per result set and column (see
     // SqlStatement::DescribeResultColumnType()).
     std::vector<std::optional<std::int16_t>> resultColumnTypes;
+    // The rows a batch affected, added up over its rows; none after any other execution, which the driver answers for.
+    std::optional<std::size_t> batchRowsAffected;
 
     /// @brief Drops the result set's column types and declared digits: every execute may produce columns of other
     /// types (a re-executed `SELECT ?` takes its parameter's type).
@@ -153,6 +155,7 @@ struct SqlStatement::Data
     {
         declaredNumericDigits.clear();
         resultColumnTypes.clear();
+        batchRowsAffected.reset();
     }
 
     /// @brief Drops what was asked of the driver about the result set's columns, since the next query's may differ.

@@ -148,6 +148,8 @@ class SqlServerQueryFormatter final: public SQLiteQueryFormatter
         {
             case CommonDefault::CurrentTimestamp:
                 return "SYSDATETIME()";
+            case CommonDefault::CurrentZonedTimestamp:
+                return "SYSDATETIMEOFFSET()";
             case CommonDefault::CurrentUtcTimestamp:
                 return "SYSUTCDATETIME()";
             case CommonDefault::CurrentDate:
@@ -217,6 +219,35 @@ class SqlServerQueryFormatter final: public SQLiteQueryFormatter
     [[nodiscard]] bool SupportsSchemas() const noexcept override
     {
         return true;
+    }
+
+    [[nodiscard]] std::string_view DefaultSchemaName() const noexcept override
+    {
+        return "dbo";
+    }
+
+    // What SQLiteQueryFormatter, from which this one derives, says about SQLite does not hold here.
+
+    [[nodiscard]] bool DropTableKeepsReferences() const noexcept override
+    {
+        return false;
+    }
+
+    [[nodiscard]] std::string VirtualTablesQuery(std::string_view /*schema*/) const override
+    {
+        return {};
+    }
+
+    [[nodiscard]] bool KeepsNotANumber() const noexcept override
+    {
+        return true;
+    }
+
+    [[nodiscard]] bool IsSameColumnType(std::string_view created,
+                                        SqlColumnTypeDefinition const& existing,
+                                        std::string_view dialectTypeName) const override
+    {
+        return IsSpelledLike(created, existing, dialectTypeName);
     }
 
     /// SQL Server reads `[name]` up to a `]` that is not doubled.
@@ -573,6 +604,24 @@ END;)",
         if (code == 0 || code >= FirstUserError || (code >= FirstProcedureError && code <= LastProcedureError))
             return {};
         return "SELECT @@OPTIONS & 16384;"; // XACT_ABORT
+    }
+
+    /// SQL Server needs a transaction for a savepoint. The driver begins one with the first statement that touches a
+    /// table, not with this one; `BEGIN TRANSACTION` would nest a second one, which the driver does not commit.
+    [[nodiscard]] StringList SavepointStatements(SqlSavepointAction action, std::string_view name) const override
+    {
+        switch (action)
+        {
+            case SqlSavepointAction::Set:
+                return { std::format("DECLARE @id INT; IF @@TRANCOUNT = 0 SELECT TOP 1 @id = object_id FROM sys.objects; "
+                                     "SAVE TRANSACTION {}",
+                                     name) };
+            case SqlSavepointAction::Release:
+                return {}; // goes with the transaction
+            case SqlSavepointAction::Rollback:
+                return { std::format("ROLLBACK TRANSACTION {}", name) };
+        }
+        return {};
     }
 
     [[nodiscard]] std::string QueryLastInsertId(std::string_view /*tableName*/) const override
@@ -994,16 +1043,21 @@ END;)",
   private:
     /// @brief The condition that `ALTER COLUMN` to @p type only makes a text or binary column longer, which SQL Server
     /// does without touching its indexes and its default.
-    /// @param type The new type.
+    /// @param command The column and its new type. Making it nullable, or not nullable, does touch them.
     /// @return The condition on `c`, a row of `sys.columns`; empty when the type never allows it.
-    [[nodiscard]] static std::string OnlyLengthensCondition(SqlColumnTypeDefinition const& type)
+    [[nodiscard]] static std::string OnlyLengthensCondition(SqlAlterTableCommands::AlterColumn const& command)
     {
         using namespace SqlColumnTypeDefinitions;
         // The length of sys.columns is in bytes; MAX is -1.
-        auto const condition = [](std::string_view name, std::size_t size, std::size_t limit, std::size_t bytes) {
+        auto const isNullable = command.nullable == SqlNullable::Null ? 1 : 0;
+        auto const condition = [&](std::string_view name, std::size_t size, std::size_t limit, std::size_t bytes) {
             if (size == 0 || size > limit)
                 return std::string {};
-            return std::format("TYPE_NAME(c.system_type_id) = N'{}' AND c.max_length BETWEEN 0 AND {}", name, size * bytes);
+            return std::format(
+                "TYPE_NAME(c.system_type_id) = N'{}' AND c.max_length BETWEEN 0 AND {} AND c.is_nullable = {}",
+                name,
+                size * bytes,
+                isNullable);
         };
         return std::visit(
             detail::overloaded {
@@ -1012,7 +1066,7 @@ END;)",
                 [&](VarBinary const& data) { return condition("varbinary", data.size, 8000, 1); },
                 [](auto const&) { return std::string {}; },
             },
-            type);
+            command.columnType);
     }
 
     /// @brief The statement that changes the type of a column within the batch of WithoutColumnDependents().
@@ -1048,18 +1102,18 @@ END;)",
     /// @param tableName The table.
     /// @param columnName The column.
     /// @param statement The statement that changes the column.
-    /// @param alteredType The new type when the column stays, to put its default and indexes back; null when it is dropped.
+    /// @param altered The new type when the column stays, to put its default and indexes back; null when it is dropped.
     /// @param number The number of the command in its batch, which keeps the variables apart.
     /// @return The batch.
     [[nodiscard]] std::string WithoutColumnDependents(std::string_view schemaName,
                                                       std::string_view tableName,
                                                       std::string_view columnName,
                                                       std::string_view statement,
-                                                      SqlColumnTypeDefinition const* alteredType,
+                                                      SqlAlterTableCommands::AlterColumn const* altered,
                                                       int number) const
     {
-        auto const restores = alteredType != nullptr;
-        auto const lengthens = restores ? OnlyLengthensCondition(*alteredType) : std::string {};
+        auto const restores = altered != nullptr;
+        auto const lengthens = restores ? OnlyLengthensCondition(*altered) : std::string {};
         return std::format(
             R"(DECLARE @table{0} NVARCHAR(MAX) = {1}, @column{0} SYSNAME = {2}, @drop{0} NVARCHAR(MAX) = N'', @create{0} NVARCHAR(MAX) = N'';
 SELECT @drop{0} += N'ALTER TABLE ' + @table{0} + N' DROP CONSTRAINT ' + QUOTENAME(d.name) + N';',
@@ -1139,7 +1193,7 @@ EXEC sp_executesql @drop{0};
                             tableName,
                             actualCommand.columnName,
                             AlterColumnStatement(FormatTableName(schemaName, tableName), actualCommand, currentCommand),
-                            &actualCommand.columnType,
+                            &actualCommand,
                             currentCommand);
                     },
                     [schemaName, tableName](RenameColumn const& actualCommand) -> std::string {

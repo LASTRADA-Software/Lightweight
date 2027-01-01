@@ -104,6 +104,18 @@ class LiveSchemaIndex
         return Resolve(schema, name).table;
     }
 
+    /// @brief Like LiveTable(), but an empty @p schema leads to the resolution schemas only: a table of that name in
+    /// any other schema is somebody else's.
+    [[nodiscard]] SqlSchema::Table const* OwnLiveTable(std::string const& schema, std::string const& name) const
+    {
+        if (!schema.empty())
+            return LiveTable(schema, name);
+        for (auto const& resolutionSchema: _resolutionSchemas)
+            if (auto const* const table = LiveTable(resolutionSchema, name))
+                return table;
+        return nullptr;
+    }
+
     /// @brief Explains why the declared @p name cannot be resolved among @p holders.
     [[nodiscard]] std::string AmbiguityMessage(std::string_view name,
                                                std::vector<SqlSchema::Table const*> const& holders) const

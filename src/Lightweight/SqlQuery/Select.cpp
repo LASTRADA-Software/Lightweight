@@ -54,7 +54,7 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::Field(SqlQualifiedTableColumnName 
     if (!_query.fields.empty())
         _query.fields += ", ";
 
-    SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName.tableName);
+    _query.fields += _formatter.QuoteTableReference(fieldName.tableName);
     if (fieldName.columnName == "*")
     {
         _query.fields += ".*";
@@ -117,9 +117,7 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::FieldAs(SqlQualifiedTableColumnNam
     if (!_query.fields.empty())
         _query.fields += ", ";
 
-    SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName.tableName);
-    _query.fields += '.';
-    SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName.columnName);
+    _query.fields += _formatter.QuoteColumnReference(fieldName.tableName, fieldName.columnName);
     _query.fields += " AS ";
     SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, alias);
     RecordProjectedFieldName(std::string(alias));
@@ -148,9 +146,7 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::Fields(std::vector<std::string_vie
         if (!_query.fields.empty())
             _query.fields += ", ";
 
-        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, tableName);
-        _query.fields += '.';
-        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName);
+        _query.fields += _formatter.QuoteColumnReference(tableName, fieldName);
         RecordProjectedFieldName(std::format("{}.{}", tableName, fieldName));
     }
     return *this;
@@ -164,9 +160,7 @@ SqlSelectQueryBuilder& SqlSelectQueryBuilder::Fields(std::initializer_list<std::
         if (!_query.fields.empty())
             _query.fields += ", ";
 
-        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, tableName);
-        _query.fields += '.';
-        SqlQueryFormatter::AppendQuotedIdentifier(_query.fields, fieldName);
+        _query.fields += _formatter.QuoteColumnReference(tableName, fieldName);
         RecordProjectedFieldName(std::format("{}.{}", tableName, fieldName));
     }
     return *this;

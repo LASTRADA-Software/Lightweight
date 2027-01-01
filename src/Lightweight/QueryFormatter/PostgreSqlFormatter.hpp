@@ -81,6 +81,44 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         return true;
     }
 
+    [[nodiscard]] std::string_view DefaultSchemaName() const noexcept override
+    {
+        return "public";
+    }
+
+    [[nodiscard]] bool DropTableKeepsReferences() const noexcept override
+    {
+        return false;
+    }
+
+    [[nodiscard]] std::string SchemaExistsQuery(std::string_view schema) const override
+    {
+        return std::format("SELECT COUNT(*) FROM pg_namespace WHERE nspname = {}", StringLiteral(schema));
+    }
+
+    [[nodiscard]] std::string VirtualTablesQuery(std::string_view /*schema*/) const override
+    {
+        return {};
+    }
+
+    [[nodiscard]] bool KeepsNotANumber() const noexcept override
+    {
+        return true;
+    }
+
+    [[nodiscard]] bool IsSameColumnType(std::string_view created,
+                                        SqlColumnTypeDefinition const& existing,
+                                        std::string_view dialectTypeName) const override
+    {
+        // The override in between is about the types of SQLite.
+        return IsSpelledLike(created, existing, dialectTypeName);
+    }
+
+    [[nodiscard]] bool DropColumnDropsPrimaryKey() const noexcept override
+    {
+        return true;
+    }
+
     /// PostgreSQL has no bracket quoting: undoes the SQLite formatter's answer.
     [[nodiscard]] BracketIdentifiers BracketIdentifierQuoting() const noexcept override
     {
@@ -167,6 +205,16 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
     [[nodiscard]] std::string_view DateFunction() const noexcept override
     {
         return "CURRENT_DATE";
+    }
+
+    [[nodiscard]] std::string_view AbortedTransactionProbe() const noexcept override
+    {
+        return "SELECT 1";
+    }
+
+    [[nodiscard]] bool IsAbortedTransactionError(SqlErrorInfo const& error) const noexcept override
+    {
+        return error.sqlState == "25P02"; // in_failed_sql_transaction
     }
 
     /// PostgreSQL session default schema is selected via `search_path`. We
@@ -398,14 +446,22 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
 
     [[nodiscard]] std::string IndexDefinitionsQuery(std::string_view schema, std::string_view table) const override
     {
-        return std::format("SELECT c.relname, CASE WHEN i.indisunique THEN 1 ELSE 0 END, a.attname, "
-                           "(i.indoption::int2[])[k.position - 1] & 1, CASE WHEN i.indpred IS NULL THEN 0 ELSE 1 END "
-                           "FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid "
-                           "CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, position) "
-                           "LEFT JOIN pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = k.attnum "
-                           "WHERE i.indrelid = to_regclass({}) AND k.position <= i.indnkeyatts "
-                           "ORDER BY c.relname, k.position",
-                           StringLiteral(FormatTableName(schema, table)));
+        return std::format(
+            "SELECT c.relname, CASE WHEN i.indisunique THEN 1 ELSE 0 END, a.attname, "
+            "(i.indoption::int2[])[k.position - 1] & 1, CASE WHEN i.indpred IS NULL THEN 0 ELSE 1 END, "
+            "concat_ws(' and ', CASE WHEN m.amname <> 'btree' THEN 'is a ' || m.amname || ' index' END, "
+            "CASE WHEN i.indnkeyatts < i.indnatts THEN 'has INCLUDE columns' END, "
+            // NULLs come last in an ascending and first in a descending order.
+            "CASE WHEN m.amname = 'btree' AND EXISTS (SELECT 1 FROM unnest(i.indoption::int2[]) AS o "
+            "WHERE o IN (1, 2)) THEN 'puts its NULLs elsewhere (NULLS FIRST or LAST)' END, "
+            "CASE WHEN EXISTS (SELECT 1 FROM unnest(i.indclass::oid[]) AS s JOIN pg_opclass AS p "
+            "ON p.oid = s WHERE NOT p.opcdefault) THEN 'has an operator class' END) "
+            "FROM pg_index AS i JOIN pg_class AS c ON c.oid = i.indexrelid JOIN pg_am AS m ON m.oid = c.relam "
+            "CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, position) "
+            "LEFT JOIN pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = k.attnum "
+            "WHERE i.indrelid = to_regclass({}) AND k.position <= i.indnkeyatts "
+            "ORDER BY c.relname, k.position",
+            StringLiteral(FormatTableName(schema, table)));
     }
 
     /// `attgenerated` is read through JSON, as PostgreSQL has it since version 12 only.
@@ -551,6 +607,7 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         switch (value)
         {
             case CommonDefault::CurrentTimestamp:
+            case CommonDefault::CurrentZonedTimestamp:
                 return "CURRENT_TIMESTAMP";
             case CommonDefault::CurrentUtcTimestamp:
                 return "timezone('utc'::text, now())";
@@ -593,6 +650,71 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                            StringLiteral(QuoteIdentifier(table)));
     }
 
+    /// @brief The statement that changes the type and the nullability of a column.
+    ///
+    /// Any value converts to text by itself, and is refused when it is too long; an explicit cast would cut it. Every
+    /// other conversion has to be named, and there is none between a truth value and most numbers. The default of the
+    /// column is not converted along with its values, so it is taken off and put back. A literal is converted at once,
+    /// so that it stays one.
+    /// @param table The quoted name of the table.
+    /// @param command The column and its new type.
+    /// @return The statement.
+    [[nodiscard]] std::string AlterColumnStatement(std::string_view table,
+                                                   SqlAlterTableCommands::AlterColumn const& command) const
+    {
+        using namespace SqlColumnTypeDefinitions;
+        auto const column = QuoteIdentifier(command.columnName);
+        auto const type = ColumnType(command.columnType);
+        auto const* const nullability = command.nullable == SqlNullable::NotNull ? "SET" : "DROP";
+        if (IsCharacterType(command.columnType))
+            return std::format("ALTER TABLE {0} ALTER COLUMN {1} TYPE {2}, ALTER COLUMN {1} {3} NOT NULL;",
+                               table,
+                               column,
+                               type,
+                               nullability);
+
+        auto const cast = std::format("(%s)::{}", type);
+        auto fromNumber = cast;
+        auto fromBool = cast;
+        if (std::holds_alternative<Bool>(command.columnType))
+            fromNumber = "(%s)::numeric <> 0";
+        else if (IsNumericType(command.columnType))
+            fromBool = std::format("(%s)::integer::{}", type);
+
+        return std::format(R"(DO $alter$
+DECLARE
+    conversion TEXT;
+    own_default TEXT;
+BEGIN
+    SELECT CASE t.typcategory WHEN 'N' THEN {3} WHEN 'B' THEN {4} ELSE {5} END, pg_get_expr(d.adbin, d.adrelid)
+    INTO conversion, own_default
+    FROM pg_attribute AS a JOIN pg_type AS t ON t.oid = a.atttypid
+    LEFT JOIN pg_attrdef AS d ON d.adrelid = a.attrelid AND d.adnum = a.attnum AND COALESCE(to_jsonb(a)->>'attgenerated', '') = ''
+    WHERE a.attrelid = to_regclass({1}) AND a.attname = {2};
+    IF own_default IS NOT NULL THEN
+        EXECUTE format('ALTER TABLE %s ALTER COLUMN %s DROP DEFAULT', {1}, {6});
+    END IF;
+    EXECUTE format('ALTER TABLE %1$s ALTER COLUMN %2$s TYPE %3$s USING %4$s, ALTER COLUMN %2$s {0} NOT NULL',
+                   {1}, {6}, {7}, format(COALESCE(conversion, {5}), {6}));
+    IF own_default IS NOT NULL THEN
+        own_default := format(conversion, own_default);
+        IF own_default ~ '^\((''[^'']*''(::[a-z ]+(\([0-9, ]+\))?)?|\(?-?[0-9.]+\)?(::[a-z ]+(\([0-9, ]+\))?)?|true|false)\)::' THEN
+            EXECUTE 'SELECT quote_nullable((' || own_default || ')::text)' INTO own_default;
+            own_default := own_default || '::' || {7};
+        END IF;
+        EXECUTE format('ALTER TABLE %s ALTER COLUMN %s SET DEFAULT %s', {1}, {6}, own_default);
+    END IF;
+END $alter$;)",
+                           nullability,
+                           StringLiteral(table),
+                           StringLiteral(command.columnName),
+                           StringLiteral(fromNumber),
+                           StringLiteral(fromBool),
+                           StringLiteral(cast),
+                           StringLiteral(column),
+                           StringLiteral(type));
+    }
+
     // NOLINTNEXTLINE(readability-function-cognitive-complexity)
     [[nodiscard]] StringList AlterTable(std::string_view schemaName,
                                         std::string_view tableName,
@@ -623,18 +745,7 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
                                            actualCommand.nullable == SqlNullable::NotNull ? "NOT NULL" : "NULL");
                     },
                     [schemaName, tableName, this](AlterColumn const& actualCommand) -> std::string {
-                        // Any value converts to text by itself, and is refused when it is too long; an explicit cast
-                        // would cut it. Every other conversion has to be named.
-                        auto const column = QuoteIdentifier(actualCommand.columnName);
-                        auto const type = ColumnType(actualCommand.columnType);
-                        return std::format("ALTER TABLE {0} ALTER COLUMN {1} TYPE {2}{4}, ALTER COLUMN {1} {3} NOT NULL;",
-                                           FormatTableName(schemaName, tableName),
-                                           column,
-                                           type,
-                                           actualCommand.nullable == SqlNullable::NotNull ? "SET" : "DROP",
-                                           IsCharacterType(actualCommand.columnType)
-                                               ? std::string {}
-                                               : std::format(" USING {}::{}", column, type));
+                        return AlterColumnStatement(FormatTableName(schemaName, tableName), actualCommand);
                     },
                     [schemaName, tableName](RenameColumn const& actualCommand) -> std::string {
                         return std::format("ALTER TABLE {} RENAME COLUMN {} TO {};",

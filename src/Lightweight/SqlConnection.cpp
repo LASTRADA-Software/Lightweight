@@ -512,6 +512,7 @@ void SqlConnection::DetectServer()
     // Decided before the first statement is issued, so every statement takes the right entry point.
     m_acceptsWideQueryText = Driver::AcceptsWideQueryText(m_handle);
     m_narrowTextBinding = Driver::NarrowTextBinding(m_handle, m_serverType, m_data->driverConnectInfo);
+    m_data->statementErrorEffect = Driver::EffectOfStatementError(m_handle, m_serverType, m_data->driverConnectInfo);
     m_convertsNarrowIntegerCTypes = detail::ConvertsNarrowIntegerCTypes(m_serverType);
     m_reportsUnconvertibleCellsAsNull = detail::ReportsUnconvertibleCellsAsNull(m_serverType);
     m_booleanTrueMayBeMinusOne = detail::BooleanTrueMayBeMinusOne(m_serverType);
@@ -761,6 +762,7 @@ void SqlConnection::WatchTransaction() noexcept
         return;
     m_data->transactionHasWork = false;
     m_data->transactionLostBy.reset();
+    m_data->failedInTransaction.reset();
 }
 
 void SqlConnection::NoteExecutedStatement() noexcept
@@ -771,10 +773,22 @@ void SqlConnection::NoteExecutedStatement() noexcept
 
 void SqlConnection::NoteFailedStatement(SqlErrorInfo const& error) noexcept
 {
-    if (!m_data || !m_data->transactionHasWork || m_data->transactionLostBy)
+    if (!m_data || m_data->transactionLostBy)
         return;
     // Not QueryFormatter(): a server type without a formatter (MySQL, an unrecognised one) has none.
     auto const* const formatter = SqlQueryFormatter::Get(m_serverType);
+    if (formatter && !formatter->AbortedTransactionProbe().empty() && !m_data->failedInTransaction && TransactionActive())
+        m_data->failedInTransaction = error;
+    if (!m_data->transactionHasWork)
+        return;
+    // The driver rolled the transaction back by itself, and the next statement begins another one. An error of class HY
+    // is the driver's own, which the server never saw.
+    if (m_data->statementErrorEffect == Driver::StatementErrorEffect::RollsBackTransaction
+        && !error.sqlState.starts_with("HY") && TransactionActive())
+    {
+        m_data->transactionLostBy = error;
+        return;
+    }
     auto const query = formatter ? formatter->LostTransactionQuery(error) : std::string_view {};
     if (query.empty() || !TransactionActive())
         return;
@@ -795,6 +809,34 @@ void SqlConnection::NoteFailedStatement(SqlErrorInfo const& error) noexcept
         });
     }
     m_data->transactionHasWork = true;
+}
+
+bool SqlConnection::TransactionAborted() noexcept
+{
+    if (!m_data || !m_data->failedInTransaction)
+        return false;
+    auto const* const formatter = SqlQueryFormatter::Get(m_serverType);
+    if (!formatter)
+        return false;
+    auto const error = std::exchange(m_data->failedInTransaction, std::nullopt); // not noted again by the probe
+    try
+    {
+        auto probe = SqlStatement { *this };
+        std::ignore = probe.ExecuteDirectScalar<int>(formatter->AbortedTransactionProbe());
+        return false;
+    }
+    catch (SqlException const& failure)
+    {
+        // Anything else says nothing about the transaction, and the commit reports it.
+        if (!formatter->IsAbortedTransactionError(failure.info()))
+            return false;
+    }
+    catch (...)
+    {
+        return false;
+    }
+    m_data->failedInTransaction = error;
+    return true;
 }
 
 bool SqlConnection::TransactionsAllowed() const noexcept

@@ -265,3 +265,18 @@ TEST_CASE("DiscoverPlugins — loads by directory, then by file name, whatever t
     REQUIRE(shared != resolved.end());
     CHECK(shared->dirIndex == 1);
 }
+
+// Finding 39 of #741
+TEST_CASE("DiscoverPlugins — a library that is not named like a plugin is reported", "[PluginDiscovery]")
+{
+    ScopedTempTree const tree;
+    auto const dir = tree.Dir("misnamed");
+    Touch(dir / "migrations.so", BaseTime());
+    Touch(dir / "readme.txt", BaseTime());
+
+    std::vector<std::filesystem::path> const dirs { dir };
+    auto messages = std::vector<std::string> {};
+    CHECK(Lightweight::Tools::DiscoverPlugins(dirs, [&](std::string_view m) { messages.emplace_back(m); }).empty());
+    REQUIRE(messages.size() == 1);
+    CHECK(messages.front().contains("migrations.so is not loaded"));
+}

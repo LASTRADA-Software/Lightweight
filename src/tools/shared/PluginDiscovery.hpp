@@ -77,7 +77,8 @@ struct ResolvedPlugin
 ///
 /// @param dirs          Ordered list of directories to scan.
 /// @param logShadowed   Optional callback invoked once per discarded
-///                      duplicate with a single-line human-readable
+///                      duplicate, and once per shared library that is not
+///                      named like a plugin, with a single-line human-readable
 ///                      message. Pass an empty `std::function` (the
 ///                      default) to discard the messages — `dbtool`
 ///                      typically passes a sink that writes to `stderr`

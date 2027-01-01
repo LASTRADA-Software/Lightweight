@@ -365,3 +365,94 @@ TEST_CASE_METHOD(BackupRegressionFixture, "SQL Server xml keeps every character"
     RoundTrip();
     CHECK(Scalar("SELECT COUNT(*) FROM x WHERE CAST(d AS NVARCHAR(MAX)) = N'<a>' + NCHAR(1078) + N'</a>'") == 1);
 }
+
+// ------------------------------------------------------------------------------------------------ issue #741
+
+// Finding 19 of #741
+TEST_CASE_METHOD(BackupRegressionFixture, "A backup of SQLite keeps AUTOINCREMENT", "[SqlBackup][regression]")
+{
+    REQUIRES_ODBC_DRIVER();
+    ONLY_ON(SqlServerType::SQLITE);
+    Execute({ R"(CREATE TABLE "counted" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "v" INTEGER))",
+              R"(CREATE TABLE "plain" ("id" INTEGER PRIMARY KEY, "v" INTEGER DEFAULT 1 /* no AUTOINCREMENT */))",
+              R"(INSERT INTO "counted" ("v") VALUES (1))" });
+    CHECK(Read("counted").columns.at(0).isAutoIncrement);
+    CHECK_FALSE(Read("plain").columns.at(0).isAutoIncrement);
+    RoundTrip();
+    CHECK(Scalar<std::string>(R"(SELECT "sql" FROM "sqlite_master" WHERE "name" = 'counted')").contains("AUTOINCREMENT"));
+    CHECK_FALSE(
+        Scalar<std::string>(R"(SELECT "sql" FROM "sqlite_master" WHERE "name" = 'plain')").contains("AUTOINCREMENT"));
+}
+
+// Finding 24 of #741
+TEST_CASE_METHOD(BackupRegressionFixture, "A backup leaves virtual tables out and says so", "[SqlBackup][regression]")
+{
+    REQUIRES_ODBC_DRIVER();
+    ONLY_ON(SqlServerType::SQLITE);
+    if (Scalar("SELECT sqlite_compileoption_used('ENABLE_FTS5')") == 0)
+        SKIP("This SQLite has no FTS5");
+    Execute({ R"(CREATE VIRTUAL TABLE "ft" USING fts5(body))",
+              R"(INSERT INTO "ft" VALUES ('words'))",
+              R"(CREATE TABLE "ft_plain" ("id" INTEGER PRIMARY KEY))" });
+    CHECK(Read("ft").isVirtual);
+    auto stmt = SqlStatement {};
+    auto const tables = SqlSchema::ReadAllTables(stmt, stmt.Connection().DatabaseName(), "");
+    auto const named = [&](std::string_view name) {
+        return std::ranges::contains(tables, name, &SqlSchema::Table::name);
+    };
+    CHECK_FALSE(named("ft_data"));
+    CHECK(named("ft_plain"));
+
+    CHECK(BackupWarnings().contains("a virtual table"));
+    (void) Restore();
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "ft" WHERE "ft" MATCH 'words')") == 1);
+    Execute({ R"(DROP TABLE "ft")" });
+}
+
+// Finding 37 of #741
+TEST_CASE_METHOD(BackupRegressionFixture,
+                 "SQLite: a foreign key without a column names the key of its table from both sides",
+                 "[SqlSchema][regression]")
+{
+    ONLY_ON(SqlServerType::SQLITE);
+    Execute({ R"(CREATE TABLE "target" ("key" INTEGER PRIMARY KEY))",
+              R"(CREATE TABLE "source" ("id" INTEGER PRIMARY KEY, "t" INTEGER REFERENCES "target"))" });
+    auto const target = Read("target");
+    REQUIRE(target.externalForeignKeys.size() == 1);
+    CHECK(target.externalForeignKeys.front().primaryKey.columns == std::vector { "key"s });
+    auto const source = Read("source");
+    REQUIRE(source.foreignKeys.size() == 1);
+    CHECK(source.foreignKeys.front().primaryKey.columns == std::vector { "key"s });
+}
+
+// Finding 41 of #741
+TEST_CASE_METHOD(BackupRegressionFixture, "A backup warns about what a restore will refuse", "[SqlBackup][regression]")
+{
+    REQUIRES_ODBC_DRIVER();
+    Execute({ R"(CREATE TABLE "fine" ("id" INTEGER PRIMARY KEY, "v" INTEGER DEFAULT 1))" });
+    CHECK_FALSE(BackupWarnings().contains("refuse"));
+    Execute({ std::format(R"(CREATE TABLE "odd" ("id" INTEGER PRIMARY KEY, "a{}b" INTEGER, "v" INTEGER DEFAULT (1 + 2)))",
+                          '\t') });
+    auto const warnings = BackupWarnings();
+    CAPTURE(warnings);
+    CHECK(warnings.contains("A restore will refuse the whole archive, because the column name"));
+    CHECK(warnings.contains("A restore will refuse the default of the column"));
+}
+
+// Finding 46 of #741
+TEST_CASE_METHOD(BackupRegressionFixture, "A restore warns about NaN that SQLite stores as NULL", "[SqlBackup][regression]")
+{
+    REQUIRES_ODBC_DRIVER();
+    ONLY_ON(SqlServerType::POSTGRESQL);
+    Execute({ R"(CREATE TABLE "n" ("id" INTEGER PRIMARY KEY, "x" DOUBLE PRECISION))",
+              R"(INSERT INTO "n" VALUES (1, 'NaN'), (2, 1.5))" });
+    CHECK(BackupWarnings().empty());
+    // PostgreSQL keeps it.
+    CHECK_FALSE(RestoreWarnings().contains("NaN"));
+
+    auto const file = ScopedDatabaseFile { UniqueTempPath("nan", ".db") };
+    auto progress = RecordingProgressManager {};
+    (void) SqlBackup::Restore(
+        Archive(), SqlConnectionString { std::format("DRIVER=SQLite3;Database={}", Utf8Path(file.Path())) }, 1, progress);
+    CHECK(std::ranges::any_of(progress.messages, [](auto const& message) { return message.contains("are NaN"); }));
+}

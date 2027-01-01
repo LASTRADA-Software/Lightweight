@@ -607,7 +607,8 @@ What the driver does with it was measured on ODBC Driver 18 for SQL Server, psql
   pass the policy a `SqlRetryClassifier` that refuses `IsQueryTimeoutError`.
 - `57014` also reports an explicit cancel, so `IsQueryTimeoutError` cannot tell the two apart on PostgreSQL.
 - PostgreSQL keeps the transaction open because psqlODBC wraps statements in a savepoint by default; a connection
-  string that sets `Protocol=7.4-0` turns that off, and then the failure aborts the transaction.
+  string that sets `Protocol=7.4-0` turns that off, and then the failure aborts the transaction. `SqlTransaction::TryCommit()`
+  returns `false` for such a transaction, and `Commit()` throws, because PostgreSQL answers the commit by rolling back.
 
 ## SQL Query Builder
 

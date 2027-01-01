@@ -8,6 +8,7 @@
 #include <Lightweight/Lightweight.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <array>
 #include <cstdint>
@@ -675,3 +676,78 @@ TEST_CASE("A binary value can be formatted", "[SqlBinary][regression]")
 {
     CHECK(std::format("{}", SqlBinary { 0x01, 0xAB }) == std::format("{}", SqlDynamicBinary<8> { 0x01, 0xAB }));
 }
+
+// ------------------------------------------------------------------------------------------------ issue #741
+
+// Finding 2 of #741
+TEST_CASE_METHOD(SqlTestFixture, "A string view and a literal with non-ASCII text are bound", "[SqlStatement][regression]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("Names").RequiredColumn("name", SqlColumnTypeDefinitions::NVarchar { .size = 20 });
+    });
+    stmt.Prepare(R"(INSERT INTO "Names" ("name") VALUES (?))");
+    (void) stmt.Execute("\303\244\303\266"sv);
+    (void) stmt.Execute("\303\274");
+    stmt.Prepare(R"(SELECT COUNT(*) FROM "Names" WHERE "name" = ?)");
+    CHECK(FirstNumber(stmt, "\303\244\303\266"sv) == 1);
+    CHECK(FirstNumber(stmt, "\303\274"s) == 1);
+}
+
+// Finding 36 of #741
+TEST_CASE_METHOD(SqlTestFixture, "A long binary value can be compared", "[SqlDataBinder][regression]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("Blobs").RequiredColumn("v", SqlColumnTypeDefinitions::VarBinary { .size = 20000 });
+    });
+    auto const size =
+        GENERATE(std::size_t { 0 }, std::size_t { 1 }, std::size_t { 8000 }, std::size_t { 8001 }, std::size_t { 20000 });
+    CAPTURE(size);
+    auto const bytes = std::vector<std::uint8_t>(size, std::uint8_t { 7 });
+    auto const dynamic = SqlDynamicBinary<20000> { bytes.data(), bytes.data() + bytes.size() };
+    auto const binary = SqlBinary(bytes.begin(), bytes.end());
+    stmt.Prepare(R"(INSERT INTO "Blobs" ("v") VALUES (?))");
+    (void) stmt.Execute(dynamic);
+    (void) stmt.Execute(binary);
+    stmt.Prepare(R"(SELECT COUNT(*) FROM "Blobs" WHERE "v" = ?)");
+    CHECK(FirstNumber(stmt, dynamic) == 2);
+    CHECK(FirstNumber(stmt, binary) == 2);
+}
+
+// Finding 43 of #741
+TEST_CASE_METHOD(SqlTestFixture, "NumRowsAffected() after a batch counts all of its rows", "[SqlStatement][regression]")
+{
+    auto stmt = SqlStatement {};
+    CreateNumbers(stmt, {});
+    stmt.Prepare(R"(INSERT INTO "Numbers" ("id", "v") VALUES (?, ?))");
+    CHECK(stmt.ExecuteBatch(std::vector { 1, 2, 3 }, std::vector { 1, 1, 1 }).NumRowsAffected() == 3);
+    CHECK(stmt.ExecuteBatchSoft(std::vector { 4, 5 }, std::vector { 1, 1 }).NumRowsAffected() == 2);
+    // The sum is that of the batch only.
+    CHECK(stmt.Execute(6, 1).NumRowsAffected() == 1);
+}
+
+// Finding 23 of #741
+TEST_CASE_METHOD(SqlTestFixture, "An error of a later statement of one text is seen", "[SqlStatement][regression]")
+{
+    auto stmt = SqlStatement {};
+    CreateNumbers(stmt, {});
+    auto const quiet = ScopedSqlNullLogger {};
+    CHECK_THROWS_AS(stmt.ExecuteDirect(R"(INSERT INTO "Numbers" VALUES (1, 0); INSERT INTO "Numbers" VALUES (1, 0))")
+                        .ConsumePendingResults(),
+                    SqlException);
+}
+
+#if defined(LIGHTWEIGHT_DRIVER_SQLITE3)
+// Finding 18 of #741
+TEST_CASE("The native driver closes a connection that used a full-text table", "[Sqlite3][regression]")
+{
+    auto connection = SqlConnection { SqliteConnectInfo { .database = ":memory:" } };
+    auto stmt = SqlStatement { connection };
+    if (stmt.ExecuteDirectScalar<int>("SELECT sqlite_compileoption_used('ENABLE_FTS5')").value_or(0) == 0)
+        SKIP("This SQLite has no FTS5");
+    (void) stmt.ExecuteDirect(R"(CREATE VIRTUAL TABLE "ft" USING fts5(body))");
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "ft" VALUES ('some words'))");
+    CHECK(stmt.ExecuteDirectScalar<int>(R"(SELECT COUNT(*) FROM "ft" WHERE "ft" MATCH 'words')") == 1);
+}
+#endif

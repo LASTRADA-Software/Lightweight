@@ -829,6 +829,11 @@ class SqlConnection final
     /// @param error The failure.
     LIGHTWEIGHT_API void NoteFailedStatement(SqlErrorInfo const& error) noexcept;
 
+    /// Asks the server, if a statement failed in the current transaction, whether the transaction can still be committed
+    /// (see SqlQueryFormatter::AbortedTransactionProbe).
+    /// @return True when the server would answer a commit by rolling back.
+    [[nodiscard]] bool TransactionAborted() noexcept;
+
     /// @return The tagged driver handle, for driver operations that take the driver struct by
     ///         non-const reference (used by SqlTransaction). Such an operation leaves its own diagnostics
     ///         on the handle, so a kept connect error (see LastError()) is dropped here.

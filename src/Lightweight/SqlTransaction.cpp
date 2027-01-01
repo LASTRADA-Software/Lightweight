@@ -8,8 +8,11 @@
 #include "SqlTransaction.hpp"
 #include "TracyProfiler.hpp"
 
+#include <atomic>
 #include <cstdio>
+#include <exception>
 #include <format>
+#include <memory>
 #include <optional>
 #include <source_location>
 #include <string>
@@ -69,6 +72,13 @@ namespace
             return std::string { what };
         return std::format("{}: {}", what, *error);
     }
+
+    /// A name no other savepoint has.
+    std::string NextSavepointName()
+    {
+        static auto counter = std::atomic<std::uint64_t> { 0 };
+        return std::format("lightweight_{}", ++counter);
+    }
 } // namespace
 
 SqlTransaction::SqlTransaction(SqlConnection& connection,
@@ -81,9 +91,101 @@ SqlTransaction::SqlTransaction(SqlConnection& connection,
     m_open { true }, // When the constructor throws, nothing ends the transaction that has not begun.
     m_location { location }
 {
-    connection.SetTransactionIsolation(isolationMode);
-    connection.RequireSuccess(Driver::SetAutoCommit(connection.MutableDriverHandle(), false), m_location);
-    connection.WatchTransaction();
+    auto const* const data = connection.m_data;
+    if (data && !data->openTransaction.expired() && data->openTransactionSession == connection.SessionId()
+        && connection.TransactionActive())
+    {
+        m_outermost = data->openTransaction;
+        m_savepoint = NextSavepointName();
+        RunSavepoint(SqlSavepointAction::Set);
+        return;
+    }
+    connection.RequireSuccess(Begin(), m_location);
+}
+
+SqlResult SqlTransaction::Begin()
+{
+    m_connection->SetTransactionIsolation(m_isolationMode);
+    auto const result = Driver::SetAutoCommit(m_connection->MutableDriverHandle(), false);
+    if (!Succeeded(result))
+        return result; // the diagnostic is on the handle
+    RegisterAsOutermost();
+    m_connection->WatchTransaction();
+    return result;
+}
+
+void SqlTransaction::RegisterAsOutermost()
+{
+    m_savepoint.clear();
+    m_outermost.reset();
+    if (!m_connection->m_data)
+        return;
+    m_openToken = std::make_shared<char>();
+    m_connection->m_data->openTransaction = m_openToken;
+    m_connection->m_data->openTransactionSession = m_connection->SessionId();
+}
+
+void SqlTransaction::RunSavepoint(SqlSavepointAction action)
+{
+    // Not QueryFormatter(): a server type without a formatter (MySQL, an unrecognised one) has none.
+    auto const* const formatter = SqlQueryFormatter::Get(m_connection->ServerType());
+    for (auto const& statement: formatter ? formatter->SavepointStatements(action, m_savepoint)
+                                          : SqlQueryFormatter::StandardSavepointStatements(action, m_savepoint))
+        std::ignore = SqlStatement { *m_connection }.ExecuteDirect(statement, m_location);
+}
+
+bool SqlTransaction::EndNested(SqlSavepointAction action) noexcept
+{
+    auto const isRollback = action == SqlSavepointAction::Rollback;
+    try
+    {
+        auto const isLost = m_connection->m_data && m_connection->m_data->transactionLostBy.has_value();
+        if (m_outermost.expired())
+            m_lastError = SqlErrorInfo { .nativeErrorCode = 0,
+                                         .sqlState = "25000",
+                                         .message = "the transaction this one was started in has ended" };
+        else if (isLost && !isRollback)
+            m_lastError = m_connection->m_data->transactionLostBy;
+        else if (!isLost) // otherwise the server has rolled everything back, the savepoint included
+            RunSavepoint(action);
+    }
+    catch (SqlException const& error)
+    {
+        m_lastError = error.info(); // reported to the logger where it was thrown
+    }
+    catch (std::exception const& error)
+    {
+        try
+        {
+            m_lastError = SqlErrorInfo { .nativeErrorCode = 0, .sqlState = "HY000", .message = error.what() };
+        }
+        catch (...)
+        {
+            return false;
+        }
+    }
+    if (m_lastError)
+        return false;
+    m_defaultMode = SqlTransactionMode::NONE;
+    m_open = false;
+    return true;
+}
+
+void SqlTransaction::Restart() noexcept
+{
+    try
+    {
+        if (IsNested() && !m_outermost.expired())
+            RunSavepoint(SqlSavepointAction::Set);
+        else
+            std::ignore = Check(Begin(), m_location);
+    }
+    catch (std::exception const& error)
+    {
+        detail::ReportToLogger([&](SqlLogger& logger) {
+            logger.OnWarning(std::format("Starting a transaction anew failed: {}", error.what()));
+        });
+    }
 }
 
 SqlTransaction::SqlTransaction(SqlTransaction&& other) noexcept:
@@ -92,7 +194,10 @@ SqlTransaction::SqlTransaction(SqlTransaction&& other) noexcept:
     m_isolationMode { other.m_isolationMode },
     m_open { std::exchange(other.m_open, false) },
     m_location { other.m_location },
-    m_lastError { std::move(other.m_lastError) }
+    m_lastError { std::move(other.m_lastError) },
+    m_openToken { std::move(other.m_openToken) },
+    m_outermost { std::move(other.m_outermost) },
+    m_savepoint { std::exchange(other.m_savepoint, {}) }
 {
 }
 
@@ -102,6 +207,7 @@ SqlTransaction& SqlTransaction::operator=(SqlTransaction&& other) noexcept
         return *this;
     auto const endsOne = m_open && m_defaultMode != SqlTransactionMode::NONE;
     End();
+    m_openToken.reset();
     auto const sameConnection = m_connection == other.m_connection;
     m_connection = other.m_connection;
     m_defaultMode = std::exchange(other.m_defaultMode, SqlTransactionMode::NONE);
@@ -109,14 +215,15 @@ SqlTransaction& SqlTransaction::operator=(SqlTransaction&& other) noexcept
     m_open = std::exchange(other.m_open, false);
     m_location = other.m_location;
     m_lastError = std::move(other.m_lastError);
+    m_openToken = std::move(other.m_openToken);
+    m_outermost = std::move(other.m_outermost);
+    m_savepoint = std::exchange(other.m_savepoint, {});
 
-    // `tx = SqlTransaction { connection }` starts the new transaction before the old one ends, and ending that one
-    // turned autocommit back on for both: the new one starts again.
-    if (endsOne && sameConnection && m_open)
-    {
-        m_connection->SetTransactionIsolation(m_isolationMode);
-        std::ignore = Check(Driver::SetAutoCommit(m_connection->MutableDriverHandle(), false), m_location);
-    }
+    // `tx = SqlTransaction { connection }` starts the new transaction before the old one ends, as a savepoint of it, and
+    // ending the old one ended that as well: the new one starts again. An old one in NONE mode stays open, and the new
+    // one takes it over.
+    if (sameConnection && m_open && (endsOne || (IsNested() && m_outermost.expired())))
+        Restart();
     return *this;
 }
 
@@ -127,6 +234,9 @@ SqlTransaction::~SqlTransaction() noexcept
 
 void SqlTransaction::End() noexcept
 {
+    // It ended with the transaction it belongs to, whose connection may be gone as well.
+    if (IsNested() && m_outermost.expired())
+        return;
     switch (m_defaultMode)
     {
         case SqlTransactionMode::NONE:
@@ -153,6 +263,9 @@ bool SqlTransaction::TryRollback() noexcept
     if (m_defaultMode == SqlTransactionMode::COMMIT)
         m_defaultMode = SqlTransactionMode::ROLLBACK;
 
+    if (IsNested())
+        return EndNested(SqlSavepointAction::Rollback);
+
     auto const rolledBack = Check(Driver::Rollback(m_connection->MutableDriverHandle()), std::source_location::current());
 
     // A failed rollback usually means that the database already ended the transaction on its own
@@ -168,7 +281,17 @@ bool SqlTransaction::TryRollback() noexcept
 
     m_defaultMode = SqlTransactionMode::NONE;
     m_open = false;
+    m_openToken.reset();
     return rolledBack;
+}
+
+// The transaction stays with the caller, to retry the commit or roll back. Should it do neither, the destructor rolls
+// back instead of trying the failed commit again.
+bool SqlTransaction::FailCommit() noexcept
+{
+    if (m_defaultMode == SqlTransactionMode::COMMIT)
+        m_defaultMode = SqlTransactionMode::ROLLBACK;
+    return false;
 }
 
 // Commit the transaction
@@ -177,30 +300,33 @@ bool SqlTransaction::TryCommit() noexcept
     ZoneScopedN("SqlTransaction::TryCommit");
     m_lastError.reset();
 
+    if (IsNested())
+        return EndNested(SqlSavepointAction::Release) || FailCommit();
+
+    // The server will answer the commit by rolling back, which the driver does not report.
+    if (m_connection->TransactionAborted())
+    {
+        m_lastError = m_connection->m_data->failedInTransaction;
+        return FailCommit();
+    }
+
     // The server ended the transaction by itself, with everything done in it; what ran afterwards ran in another one.
     // Committing that one would report work as stored that is gone.
     if (m_connection->m_data && m_connection->m_data->transactionLostBy)
     {
         m_lastError = m_connection->m_data->transactionLostBy;
-        if (m_defaultMode == SqlTransactionMode::COMMIT)
-            m_defaultMode = SqlTransactionMode::ROLLBACK;
-        return false;
+        return FailCommit();
     }
 
     if (!Check(Driver::Commit(m_connection->MutableDriverHandle()), std::source_location::current()))
-    {
-        // The transaction stays with the caller, to retry the commit or roll back. Should it do
-        // neither, the destructor rolls back instead of trying the failed commit again.
-        if (m_defaultMode == SqlTransactionMode::COMMIT)
-            m_defaultMode = SqlTransactionMode::ROLLBACK;
-        return false;
-    }
+        return FailCommit();
 
     if (!RestoreAutoCommit())
         return false;
 
     m_defaultMode = SqlTransactionMode::NONE;
     m_open = false;
+    m_openToken.reset();
     return true;
 }
 

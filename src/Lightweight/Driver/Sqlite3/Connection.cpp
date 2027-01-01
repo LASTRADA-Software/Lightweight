@@ -224,9 +224,9 @@ namespace
     /// Finalizes and orphans every statement of the connection, then closes its database; keeps the state.
     ///
     /// Statements first: each registered statement's native statement is finalized and its state orphaned,
-    /// so a statement freed later touches nothing of this connection. A native statement no registered state
-    /// owns would otherwise keep the database open, so whatever SQLite still lists is finalized too, and
-    /// @c sqlite3_close_v2 then closes the database at once (it would defer, not fail, on anything left).
+    /// so a statement freed later touches nothing of this connection. What SQLite still lists then belongs to
+    /// somebody else, such as the full-text module, which finalizes its own statements while the database closes:
+    /// they are left alone. @c sqlite3_close_v2 waits for a statement that stays, it does not fail on it.
     void CloseDatabase(ConnectionState& state) noexcept
     {
         while (auto* statement = state.firstStatement)
@@ -238,9 +238,6 @@ namespace
 
         if (!state.database)
             return;
-
-        while (auto* stray = sqlite3_next_stmt(state.database, nullptr))
-            sqlite3_finalize(stray);
 
         sqlite3_close_v2(std::exchange(state.database, nullptr));
         state.databaseName.clear();

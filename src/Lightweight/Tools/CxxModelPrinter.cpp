@@ -284,6 +284,20 @@ std::string CxxModelPrinter::InstantiationCMakeLists(std::vector<std::string> in
     return std::move(cmake).str();
 }
 
+namespace
+{
+    /// What stands before the name of a record where a type is expected.
+    ///
+    /// In the global namespace, a function of the C library may have the same name, such as `log` or `time`, which then
+    /// hides the record.
+    /// @param modelNamespace The namespace of the records; may be empty.
+    /// @return The keyword and a space, or nothing in a namespace.
+    constexpr std::string_view RecordKeyword(std::string_view modelNamespace) noexcept
+    {
+        return modelNamespace.empty() ? "struct "sv : ""sv;
+    }
+} // namespace
+
 std::string CxxModelPrinter::RecordDescriptorFor(std::string_view modelNamespace, TableInfo const& info)
 {
     if (info.structName.empty() || info.members.empty())
@@ -306,7 +320,7 @@ std::string CxxModelPrinter::RecordDescriptorFor(std::string_view modelNamespace
     }
 
     return std::format("template <>\n"
-                       "struct Lightweight::Description<{0}>\n"
+                       "struct Lightweight::Description<{4}{0}>\n"
                        "{{\n"
                        "    static constexpr std::size_t FieldCount = {1};\n"
                        "    using Members = Lightweight::RecordMemberList<{2}>;\n"
@@ -315,7 +329,8 @@ std::string CxxModelPrinter::RecordDescriptorFor(std::string_view modelNamespace
                        qualifiedName,
                        info.members.size(),
                        memberPointers,
-                       fieldNames);
+                       fieldNames,
+                       RecordKeyword(modelNamespace));
 }
 
 std::string CxxModelPrinter::ExternTemplateDeclarationFor(std::string_view modelNamespace, TableInfo const& info)
@@ -330,9 +345,10 @@ std::string CxxModelPrinter::ExternTemplateDeclarationFor(std::string_view model
     // machinery is reached, so declaring it `extern template` keeps that whole closure out of every
     // consuming translation unit; it is instantiated exactly once in the matching .cpp below.
     return std::format("#if !defined(LIGHTWEIGHT_BUILD_MODULES)\n"
-                       "extern template void Lightweight::DataMapper::ConfigureRelationAutoLoading<{0}>({0}&);\n"
+                       "extern template void Lightweight::DataMapper::ConfigureRelationAutoLoading<{1}{0}>({1}{0}&);\n"
                        "#endif\n",
-                       qualifiedName);
+                       qualifiedName,
+                       RecordKeyword(modelNamespace));
 }
 
 std::string CxxModelPrinter::InstantiationSourceFor(std::string_view modelNamespace,
@@ -349,10 +365,11 @@ std::string CxxModelPrinter::InstantiationSourceFor(std::string_view modelNamesp
                        "#include \"{1}\"\n"
                        "\n"
                        "#if !defined(LIGHTWEIGHT_BUILD_MODULES)\n"
-                       "template void Lightweight::DataMapper::ConfigureRelationAutoLoading<{0}>({0}&);\n"
+                       "template void Lightweight::DataMapper::ConfigureRelationAutoLoading<{2}{0}>({2}{0}&);\n"
                        "#endif\n",
                        qualifiedName,
-                       headerFileName);
+                       headerFileName,
+                       RecordKeyword(modelNamespace));
 }
 
 namespace
@@ -371,8 +388,7 @@ namespace
 std::string CxxModelPrinter::WithRecordNames(std::string_view modelNamespace, TableInfo const& info)
 {
     auto const isNamedLikeMember = [&](std::string_view structName) {
-        return structName != info.structName
-               && std::ranges::any_of(info.members, [&](auto const& member) { return member.first == structName; });
+        return std::ranges::any_of(info.members, [&](auto const& member) { return member.first == structName; });
     };
     auto const text = info.text.str();
     auto result = std::string {};
@@ -387,6 +403,9 @@ std::string CxxModelPrinter::WithRecordNames(std::string_view modelNamespace, Ta
         position = mark + 1;
         // A member hides the record it is named like, which only a name from the global namespace on then reaches.
         auto const end = text.find_first_of(":,>", position);
+        auto const isType = end == std::string::npos || text[end] != ':';
+        if (isType)
+            result += RecordKeyword(modelNamespace);
         if (isNamedLikeMember(std::string_view { text }.substr(position, end - position)))
             result += modelNamespace.empty() ? std::string { "::" } : std::format("::{}::", modelNamespace);
     }
@@ -1013,35 +1032,76 @@ std::optional<std::string> CxxModelPrinter::MapColumnNameOverride(SqlSchema::Ful
     return std::nullopt;
 }
 
-std::vector<SqlSchema::Table> CxxModelPrinter::WithDistinctNames(std::vector<SqlSchema::Table> const& tables)
+namespace
 {
     using TableKey = std::pair<std::string, std::string>; // schema and name
+
+    /// @param tables The tables.
+    /// @param newNames The new names of some of them.
+    /// @return The tables under their new names, which their foreign keys use, too.
+    std::vector<SqlSchema::Table> Renamed(std::vector<SqlSchema::Table> const& tables,
+                                          std::map<TableKey, std::string> const& newNames)
+    {
+        auto result = tables;
+        auto const rename = [&](std::string const& schema, std::string& name) {
+            if (auto const renamed = newNames.find({ schema, name }); renamed != newNames.end())
+                name = renamed->second;
+        };
+        for (auto& table: result)
+        {
+            auto const renameInKey = [&](SqlSchema::ForeignKeyConstraint& key) {
+                rename(key.foreignKey.table.schema, key.foreignKey.table.table);
+                rename(key.primaryKey.table.schema, key.primaryKey.table.table);
+            };
+            rename(table.schema, table.name);
+            std::ranges::for_each(table.foreignKeys, renameInKey);
+            std::ranges::for_each(table.externalForeignKeys, renameInKey);
+            for (auto& column: table.columns)
+                if (column.foreignKeyConstraint)
+                    renameInKey(*column.foreignKeyConstraint);
+        }
+        return result;
+    }
+} // namespace
+
+std::vector<SqlSchema::Table> CxxModelPrinter::WithDistinctNames(std::vector<SqlSchema::Table> const& tables)
+{
     auto const isInDefaultSchema = [this](std::string_view schema) {
         return schema.empty() || _config.defaultSchema.empty() || schema == _config.defaultSchema;
     };
 
-    // The table of the default schema, or else the first one, keeps its name.
+    // Different tables can have the same record name: those of the same name in two schemas, or `a b` and `a_b`.
+    // The table of the default schema, one that is named like the record, or else the first one, keeps its name.
+    auto const rank = [&](SqlSchema::Table const& table) {
+        auto const isElsewhere = !_config.defaultSchema.empty() && table.schema != _config.defaultSchema;
+        return std::pair { isElsewhere, AliasTableName(table.name) != table.name };
+    };
     auto keepsName = std::map<std::string, SqlSchema::Table const*> {};
     for (auto const& table: tables)
     {
-        auto const [kept, isFirst] = keepsName.emplace(table.name, &table);
-        if (!isFirst && !_config.defaultSchema.empty() && table.schema == _config.defaultSchema)
+        auto const [kept, isFirst] = keepsName.emplace(AliasTableName(table.name), &table);
+        if (!isFirst && rank(table) < rank(*kept->second))
             kept->second = &table;
     }
 
     auto newNames = std::map<TableKey, std::string> {};
-    auto usedNames = std::set<std::string> {};
-    for (auto const& [name, table]: keepsName)
-        usedNames.insert(name);
+    auto usedRecordNames = std::set<std::string> {};
+    for (auto const& [recordName, table]: keepsName)
+        usedRecordNames.insert(recordName);
     for (auto const& table: tables)
     {
         auto name = table.name;
-        if (keepsName.at(table.name) != &table)
+        if (auto const* const kept = keepsName.at(AliasTableName(table.name)); kept != &table)
         {
-            name = std::format("{}_{}", table.schema, table.name);
-            while (!usedNames.insert(name).second)
-                name += '_';
-            _warningOnSharedTableName.push_back(std::format("{}.{} -> {}", table.schema, table.name, AliasTableName(name)));
+            auto const base = table.schema == kept->schema ? table.name : std::format("{}_{}", table.schema, table.name);
+            name = base;
+            auto number = 1;
+            while (!usedRecordNames.insert(AliasTableName(name)).second)
+                name = std::format("{}_{}", base, ++number);
+            _warningOnSharedTableName.push_back(
+                std::format("{} -> {}",
+                            table.schema.empty() ? table.name : std::format("{}.{}", table.schema, table.name),
+                            AliasTableName(name)));
         }
         newNames.emplace(TableKey { table.schema, table.name }, name);
         if (name != table.name || !isInDefaultSchema(table.schema))
@@ -1052,25 +1112,7 @@ std::vector<SqlSchema::Table> CxxModelPrinter::WithDistinctNames(std::vector<Sql
                                              });
     }
 
-    auto result = tables;
-    auto const rename = [&](std::string const& schema, std::string& name) {
-        if (auto const renamed = newNames.find({ schema, name }); renamed != newNames.end())
-            name = renamed->second;
-    };
-    for (auto& table: result)
-    {
-        auto const renameInKey = [&](SqlSchema::ForeignKeyConstraint& key) {
-            rename(key.foreignKey.table.schema, key.foreignKey.table.table);
-            rename(key.primaryKey.table.schema, key.primaryKey.table.table);
-        };
-        rename(table.schema, table.name);
-        std::ranges::for_each(table.foreignKeys, renameInKey);
-        std::ranges::for_each(table.externalForeignKeys, renameInKey);
-        for (auto& column: table.columns)
-            if (column.foreignKeyConstraint)
-                renameInKey(*column.foreignKeyConstraint);
-    }
-    return result;
+    return Renamed(tables, newNames);
 }
 
 std::string const& CxxModelPrinter::DatabaseTableName(std::string const& table) const
@@ -1206,16 +1248,20 @@ void CxxModelPrinter::PrintTable(SqlSchema::Table const& table, std::vector<Plan
         return false;
     };
 
+    auto uniqueMemberNameBuilder = UniqueNameBuilder {};
+
     definition.structName = AliasTableName(table.name);
     definition.text << std::format("struct {} final\n", definition.structName);
     definition.text << std::format("{{\n");
     auto const databaseTable = _databaseTables.find(table.name);
     if (databaseTable != _databaseTables.end() || _config.makeAliases || definition.structName != table.name)
+    {
+        // A column may have the name of the constant.
+        std::ignore = uniqueMemberNameBuilder.DeclareName("TableName");
         definition.text << std::format(
             "    static constexpr std::string_view TableName = {};\n\n",
             StringLiteral(databaseTable != _databaseTables.end() ? databaseTable->second.reference : table.name));
-
-    UniqueNameBuilder uniqueMemberNameBuilder;
+    }
 
     auto const tableName =
         SqlSchema::FullyQualifiedTableName { .catalog = {}, .schema = {}, .table = DatabaseTableName(table.name) };
@@ -1425,8 +1471,8 @@ void CxxModelPrinter::PrintReport()
     if (!_warningOnSharedTableName.empty() && !_config.suppressWarnings)
     {
         std::println();
-        std::println("Warning: The following {} tables have the name of a table in another schema, so their records are "
-                     "named after the schema, too.",
+        std::println("Warning: The records of the following {} tables have another name than the table, because the "
+                     "record of another one has that name.",
                      _warningOnSharedTableName.size());
         for (auto const& table: _warningOnSharedTableName)
             std::println("  {}", table);

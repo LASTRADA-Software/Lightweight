@@ -130,18 +130,18 @@ constexpr SqlQualifiedTableColumnName QualifiedColumnName = []() consteval {
 namespace detail
 {
 
+    /// @param columnName The column: a name, one with its table, or the wildcard.
+    /// @param formatter The dialect, which tells a table name that is quoted already.
+    /// @return The column as it goes into a statement.
     template <typename ColumnName>
-    std::string MakeSqlColumnName(ColumnName const& columnName)
+    std::string MakeSqlColumnName(ColumnName const& columnName, SqlQueryFormatter const& formatter)
     {
         using namespace std::string_view_literals;
         std::string output;
 
         if constexpr (std::is_same_v<ColumnName, SqlQualifiedTableColumnName>)
         {
-            output.reserve(columnName.tableName.size() + columnName.columnName.size() + 5);
-            SqlQueryFormatter::AppendQuotedIdentifier(output, columnName.tableName);
-            output += '.';
-            SqlQueryFormatter::AppendQuotedIdentifier(output, columnName.columnName);
+            output = formatter.QuoteColumnReference(columnName.tableName, columnName.columnName);
         }
         else if constexpr (std::is_same_v<ColumnName, SqlWildcardType>)
         {
@@ -1033,9 +1033,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Or
     else
         _query.orderBy += ", ";
 
-    SqlQueryFormatter::AppendQuotedIdentifier(_query.orderBy, columnName.tableName);
-    _query.orderBy += '.';
-    SqlQueryFormatter::AppendQuotedIdentifier(_query.orderBy, columnName.columnName);
+    _query.orderBy += _query.formatter->QuoteColumnReference(columnName.tableName, columnName.columnName);
 
     if (ordering == SqlResultOrdering::DESCENDING)
         _query.orderBy += " DESC";
@@ -1061,9 +1059,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Gr
 {
     AppendGroupBySeparator();
 
-    SqlQueryFormatter::AppendQuotedIdentifier(_query.groupBy, columnName.tableName);
-    _query.groupBy += '.';
-    SqlQueryFormatter::AppendQuotedIdentifier(_query.groupBy, columnName.columnName);
+    _query.groupBy += _query.formatter->QuoteColumnReference(columnName.tableName, columnName.columnName);
 
     return static_cast<Derived&>(*this);
 }
@@ -1656,7 +1652,10 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlWhereClauseBuilder<Derived>::WhereRa
     AppendWhereJunctor();
 
     auto& condition = DerivedSearchCondition().condition;
+    // In parentheses, or an OR inside would also join what stands around it.
+    condition += '(';
     condition += sqlConditionExpression;
+    condition += ')';
 
     return static_cast<Derived&>(*this);
 }
@@ -1713,7 +1712,7 @@ template <typename ColumnName>
              || std::convertible_to<ColumnName, std::string>)
 inline LIGHTWEIGHT_FORCE_INLINE void SqlWhereClauseBuilder<Derived>::AppendColumnName(ColumnName const& columnName)
 {
-    DerivedSearchCondition().condition += detail::MakeSqlColumnName(columnName);
+    DerivedSearchCondition().condition += detail::MakeSqlColumnName(columnName, DerivedFormatter());
 }
 
 /// Appends a literal value to the WHERE condition.
@@ -1738,9 +1737,7 @@ namespace detail
     {
         if constexpr (std::is_same_v<LiteralType, SqlQualifiedTableColumnName>)
         {
-            target += formatter.QuoteTableReference(value.tableName);
-            target += '.';
-            SqlQueryFormatter::AppendQuotedIdentifier(target, value.columnName);
+            target += formatter.QuoteColumnReference(value.tableName, value.columnName);
         }
         else if constexpr (detail::OneOf<LiteralType, SqlNullType, std::nullopt_t>)
         {

@@ -154,6 +154,9 @@ a complete restore.
 With `RestoreSettings::refusedColumnDefault = RefusedColumnDefault::DropDefault` (`dbtool restore
 --drop-refused-defaults`) the table is restored without that default instead, with a warning.
 
+The backup runs the same check on each default, as a restore into the same kind of database does, and warns
+about the ones it would refuse.
+
 This refuses some defaults a database does report, which earlier versions restored:
 
 - a string default holding a line break or another control character (SQLite reports `dflt_value` as the
@@ -177,7 +180,7 @@ archive of an earlier version is read as a column that counts up.
 
 Names (tables, schemas, columns, keys, indexes) may hold any character but a control character
 (0x00-0x1F, 0x7F, the C1 controls U+0080-U+009F, and the line and paragraph separators U+2028 and U+2029);
-an archive naming one is refused before anything is created. A message or a restore failure report that
+an archive naming one is refused before anything is created, and the backup that writes it warns. A message or a restore failure report that
 quotes archive text - a name, an entry name, a checksum, a value of a failed row, a database message
 echoing one, a JSON parse error - writes such a character as `\xHH`.
 

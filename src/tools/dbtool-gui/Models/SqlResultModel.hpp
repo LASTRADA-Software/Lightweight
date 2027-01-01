@@ -52,11 +52,13 @@ class SqlResultModel: public QAbstractTableModel
     /// should be unambiguous data).
     [[nodiscard]] Q_INVOKABLE QString cellText(int row, int column) const;
 
-    /// One row joined by tab. Suitable for pasting into Excel / Calc.
+    /// One row joined by tab. Suitable for pasting into Excel / Calc: a cell with a tab, a line break or a quote
+    /// stands between quotes.
     [[nodiscard]] Q_INVOKABLE QString rowAsTsv(int row) const;
 
     /// One row encoded as a JSON object (header → value). Useful for
-    /// pasting into bug reports or REST request bodies.
+    /// pasting into bug reports or REST request bodies. Of several columns of the same name, all but the first get a
+    /// number behind it.
     [[nodiscard]] Q_INVOKABLE QString rowAsJson(int row) const;
 
     /// Header label for the given column (empty string when out of range).

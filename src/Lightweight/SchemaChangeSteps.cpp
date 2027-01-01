@@ -44,12 +44,6 @@ namespace
             "({}) -> {}({})", Joined(columns), foreignKey.primaryKey.table.table, Joined(foreignKey.primaryKey.columns));
     }
 
-    bool IsWholeNumber(SqlColumnTypeDefinition const& type)
-    {
-        using namespace SqlColumnTypeDefinitions;
-        return std::holds_alternative<Integer>(type) || std::holds_alternative<Bigint>(type);
-    }
-
     /// Whether DropIndex, which names the column only, finds an index of this name.
     bool HasGeneratedName(std::string const& indexName)
     {
@@ -120,6 +114,11 @@ void SchemaChangeSteps::DropTable(TableName const& table)
 
 void SchemaChangeSteps::CreateTable(SqlSchema::Table const& live)
 {
+    if (live.isVirtual)
+    {
+        ByHand(NameOf(live), "the new table is a virtual one, which RawSql creates");
+        return;
+    }
     _created.push_back(&live);
 }
 
@@ -160,14 +159,19 @@ void SchemaChangeSteps::AlterColumn(TableName const& table, std::string const& c
 
 void SchemaChangeSteps::CreateIndex(TableName const& table, SqlSchema::IndexDefinition const& index)
 {
-    if (index.isPartial || !index.descendingColumns.empty())
+    if (index.isPartial || !index.descendingColumns.empty() || !index.peculiarity.empty())
     {
-        ByHand(table,
-               std::format("the new index {} on ({}) {}",
-                           index.name,
-                           Joined(index.columns),
-                           index.isPartial ? "covers some of the rows only; its condition is not known"
-                                           : "has descending columns"));
+        auto reason = index.peculiarity;
+        auto const add = [&](std::string_view more) {
+            reason += std::format("{}{}", reason.empty() ? "" : " and ", more);
+        };
+        if (!index.descendingColumns.empty())
+            add("has descending columns");
+        if (index.hasExpression)
+            add("is on an expression");
+        else if (index.isPartial)
+            add("covers some of the rows only; its condition is not known");
+        ByHand(table, std::format("the new index {} on ({}) {}", index.name, Joined(index.columns), reason));
         return;
     }
     // SQLite names the index of a constraint itself, and nobody else may use such a name.
@@ -189,10 +193,12 @@ void SchemaChangeSteps::CreateIndex(TableName const& table, SqlSchema::IndexDefi
 
 void SchemaChangeSteps::DropIndex(TableName const& table, SqlCreateIndexPlan const& index)
 {
-    if (index.columns.size() == 1 && HasGeneratedName(index.indexName))
+    if (index.indexName.empty())
+        _undroppableConstraints.emplace_back(table, index.columns);
+    else if (index.columns.size() == 1 && HasGeneratedName(index.indexName))
         _droppedIndexes.Add(table, SqlAlterTableCommands::DropIndex { .columnName = index.columns.front() });
     else
-        _undroppableIndexes.emplace_back(table, index);
+        _droppedIndexes.Add(table, SqlAlterTableCommands::DropIndex { .columnName = {}, .indexName = index.indexName });
 }
 
 void SchemaChangeSteps::AddForeignKey(TableName const& table,
@@ -299,18 +305,10 @@ void SchemaChangeSteps::CreateIndexes(TableName const& table, SqlSchema::Table c
     }
 }
 
-void SchemaChangeSteps::NoteUnknown(TableName const& table, SqlSchema::Table const& live)
+void SchemaChangeSteps::NoteUndescribed(TableName const& table, SqlSchema::Table const& live)
 {
     for (auto const& description: live.undescribed)
         ByHand(table, description);
-    if (_formatter.SupportsIdentityColumns() || live.primaryKeys.size() != 1)
-        return;
-    auto const* const key = _schema.LiveColumn(live, live.primaryKeys.front());
-    if (key && IsWholeNumber(key->type))
-        ByHand(table,
-               std::format("SQLite does not tell whether the key {} counts itself up. If it does, declare it with "
-                           "PrimaryKeyWithAutoIncrement",
-                           key->name));
 }
 
 void SchemaChangeSteps::MoveCreatedTablesInto(std::vector<SqlMigrationPlanElement>& steps)
@@ -336,7 +334,7 @@ void SchemaChangeSteps::MoveCreatedTablesInto(std::vector<SqlMigrationPlanElemen
         DeclareColumns(live, plan);
         DeclareForeignKeys(live, notYetCreated, plan);
         CreateIndexes(table, live);
-        NoteUnknown(table, live);
+        NoteUndescribed(table, live);
         steps.emplace_back(std::move(plan));
     }
 }
@@ -357,16 +355,13 @@ void SchemaChangeSteps::SuggestRenames()
 void SchemaChangeSteps::MoveInto(DatabaseChanges& changes) &&
 {
     SuggestRenames();
-    for (auto const& [table, index]: _undroppableIndexes)
+    for (auto const& [table, columns]: _undroppableConstraints)
     {
-        // An index goes with its column.
+        // The constraint goes with its column.
         auto const goes = std::ranges::any_of(
-            index.columns, [&](auto const& column) { return _droppedColumnNames.contains(std::pair { table, column }); });
+            columns, [&](auto const& column) { return _droppedColumnNames.contains(std::pair { table, column }); });
         if (!goes)
-            ByHand(table,
-                   std::format("the {} on ({}) is gone",
-                               index.indexName.empty() ? "UNIQUE constraint" : "index " + index.indexName,
-                               Joined(index.columns)));
+            ByHand(table, std::format("the UNIQUE constraint on ({}) is gone", Joined(columns)));
     }
 
     // The keys found while creating tables join those of the altered tables.

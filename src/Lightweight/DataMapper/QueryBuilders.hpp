@@ -201,6 +201,7 @@ class [[nodiscard]] SqlCoreDataMapperQueryBuilder: public SqlBasicSelectQueryBui
     [[nodiscard]] Derived& With();
 
     /// Executes a DELETE query.
+    /// @throws std::logic_error A join was added, which only SQL Server supports: use a sub-select in WhereIn().
     [[nodiscard]] auto Delete()
     {
         return RunFinisher([this] { return DeleteImpl(); });
