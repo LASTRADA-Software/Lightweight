@@ -826,3 +826,42 @@ TEST_CASE_METHOD(SqlTestFixture, "Acquire() with the longest timeout waits", "[P
 }
 
 // NOLINTEND(bugprone-unchecked-optional-access)
+
+// Finding 1 of #743
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A query of records is ordered and grouped by a qualified column",
+                 "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<RegressionManual>();
+    for (auto const id: { 2, 3, 1 })
+        dm.CreateExplicit(RegressionManual { .id = id, .amount = 10 * id });
+
+    auto const ids = [](std::vector<RegressionManual> const& records) {
+        auto result = std::vector<int> {};
+        for (auto const& record: records)
+            result.push_back(record.id.Value());
+        return result;
+    };
+    constexpr auto Qualified = QualifiedColumnName<"RegressionManual.amount">;
+    auto const ofTable = SqlQualifiedTableColumnName { .tableName = "RegressionManual", .columnName = "amount" };
+    CHECK(ids(dm.Query<RegressionManual>().OrderBy(Qualified).All()) == std::vector { 1, 2, 3 });
+    CHECK(ids(dm.Query<RegressionManual>().OrderBy(ofTable, SqlResultOrdering::DESCENDING).All())
+          == std::vector { 3, 2, 1 });
+    CHECK(ids(dm.Query<RegressionManual>().OrderBy(Qualified).First(1)) == std::vector { 1 });
+    CHECK(dm.Query<RegressionManual>().OrderBy(Qualified).First().has_value());
+    CHECK(ids(dm.Query<RegressionManual>().OrderBy(Qualified).Range(1, 2)) == std::vector { 2, 3 });
+    CHECK(dm.Query<RegressionManual>().GroupBy(Qualified).All<Member(RegressionManual::amount)>().size() == 3);
+    CHECK(dm.Query<RegressionManual>().GroupBy(ofTable).All<Member(RegressionManual::amount)>().size() == 3);
+}
+
+// Finding 2 of #743
+TEST_CASE_METHOD(SqlTestFixture, "A misspelled column is an error", "[DataMapper][regression]")
+{
+    auto dm = DataMapper {};
+    if (dm.Connection().ServerType() == SqlServerType::SQLITE && dm.Connection().DriverId() == SqlDriverId::Odbc)
+        SKIP("the SQLite ODBC driver reads an unknown name in double quotes as a text (docs/drivers.md)");
+    dm.CreateTable<RegressionManual>();
+    CHECK_THROWS_AS(dm.Query<RegressionManual>().Where("amuont", "<>", 1).All(), SqlException);
+    CHECK_THROWS_AS(dm.Query<RegressionManual>().OrderBy("amuont").All(), SqlException);
+}

@@ -135,6 +135,34 @@ TEST_CASE("The default of a column is written the way the target database does",
     CHECK(TranslateColumnDefault(sqlite, Date {}, "(getdate())") == "CURRENT_DATE");
     CHECK(TranslateColumnDefault(postgres, Guid {}, "(newid())") == postgres.CommonDefaultLiteral(CommonDefault::NewUuid));
 
+    // Binary values, in the form every dialect reports them (finding 4 of #743).
+    for (auto const* const literal: { "0x01aB", "X'01AB'", R"('\x01ab'::bytea)", R"(E'\\x01ab')" })
+    {
+        CAPTURE(literal);
+        CHECK(TranslateColumnDefault(sqlite, VarBinary { 10 }, literal) == "X'01AB'");
+        CHECK(TranslateColumnDefault(postgres, VarBinary { 10 }, literal) == R"('\x01AB')");
+        CHECK(TranslateColumnDefault(sqlServer, Binary { 2 }, literal) == "0x01AB");
+    }
+    CHECK(TranslateColumnDefault(sqlite, VarBinary { 10 }, "(0x)") == "X''");
+    CHECK(TranslateColumnDefault(sqlite, VarBinary { 10 }, "'text'") == "'text'");
+    CHECK(TranslateColumnDefault(sqlite, VarBinary { 10 }, "0x0") == "0x0");
+    for (auto const* const formatter: { &sqlite, &postgres, &sqlServer })
+        CHECK_FALSE(formatter->ColumnDefaultProblem(TranslateColumnDefault(*formatter, VarBinary { 10 }, "0x01AB")));
+
+    // Dates, which SQLite compares as text (finding 4 of #743).
+    CHECK(TranslateColumnDefault(sqlite, Date {}, "('20240102')") == "'2024-01-02'");
+    CHECK(TranslateColumnDefault(sqlite, Date {}, "'2024-01-02 00:00:00'::timestamp") == "'2024-01-02'");
+    CHECK(TranslateColumnDefault(sqlite, DateTime {}, "('20240102')") == "'2024-01-02 00:00:00.000'");
+    CHECK(TranslateColumnDefault(sqlite, DateTime {}, "(N'2024-01-02T03:04')") == "'2024-01-02 03:04:00.000'");
+    CHECK(TranslateColumnDefault(sqlite, Timestamp {}, "'2024-01-02 03:04:05.5'") == "'2024-01-02 03:04:05.500'");
+    CHECK(TranslateColumnDefault(sqlite, Timestamp {}, "'2024-01-02 03:04:05.1234560'") == "'2024-01-02 03:04:05.123456'");
+    for (auto const* const literal:
+         { "'infinity'", "'2024-01-02 3 pm'", "'2024-01-02 03:04:05.x'", "'2024-01-02Z'", "'2024'", "''" })
+        CHECK(TranslateColumnDefault(sqlite, Timestamp {}, literal) == literal);
+    auto const withZone = Timestamp { .withTimeZone = true };
+    CHECK(TranslateColumnDefault(sqlite, withZone, "'2024-01-02 03:04:05'") == "'2024-01-02 03:04:05'");
+    CHECK(TranslateColumnDefault(sqlServer, Date {}, "'20240102'") == "'20240102'");
+
     // For ColumnDefaultProblem() to judge.
     CHECK(TranslateColumnDefault(sqlite, Integer {}, "my_function(1)") == "my_function(1)");
 }
@@ -521,4 +549,113 @@ TEST_CASE_METHOD(BackupRegressionFixture, "A schema with a non-ASCII name is bac
 
     execute(std::format(R"(DROP TABLE "{}"."t")", schema));
     execute(std::format(R"(DROP SCHEMA "{}")", schema));
+}
+
+// Finding 3 of #743
+TEST_CASE_METHOD(BackupRegressionFixture, "A PostgreSQL default in a time zone is restored", "[SqlBackup][regression]")
+{
+    REQUIRES_ODBC_DRIVER();
+    ONLY_ON(SqlServerType::POSTGRESQL);
+    Execute({ R"(CREATE TABLE "t" ("id" INTEGER PRIMARY KEY, "at" TIMESTAMP DEFAULT (now() AT TIME ZONE 'utc')))",
+              R"(INSERT INTO "t" VALUES (1))" });
+    auto const declared = Read("t").columns.back().defaultValue;
+    CAPTURE(declared);
+    RoundTrip();
+    CHECK(Read("t").columns.back().defaultValue == declared);
+    Execute({ R"(INSERT INTO "t" VALUES (2))" });
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "t" WHERE "at" IS NOT NULL)") == 2);
+}
+
+// Finding 4 of #743
+TEST_CASE_METHOD(BackupRegressionFixture,
+                 "Binary and date defaults keep their values on another database",
+                 "[SqlBackup][regression]")
+{
+    REQUIRES_ODBC_DRIVER();
+    auto const isSqlServer = Runs(SqlServerType::MICROSOFT_SQL);
+    WriteForeignArchive(
+        Archive(),
+        isSqlServer ? "PostgreSQL" : "Microsoft SQL Server",
+        { ArchivedKey(),
+          ArchivedColumn(
+              "b", "varbinary", { { "size", 10 }, { "default_value", isSqlServer ? R"('\x01ab'::bytea)" : "(0x01AB)" } }),
+          ArchivedColumn("d", "date", { { "default_value", "('20240102')" } }),
+          ArchivedColumn("at", "datetime", { { "default_value", "('20240102')" } }) },
+        { { int64_t { 1 }, std::monostate {}, std::monostate {}, std::monostate {} } });
+    CHECK(Restore().empty());
+    Execute({ R"(INSERT INTO "t" ("id") VALUES (2))" });
+    auto stmt = SqlStatement {};
+    auto cursor = stmt.ExecuteDirect(R"(SELECT "b", "d", "at" FROM "t" WHERE "id" = 2)");
+    REQUIRE(cursor.FetchRow());
+    CHECK(cursor.GetColumn<SqlDynamicBinary<10>>(1) == SqlDynamicBinary<10> { 0x01, 0xAB });
+    CHECK(cursor.GetColumn<SqlDate>(2)
+          == SqlDate { std::chrono::year { 2024 }, std::chrono::month { 1 }, std::chrono::day { 2 } });
+    CHECK(cursor.GetColumn<SqlDateTime>(3).value()
+          == std::chrono::sys_days { std::chrono::year { 2024 } / std::chrono::month { 1 } / std::chrono::day { 2 } });
+}
+
+// Finding 9 of #743
+TEST_CASE_METHOD(BackupRegressionFixture,
+                 "A restored column counts on from the last value it had given",
+                 "[SqlBackup][regression]")
+{
+    REQUIRES_ODBC_DRIVER();
+    auto const insert = [](std::string_view table) {
+        Execute({ std::format(R"(INSERT INTO "{}" ("v") VALUES (1))", table) });
+    };
+    {
+        auto stmt = SqlStatement {};
+        stmt.MigrateDirect([](SqlMigrationQueryBuilder& plan) {
+            for (auto const* const table: { "emptied", "shortened", "unused", "o'dd" })
+                plan.CreateTable(table)
+                    .PrimaryKeyWithAutoIncrement("id", SqlColumnTypeDefinitions::Bigint {})
+                    .Column("v", SqlColumnTypeDefinitions::Integer {});
+        });
+    }
+    for ([[maybe_unused]] auto const row: { 1, 2, 3 })
+        for (auto const* const table: { "emptied", "shortened", "o'dd" })
+            insert(table);
+    Execute(
+        { R"(DELETE FROM "emptied")", R"(DELETE FROM "shortened" WHERE "id" > 1)", R"(DELETE FROM "o'dd" WHERE "id" = 1)" });
+    auto const next = [&](std::string_view table) {
+        insert(table);
+        return Scalar(std::format(R"(SELECT MAX("id") FROM "{}")", table));
+    };
+
+    SECTION("with the rows")
+    {
+        RoundTrip();
+        CHECK(next("emptied") == 4);
+        CHECK(next("shortened") == 4);
+        CHECK(next("unused") == 1);
+        CHECK(next("o'dd") == 4);
+    }
+    SECTION("without the rows")
+    {
+        CHECK(Backup().empty());
+        auto progress = SqlBackup::Tests::RecordingProgressManager {};
+        auto settings = SqlBackup::RestoreSettings {};
+        settings.schemaOnly = true;
+        (void) SqlBackup::Restore(Archive(), SqlConnection::DefaultConnectionString(), 1, progress, {}, "*", {}, settings);
+        CHECK(progress.ErrorCount() == 0);
+        CHECK(next("emptied") == 1);
+    }
+}
+
+TEST_CASE_METHOD(BackupRegressionFixture, "An identity column that counts down counts on", "[SqlBackup][regression]")
+{
+    REQUIRES_ODBC_DRIVER();
+    if (Runs(SqlServerType::SQLITE))
+        SKIP("SQLite counts its integer primary key only");
+    auto const* const identity = Runs(SqlServerType::MICROSOFT_SQL)
+                                     ? "IDENTITY(-10, -2)"
+                                     : "GENERATED ALWAYS AS IDENTITY (START WITH -10 INCREMENT BY -2)";
+    for (auto const* const table: { "down", "gone" })
+        Execute({ std::format(R"(CREATE TABLE "{}" ("id" INTEGER PRIMARY KEY, "n" INTEGER {}))", table, identity),
+                  std::format(R"(INSERT INTO "{}" ("id") VALUES (1), (2), (3))", table) });
+    Execute({ R"(DELETE FROM "down" WHERE "id" = 3)", R"(DELETE FROM "gone")" });
+    RoundTrip();
+    Execute({ R"(INSERT INTO "down" ("id") VALUES (4))", R"(INSERT INTO "gone" ("id") VALUES (4))" });
+    CHECK(Scalar(R"(SELECT "n" FROM "down" WHERE "id" = 4)") == -16);
+    CHECK(Scalar(R"(SELECT "n" FROM "gone" WHERE "id" = 4)") == -16);
 }

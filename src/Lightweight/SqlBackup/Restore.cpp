@@ -1268,12 +1268,22 @@ void FinishLoadingIdentityColumns(SqlConnectionString const& connectionString,
         return;
     for (auto const& [tableName, info]: tableMap)
     {
-        for (auto const& column: info.columns)
+        auto const keyColumnCount = std::ranges::count_if(
+            info.columns, [](SqlColumnDeclaration const& column) { return column.primaryKey != SqlPrimaryKeyType::NONE; });
+        for (auto column: info.columns)
         {
+            // As the table was created: in a key of several columns, one that counts is an identity column.
+            if (keyColumnCount > 1 && column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT)
+            {
+                column.primaryKey = SqlPrimaryKeyType::MANUAL;
+                column.identity = column.identity.value_or(SqlIdentityDefinition {});
+            }
+            auto const last = info.lastIdentityValues.find(column.name);
+            auto const lastValue = last != info.lastIdentityValues.end() ? std::optional { last->second } : std::nullopt;
             try
             {
                 for (auto const& sql: conn.QueryFormatter().FinishLoadingIdentityColumn(
-                         TargetSchema(info, schema), TargetTableName(tableName, info), column))
+                         TargetSchema(info, schema), TargetTableName(tableName, info), column, lastValue))
                     SqlStatement { conn }.ExecuteDirect(sql).ConsumePendingResults();
             }
             catch (std::exception const& e)

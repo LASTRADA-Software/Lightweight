@@ -232,15 +232,17 @@ destroyed, since both free the statement handles cached on it.
 ## Raw SQL Queries
 
 To directly make a call to the database use `ExecuteDirect` function, for example
+
+<!-- snippet: usage-raw-select -->
 ```cpp
 auto stmt = SqlStatement {};
-stmt.ExecuteDirect(R"("SELECT "a", "b", "c" FROM "That" ORDER BY "That"."b" DESC)"));
-while (stmt.FetchRow())
+auto cursor = stmt.ExecuteDirect(R"(SELECT "a", "b", "c" FROM "That" ORDER BY "That"."b" DESC)");
+while (cursor.FetchRow())
 {
-   auto a = stmt.GetColumn<int>(1);
-   auto b = stmt.GetColumn<int>(2);
-   auto c = stmt.GetColumn<int>(3);
-   std::println("{}|{}|{}", a, b,c);
+    auto const a = cursor.GetColumn<int>(1);
+    auto const b = cursor.GetColumn<int>(2);
+    auto const c = cursor.GetColumn<int>(3);
+    std::println("{}|{}|{}", a, b, c);
 }
 ```
 
@@ -613,27 +615,26 @@ What the driver does with it was measured on ODBC Driver 18 for SQL Server, psql
 ## SQL Query Builder
 
 Or construct statement using `SqlQueryBuilder`
+
+<!-- snippet: usage-query-builder-select -->
 ```cpp
-
-auto stmt = SqlStatement { };
-auto const sqlQuery =  stmt.Query("That")
-                .Select()
-                .Fields("a", "b")
-                .Field("c")
-                .OrderBy(SqlQualifiedTableColumnName { .tableName = "That", .columnName = "b" },
-                         SqlResultOrdering::DESCENDING)
-                .All()
+auto stmt = SqlStatement {};
+auto const sqlQuery =
+    stmt.Query("That")
+        .Select()
+        .Fields("a", "b")
+        .Field("c")
+        .OrderBy(SqlQualifiedTableColumnName { .tableName = "That", .columnName = "b" }, SqlResultOrdering::DESCENDING)
+        .All();
 stmt.Prepare(sqlQuery);
-stmt.Execute();
-
-while(stmt.FetchRow())
+auto cursor = stmt.Execute();
+while (cursor.FetchRow())
 {
-    auto a = stmt.GetColumn<int>(1);
-    auto b = stmt.GetColumn<int>(2);
-    auto c = stmt.GetColumn<int>(3);
+    auto const a = cursor.GetColumn<int>(1);
+    auto const b = cursor.GetColumn<int>(2);
+    auto const c = cursor.GetColumn<int>(3);
+    std::println("{}|{}|{}", a, b, c);
 }
-
-
 ```
 
 For more info see `SqlQuery` and `SqlQueryFormatter` documentation
@@ -823,8 +824,8 @@ import historical rows with their original timestamps.
 `updatedAt` are identical after `Create`, and every row of one `CreateAll` gets the same value. By default
 it is the system clock in UTC. Inject another clock, e.g. a fixed one in tests, with
 `dm.SetTimestampClock([] { return SqlDateTime { … }; })`; an empty function restores the default.
-Mappers created by a `Pool` start with the default clock; a clock you set on a borrowed mapper stays with
-it when it goes back to the pool.
+Mappers borrowed from a `Pool` start with the default clock: one you set on a borrowed mapper is put back to the
+default when it goes back to the pool.
 
 > Note: `CreateAll`/`UpdateAll` on a record type with timestamp fields copy the batch to carry the
 > generated values, so such a record type must be copy-constructible. The copy still goes through the

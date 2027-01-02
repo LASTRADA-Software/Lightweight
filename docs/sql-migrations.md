@@ -195,6 +195,8 @@ plan.DropIndex("orders_by_customer_and_date", "orders");
 plan.DropIndexIfExists("orders_by_date", "orders");
 ```
 
+On SQLite, dropping a column also drops the indexes and `UNIQUE` constraints it is part of.
+
 On PostgreSQL, dropping a column of a primary key drops the whole key, and so does the schema that is computed from
 the migrations. Add a new key if the table still needs one.
 
@@ -365,11 +367,9 @@ joined with `AND` (no `OR`, functions or computed expressions).
 > `SqlConnection::SetStringTruncationMode` or for new connections with
 > `SqlConnection::SetDefaultStringTruncationMode`. SQLite and PostgreSQL have no such requirement.
 
-> **Limitation:** the backup tool (`dbtool backup` / `SqlBackup`) reads indexes from the live
-> schema and does not capture index predicates yet. It backs a partial index up as an index
-> over all rows, and a single-column partial *unique* index can also mark its column unique.
-> Restoring data that relies on the predicate (such as two rows with an empty `dedup_key`)
-> therefore fails for such tables.
+> **Limitation:** an archive of the backup tool (`dbtool backup` / `SqlBackup`) cannot hold the
+> predicate of an index. The backup leaves a partial index out and warns about it, so create it
+> again after a restore.
 
 ## Raw SQL
 

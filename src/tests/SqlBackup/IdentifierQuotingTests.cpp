@@ -209,7 +209,11 @@ TEST_CASE("SqlQueryFormatter: PostgreSQL accepts as a column default the forms i
                      "e'a'",
                      "'a'::\"t?\"",
                      "'a'::\"{x}\"",
-                     "nextval('s'::\"reg?class\")" });
+                     "nextval('s'::\"reg?class\")",
+                     "now() AT TIME ZONE",
+                     "now() AT TIME 'utc'",
+                     "now() AT TIME ZONE lower('UTC')",
+                     "now() AT --\nTIME ZONE 'utc'" });
     CheckColumnDefaults(SqlQueryFormatter::PostgrSQL(),
                         { "0",
                           "'-1'::integer",
@@ -249,8 +253,17 @@ TEST_CASE("SqlQueryFormatter: PostgreSQL accepts as a column default the forms i
                           "LOCALTIME(2)",
                           "B'0101'",
                           "X'0aF'",
+                          "(now() AT TIME ZONE 'utc'::text)",
+                          "((CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text))::date",
+                          "('2024-01-02 03:04:05'::timestamp without time zone AT TIME ZONE 'utc'::text)",
                           "'{1,2}'::integer[]" },
                         refused);
+}
+
+TEST_CASE("SqlQueryFormatter: only PostgreSQL accepts a time zone in a column default", "[SqlBackup]")
+{
+    CHECK(SqlQueryFormatter::Sqlite().ColumnDefaultProblem("CURRENT_TIMESTAMP AT TIME ZONE 'utc'").has_value());
+    CHECK(SqlQueryFormatter::SqlServer().ColumnDefaultProblem("getdate() AT TIME ZONE 'UTC'").has_value());
 }
 
 TEST_CASE("SqlQueryFormatter: SQL Server accepts as a column default the forms its catalog reports", "[SqlBackup]")

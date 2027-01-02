@@ -323,6 +323,8 @@ namespace SqlSchema
         /// Whether the column holds values its type cannot represent, such as a text in an INTEGER column of SQLite or
         /// the date `infinity` of PostgreSQL, so that its values are to be read as text. Only a backup looks for them.
         bool holdsForeignValues = false;
+        /// The last value the column has given, when it counts itself up. Only a backup looks for it.
+        std::optional<int64_t> lastIdentityValue {};
     };
 
     /// Callback interface for handling events while reading a database schema.

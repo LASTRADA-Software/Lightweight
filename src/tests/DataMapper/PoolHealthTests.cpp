@@ -634,6 +634,28 @@ TEST_CASE_METHOD(SqlTestFixture, "Pool: a returned connection's open transaction
     }
 }
 
+// Finding 8 of #743
+TEST_CASE_METHOD(SqlTestFixture, "Pool: a returned connection gets its read settings back", "[Pool]")
+{
+    auto pool = Pool<SingleSlotWaitConfig> {};
+    auto firstId = std::uint64_t {};
+    auto prefetchDepth = std::size_t {};
+    auto cacheCapacity = std::size_t {};
+    {
+        auto held = pool.Acquire();
+        auto& connection = held->Connection();
+        firstId = connection.ConnectionId();
+        prefetchDepth = connection.DefaultPrefetchDepth();
+        cacheCapacity = connection.PreparedStatementCacheCapacity();
+        connection.SetDefaultPrefetchDepth(prefetchDepth + 7);
+        connection.SetPreparedStatementCacheCapacity(cacheCapacity + 3);
+    }
+    auto const next = pool.Acquire();
+    REQUIRE(next->Connection().ConnectionId() == firstId);
+    CHECK(next->Connection().DefaultPrefetchDepth() == prefetchDepth);
+    CHECK(next->Connection().PreparedStatementCacheCapacity() == cacheCapacity);
+}
+
 // Native only: the native driver sees a raw BEGIN (ODBC does not, see Pool.hpp).
 TEST_CASE_METHOD(SqlTestFixture,
                  "Pool: a native connection returned inside a raw BEGIN is rolled back",

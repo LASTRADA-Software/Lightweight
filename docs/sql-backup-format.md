@@ -83,6 +83,7 @@ Each object in the `schema` array represents a table:
 | `is_auto_increment` | Boolean | `true` if the column is auto-incrementing. |
 | `is_unique` | Boolean | `true` if the column has a unique constraint. A filtered index, or one that holds an expression, does not make its column unique. |
 | `identity` | Object | (Optional) How an identity column counts: `start`, `increment`, and `always` (`true` for PostgreSQL's `GENERATED ALWAYS`). Written for SQL Server and for PostgreSQL's `GENERATED ... AS IDENTITY`. A SQL Server identity column outside the primary key keeps its `IDENTITY` too. |
+| `last_identity_value` | Integer | (Optional) The last value an auto-incrementing column had given when it was backed up. A restore of the rows lets the column count on from it, so that the value of a deleted row is not given again. Missing when it gave none, and in an archive without rows; the column then counts on from its largest value. |
 | `fraction_digits` | Integer | (Optional) The digits of a second a `timestamp` holds. Missing means the declared default of the target. |
 | `time_zone` | Boolean | (Optional) Present and `true` on a `timestamp` column that holds a UTC offset (PostgreSQL `TIMESTAMPTZ`, SQL Server `DATETIMEOFFSET`). |
 | `default_value` | String | (Optional) The default value as SQL text, as the source database's catalog reports it. Restore applies it only in the forms of section 2.3.1; see there for what happens to any other. |
@@ -136,7 +137,7 @@ its tokens:
   `newsequentialid` (SQL Server). Only these unqualified names: a schema-qualified call, such as
   `extensions.uuid_generate_v4()`, and the functions that read the session's user or host (`suser_sname()`,
   `user_name()`, `host_name()`) are refused;
-- `CAST(value AS type)`; on PostgreSQL also `value::type` and `ARRAY[value, ...]`; on SQL Server also
+- `CAST(value AS type)`; on PostgreSQL also `value::type`, `value AT TIME ZONE zone` and `ARRAY[value, ...]`; on SQL Server also
   `CONVERT(type, value[, style])` and `NEXT VALUE FOR sequence`. A type or sequence is a name (quoted or
   not, also qualified; `[name]` on SQL Server only), the words that continue it (`character varying`,
   `timestamp without time zone`), an optional size and, on PostgreSQL, `[]`. A quoted name holds no `{`,
@@ -170,8 +171,9 @@ An archive holding one restores that table only with `--drop-refused-defaults`.
 
 **From another kind of database.** Before that check, a restore into another kind of database than the archive
 comes from writes a default the way the target does: it takes the casts of PostgreSQL (two colons and a type
-after the value) and the parentheses of SQL Server off, and translates booleans, string prefixes, and the functions for the
-current time, date and a new UUID. What it does not know stays as it is, and is checked like any other.
+after the value) and the parentheses of SQL Server off, and translates booleans, binary values, string prefixes, and the
+functions for the current time, date and a new UUID. For SQLite, which compares dates as text, it writes a date
+(``'20240102'``) the way SQLite stores one (``'2024-01-02'``, or ``'2024-01-02 00:00:00.000'`` in a column with a time). What it does not know stays as it is, and is checked like any other.
 
 **Defaults that draw from a sequence.** Sequences are not archived. A PostgreSQL column with a sequence of its
 own (`SERIAL`) is archived as one that counts up, and is one in every target. A default that draws from any other

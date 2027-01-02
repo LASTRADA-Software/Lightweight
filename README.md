@@ -83,7 +83,7 @@ a placeholder for possible future work — do not rely on it.
 
 Being explicit here saves you from discovering these by reading the source.
 
-- **The query builder is not a complete SQL surface.** It has no `HAVING`, CTEs,
+- **The query builder is not a complete SQL surface.** It has no CTEs,
   `UNION`/`EXCEPT`/`INTERSECT`, `RETURNING`, upsert, window functions, or multi-row
   `INSERT ... VALUES` (bulk goes through array binding instead). The intended escape hatches are
   `SqlFieldExpression`, `WhereRaw(...)`, and `DataMapper::Query<T>(sql, ...)` — reach for them when
@@ -95,13 +95,13 @@ Being explicit here saves you from discovering these by reading the source.
   [async.md](docs/async.md) for the full rationale.
 - **No identity map or unit of work.** Loading the same row twice yields two unrelated objects.
   `BelongsTo` holds a deep copy; `HasMany` builds fresh `shared_ptr`s on every load.
-- **Lazy loaders use a thread-local mapper, not the one that loaded the record.** Relation
-  auto-loading goes through `DataMapper::AcquireThreadLocal()`, which is constructed from
-  `SqlConnection::DefaultConnectionString()`. A lazy load therefore runs on a *different connection*,
-  **outside your caller's transaction**, and fails outright if no default connection string is
-  configured. If that matters to your code, load relations explicitly instead of touching them
-  lazily.
-- **No eager-loading / preload API.** Touching a relation across N records issues N queries.
+- **Lazy loaders run on a connection of their own.** Touching a relation borrows a mapper from the
+  `Pool` the record came from or, for a mapper of your own, from the global pool or a new connection
+  to the same database. A lazy load therefore runs **outside your caller's transaction**. If that
+  matters to your code, load relations explicitly instead of touching them lazily.
+- **Relations are not preloaded unless you ask.** Touching a relation across N records issues N
+  queries; name it in `With<>()` to load it for all of them at once, see
+  [usage.md](docs/usage.md#eager-loading-of-relations-with).
 - **Backup is online, with no snapshot.** Tables are read while writes continue, so an archive has
   no cross-table consistency guarantee. Quiesce writers if you need a consistent point-in-time dump.
   See [sql-backup.md](docs/sql-backup.md).
@@ -279,7 +279,7 @@ auto query = dm.FromTable(RecordTableName<CustomBindingA>)
 ```
 This create the following SQL query
 ```sql
-SELECT "A"."id", "A"."number", "A"."name", "A"."description", "B"."id", "B"."title", "B"."date_time", "B"."a_id", "B"."c_id", ""C"."id"", "C"."comment" FROM "A"
+SELECT "A"."id", "A"."number", "A"."name", "A"."description", "B"."id", "B"."title", "B"."date_time", "B"."a_id", "B"."c_id", "C"."id", "C"."comment" FROM "A"
  INNER JOIN "B" ON "B"."a_id" = "A"."id"
  INNER JOIN "C" ON "C"."id" = "B"."c_id"
  ORDER BY "A"."id" ASC

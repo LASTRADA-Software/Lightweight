@@ -182,6 +182,18 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         return result;
     }
 
+    /// A plain string literal, as the catalog reports it: ColumnDefaultProblem() accepts no escape string literal. It
+    /// relies on @c standard_conforming_strings, which RestoreSessionStatements() turns on.
+    [[nodiscard]] std::string BinaryDefaultLiteral(std::span<uint8_t const> data) const override
+    {
+        auto literal = std::string { "'\\x" };
+        literal.reserve((data.size() * 2) + 4);
+        for (auto const byte: data)
+            literal += std::format("{:02X}", byte);
+        literal += '\'';
+        return literal;
+    }
+
     [[nodiscard]] std::string QueryLastInsertId(std::string_view tableName) const override
     {
         // Both functions answer for this session only, so other clients do not matter. lastval() is the last
@@ -281,11 +293,24 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         return true;
     }
 
+    /// Reads the sequence of the column, where the user may.
+    [[nodiscard]] std::string LastIdentityValueQuery(std::string_view schema,
+                                                     std::string_view table,
+                                                     std::string_view column) const override
+    {
+        return std::format("SELECT CASE WHEN has_sequence_privilege(s.id, 'SELECT,USAGE') "
+                           "THEN pg_sequence_last_value(s.id) END "
+                           "FROM (SELECT pg_get_serial_sequence({}, {})::regclass AS id) AS s",
+                           StringLiteral(FormatTableName(schema, table)),
+                           StringLiteral(column));
+    }
+
     /// Moves the sequence of a column that counts itself up past the loaded values, and makes the database refuse given
     /// values again where the column was declared so.
     [[nodiscard]] StringList FinishLoadingIdentityColumn(std::string_view schema,
                                                          std::string_view table,
-                                                         SqlColumnDeclaration const& column) const override
+                                                         SqlColumnDeclaration const& column,
+                                                         std::optional<std::int64_t> lastValue) const override
     {
         auto const counts = column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT || column.identity.has_value();
         if (!counts)
@@ -293,16 +318,21 @@ class PostgreSqlFormatter final: public SQLiteQueryFormatter
         auto const identity = column.identity.value_or(SqlIdentityDefinition {});
         auto const qualifiedTable = FormatTableName(schema, table);
         auto const countsUp = identity.increment >= 0;
-        // No row, so no call, for an empty table or when every value lies before the first one the sequence gives.
+        // GREATEST and LEAST ignore the NULL of an empty table.
+        auto const largest = lastValue ? std::format("{}({}({}), {})",
+                                                     countsUp ? "GREATEST" : "LEAST",
+                                                     countsUp ? "MAX" : "MIN",
+                                                     QuoteIdentifier(column.name),
+                                                     *lastValue)
+                                       : std::format("{}({})", countsUp ? "MAX" : "MIN", QuoteIdentifier(column.name));
+        // No row, so no call, when no value was given or every value lies before the first one the sequence gives.
         auto statements =
-            StringList { std::format("SELECT setval(pg_get_serial_sequence({}, {}), {}({})) FROM {} HAVING {}({}) {} {}",
+            StringList { std::format("SELECT setval(pg_get_serial_sequence({}, {}), {}) FROM {} HAVING {} {} {}",
                                      StringLiteral(qualifiedTable),
                                      StringLiteral(column.name),
-                                     countsUp ? "MAX" : "MIN",
-                                     QuoteIdentifier(column.name),
+                                     largest,
                                      qualifiedTable,
-                                     countsUp ? "MAX" : "MIN",
-                                     QuoteIdentifier(column.name),
+                                     largest,
                                      countsUp ? ">=" : "<=",
                                      identity.start) };
         if (identity.generatedAlways)
@@ -876,7 +906,7 @@ END $alter$;)",
 
     /// Literals (`X'..'`, `B'..'`, `N'..'`; not `E'..'`, which psqlODBC's scan of a statement misreads and
     /// pg_get_expr never writes), signed numbers, value keywords, calls of the clock,
-    /// uuid and sequence functions, `::type` casts, CAST and ARRAY constructors.
+    /// uuid and sequence functions, `::type` casts, AT TIME ZONE, CAST and ARRAY constructors.
     [[nodiscard]] std::optional<std::string> ColumnDefaultProblem(std::string_view expression) const override
     {
         return ColumnDefaultProblemIn(expression,
@@ -887,6 +917,7 @@ END $alter$;)",
                                                              .digitStringPrefixes = "XB",
                                                              .typeNameWords = DefaultTypeNameWords,
                                                              .typeCasts = true,
+                                                             .atTimeZone = true,
                                                              .arrayConstructors = true,
                                                              .castFunction = true,
                                                              .bracketNames = BracketIdentifierQuoting() });

@@ -152,6 +152,8 @@ struct ColumnDefaultGrammar
     std::span<std::string_view const> typeNameWords;
     /// Whether `value::type` casts are accepted (PostgreSQL).
     bool typeCasts = false;
+    /// Whether `value AT TIME ZONE zone` is accepted (PostgreSQL).
+    bool atTimeZone = false;
     /// Whether `ARRAY[value, ...]` constructors are accepted (PostgreSQL).
     bool arrayConstructors = false;
     /// Whether `CONVERT(type, value[, style])` is accepted (SQL Server).
@@ -223,6 +225,21 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
 
     /// Converts a binary value to a hex-encoded string literal.
     [[nodiscard]] virtual std::string BinaryLiteral(std::span<uint8_t const> data) const = 0;
+
+    /// Writes a binary value as the default of a column, in a form ColumnDefaultProblem() accepts.
+    /// @param data The bytes.
+    /// @return The literal.
+    [[nodiscard]] virtual std::string BinaryDefaultLiteral(std::span<uint8_t const> data) const
+    {
+        return BinaryLiteral(data);
+    }
+
+    /// Whether dates and times are stored, and so compared, as text.
+    /// @return `true` for SQLite; the other databases have types for them.
+    [[nodiscard]] virtual bool StoresTemporalValuesAsText() const noexcept
+    {
+        return false;
+    }
 
     /// Quotes @p name as an identifier: between double quotes, with every double quote it holds doubled -
     /// the quoting every supported dialect accepts - so that any name, one taken from the catalog
@@ -799,18 +816,32 @@ class [[nodiscard]] LIGHTWEIGHT_API SqlQueryFormatter
 
     /// @brief The statements that finish a column that counts itself up, after rows with given values were loaded.
     ///
-    /// Without them PostgreSQL would count on from the first value and meet the loaded ones.
+    /// Without them PostgreSQL would count on from the first value and meet the loaded ones, and every database would give
+    /// the values of rows that were deleted before the backup again.
     /// @param schema The schema of the table; empty for the default one.
     /// @param table The table.
     /// @param column The column.
+    /// @param lastValue The last value the column had given where the rows come from, if that is known. The column counts
+    /// on from it unless a loaded row has a later one.
     /// @return The statements; empty when the column does not count, or the database already counts on from the largest
     /// value.
-    [[nodiscard]] virtual StringList FinishLoadingIdentityColumn([[maybe_unused]] std::string_view schema,
-                                                                 [[maybe_unused]] std::string_view table,
-                                                                 [[maybe_unused]] SqlColumnDeclaration const& column) const
+    [[nodiscard]] virtual StringList FinishLoadingIdentityColumn(
+        [[maybe_unused]] std::string_view schema,
+        [[maybe_unused]] std::string_view table,
+        [[maybe_unused]] SqlColumnDeclaration const& column,
+        [[maybe_unused]] std::optional<std::int64_t> lastValue) const
     {
         return {};
     }
+
+    /// @brief Builds the query for the last value that a column which counts itself up has given.
+    /// @param schema The schema of the table; empty for the default one.
+    /// @param table The table.
+    /// @param column The column.
+    /// @return The query, for one integer, which is NULL or has no row when no value was given yet or it cannot be read.
+    [[nodiscard]] virtual std::string LastIdentityValueQuery(std::string_view schema,
+                                                             std::string_view table,
+                                                             std::string_view column) const = 0;
 
     /// @brief Whether a column can count itself up without being the whole primary key.
     /// @return `false` for SQLite, which counts its integer primary key only.

@@ -27,9 +27,9 @@ For those who want direct control, the core API is clean and minimal:
 auto stmt = SqlStatement {};
 
 // Direct execution
-stmt.ExecuteDirect("SELECT * FROM Users WHERE age > 21");
-while (stmt.FetchRow())
-    std::println("{}: {}", stmt.GetColumn<int>(1), stmt.GetColumn<std::string>(2));
+auto users = stmt.ExecuteDirect("SELECT id, name FROM Users WHERE age > 21");
+while (users.FetchRow())
+    std::println("{}: {}", users.GetColumn<int>(1), users.GetColumn<std::string>(2));
 
 // Prepared statements with type-safe binding
 stmt.Prepare(R"(INSERT INTO Employees (name, department, salary) VALUES (?, ?, ?))");
@@ -40,8 +40,9 @@ stmt.Execute("Bob", "Sales", 72'000);
 std::string name(50, '\0');
 int salary {};
 stmt.Prepare("SELECT name, salary FROM Employees WHERE id = ?");
-stmt.BindOutputColumns(&name, &salary);
-stmt.Execute(42);
+auto employee = stmt.Execute(42);
+employee.BindOutputColumns(&name, &salary);
+(void) employee.FetchRow();
 ```
 
 ### Bulk Insertions

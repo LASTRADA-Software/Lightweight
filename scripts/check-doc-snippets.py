@@ -26,7 +26,7 @@ Usage:
 
 With no arguments it checks the default pairing for this repository:
     docs/sql-to-lightweight.md, docs/data-binder.md, docs/usage.md, docs/drivers.md, docs/logging.md,
-    docs/async.md, docs/sql-migrations.md
+    docs/async.md, docs/sql-migrations.md, docs/best-practices.md
         <->  src/tests/DocExampleTests.cpp
 """
 
@@ -57,6 +57,7 @@ DEFAULT_DOCS = [
     "docs/logging.md",
     "docs/async.md",
     "docs/sql-migrations.md",
+    "docs/best-practices.md",
 ]
 DEFAULT_SOURCES = ["src/tests/DocExampleTests.cpp"]
 

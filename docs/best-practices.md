@@ -72,6 +72,7 @@ column again: it reads that record per row with `GetColumn()`, which sizes every
 The native SQLite3 driver (`SqliteConnectInfo`) has no bound buffer to outgrow: it reads every bound column into
 its variable on each fetch, so a value of any length arrives whole and `ReadsBoundColumnsAgain()` holds.
 
+<!-- snippet: best-practices-bind-columns -->
 ```cpp
 struct MixedNullRow
 {
@@ -82,17 +83,15 @@ struct MixedNullRow
 
 void ForEachData(SqlStatement& stmt, auto&& onRow)
 {
-    stmt.ExecuteDirect(stmt.Query(RecordTableName<MixedNullRow>)
-                           .Select()
-                           .Fields({ "id"sv, "name"sv, "age"sv })
-                           .All());
+    auto cursor =
+        stmt.ExecuteDirect(stmt.Query(RecordTableName<MixedNullRow>).Select().Fields({ "id"sv, "name"sv, "age"sv }).All());
 
     auto currentRow = MixedNullRow {};
 
     // Bind the output columns once for the whole result set
-    stmt.BindOutputColumns(&currentRow.id, &currentRow.name, &currentRow.age);
+    cursor.BindOutputColumns(&currentRow.id, &currentRow.name, &currentRow.age);
 
-    while (stmt.FetchRow())
+    while (cursor.FetchRow())
         onRow(currentRow);
 }
 ```

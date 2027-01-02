@@ -607,6 +607,16 @@ namespace
             return Fail("a value expected");
         }
 
+        /// Consumes the words `AT TIME ZONE`, if all of them stand here.
+        bool AcceptAtTimeZone() noexcept
+        {
+            auto const start = _position;
+            if (SameWord(Word(), "AT") && SameWord(Word(), "TIME") && SameWord(Word(), "ZONE"))
+                return true;
+            _position = start;
+            return false;
+        }
+
         bool Value(std::size_t depth)
         {
             if (depth > MaxDepth)
@@ -615,16 +625,23 @@ namespace
                 return Value(depth + 1);
             if (!Primary(depth))
                 return false;
-            while (_grammar.typeCasts)
+            while (true)
             {
                 SkipSpace();
-                if (!_text.substr(_position).starts_with("::"))
-                    break;
-                _position += 2;
-                if (!TypeName())
-                    return false;
+                if (_grammar.typeCasts && _text.substr(_position).starts_with("::"))
+                {
+                    _position += 2;
+                    if (!TypeName())
+                        return false;
+                }
+                else if (_grammar.atTimeZone && AcceptAtTimeZone())
+                {
+                    if (!Primary(depth + 1))
+                        return false;
+                }
+                else
+                    return true;
             }
-            return true;
         }
     };
 } // namespace

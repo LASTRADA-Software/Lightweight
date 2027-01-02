@@ -100,9 +100,8 @@ namespace SqliteCatalog
 class SQLiteQueryFormatter: public SqlQueryFormatter
 {
   protected:
-    /// Whether dates and times are stored, and so compared, as text.
-    /// @return @c true for SQLite; a dialect that inherits from it has types for them.
-    [[nodiscard]] virtual bool StoresTemporalValuesAsText() const noexcept
+    /// SQLite has no types for dates and times.
+    [[nodiscard]] bool StoresTemporalValuesAsText() const noexcept override
     {
         return true;
     }
@@ -192,6 +191,33 @@ class SQLiteQueryFormatter: public SqlQueryFormatter
     [[nodiscard]] bool SupportsIdentityColumns() const noexcept override
     {
         return false;
+    }
+
+    /// SQLite keeps the last value of an `AUTOINCREMENT` column in a table of its own, which the first such column makes.
+    [[nodiscard]] std::string LastIdentityValueQuery(std::string_view /*schema*/,
+                                                     std::string_view table,
+                                                     std::string_view /*column*/) const override
+    {
+        return std::format(R"(SELECT "seq" FROM "sqlite_sequence" WHERE "name" = {} COLLATE NOCASE)", StringLiteral(table));
+    }
+
+    /// Lets an `AUTOINCREMENT` column count on from the last value it had given, if the loaded rows end before it.
+    [[nodiscard]] StringList FinishLoadingIdentityColumn(std::string_view /*schema*/,
+                                                         std::string_view table,
+                                                         SqlColumnDeclaration const& column,
+                                                         std::optional<std::int64_t> lastValue) const override
+    {
+        auto const last = lastValue.value_or(0);
+        if (column.primaryKey != SqlPrimaryKeyType::AUTO_INCREMENT || last <= 0)
+            return {};
+        auto const name = StringLiteral(table);
+        return {
+            std::format(R"(UPDATE "sqlite_sequence" SET "seq" = {0} WHERE "name" = {1} AND "seq" < {0})", last, name),
+            std::format(R"(INSERT INTO "sqlite_sequence" ("name", "seq") SELECT {1}, {0} )"
+                        R"(WHERE NOT EXISTS (SELECT 1 FROM "sqlite_sequence" WHERE "name" = {1}))",
+                        last,
+                        name),
+        };
     }
 
     [[nodiscard]] bool IntegerPrimaryKeyCountsUp() const noexcept override

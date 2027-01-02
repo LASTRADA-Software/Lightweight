@@ -3950,10 +3950,16 @@ int ExecQuery(Options const& options)
         do
         {
             auto const numColumns = cursor.NumColumnsAffected();
-            if (numColumns == 0)
+            if (numColumns != 0)
+            {
+                hasResultSet = true;
+                PrintResultRows(cursor, numColumns);
                 continue;
-            hasResultSet = true;
-            PrintResultRows(cursor, numColumns);
+            }
+            auto const numRows = cursor.NumRowsAffected();
+            // A statement that is not about rows, such as CREATE TABLE, has none to count.
+            if (numRows != std::numeric_limits<std::size_t>::max())
+                std::println(std::cerr, "({} row{} affected)", numRows, numRows == 1 ? "" : "s");
         } while (cursor.NextResult());
         if (!hasResultSet)
             std::println("(no result set)");

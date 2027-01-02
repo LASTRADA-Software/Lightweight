@@ -172,5 +172,5 @@ sample — still negligible next to the round-trip itself.
 ## See also
 
 - [Logging and tracing](logging.md) — the `SqlLogger` hook interface, which statistics deliberately
-  does *not* go through: collection is compiled out entirely rather than dispatched to a no-op logger.
+  does *not* go through: collection is a runtime switch of its own, off by default.
 - [Best practices](best-practices.md)

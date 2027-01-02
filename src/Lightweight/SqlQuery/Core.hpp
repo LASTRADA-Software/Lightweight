@@ -1033,7 +1033,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Or
     else
         _query.orderBy += ", ";
 
-    _query.orderBy += _query.formatter->QuoteColumnReference(columnName.tableName, columnName.columnName);
+    _query.orderBy += this->DerivedFormatter().QuoteColumnReference(columnName.tableName, columnName.columnName);
 
     if (ordering == SqlResultOrdering::DESCENDING)
         _query.orderBy += " DESC";
@@ -1059,7 +1059,7 @@ inline LIGHTWEIGHT_FORCE_INLINE Derived& SqlBasicSelectQueryBuilder<Derived>::Gr
 {
     AppendGroupBySeparator();
 
-    _query.groupBy += _query.formatter->QuoteColumnReference(columnName.tableName, columnName.columnName);
+    _query.groupBy += this->DerivedFormatter().QuoteColumnReference(columnName.tableName, columnName.columnName);
 
     return static_cast<Derived&>(*this);
 }

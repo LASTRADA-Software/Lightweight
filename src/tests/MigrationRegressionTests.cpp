@@ -1096,3 +1096,86 @@ TEST_CASE_METHOD(MigrationRegressionFixture,
     CHECK(Scalar(R"(SELECT COUNT(*) FROM "Users" WHERE "id" = 300 AND "n" = 6)") == 1);
     CHECK(Scalar(R"(SELECT COUNT(*) FROM "Users" WHERE "id" = 400 AND "n" = 5)") == 1);
 }
+
+// Finding 5 of #743
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "Dropping a column drops its unique constraint on SQLite",
+                 "[SqlMigration][regression]")
+{
+    if (Server() != SqlServerType::SQLITE)
+        SKIP("the constraints are written as SQLite keeps them");
+    Execute(
+        R"(CREATE TABLE "Uq" ("id" INTEGER PRIMARY KEY, "a" INTEGER CONSTRAINT "named" UNIQUE ON CONFLICT IGNORE NOT NULL,)"
+        R"( "b" VARCHAR(20) UNIQUE, "c, d" INTEGER DEFAULT (5) UNIQUE, "e" INTEGER, "f" INTEGER UNIQUE,)"
+        R"( CONSTRAINT "pair" UNIQUE ("e", "f"), UNIQUE ("f", "id")))");
+    Execute(R"(CREATE TABLE "Child" ("id" INTEGER PRIMARY KEY, "uq" INTEGER REFERENCES "Uq"("id") ON DELETE CASCADE))");
+    Execute(R"(INSERT INTO "Uq" ("id", "a", "b", "e", "f") VALUES (1, 10, 'x', 3, 4))");
+    Execute(R"(INSERT INTO "Child" VALUES (1, 1))");
+    auto const drop = Migration<20260101000001>("drop", [](SqlMigrationQueryBuilder& plan) {
+        plan.AlterTable("Uq").DropColumn("a");
+        plan.AlterTable("Uq").DropColumnIfExists("B");
+        plan.AlterTable("Uq").DropColumnIfExists("nope");
+        plan.AlterTable("Uq").DropColumn("c, d");
+        plan.AlterTable("Uq").DropColumn("e");
+    });
+    REQUIRE(Manager().ApplyPendingMigrations() == 1);
+    auto const sql = Scalar<std::string>(R"(SELECT "sql" FROM sqlite_master WHERE "name" = 'Uq')");
+    CAPTURE(sql);
+    CHECK_FALSE(sql.contains("named"));
+    CHECK_FALSE(sql.contains("pair"));
+    CHECK(sql.contains(R"(UNIQUE ("f", "id"))"));
+    CHECK(Read("Uq").columns.size() == 2);
+    // The rows, and those that refer to them, are still there, and so is the constraint of the column that stays.
+    CHECK(Scalar(R"(SELECT "f" FROM "Uq")") == 4);
+    CHECK(Scalar(R"(SELECT COUNT(*) FROM "Child")") == 1);
+    CHECK_THROWS(Execute(R"(INSERT INTO "Uq" VALUES (2, 4))"));
+}
+
+TEST_CASE_METHOD(MigrationRegressionFixture, "Dropping a unique column that was declared so", "[SqlMigration][regression]")
+{
+    if (Server() != SqlServerType::SQLITE)
+        SKIP("the other databases have a constraint to drop first");
+    CheckFoldIsTheDatabase(
+        [](SqlMigrationQueryBuilder& plan) {
+            plan.CreateTable("A").PrimaryKey("id", Integer {}).Column("x", Integer {}).Unique().Column("y", Integer {});
+        },
+        [](SqlMigrationQueryBuilder& plan) { plan.AlterTable("A").DropColumn("x"); });
+}
+
+// Finding 6 of #743
+TEST_CASE_METHOD(MigrationRegressionFixture,
+                 "The default of a column that changed its type is found as declared",
+                 "[SqlMigration][diff][regression]")
+{
+    auto const check = [](SqlColumnTypeDefinition const& from, std::string const& value, SqlColumnTypeDefinition const& to) {
+        CAPTURE(value);
+        CheckFoldIsTheDatabase(
+            [=](SqlMigrationQueryBuilder& plan) {
+                plan.CreateTable("T")
+                    .PrimaryKey("id", Integer {})
+                    .Column(SqlColumnDeclaration { .name = "c", .type = from, .defaultValue = value });
+            },
+            [=](SqlMigrationQueryBuilder& plan) { plan.AlterTable("T").AlterColumn("c", to, SqlNullable::Null); });
+    };
+    auto const decimal = Decimal { .precision = 10, .scale = 2 };
+    SECTION("more decimals")
+    {
+        check(decimal, "1.50", Decimal { .precision = 12, .scale = 4 });
+    }
+    SECTION("decimal to integer")
+    {
+        check(decimal, "-1.50", Integer {});
+    }
+    SECTION("decimal to double")
+    {
+        check(decimal, "1.50", Real { .precision = 53 });
+    }
+    SECTION("date to date and time")
+    {
+        check(Date {}, "'2024-05-06'", DateTime {});
+    }
+    SECTION("text to UUID")
+    {
+        check(Varchar { .size = 40 }, "'6F9619FF-8B86-D011-B42D-00C04FC964FF'", Guid {});
+    }
+}
