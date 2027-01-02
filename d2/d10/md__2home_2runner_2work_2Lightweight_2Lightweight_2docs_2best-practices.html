@@ -134,17 +134,15 @@ Binding Output Parameters</h2>
 <div class="line"> </div>
 <div class="line"><span class="keywordtype">void</span> ForEachData(SqlStatement&amp; stmt, <span class="keyword">auto</span>&amp;&amp; onRow)</div>
 <div class="line">{</div>
-<div class="line">    stmt.ExecuteDirect(stmt.Query(RecordTableName&lt;MixedNullRow&gt;)</div>
-<div class="line">                           .Select()</div>
-<div class="line">                           .Fields({ <span class="stringliteral">&quot;id&quot;</span>sv, <span class="stringliteral">&quot;name&quot;</span>sv, <span class="stringliteral">&quot;age&quot;</span>sv })</div>
-<div class="line">                           .All());</div>
+<div class="line">    <span class="keyword">auto</span> cursor =</div>
+<div class="line">        stmt.ExecuteDirect(stmt.Query(RecordTableName&lt;MixedNullRow&gt;).Select().Fields({ <span class="stringliteral">&quot;id&quot;</span>sv, <span class="stringliteral">&quot;name&quot;</span>sv, <span class="stringliteral">&quot;age&quot;</span>sv }).All());</div>
 <div class="line"> </div>
 <div class="line">    <span class="keyword">auto</span> currentRow = MixedNullRow {};</div>
 <div class="line"> </div>
 <div class="line">    <span class="comment">// Bind the output columns once for the whole result set</span></div>
-<div class="line">    stmt.BindOutputColumns(&amp;currentRow.id, &amp;currentRow.name, &amp;currentRow.age);</div>
+<div class="line">    cursor.BindOutputColumns(&amp;currentRow.id, &amp;currentRow.name, &amp;currentRow.age);</div>
 <div class="line"> </div>
-<div class="line">    <span class="keywordflow">while</span> (stmt.FetchRow())</div>
+<div class="line">    <span class="keywordflow">while</span> (cursor.FetchRow())</div>
 <div class="line">        onRow(currentRow);</div>
 <div class="line">}</div>
 </div><!-- fragment --><h1><a class="anchor" id="sql-driver-related-best-practices"></a>

@@ -546,7 +546,8 @@ exec &lt;QUERY&gt;</h2>
 </div><!-- fragment --><p>Pass <code>-</code> as the argument, or omit it entirely, to read the query from stdin:</p>
 <div class="fragment"><div class="line">echo &quot;SELECT * FROM Users WHERE id = 1&quot; | dbtool exec -</div>
 <div class="line">dbtool exec &lt; query.sql</div>
-</div><!-- fragment --><p>A text with several statements prints every result set and row count, and the command fails when any of the statements does.</p>
+</div><!-- fragment --><p>A text with several statements prints every result set and row count, and the command fails when any of the statements does. A statement without a result set reports how many rows it affected. Row counts go to stderr, so stdout holds the rows only.</p>
+<p>SQLite takes one statement at a time: its ODBC driver refuses a text with several.</p>
 <h2><a class="anchor" id="list-profiles"></a>
 list-profiles</h2>
 <p>Lists the profiles defined in the configuration file (see <a class="el" href="../../de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#configuration">Configuration</a>):</p>

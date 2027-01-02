@@ -212,14 +212,15 @@ Running on a connection handle another component owns</h1>
 </div><!-- fragment --><p>A borrowed connection detects the server type like a connected one, but applies no session setting (string-truncation mode, SQLite settings, post-connected hook); <code>StringTruncationMode()</code> reports the mode the session already has. Closing or destroying it leaves the handle connected, and <code>Connect()</code> on it fails. <code>HandleOwnership()</code> tells a borrowed connection (<code>SqlHandleOwnership::Borrowed</code>) from one that owns its handles. The handle must stay valid until the borrowed connection is closed or destroyed, since both free the statement handles cached on it.</p>
 <h1><a class="anchor" id="raw-sql-queries"></a>
 Raw SQL Queries</h1>
-<p>To directly make a call to the database use <code>ExecuteDirect</code> function, for example </p><div class="fragment"><div class="line"><span class="keyword">auto</span> stmt = SqlStatement {};</div>
-<div class="line">stmt.ExecuteDirect(R<span class="stringliteral">&quot;(&quot;SELECT &quot;a&quot;, &quot;b&quot;, &quot;c&quot; FROM &quot;That&quot; ORDER BY &quot;That&quot;.&quot;b&quot; DESC)&quot;));</span></div>
-<div class="line"><span class="stringliteral"></span><span class="keywordflow">while</span> (stmt.FetchRow())</div>
+<p>To directly make a call to the database use <code>ExecuteDirect</code> function, for example</p>
+<div class="fragment"><div class="line"><span class="keyword">auto</span> stmt = SqlStatement {};</div>
+<div class="line"><span class="keyword">auto</span> cursor = stmt.ExecuteDirect(R<span class="stringliteral">&quot;(SELECT &quot;a&quot;, &quot;b&quot;, &quot;c&quot; FROM &quot;That&quot; ORDER BY &quot;That&quot;.&quot;b&quot; DESC)&quot;);</span></div>
+<div class="line"><span class="stringliteral"></span><span class="keywordflow">while</span> (cursor.FetchRow())</div>
 <div class="line">{</div>
-<div class="line">   <span class="keyword">auto</span> a = stmt.GetColumn&lt;<span class="keywordtype">int</span>&gt;(1);</div>
-<div class="line">   <span class="keyword">auto</span> b = stmt.GetColumn&lt;<span class="keywordtype">int</span>&gt;(2);</div>
-<div class="line">   <span class="keyword">auto</span> c = stmt.GetColumn&lt;<span class="keywordtype">int</span>&gt;(3);</div>
-<div class="line">   std::println(<span class="stringliteral">&quot;{}|{}|{}&quot;</span>, a, b,c);</div>
+<div class="line">    <span class="keyword">auto</span> <span class="keyword">const</span> a = cursor.GetColumn&lt;<span class="keywordtype">int</span>&gt;(1);</div>
+<div class="line">    <span class="keyword">auto</span> <span class="keyword">const</span> b = cursor.GetColumn&lt;<span class="keywordtype">int</span>&gt;(2);</div>
+<div class="line">    <span class="keyword">auto</span> <span class="keyword">const</span> c = cursor.GetColumn&lt;<span class="keywordtype">int</span>&gt;(3);</div>
+<div class="line">    std::println(<span class="stringliteral">&quot;{}|{}|{}&quot;</span>, a, b, c);</div>
 <div class="line">}</div>
 </div><!-- fragment --><p>A NULL value: <code>GetColumn&lt;T&gt;(i)</code> of a non-nullable <code>T</code> throws <code>std::runtime_error</code> (every built-in type, with or without block prefetch), <code>GetNullableColumn&lt;T&gt;(i)</code> and <code>GetColumn&lt;std::optional&lt;T&gt;&gt;(i)</code> return <code>std::nullopt</code>, and <code>GetColumn(i, &amp;value)</code> returns <code>false</code> and leaves <code>value</code> holding its empty value (<code>std::nullopt</code>, a NULL <code>SqlVariant</code>, or <code>T {}</code>), whatever it held before.</p>
 <h1><a class="anchor" id="transparent-block-prefetch-fewer-network-round-trips"></a>
@@ -421,22 +422,23 @@ Query timeouts</h1>
 </ul>
 <h1><a class="anchor" id="sql-query-builder"></a>
 SQL Query Builder</h1>
-<p>Or construct statement using <code>SqlQueryBuilder</code> </p><div class="fragment"><div class="line"><span class="keyword">auto</span> stmt = SqlStatement { };</div>
-<div class="line"><span class="keyword">auto</span> <span class="keyword">const</span> sqlQuery =  stmt.Query(<span class="stringliteral">&quot;That&quot;</span>)</div>
-<div class="line">                .Select()</div>
-<div class="line">                .Fields(<span class="stringliteral">&quot;a&quot;</span>, <span class="stringliteral">&quot;b&quot;</span>)</div>
-<div class="line">                .Field(<span class="stringliteral">&quot;c&quot;</span>)</div>
-<div class="line">                .OrderBy(SqlQualifiedTableColumnName { .tableName = <span class="stringliteral">&quot;That&quot;</span>, .columnName = <span class="stringliteral">&quot;b&quot;</span> },</div>
-<div class="line">                         SqlResultOrdering::DESCENDING)</div>
-<div class="line">                .All()</div>
+<p>Or construct statement using <code>SqlQueryBuilder</code></p>
+<div class="fragment"><div class="line"><span class="keyword">auto</span> stmt = SqlStatement {};</div>
+<div class="line"><span class="keyword">auto</span> <span class="keyword">const</span> sqlQuery =</div>
+<div class="line">    stmt.Query(<span class="stringliteral">&quot;That&quot;</span>)</div>
+<div class="line">        .Select()</div>
+<div class="line">        .Fields(<span class="stringliteral">&quot;a&quot;</span>, <span class="stringliteral">&quot;b&quot;</span>)</div>
+<div class="line">        .Field(<span class="stringliteral">&quot;c&quot;</span>)</div>
+<div class="line">        .OrderBy(SqlQualifiedTableColumnName { .tableName = <span class="stringliteral">&quot;That&quot;</span>, .columnName = <span class="stringliteral">&quot;b&quot;</span> }, SqlResultOrdering::DESCENDING)</div>
+<div class="line">        .All();</div>
 <div class="line">stmt.Prepare(sqlQuery);</div>
-<div class="line">stmt.Execute();</div>
-<div class="line"> </div>
-<div class="line"><span class="keywordflow">while</span>(stmt.FetchRow())</div>
+<div class="line"><span class="keyword">auto</span> cursor = stmt.Execute();</div>
+<div class="line"><span class="keywordflow">while</span> (cursor.FetchRow())</div>
 <div class="line">{</div>
-<div class="line">    <span class="keyword">auto</span> a = stmt.GetColumn&lt;<span class="keywordtype">int</span>&gt;(1);</div>
-<div class="line">    <span class="keyword">auto</span> b = stmt.GetColumn&lt;<span class="keywordtype">int</span>&gt;(2);</div>
-<div class="line">    <span class="keyword">auto</span> c = stmt.GetColumn&lt;<span class="keywordtype">int</span>&gt;(3);</div>
+<div class="line">    <span class="keyword">auto</span> <span class="keyword">const</span> a = cursor.GetColumn&lt;<span class="keywordtype">int</span>&gt;(1);</div>
+<div class="line">    <span class="keyword">auto</span> <span class="keyword">const</span> b = cursor.GetColumn&lt;<span class="keywordtype">int</span>&gt;(2);</div>
+<div class="line">    <span class="keyword">auto</span> <span class="keyword">const</span> c = cursor.GetColumn&lt;<span class="keywordtype">int</span>&gt;(3);</div>
+<div class="line">    std::println(<span class="stringliteral">&quot;{}|{}|{}&quot;</span>, a, b, c);</div>
 <div class="line">}</div>
 </div><!-- fragment --><p>For more info see <code>SqlQuery</code> and <code>SqlQueryFormatter</code> documentation</p>
 <h1><a class="anchor" id="high-level-data-mapping"></a>
@@ -576,7 +578,7 @@ Automatic &lt;tt&gt;created_at&lt;/tt&gt; / &lt;tt&gt;updated_at&lt;/tt&gt; time
 <td class="markdownTableBodyNone"><code>UpdateAll</code>   </td><td class="markdownTableBodyNone">written as stored in the record   </td><td class="markdownTableBodyNone">now, for every row; the records are not changed   </td></tr>
 </table>
 <p>A timestamp is <em>unset</em> when an optional one holds no value, or when a plain <code>SqlDateTime</code> is default-constructed (it has no date). A value you set yourself is never overwritten, which lets you import historical rows with their original timestamps.</p>
-<p>"Now" comes from the client, not the database server, and is read once per operation, so <code>createdAt</code> and <code>updatedAt</code> are identical after <code>Create</code>, and every row of one <code>CreateAll</code> gets the same value. By default it is the system clock in UTC. Inject another clock, e.g. a fixed one in tests, with <code>dm.SetTimestampClock([] { return SqlDateTime { … }; })</code>; an empty function restores the default. Mappers created by a <code>Pool</code> start with the default clock; a clock you set on a borrowed mapper stays with it when it goes back to the pool.</p>
+<p>"Now" comes from the client, not the database server, and is read once per operation, so <code>createdAt</code> and <code>updatedAt</code> are identical after <code>Create</code>, and every row of one <code>CreateAll</code> gets the same value. By default it is the system clock in UTC. Inject another clock, e.g. a fixed one in tests, with <code>dm.SetTimestampClock([] { return SqlDateTime { … }; })</code>; an empty function restores the default. Mappers borrowed from a <code>Pool</code> start with the default clock: one you set on a borrowed mapper is put back to the default when it goes back to the pool.</p>
 <blockquote class="doxtable">
 <p>&zwj;Note: <code>CreateAll</code>/<code>UpdateAll</code> on a record type with timestamp fields copy the batch to carry the generated values, so such a record type must be copy-constructible. The copy still goes through the native batch path. </p>
 </blockquote>

@@ -240,108 +240,110 @@ The differences</h1>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Errors:</b> a failure of SQLite   </td><td class="markdownTableBodyNone"><code>sqlState</code> is a SQLSTATE mapped from SQLite's result (<code>23505</code> for a unique violation, <code>40001</code> for a busy or locked database, <code>42S02</code> for a missing table), <code>nativeErrorCode</code> is SQLite's extended result code, <code>message</code> SQLite's text   </td><td class="markdownTableBodyNone"><code>sqlState</code> is <code>HY000</code> (measured on Windows), with SQLite's message and its primary result code. Lightweight's error classifiers (<code>IsTransientError</code>, <code>SqlRetryPolicy</code>, unique and foreign-key violations, missing table) give the same answer on both    </td></tr>
 <tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><b>Errors:</b> an unknown column, which the query builder writes as <code>"nmae"</code>   </td><td class="markdownTableBodyNone">fails: "no such column"   </td><td class="markdownTableBodyNone">the text <code>'nmae'</code>, by a legacy rule of SQLite: a misspelled column gives no error, and its condition or order is the same for every row. A column with its table in front (<code>"Person"."nmae"</code>) fails. In a definition (<code>CREATE TABLE</code>) both drivers keep that rule    </td></tr>
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Errors:</b> a type the driver cannot bind   </td><td class="markdownTableBodyNone"><code>IM001</code>, "binding a value of type *T* is not supported by the SQLite3 driver"   </td><td class="markdownTableBodyNone">the same, "... by the ODBC driver". On both, <em>T</em> is <code>typeid(T).name()</code>: a mangled name outside Windows (clang-cl and MSVC give the readable name)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Errors:</b> a cached prepared statement whose table was dropped   </td><td class="markdownTableBodyNone">the execute fails with <code>42S02</code>; one warning "Re-preparing statement after the server rejected the cached one (42S02)" is logged, and the statement is prepared again once   </td><td class="markdownTableBodyNone">the execute fails with <code>HY000</code>, which is not a stale-statement state: no warning, no second prepare (not pinned)    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Errors:</b> the kept error of a statement   </td><td class="markdownTableBodyNone"><code>LastError()</code> is reset at the start of <code>Prepare</code>, <code>ExecuteDirect</code>, <code>Execute</code>, <code>MoreResults</code>, and a <code>Fetch</code> before the end. Binding, reading a column, the metadata calls, closing the cursor and a <code>Fetch</code> past the end keep the error of an earlier call   </td><td class="markdownTableBodyNone">every ODBC call on a handle clears its diagnostics    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Transactions:</b> <code>TransactionActive()</code>   </td><td class="markdownTableBodyNone">a transaction is open in the database   </td><td class="markdownTableBodyNone">autocommit is off    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Transactions:</b> the driver's <code>Commit</code>   </td><td class="markdownTableBodyNone">ends the transaction; autocommit is on again   </td><td class="markdownTableBodyNone">ends the transaction; autocommit stays off. <code>SqlTransaction</code> switches autocommit back on, so it behaves the same on both    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Transactions:</b> a raw <code>BEGIN</code> on a pooled connection   </td><td class="markdownTableBodyNone">rolled back when the mapper goes back to the pool, see <a href="../../connection-pool.md#returning-a-connection-inside-a-transaction">connection-pool.md</a>   </td><td class="markdownTableBodyNone">not seen; stays open    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Transactions:</b> a commit after SQLite rolled the transaction back by itself (<code>ON CONFLICT ROLLBACK</code>, <code>RAISE(ROLLBACK, ...)</code>)   </td><td class="markdownTableBodyNone">fails with <code>25000</code>, which the classifiers take as permanent; a commit retried fails again until <code>Rollback</code>   </td><td class="markdownTableBodyNone">fails as well, and again when retried: <code>SqlTransaction::LastError()</code> holds <code>HY000</code> (pinned on Windows; also observed on Linux, with the message "[SQLite]cannot commit - no transaction is active"). <code>SqlConnection::LastError()</code> read afterwards is empty, because the driver hands its diagnostic out once. <code>TransactionActive()</code> stays <code>true</code> until the rollback (measured on Windows)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Transactions:</b> a migration step SQLite rolls back by itself   </td><td class="markdownTableBodyNone">the migration fails, nothing of it is recorded, the connection stays clean, nothing is logged   </td><td class="markdownTableBodyNone">the same, except that the driver refuses the runner's rollback of the transaction SQLite already ended, which is logged (<code>HY000</code>, measured on Windows); <code>SqlTransaction</code> then brings the driver back in line    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Transactions:</b> <code>SetIsolation</code>   </td><td class="markdownTableBodyNone">accepts the four modes and issues nothing (SQLite transactions are serializable); <code>ReadUncommitted</code> does not turn on <code>PRAGMA read_uncommitted</code>. A value outside the enum fails with <code>HY024</code>   </td><td class="markdownTableBodyNone">sets <code>SQL_ATTR_TXN_ISOLATION</code>; the driver's own handling (not pinned)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Statements:</b> several statements in one <code>ExecuteDirect</code>   </td><td class="markdownTableBodyNone">run in order: statements without result columns at once, the first with result columns becomes the result set, the rest run on <code>MoreResults</code>, when the cursor is closed, or before the next <code>Prepare</code> or <code>ExecuteDirect</code>. A failing statement stops the text   </td><td class="markdownTableBodyNone">the driver's own handling, which the library does not rely on (not pinned)    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Statements:</b> <code>Prepare</code> of several statements   </td><td class="markdownTableBodyNone"><code>42000</code>, "Prepare() takes one statement"   </td><td class="markdownTableBodyNone">the driver's own handling (not pinned)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Statements:</b> a NUL character in the SQL text   </td><td class="markdownTableBodyNone"><code>42000</code>, "the SQL text holds a NUL character"; nothing of the text runs   </td><td class="markdownTableBodyNone">the driver's own handling (not pinned)    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Statements:</b> a number bound by hand, changed before the next <code>Execute()</code>   </td><td class="markdownTableBodyNone">the value it had when bound (copied)   </td><td class="markdownTableBodyNone">the changed value (bound by address; not pinned)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Statements:</b> a parameter not bound while others were bound by hand (for example after <code>Execute(args...)</code> and a bind by hand)   </td><td class="markdownTableBodyNone"><code>Execute()</code> fails with <code>07002</code>, "parameters are not bound (parameter N has no value): bind every parameter before Execute()"   </td><td class="markdownTableBodyNone"><code>HY000</code> (measured on Windows, in the re-bind case of <a href="../../data-binder.md#mixing-executeargs-and-bindinputparameter">data-binder.md</a>); SQL Server reports <code>07002</code>    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Statements:</b> parameters bound by hand on a statement with no prepared query, then <code>ExecuteDirect()</code>   </td><td class="markdownTableBodyNone">the bind fails: <code>HY010</code> on a statement that has prepared nothing, <code>07009</code> (<code>std::invalid_argument</code>) for a parameter an earlier direct query's statement does not have   </td><td class="markdownTableBodyNone">the direct query reads the bound parameters    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Statements:</b> numbered parameters with gaps (<code>?3</code> alone)   </td><td class="markdownTableBodyNone">three parameters; each must be bound   </td><td class="markdownTableBodyNone">not pinned    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Statements:</b> binding while a result set is open   </td><td class="markdownTableBodyNone">the bind resets the statement: the result set ends   </td><td class="markdownTableBodyNone">not pinned    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Statements:</b> rows affected of a statement with <code>RETURNING</code>   </td><td class="markdownTableBodyNone">known once the last row is fetched: 0 before that, and 0 when the cursor is closed early, although SQLite wrote the rows   </td><td class="markdownTableBodyNone">not pinned    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Values:</b> text with an embedded NUL   </td><td class="markdownTableBodyNone">stored and returned in full   </td><td class="markdownTableBodyNone">narrow text is written in full, UTF-16 text cut at the NUL; text is read only up to the NUL (measured on Windows)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Values:</b> narrow text that is not UTF-8   </td><td class="markdownTableBodyNone">stored unchanged; a narrow read returns the bytes, a wide read one U+FFFD per ill-formed part   </td><td class="markdownTableBodyNone">a wide read widens the bytes as Latin-1    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Values:</b> UTF-16 text with an unpaired surrogate   </td><td class="markdownTableBodyNone">stored as U+FFFD, as the same text written as UTF-32   </td><td class="markdownTableBodyNone">not pinned    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Values:</b> a REAL read as <code>double</code> or <code>float</code>   </td><td class="markdownTableBodyNone">the stored double, exactly   </td><td class="markdownTableBodyNone">15 significant digits, because the driver formats the number before it converts it: <code>3.141592653589793</code> is written exactly and read as <code>3.14159265358979</code>. A record read back can therefore differ from the one written. Select <code>printf('%!.17g', x)</code> as text where every digit counts; <code>dbtool backup</code> does. The Windows build of the driver renders values close to the largest <code>double</code> imprecisely, so these can change in their last digit in a backup    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Values:</b> a REAL read as <code>SqlNumeric&lt;P, S&gt;</code>   </td><td class="markdownTableBodyNone">the stored double, exactly   </td><td class="markdownTableBodyNone">the double rounded to 15 significant digits    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Values:</b> empty text read as <code>SqlDynamicNumeric</code>   </td><td class="markdownTableBodyNone"><code>22003</code>   </td><td class="markdownTableBodyNone">0    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Values:</b> a date or time field out of range (month 13, minute 75, 30 February)   </td><td class="markdownTableBodyNone">the write fails with <code>22008</code>   </td><td class="markdownTableBodyNone">stored as text (<code>'2025-13-01'</code>), which a native read refuses with <code>22007</code>    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Values:</b> an INTEGER read as <code>SqlDateTime</code>   </td><td class="markdownTableBodyNone"><code>22007</code>   </td><td class="markdownTableBodyNone">NULL (measured on Windows)    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Values:</b> text read as a number (<code>ReadInt64</code>, <code>ReadDouble</code>, every integer type, <code>double</code>)   </td><td class="markdownTableBodyNone">only text that is wholly one number reads as it; <code>'12abc'</code>, <code>' 5'</code>, <code>'0x10'</code>, <code>'nan'</code>, <code>'INF'</code> read as NULL   </td><td class="markdownTableBodyNone">the driver's prefix parse: <code>'12abc'</code> is 12, <code>'nan'</code> a NaN, <code>'INF'</code> an infinity (measured on Windows). See <a href="../../data-binder.md#integer-types-full-range-on-every-database">data-binder.md</a>    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Values:</b> text in a <code>TEXT</code> or <code>VARCHAR</code> column read as <code>bool</code>   </td><td class="markdownTableBodyNone">NULL   </td><td class="markdownTableBodyNone">parsed leniently: <code>'true'</code>, <code>'T'</code>, <code>'Y'</code> and <code>'1'</code>..<code>'9'</code> are <code>true</code>, any other text <code>false</code> (measured on Windows). See <a href="../../data-binder.md#bool">data-binder.md</a>    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Values:</b> a real in an <code>INTEGER</code> or <code>BOOLEAN</code> column read as <code>SqlVariant</code>   </td><td class="markdownTableBodyNone">the <code>double</code>   </td><td class="markdownTableBodyNone">per row: the text of the real (measured on Windows); from the block prefetch, the default: NULL with the Windows build (measured); not pinned elsewhere    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Values:</b> <code>SqlVariant</code> of a column without a declared type (an expression)   </td><td class="markdownTableBodyNone">the alternative of the value's storage class   </td><td class="markdownTableBodyNone">the alternative of the type the driver describes the column with (not pinned)    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Schema:</b> <code>decimalDigits</code>   </td><td class="markdownTableBodyNone">the digits the declaration states, else 0   </td><td class="markdownTableBodyNone">10 for every column (the driver's radix; measured on Windows)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Schema:</b> <code>size</code> of <code>INTEGER</code>   </td><td class="markdownTableBodyNone">10   </td><td class="markdownTableBodyNone">9 (measured on Windows)    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Schema:</b> <code>size</code> of <code>DECIMAL(p, s)</code>   </td><td class="markdownTableBodyNone"><code>p</code>   </td><td class="markdownTableBodyNone"><code>s</code> (measured on Windows)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Schema:</b> <code>INT</code>, <code>STRING</code> (names Lightweight does not declare)   </td><td class="markdownTableBodyNone"><code>Bigint</code> of size 19, <code>Real</code> of precision 53, by SQLite's affinity rules   </td><td class="markdownTableBodyNone"><code>Integer</code> of size 9, unsized text (measured on Windows)    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Schema:</b> other names, and an empty declared type   </td><td class="markdownTableBodyNone">SQLite's affinity rules; an empty declared type is <code>NVarchar</code> of size 0   </td><td class="markdownTableBodyNone">the driver's guesses (measured on Windows)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Schema:</b> two foreign keys between the same two tables   </td><td class="markdownTableBodyNone">two constraints   </td><td class="markdownTableBodyNone">merged into one: the driver reports no constraint name (measured on Windows)    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Schema:</b> generated columns   </td><td class="markdownTableBodyNone">omitted   </td><td class="markdownTableBodyNone">omitted    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Schema:</b> a schema that does not exist   </td><td class="markdownTableBodyNone"><code>ReadAllTables</code> empty, <code>ReadTable</code> <code>std::nullopt</code>, the foreign-key reads empty   </td><td class="markdownTableBodyNone"><code>ReadAllTables</code> empty and <code>ReadTable</code> <code>std::nullopt</code> too, but <code>AllForeignKeysFrom</code> throws and <code>AllForeignKeysTo</code> ignores the schema (measured on Windows)    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Schema:</b> a temporary table named like a table in <code>main</code>   </td><td class="markdownTableBodyNone"><code>main</code>'s table is read   </td><td class="markdownTableBodyNone">the temporary table is read under <code>main</code>'s name, and <code>main</code>'s foreign keys are lost (measured on Windows)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Schema:</b> <code>%</code> in a table name   </td><td class="markdownTableBodyNone">matched literally: <code>ReadTable</code> of <code>M%</code> does not find the table <code>Mixed</code> (a <code>_</code> matches only itself on both drivers)   </td><td class="markdownTableBodyNone">not pinned    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Schema:</b> a foreign key read in a named schema (<code>main</code> or an attached database)   </td><td class="markdownTableBodyNone">names that schema for the referenced table, and in <code>AllForeignKeysTo</code> for the referencing table   </td><td class="markdownTableBodyNone"><code>ReadTable</code> in <code>main</code> reads no foreign keys; <code>AllForeignKeysFrom</code> and <code>AllForeignKeysTo</code> name no schema for the referenced table (measured on Windows)    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Schema:</b> the type of a text column   </td><td class="markdownTableBodyNone"><code>NVarchar</code> on every platform   </td><td class="markdownTableBodyNone"><code>Varchar</code> on Linux (measured), <code>NVarchar</code> on Windows    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Connection:</b> <code>ServerName()</code> of a closed connection   </td><td class="markdownTableBodyNone"><code>"SQLite"</code>   </td><td class="markdownTableBodyNone"><code>""</code>    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Connection:</b> busy timeout   </td><td class="markdownTableBodyNone"><code>sqlite3_busy_timeout</code>, applied at once on a change; 0 means no wait   </td><td class="markdownTableBodyNone">the driver's <code>Timeout=</code> attribute, read only when connecting: a change applies from the next <code>Connect()</code>, 0 becomes 1 ms. See <a href="../../usage.md#sqlite-busy-timeout-and-journal-mode">usage.md</a>    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Connection:</b> query timeouts   </td><td class="markdownTableBodyNone">accepted, read back as 0, not enforced   </td><td class="markdownTableBodyNone">the same    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Connection:</b> <code>IsAlive()</code>, which the pool checks   </td><td class="markdownTableBodyNone"><code>true</code> while the database is open   </td><td class="markdownTableBodyNone">the driver's <code>SQL_ATTR_CONNECTION_DEAD</code>    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Features:</b> block fetch and parameter arrays   </td><td class="markdownTableBodyNone">none: every read and every batch go row by row. <code>ExecuteBatchNative</code>, <code>ExecuteBatchFetch</code> and <code>ExecuteBatch</code> of <code>SqlRawColumn</code> fail with <code>IM001</code>; <code>RowArrayCursor</code> is ODBC-only   </td><td class="markdownTableBodyNone">both    </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Features:</b> <code>SqlBackup</code>, the <code>dbtool</code> commands, profiles   </td><td class="markdownTableBodyNone">not supported: <code>SqlBackup</code> refuses a <code>SqliteConnectInfo</code> with <code>IM001</code> (see <a class="el" href="../../dd/d39/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2sql-backup.html">sql-backup.md</a>); <code>dbtool</code> and profiles take ODBC connection strings only   </td><td class="markdownTableBodyNone">supported    </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><b>Features:</b> connection-string attributes   </td><td class="markdownTableBodyNone">none: <code>SqliteConnectInfo</code> has the database, the open flags and the settings   </td><td class="markdownTableBodyNone">the driver's keywords    </td></tr>
-<tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><b>Statistics:</b> batches   </td><td class="markdownTableBodyNone">a batch of column arrays counts one <code>ExecuteBatch</code> per row; a batch of records counts one <code>Execute</code> per row. See <a href="../../statistics.md#what-is-counted">statistics.md</a>   </td><td class="markdownTableBodyNone">one <code>ExecuteBatch</code> per batch where parameter arrays are bound    </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><b>Relation loads:</b> a record of a private in-memory database   </td><td class="markdownTableBodyNone">the load fails with <code>RelationError::QueryFailed</code> and opens no connection; one warning per mapper. See <a class="el" href="../../de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#relation-loads">Relation loads</a>   </td><td class="markdownTableBodyNone"><code>Database=:memory:</code> is not recognised as private    </td></tr>
+<td class="markdownTableBodyNone"><b>Statistics:</b> batches   </td><td class="markdownTableBodyNone">a batch of column arrays counts one <code>ExecuteBatch</code> per row; a batch of records counts one <code>Execute</code> per row. See <a href="../../statistics.md#what-is-counted">statistics.md</a>   </td><td class="markdownTableBodyNone">one <code>ExecuteBatch</code> per batch where parameter arrays are bound    </td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><b>Relation loads:</b> a record of a private in-memory database   </td><td class="markdownTableBodyNone">the load fails with <code>RelationError::QueryFailed</code> and opens no connection; one warning per mapper. See <a class="el" href="../../de/ddd/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2drivers.html#relation-loads">Relation loads</a>   </td><td class="markdownTableBodyNone"><code>Database=:memory:</code> is not recognised as private    </td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><b>Tests:</b> skipped cases   </td><td class="markdownTableBodyNone">a test case skipped in a native run tests an ODBC-only feature (<code>UNSUPPORTED_DRIVER</code>, <code>REQUIRES_ODBC_DRIVER</code>) or a feature of another database (skipped on SQLite through ODBC too); it is never a hidden failure   </td><td class="markdownTableBodyNone"></td></tr>
 </table>
 <p>A native run, and a SQLite3-only build, report skipped cases of this kind and nothing else: a skip there means the test covers an ODBC-only feature or a feature of another database, so a skip is never a hidden failure. The only failures a clean run reports are the two "failed as expected" placeholders for tests clang-cl cannot compile; an ODBC run has them too.</p>

@@ -173,7 +173,8 @@ var group__CoreApi =
       [ "identity", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a1419aa60fb4157b14d9db418c2a66ccd", null ],
       [ "collation", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a0f85611f48be90be1639143b87f5d997", null ],
       [ "systemPeriod", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#aa1d37a640cdbb35afb980fbeb218bc49", null ],
-      [ "holdsForeignValues", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#aa9008d56b299361a54f4cced933cb73a", null ]
+      [ "holdsForeignValues", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#aa9008d56b299361a54f4cced933cb73a", null ],
+      [ "lastIdentityValue", "d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a44033a0093bef9ef79e73ef2584e2ec3", null ]
     ] ],
     [ "Lightweight::SqlSchema::Table", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html", [
       [ "schema", "d3/dda/structLightweight_1_1SqlSchema_1_1Table.html#aa8375cb544d561dd4f92edb9ea8c9b36", null ],

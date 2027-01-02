@@ -1,5 +1,12 @@
 var NAVTREEINDEX13 =
 {
+"functions_type.html":[24,2,3],
+"functions_u.html":[24,2,0,21],
+"functions_v.html":[24,2,0,22],
+"functions_vars.html":[24,2,2,0],
+"functions_vars.html":[24,2,2],
+"functions_vars_a.html":[24,2,2,1],
+"functions_vars_b.html":[24,2,2,2],
 "functions_vars_c.html":[24,2,2,3],
 "functions_vars_d.html":[24,2,2,4],
 "functions_vars_e.html":[24,2,2,5],
@@ -26,8 +33,8 @@ var NAVTREEINDEX13 =
 "functions_z.html":[24,2,0,25],
 "functions_~.html":[24,2,0,26],
 "hierarchy.html":[24,1],
-"index.html":[0],
 "index.html":[],
+"index.html":[0],
 "index.html#asynchronous-api":[0,9],
 "index.html#backup-and-restore":[0,8],
 "index.html#building-with-c20-modules":[0,13],

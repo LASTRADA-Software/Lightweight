@@ -148,6 +148,9 @@ Public Attributes</h2></td></tr>
 <tr class="separator:aa1d37a640cdbb35afb980fbeb218bc49"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:aa9008d56b299361a54f4cced933cb73a" id="r_aa9008d56b299361a54f4cced933cb73a"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#aa9008d56b299361a54f4cced933cb73a">holdsForeignValues</a> = false</td></tr>
 <tr class="separator:aa9008d56b299361a54f4cced933cb73a"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a44033a0093bef9ef79e73ef2584e2ec3" id="r_a44033a0093bef9ef79e73ef2584e2ec3"><td class="memItemLeft" align="right" valign="top">std::optional&lt; int64_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d2/db8/structLightweight_1_1SqlSchema_1_1Column.html#a44033a0093bef9ef79e73ef2584e2ec3">lastIdentityValue</a> {}</td></tr>
+<tr class="memdesc:a44033a0093bef9ef79e73ef2584e2ec3"><td class="mdescLeft">&#160;</td><td class="mdescRight">The last value the column has given, when it counts itself up. Only a backup looks for it.  <br /></td></tr>
+<tr class="separator:a44033a0093bef9ef79e73ef2584e2ec3"><td class="memSeparator" colspan="2">&#160;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Holds the definition of a column in a SQL table as read from the database schema. </p>
@@ -438,6 +441,24 @@ Public Attributes</h2></td></tr>
 <p>Whether the column holds values its type cannot represent, such as a text in an INTEGER column of SQLite or the date <code>infinity</code> of PostgreSQL, so that its values are to be read as text. Only a backup looks for them. </p>
 
 <p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00325">325</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a44033a0093bef9ef79e73ef2584e2ec3" name="a44033a0093bef9ef79e73ef2584e2ec3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a44033a0093bef9ef79e73ef2584e2ec3">&#9670;&#160;</a></span>lastIdentityValue</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::optional&lt;int64_t&gt; Lightweight::SqlSchema::Column::lastIdentityValue {}</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>The last value the column has given, when it counts itself up. Only a backup looks for it. </p>
+
+<p class="definition">Definition at line <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html#l00327">327</a> of file <a class="el" href="../../db/d1c/SqlSchema_8hpp_source.html">SqlSchema.hpp</a>.</p>
 
 </div>
 </div>

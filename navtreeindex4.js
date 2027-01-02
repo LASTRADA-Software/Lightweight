@@ -1,5 +1,8 @@
 var NAVTREEINDEX4 =
 {
+"d6/daa/group__QueryBuilder.html#gace7448ea30e7d08a6417adef1c6edc6e":[21,8,31],
+"d6/daa/group__QueryBuilder.html#gaeba5ba4ebe64ce27d81a82bdf1ea11d7":[21,8,40],
+"d6/daa/group__QueryBuilder.html#gaf5129886f9f25ac627e908d6ce38406b":[21,8,38],
 "d6/daa/group__QueryBuilder.html#gaf6b6b014d13c3258a4162ed01d671f3b":[21,8,39],
 "d6/daa/group__QueryBuilder.html#gaf9ef87a2dfb32d1e09850a53a5ca73eb":[21,8,37],
 "d6/daa/group__QueryBuilder.html#gga17470447b60d4554d19d30e877645d07a40fd8860f93339c96fc54abffc1f7594":[21,8,32,0],
@@ -246,8 +249,5 @@ var NAVTREEINDEX4 =
 "d7/d53/structLightweight_1_1SqlTime.html":[21,1,11],
 "d7/d53/structLightweight_1_1SqlTime.html#a13ab046cdb242b02223e8b6eeecae855":[21,1,11,7],
 "d7/d53/structLightweight_1_1SqlTime.html#a48e7d8375d908fbc5ba853159748e379":[21,1,11,4],
-"d7/d53/structLightweight_1_1SqlTime.html#a4b2b723b5ba31ad66427081d3016f937":[21,1,11,2],
-"d7/d53/structLightweight_1_1SqlTime.html#a73c0290cf0447b30a69f3144853bb598":[21,1,11,0],
-"d7/d53/structLightweight_1_1SqlTime.html#a8113bd80b73f33f870275927fafed62d":[21,1,11,3],
-"d7/d53/structLightweight_1_1SqlTime.html#a9514703950ebb6f7ac3251976256813b":[21,1,11,11]
+"d7/d53/structLightweight_1_1SqlTime.html#a4b2b723b5ba31ad66427081d3016f937":[21,1,11,2]
 };

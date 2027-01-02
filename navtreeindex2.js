@@ -1,5 +1,6 @@
 var NAVTREEINDEX2 =
 {
+"d3/d37/structLightweight_1_1SqlBoundStatement.html#ae9040c6d0a9133ae599575b92fdb30ff":[21,8,26,0],
 "d3/d37/structLightweight_1_1SqlCatalogQueries.html":[24,0,1,36],
 "d3/d37/structLightweight_1_1SqlCatalogQueries.html#a1326a2331c5cd95ae323edc618716148":[24,0,1,36,7],
 "d3/d37/structLightweight_1_1SqlCatalogQueries.html#a46a3c2bc5fe3e6f9f0cd0a43fb65d7fe":[24,0,1,36,6],
@@ -248,6 +249,5 @@ var NAVTREEINDEX2 =
 "d4/d8a/classLightweight_1_1Zip_1_1ZipArchive.html#ad890fbbd6aadf8a5a2ceb6204a57a299":[24,0,1,6,1,6],
 "d4/d8a/classLightweight_1_1Zip_1_1ZipArchive.html#ae7def70f09565068a0b66a623925a282":[24,0,1,6,1,14],
 "d4/d8a/classLightweight_1_1Zip_1_1ZipArchive.html#ae9287cf6b700faace5a5309f14d6da14":[24,0,1,6,1,13],
-"d4/d8a/classLightweight_1_1Zip_1_1ZipArchive.html#aec7814ba23cbbd999b8e2e35293a5906":[24,0,1,6,1,16],
-"d4/d8a/classLightweight_1_1Zip_1_1ZipArchive.html#af220f4cd9cb96cf718874a015bba7d0c":[24,0,1,6,1,10]
+"d4/d8a/classLightweight_1_1Zip_1_1ZipArchive.html#aec7814ba23cbbd999b8e2e35293a5906":[24,0,1,6,1,16]
 };

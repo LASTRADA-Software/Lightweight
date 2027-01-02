@@ -1,5 +1,12 @@
 var NAVTREEINDEX10 =
 {
+"dc/d8e/conceptLightweight_1_1SqlHasRowWiseBatchBinder.html":[23,0,18],
+"dc/d94/structLightweight_1_1SqlMigration_1_1BackupRequirement.html":[21,7,9],
+"dc/d94/structLightweight_1_1SqlMigration_1_1BackupRequirement.html#a40b247c975461c6b7ca153a1365e239a":[21,7,9,1],
+"dc/d94/structLightweight_1_1SqlMigration_1_1BackupRequirement.html#ab5c96e4a046906075be27d97e5e4fc8f":[21,7,9,0],
+"dc/d94/structLightweight_1_1SqlMigration_1_1BackupRequirement.html#adbe1ae950222a1a5d4002513f7169dde":[21,7,9,2],
+"dc/d94/structLightweight_1_1SqlMigration_1_1BackupRequirement.html#aedb0a8ffe2e3608f1bd03887b268c458":[21,7,9,3],
+"dc/dad/LiveSchemaIndex_8hpp_source.html":[25,0,2,16],
 "dc/dbc/SqlRetryClassifier_8hpp_source.html":[25,0,2,38],
 "dc/dbd/structLightweight_1_1SqlAlterTableCommands_1_1AddColumnIfNotExists.html":[24,0,1,2,0],
 "dc/dbd/structLightweight_1_1SqlAlterTableCommands_1_1AddColumnIfNotExists.html#a782c413681d6e9b9918c5d4643ccba09":[24,0,1,2,0,2],
@@ -242,12 +249,5 @@ var NAVTREEINDEX10 =
 "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#rollback-to-timestamp":[10,3,10],
 "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#security-model":[10,2,3,0],
 "de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#see-also-3":[10,9],
-"de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#size-suffixes":[10,5,0],
-"de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#skipped-rows":[10,3,1,1],
-"de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#status":[10,3,5],
-"de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#troubleshooting":[10,8],
-"de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#unicode-upgrade-tables":[10,3,16],
-"de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#where-dbtool-finds-dbtoolyml":[10,2,1],
-"de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#workflow-examples":[10,7],
-"de/d61/classLightweight_1_1DataMapper.html":[21,3,9]
+"de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#size-suffixes":[10,5,0]
 };

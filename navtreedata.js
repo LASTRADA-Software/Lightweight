@@ -399,6 +399,7 @@ var NAVTREE =
         [ "Retirement is lazy", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#retirement-is-lazy", null ]
       ] ],
       [ "Following the default connect info", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#following-the-default-connect-info", null ],
+      [ "What a borrower may change", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#what-a-borrower-may-change", null ],
       [ "Returning a connection inside a transaction", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#returning-a-connection-inside-a-transaction", null ],
       [ "Relation loads", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#relation-loads-1", null ],
       [ "Reusing prepared statements", "d5/d77/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2connection-pool.html#reusing-prepared-statements", null ],
@@ -498,18 +499,18 @@ var NAVTREEINDEX =
 [
 "annotated.html",
 "d2/d2f/structLightweight_1_1Driver_1_1Sqlite3_1_1BoundColumn.html",
-"d3/d37/structLightweight_1_1SqlCatalogQueries.html",
-"d4/d8a/classLightweight_1_1Zip_1_1ZipArchive.html#af449187dfe800cec24becdcc4ac7ed6c",
-"d6/daa/group__QueryBuilder.html#gaf6b6b014d13c3258a4162ed01d671f3b",
-"d7/d53/structLightweight_1_1SqlTime.html#a9b72124521fa13dbc3b084e948cec1e5",
-"d7/de8/Odbc_2Connection_8hpp.html#a3084b7ca680343f24bfa465130a5b2cc",
-"d8/df7/classLightweight_1_1SqlQueryFormatter.html#acda44de156737185226df8334ee2b226",
-"d9/dd1/structLightweight_1_1SqlAlterTableCommands_1_1DropIndexIfExists.html#a596e4866ff359a5c173d8641501746d4",
-"da/df4/classLightweight_1_1HasMany.html#a201e9d6dd6aa3f6566b0239ec1386ee7",
-"dc/dbc/SqlRetryClassifier_8hpp_source.html",
-"de/d61/classLightweight_1_1DataMapper.html#a004c9eaa70d2a33b3533ffa9381995c4",
-"de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#abf76f7e1b5519cef9ca2aee981d9054b",
-"functions_vars_c.html"
+"d3/d37/structLightweight_1_1SqlBoundStatement.html#ae9040c6d0a9133ae599575b92fdb30ff",
+"d4/d8a/classLightweight_1_1Zip_1_1ZipArchive.html#af220f4cd9cb96cf718874a015bba7d0c",
+"d6/daa/group__QueryBuilder.html#gace7448ea30e7d08a6417adef1c6edc6e",
+"d7/d53/structLightweight_1_1SqlTime.html#a73c0290cf0447b30a69f3144853bb598",
+"d7/de8/Odbc_2Connection_8hpp.html#a17103bef9e02f2d0954784c7283606b8",
+"d8/df7/classLightweight_1_1SqlQueryFormatter.html#aca7467c2f31b7913a2971b20b67df5a6",
+"d9/dc0/classLightweight_1_1SqlSelectQueryStarter.html#aaa7992a48a7fcdd4e8215643a02768e7",
+"da/df2/classLightweight_1_1SqlRequireLoadedError.html",
+"dc/d8e/conceptLightweight_1_1SqlHasRowWiseBatchBinder.html",
+"de/d60/md__2home_2runner_2work_2Lightweight_2Lightweight_2docs_2dbtool.html#skipped-rows",
+"de/dfc/classLightweight_1_1SqlMigration_1_1MigrationBase.html#a2ec317eaae756e721addecb505082902",
+"functions_type.html"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';

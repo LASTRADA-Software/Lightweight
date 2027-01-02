@@ -1,5 +1,11 @@
 var NAVTREEINDEX8 =
 {
+"d9/dc0/classLightweight_1_1SqlSelectQueryStarter.html#aaa7992a48a7fcdd4e8215643a02768e7":[24,0,1,109,4],
+"d9/dc0/classLightweight_1_1SqlSelectQueryStarter.html#aecde81ddfa2e95f916a035eb5afe1e1f":[24,0,1,109,3],
+"d9/dc0/classLightweight_1_1SqlSelectQueryStarter.html#af7d085eb90fabbec24d1493d0a4d725a":[24,0,1,109,2],
+"d9/dc2/SqlGuid_8hpp_source.html":[25,0,2,1,11],
+"d9/dc3/StdStringView_8hpp_source.html":[25,0,2,1,22],
+"d9/dd1/structLightweight_1_1SqlAlterTableCommands_1_1DropIndexIfExists.html":[24,0,1,2,2],
 "d9/dd1/structLightweight_1_1SqlAlterTableCommands_1_1DropIndexIfExists.html#a596e4866ff359a5c173d8641501746d4":[24,0,1,2,2,0],
 "d9/dd1/structLightweight_1_1SqlAlterTableCommands_1_1DropIndexIfExists.html#af391aca84385943b62fc7a8b79c1adc2":[24,0,1,2,2,1],
 "d9/dd5/structLightweight_1_1SqlBackup_1_1BackupSettings.html":[21,5,1],
@@ -32,10 +38,11 @@ var NAVTREEINDEX8 =
 "d9/df2/structLightweight_1_1SqlMigration_1_1MigrationManager_1_1ChecksumRewriteEntry.html#af2f2719865040ef4f0e01ca3cefd8f24":[21,7,14,0,4],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html":[24,0,1,3,16],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#a230ea6c0e9d96800c718809e480b11bc":[24,0,1,3,16,6],
+"d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#a6c0e03f42cf49ed061fd202730d20409":[24,0,1,3,16,10],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#a92351f3189fe1adade98ccec8d21a6b2":[24,0,1,3,16,5],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#a9de53272af6d3db165c4f8964223d8a1":[24,0,1,3,16,2],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#aa1f8468bb218a489a1aca05088cce61f":[24,0,1,3,16,8],
-"d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#aab441fd834753a4add392e85ea1c6b99":[24,0,1,3,16,10],
+"d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#aab441fd834753a4add392e85ea1c6b99":[24,0,1,3,16,11],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#ac5078f37747a5a12b4d3d7e8df8b7595":[24,0,1,3,16,4],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#ace9aa4807604404802d49f2560662a1c":[24,0,1,3,16,9],
 "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#ad0650ea29db5c33bcebf5af75b9be9d8":[24,0,1,3,16,1],
@@ -242,12 +249,5 @@ var NAVTREEINDEX8 =
 "da/de3/classLightweight_1_1SqlMigration_1_1PreMigrateStepError.html#aeaac08a0ee9b3948d586ac1070c874ff":[21,7,13,1],
 "da/def/structLightweight_1_1SqlRetryState.html":[21,9,2],
 "da/def/structLightweight_1_1SqlRetryState.html#a0fc445febcec32eacd5275d181bca773":[21,9,2,0],
-"da/def/structLightweight_1_1SqlRetryState.html#ace917b8786d0a572f06ab81b0cfa05c0":[21,9,2,1],
-"da/df2/classLightweight_1_1SqlRequireLoadedError.html":[21,3,10],
-"da/df2/classLightweight_1_1SqlRequireLoadedError.html#a48cd904e3bec196925b2d3ba4453ffcf":[21,3,10,0],
-"da/df2/classLightweight_1_1SqlRequireLoadedError.html#aedd0cdd31e79b31e445c67b3603de80c":[21,3,10,1],
-"da/df2/conceptLightweight_1_1RelationSelector.html":[21,3,2],
-"da/df4/classLightweight_1_1HasMany.html":[21,3,12],
-"da/df4/classLightweight_1_1HasMany.html#a11ea8a3b03758e086abf2643c34da70d":[21,3,12,13],
-"da/df4/classLightweight_1_1HasMany.html#a1a0637644ce211f1ee334ceb286b5e92":[21,3,12,18]
+"da/def/structLightweight_1_1SqlRetryState.html#ace917b8786d0a572f06ab81b0cfa05c0":[21,9,2,1]
 };

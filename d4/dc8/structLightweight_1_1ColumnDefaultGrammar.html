@@ -120,6 +120,9 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a04f116379863b065c911cd2e01247f83" id="r_a04f116379863b065c911cd2e01247f83"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a04f116379863b065c911cd2e01247f83">typeCasts</a> = false</td></tr>
 <tr class="memdesc:a04f116379863b065c911cd2e01247f83"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether <code>value::type</code> casts are accepted (PostgreSQL).  <br /></td></tr>
 <tr class="separator:a04f116379863b065c911cd2e01247f83"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a4586d18062d5fba2dab2b9b6384f94e8" id="r_a4586d18062d5fba2dab2b9b6384f94e8"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a4586d18062d5fba2dab2b9b6384f94e8">atTimeZone</a> = false</td></tr>
+<tr class="memdesc:a4586d18062d5fba2dab2b9b6384f94e8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether <code>value AT TIME ZONE zone</code> is accepted (PostgreSQL).  <br /></td></tr>
+<tr class="separator:a4586d18062d5fba2dab2b9b6384f94e8"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a002ee3f687ca6cc96e10533658c35ec0" id="r_a002ee3f687ca6cc96e10533658c35ec0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a002ee3f687ca6cc96e10533658c35ec0">arrayConstructors</a> = false</td></tr>
 <tr class="memdesc:a002ee3f687ca6cc96e10533658c35ec0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether <code>ARRAY[value, ...]</code> constructors are accepted (PostgreSQL).  <br /></td></tr>
 <tr class="separator:a002ee3f687ca6cc96e10533658c35ec0"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -272,6 +275,24 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a4586d18062d5fba2dab2b9b6384f94e8" name="a4586d18062d5fba2dab2b9b6384f94e8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4586d18062d5fba2dab2b9b6384f94e8">&#9670;&#160;</a></span>atTimeZone</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool Lightweight::ColumnDefaultGrammar::atTimeZone = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Whether <code>value AT TIME ZONE zone</code> is accepted (PostgreSQL). </p>
+
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00156">156</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+
+</div>
+</div>
 <a id="a002ee3f687ca6cc96e10533658c35ec0" name="a002ee3f687ca6cc96e10533658c35ec0"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a002ee3f687ca6cc96e10533658c35ec0">&#9670;&#160;</a></span>arrayConstructors</h2>
 
@@ -286,7 +307,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether <code>ARRAY[value, ...]</code> constructors are accepted (PostgreSQL). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00156">156</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00158">158</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -304,7 +325,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether <code>CONVERT(type, value[, style])</code> is accepted (SQL Server). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00158">158</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00160">160</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -322,7 +343,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether <code>CAST(value AS type)</code> is accepted. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00160">160</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00162">162</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -340,7 +361,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether <code>NEXT VALUE FOR sequence</code> is accepted (SQL Server). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00162">162</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00164">164</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -358,7 +379,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether <code>0x...</code> binary literals are accepted (SQL Server). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00164">164</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00166">166</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -376,7 +397,7 @@ Public Attributes</h2></td></tr>
 
 <p>Whether a lone <code>"text"</code> is a string literal (SQLite's legacy form, which its catalog reports as such). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00166">166</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00168">168</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -394,7 +415,7 @@ Public Attributes</h2></td></tr>
 
 <p>How a bracketed type or sequence name reads (see <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a60fbdf0fa85e4c3183e5669f9074f7e8" title="Tells how this dialect reads a name between square brackets.">SqlQueryFormatter::BracketIdentifierQuoting()</a>). </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00168">168</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00170">170</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>

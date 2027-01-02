@@ -149,28 +149,35 @@ $(document).ready(function(){initNavTree('dd/de8/ArchiveAdaption_8hpp_source.htm
 <div class="line"><a id="l00049" name="l00049"></a><span class="lineno">   49</span><span class="comment">/// @param tables The tables; adapted in place.</span></div>
 <div class="line"><a id="l00050" name="l00050"></a><span class="lineno">   50</span><span class="comment">/// @param progress Receives a warning when a table cannot be read.</span></div>
 <div class="line"><a id="l00051" name="l00051"></a><span class="lineno">   51</span><span class="comment"></span>LIGHTWEIGHT_API <span class="keywordtype">void</span> FindForeignValues(SqlStatement&amp; stmt, SqlSchema::TableList&amp; tables, ProgressManager&amp; progress);</div>
-<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span> </div>
-<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span><span class="keyword">using </span>Lightweight::detail::TranslateColumnDefault;</div>
-<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span><span class="comment"></span> </div>
-<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="comment">/// Adapts the tables of an archive to the database they are restored into: the names of schemas, the types of text,</span></div>
-<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="comment">/// and column defaults.</span></div>
-<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="comment">/// @param tableMap The tables of the archive; adapted in place. The keys stay.</span></div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="comment">/// @param sourceServerType The DBMS the archive was taken from.</span></div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span><span class="comment">/// @param target The formatter of the target database.</span></div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="comment">/// @param progress Receives a warning for what is left out.</span></div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="comment">/// @return Nothing, or why the tables cannot be restored into the target.</span></div>
-<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="comment"></span>[[nodiscard]] LIGHTWEIGHT_API std::expected&lt;void, std::string&gt; AdaptTablesToTarget(</div>
-<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span>    std::map&lt;std::string, TableInfo&gt;&amp; tableMap,</div>
-<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span>    SqlServerType sourceServerType,</div>
-<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span>    SqlQueryFormatter <span class="keyword">const</span>&amp; target,</div>
-<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span>    ProgressManager&amp; progress);</div>
-<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="comment"></span> </div>
-<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span><span class="comment">/// Tells whether a decimal keeps its digits in a column that stores it as a `double`.</span></div>
-<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="comment">/// @param text The decimal, in plain notation.</span></div>
-<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span><span class="comment">/// @return Whether the digits come back; @c true for a text that is no such decimal.</span></div>
-<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="comment"></span>[[nodiscard]] LIGHTWEIGHT_API <span class="keywordtype">bool</span> SurvivesAsDouble(std::string_view text);</div>
-<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span> </div>
-<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>} <span class="comment">// namespace Lightweight::SqlBackup::detail</span></div>
+<div class="line"><a id="l00052" name="l00052"></a><span class="lineno">   52</span><span class="comment"></span> </div>
+<div class="line"><a id="l00053" name="l00053"></a><span class="lineno">   53</span><span class="comment">/// Reads the last value that each column which counts itself up has given (SqlQueryFormatter::LastIdentityValueQuery()),</span></div>
+<div class="line"><a id="l00054" name="l00054"></a><span class="lineno">   54</span><span class="comment">/// and sets SqlSchema::Column::lastIdentityValue for them.</span></div>
+<div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="comment">/// @param stmt A statement on the source database.</span></div>
+<div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="comment">/// @param tables The tables; adapted in place.</span></div>
+<div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="comment">/// @param progress Receives a warning when a value cannot be read.</span></div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="comment"></span>LIGHTWEIGHT_API <span class="keywordtype">void</span> ReadLastIdentityValues(SqlStatement&amp; stmt, SqlSchema::TableList&amp; tables, ProgressManager&amp; progress);</div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span> </div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="keyword">using </span>Lightweight::detail::TranslateColumnDefault;</div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="comment"></span> </div>
+<div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="comment">/// Adapts the tables of an archive to the database they are restored into: the names of schemas, the types of text,</span></div>
+<div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span><span class="comment">/// and column defaults.</span></div>
+<div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span><span class="comment">/// @param tableMap The tables of the archive; adapted in place. The keys stay.</span></div>
+<div class="line"><a id="l00065" name="l00065"></a><span class="lineno">   65</span><span class="comment">/// @param sourceServerType The DBMS the archive was taken from.</span></div>
+<div class="line"><a id="l00066" name="l00066"></a><span class="lineno">   66</span><span class="comment">/// @param target The formatter of the target database.</span></div>
+<div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="comment">/// @param progress Receives a warning for what is left out.</span></div>
+<div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span><span class="comment">/// @return Nothing, or why the tables cannot be restored into the target.</span></div>
+<div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="comment"></span>[[nodiscard]] LIGHTWEIGHT_API std::expected&lt;void, std::string&gt; AdaptTablesToTarget(</div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span>    std::map&lt;std::string, TableInfo&gt;&amp; tableMap,</div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span>    SqlServerType sourceServerType,</div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span>    SqlQueryFormatter <span class="keyword">const</span>&amp; target,</div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span>    ProgressManager&amp; progress);</div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span><span class="comment"></span> </div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span><span class="comment">/// Tells whether a decimal keeps its digits in a column that stores it as a `double`.</span></div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span><span class="comment">/// @param text The decimal, in plain notation.</span></div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span><span class="comment">/// @return Whether the digits come back; @c true for a text that is no such decimal.</span></div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span><span class="comment"></span>[[nodiscard]] LIGHTWEIGHT_API <span class="keywordtype">bool</span> SurvivesAsDouble(std::string_view text);</div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span> </div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span>} <span class="comment">// namespace Lightweight::SqlBackup::detail</span></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->
 <!-- start footer part -->

@@ -241,7 +241,8 @@ AlterTable</h2>
 </div><!-- fragment --><p><code>DropIndex</code> and <code>DropIndexIfExists</code> of <code>AlterTable</code> take the column of an index that a migration made for it. An index of any other name or over several columns is dropped by its name, through the plan:</p>
 <div class="fragment"><div class="line">plan.DropIndex(<span class="stringliteral">&quot;orders_by_customer_and_date&quot;</span>, <span class="stringliteral">&quot;orders&quot;</span>);</div>
 <div class="line">plan.DropIndexIfExists(<span class="stringliteral">&quot;orders_by_date&quot;</span>, <span class="stringliteral">&quot;orders&quot;</span>);</div>
-</div><!-- fragment --><p>On PostgreSQL, dropping a column of a primary key drops the whole key, and so does the schema that is computed from the migrations. Add a new key if the table still needs one.</p>
+</div><!-- fragment --><p>On SQLite, dropping a column also drops the indexes and <code>UNIQUE</code> constraints it is part of.</p>
+<p>On PostgreSQL, dropping a column of a primary key drops the whole key, and so does the schema that is computed from the migrations. Add a new key if the table still needs one.</p>
 <h2><a class="anchor" id="droptable"></a>
 DropTable</h2>
 <p>Remove a table:</p>
@@ -320,7 +321,7 @@ Partial (filtered) indexes</h3>
 <p>&zwj;<b>SQL Server:</b> a filtered index requires <code>ANSI_WARNINGS ON</code> both to be created and for every <code>INSERT</code>, <code>UPDATE</code> and <code>DELETE</code> on its table; otherwise SQL Server fails the statement with error 1934. Lightweight's default string-truncation mode (<code>SqlStringTruncationMode::Truncate</code>) turns <code>ANSI_WARNINGS</code> off, so connections that apply or write through a filtered index must use <code>SqlStringTruncationMode::Error</code>, set per connection with <code>SqlConnection::SetStringTruncationMode</code> or for new connections with <code>SqlConnection::SetDefaultStringTruncationMode</code>. SQLite and PostgreSQL have no such requirement. </p>
 </blockquote>
 <blockquote class="doxtable">
-<p>&zwj;<b>Limitation:</b> the backup tool (<code>dbtool backup</code> / <code>SqlBackup</code>) reads indexes from the live schema and does not capture index predicates yet. It backs a partial index up as an index over all rows, and a single-column partial <em>unique</em> index can also mark its column unique. Restoring data that relies on the predicate (such as two rows with an empty <code>dedup_key</code>) therefore fails for such tables. </p>
+<p>&zwj;<b>Limitation:</b> an archive of the backup tool (<code>dbtool backup</code> / <code>SqlBackup</code>) cannot hold the predicate of an index. The backup leaves a partial index out and warns about it, so create it again after a restore. </p>
 </blockquote>
 <h1><a class="anchor" id="raw-sql"></a>
 Raw SQL</h1>

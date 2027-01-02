@@ -166,6 +166,10 @@ virtual std::string&#160;</td><td class="memItemRight" valign="bottom"><b>String
 virtual std::string&#160;</td><td class="memItemRight" valign="bottom"><b>BinaryLiteral</b> (std::span&lt; uint8_t const &gt; data) const =0</td></tr>
 <tr class="memdesc:ae999d42f3595eb42865e6e1929ec14f2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Converts a binary value to a hex-encoded string literal. <br /></td></tr>
 <tr class="separator:ae999d42f3595eb42865e6e1929ec14f2"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a896da7ed02d90a2cd8dcde2e788a64d8" id="r_a896da7ed02d90a2cd8dcde2e788a64d8"><td class="memItemLeft" align="right" valign="top">virtual std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a896da7ed02d90a2cd8dcde2e788a64d8">BinaryDefaultLiteral</a> (std::span&lt; uint8_t const &gt; data) const</td></tr>
+<tr class="separator:a896da7ed02d90a2cd8dcde2e788a64d8"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:af17cfaf709e5db0841a10d0f746e2068" id="r_af17cfaf709e5db0841a10d0f746e2068"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#af17cfaf709e5db0841a10d0f746e2068">StoresTemporalValuesAsText</a> () const noexcept</td></tr>
+<tr class="separator:af17cfaf709e5db0841a10d0f746e2068"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a28d630a4ecd3bb5946d20de498d95176" id="r_a28d630a4ecd3bb5946d20de498d95176"><td class="memItemLeft" align="right" valign="top">virtual std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a28d630a4ecd3bb5946d20de498d95176">QualifiedTableName</a> (std::string_view schema, std::string_view table) const =0</td></tr>
 <tr class="separator:a28d630a4ecd3bb5946d20de498d95176"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ae680fffcf821bca42e922d29ba12a4ab" id="r_ae680fffcf821bca42e922d29ba12a4ab"><td class="memItemLeft" align="right" valign="top">std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ae680fffcf821bca42e922d29ba12a4ab">QuoteTableReference</a> (std::string_view table) const</td></tr>
@@ -300,9 +304,12 @@ virtual <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.h
 <tr class="memitem:ab3a819ac81c20c8f4d9862f18b5ba3e1" id="r_ab3a819ac81c20c8f4d9862f18b5ba3e1"><td class="memItemLeft" align="right" valign="top">virtual std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ab3a819ac81c20c8f4d9862f18b5ba3e1">CurrentSchemaQuery</a> () const</td></tr>
 <tr class="memdesc:ab3a819ac81c20c8f4d9862f18b5ba3e1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Builds the query for the schema that a name without one stands for on the connection.  <br /></td></tr>
 <tr class="separator:ab3a819ac81c20c8f4d9862f18b5ba3e1"><td class="memSeparator" colspan="2">&#160;</td></tr>
-<tr class="memitem:ac5b9dd015b935a344de2c78601254219" id="r_ac5b9dd015b935a344de2c78601254219"><td class="memItemLeft" align="right" valign="top">virtual <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#abf21ac12103c4b8224cc68fb0cc114c0">StringList</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ac5b9dd015b935a344de2c78601254219">FinishLoadingIdentityColumn</a> (std::string_view schema, std::string_view table, <a class="el" href="../../dd/d71/structLightweight_1_1SqlColumnDeclaration.html">SqlColumnDeclaration</a> const &amp;column) const</td></tr>
-<tr class="memdesc:ac5b9dd015b935a344de2c78601254219"><td class="mdescLeft">&#160;</td><td class="mdescRight">The statements that finish a column that counts itself up, after rows with given values were loaded.  <br /></td></tr>
-<tr class="separator:ac5b9dd015b935a344de2c78601254219"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:afa566c5e59279af1032d9b9ed99c684b" id="r_afa566c5e59279af1032d9b9ed99c684b"><td class="memItemLeft" align="right" valign="top">virtual <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#abf21ac12103c4b8224cc68fb0cc114c0">StringList</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#afa566c5e59279af1032d9b9ed99c684b">FinishLoadingIdentityColumn</a> (std::string_view schema, std::string_view table, <a class="el" href="../../dd/d71/structLightweight_1_1SqlColumnDeclaration.html">SqlColumnDeclaration</a> const &amp;column, std::optional&lt; std::int64_t &gt; lastValue) const</td></tr>
+<tr class="memdesc:afa566c5e59279af1032d9b9ed99c684b"><td class="mdescLeft">&#160;</td><td class="mdescRight">The statements that finish a column that counts itself up, after rows with given values were loaded.  <br /></td></tr>
+<tr class="separator:afa566c5e59279af1032d9b9ed99c684b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a7af1850bede74e23dc44fb492ab16855" id="r_a7af1850bede74e23dc44fb492ab16855"><td class="memItemLeft" align="right" valign="top">virtual std::string&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a7af1850bede74e23dc44fb492ab16855">LastIdentityValueQuery</a> (std::string_view schema, std::string_view table, std::string_view column) const =0</td></tr>
+<tr class="memdesc:a7af1850bede74e23dc44fb492ab16855"><td class="mdescLeft">&#160;</td><td class="mdescRight">Builds the query for the last value that a column which counts itself up has given.  <br /></td></tr>
+<tr class="separator:a7af1850bede74e23dc44fb492ab16855"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:acce1a041ebc85a10b7fae52bec4ceb81" id="r_acce1a041ebc85a10b7fae52bec4ceb81"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#acce1a041ebc85a10b7fae52bec4ceb81">SupportsIdentityColumns</a> () const noexcept</td></tr>
 <tr class="memdesc:acce1a041ebc85a10b7fae52bec4ceb81"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether a column can count itself up without being the whole primary key.  <br /></td></tr>
 <tr class="separator:acce1a041ebc85a10b7fae52bec4ceb81"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -522,7 +529,7 @@ Static Protected Attributes</h2></td></tr>
 <a name="details" id="details"></a><h2 class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>API to format SQL queries for different SQL dialects. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00172">172</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00174">174</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 </div><h2 class="groupheader">Member Typedef Documentation</h2>
 <a id="abf21ac12103c4b8224cc68fb0cc114c0" name="abf21ac12103c4b8224cc68fb0cc114c0"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#abf21ac12103c4b8224cc68fb0cc114c0">&#9670;&#160;</a></span>StringList</h2>
@@ -538,7 +545,7 @@ Static Protected Attributes</h2></td></tr>
 
 <p>Alias for a list of SQL statement strings. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00396">396</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00413">413</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -575,7 +582,7 @@ Static Protected Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The literal. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00204">204</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00206">206</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -675,6 +682,69 @@ Static Protected Attributes</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The literal. </dd></dl>
+
+</div>
+</div>
+<a id="a896da7ed02d90a2cd8dcde2e788a64d8" name="a896da7ed02d90a2cd8dcde2e788a64d8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a896da7ed02d90a2cd8dcde2e788a64d8">&#9670;&#160;</a></span>BinaryDefaultLiteral()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual std::string Lightweight::SqlQueryFormatter::BinaryDefaultLiteral </td>
+          <td>(</td>
+          <td class="paramtype">std::span&lt; uint8_t const &gt;&#160;</td>
+          <td class="paramname"><em>data</em></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Writes a binary value as the default of a column, in a form <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a7508d4ff09f9c063c40334e02183300a" title="Tells why expression is not accepted as a column default from an untrusted source.">ColumnDefaultProblem()</a> accepts. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">data</td><td>The bytes. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The literal. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00232">232</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+
+</div>
+</div>
+<a id="af17cfaf709e5db0841a10d0f746e2068" name="af17cfaf709e5db0841a10d0f746e2068"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af17cfaf709e5db0841a10d0f746e2068">&#9670;&#160;</a></span>StoresTemporalValuesAsText()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual bool Lightweight::SqlQueryFormatter::StoresTemporalValuesAsText </td>
+          <td>(</td>
+          <td class="paramname"></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">inline</span><span class="mlabel">virtual</span><span class="mlabel">noexcept</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Whether dates and times are stored, and so compared, as text. </p><dl class="section return"><dt>Returns</dt><dd><code>true</code> for SQLite; the other databases have types for them. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00239">239</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -833,7 +903,7 @@ Static Protected Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The name as it goes into the statement, also in front of a column. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00249">249</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00266">266</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -868,7 +938,7 @@ Static Protected Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The name as it goes in front of a column. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00257">257</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00274">274</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -914,7 +984,7 @@ Static Protected Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The column as it goes into a statement. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00266">266</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00283">283</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -960,7 +1030,7 @@ Static Protected Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The column as it goes into a statement. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00275">275</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00292">292</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -1095,7 +1165,7 @@ Static Protected Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The statement to run instead; its first result has one row with one column. Empty where <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#ae5c1899d98fac7ec8340f1cd0cfeae1a">QueryLastInsertId</a> is exact already, so that a second query is as good. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00312">312</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00329">329</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -1561,7 +1631,7 @@ Static Protected Attributes</h2></td></tr>
 <p>Whether the dialect must rebuild a table to apply an <code>ALTER TABLE</code> schema change that it cannot express in place — adding/dropping a foreign-key constraint, or altering a column's type/nullability (<code>ALTER TABLE … ADD/DROP CONSTRAINT</code> / <code>… ALTER COLUMN</code>). </p>
 <p>SQLite returns <code>true</code>; every other backend defaults to <code>false</code>. The migration executor consults this (via <a class="el" href="../../da/da8/classLightweight_1_1SqlConnection.html#ad03129b17daf9ea6829425473db12877">SqlConnection::RequiresTableRebuildForSchemaChange</a>) to decide whether to take the table-rebuild path for the <code>-- LIGHTWEIGHT_SQLITE_GUARD:</code> sentinels these dialects emit. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00457">457</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00474">474</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -1593,7 +1663,7 @@ Static Protected Attributes</h2></td></tr>
 <p>Defaults to an empty string, meaning the dialect has no per-table hint and renders the statement unchanged. SQL Server returns <code>" WITH (READUNCOMMITTED)"</code>.</p>
 <dl class="section return"><dt>Returns</dt><dd>The hint text including its leading space, or an empty string. The text must stay valid for as long as the formatter does. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00473">473</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00490">490</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -1624,7 +1694,7 @@ Static Protected Attributes</h2></td></tr>
 <p>Defaults to <code>false</code>, meaning the generic per-table catalog reader is used. SQL Server returns <code>true</code>: it can answer the entire schema with a handful of <code>sys.*</code> queries, collapsing thousands of per-table round-trips into a few. The batched path must produce byte-identical schema metadata to the legacy path.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if the dialect supports the batched fast path, <code>false</code> otherwise. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00488">488</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00505">505</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -1654,7 +1724,7 @@ Static Protected Attributes</h2></td></tr>
 <p>The SQL catalog of this dialect, read by SqlSchema on a driver without catalog functions (<a class="el" href="../../d7/d9b/Dispatch_8hpp.html#a3a23490f615bbecedcda5487f4752d5b" title="Whether an enabled driver reads a database&#39;s catalog with catalog functions of its own (ODBC&#39;s SQLTab...">Driver::HasCatalogFunctions</a>). </p>
 <dl class="section return"><dt>Returns</dt><dd>The SQL catalog of this dialect, or nullptr when it has none. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00496">496</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00513">513</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -1691,7 +1761,7 @@ Static Protected Attributes</h2></td></tr>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The catalog column type of <code>declaredType</code>, or std::nullopt when this dialect has no SQL catalog. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00504">504</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00521">521</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -1722,7 +1792,7 @@ Static Protected Attributes</h2></td></tr>
 <p>Defaults to <code>false</code> (PostgreSQL and SQLite store both the same way). SQL Server returns <code>true</code>.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if narrow and wide text are distinct types in this dialect. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00519">519</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00536">536</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -1753,7 +1823,7 @@ Static Protected Attributes</h2></td></tr>
 <p>The batched relation loading behind <code>Query&lt;Record&gt;().With&lt;&amp;Record::relation&gt;()</code> resolves a whole result set through <code>IN</code> predicates over the collected keys. Those keys are rendered as literals, so a large batch would otherwise produce one enormous expression — SQL Server raises "an expression services limit has been reached", and SQLite has its own parser limits. Splitting the batch into chunks of this size keeps every generated statement inside what the dialect accepts; the cost is one extra round-trip per chunk, still a constant number of queries per relation instead of one per record.</p>
 <dl class="section return"><dt>Returns</dt><dd>The maximum number of values per <code>IN</code> predicate. Defaults to 1000 for every dialect. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00536">536</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00553">553</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -1798,7 +1868,7 @@ template&lt;typename Range &gt; </div>
 <p>Consumers include the SQL Server, PostgreSQL and SQLite formatters — centralising the convention here keeps CREATE/ALTER emission in sync with DROP CONSTRAINT lookup (e.g. <code>SQLiteRebuildDropForeignKey</code>).</p>
 <p>A name longer than <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a705a03162465de7deab9b32274bfcc3e">MaxConstraintNameLength</a> is cut and ends in a hash of the whole name: PostgreSQL cuts identifiers to 63 bytes by itself, which gave different keys of a table with a long name the same one. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00555">555</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00572">572</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -1980,7 +2050,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query; empty when the dialect cannot answer it. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00597">597</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00614">614</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2028,7 +2098,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query; empty when the dialect cannot answer it. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00611">611</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00628">628</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2118,7 +2188,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The expression; empty when the dialect has no schemas. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00629">629</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00646">646</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2166,7 +2236,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query; empty when SqlSchema reads the indexes of this dialect otherwise. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00643">643</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00660">660</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2215,7 +2285,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query; empty when there is nothing to add for this dialect. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00661">661</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00678">678</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2263,7 +2333,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query, one name per row; empty when the dialect keeps the views of a dropped table. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00671">671</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00688">688</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2311,7 +2381,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The expression; empty to read the column as it is. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00681">681</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00698">698</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2348,7 +2418,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The expression; empty where every value of a column has its type. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00691">691</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00708">708</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2396,7 +2466,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The condition; empty when there can be no such value. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00701">701</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00718">718</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2433,7 +2503,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Whether it does. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00711">711</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00728">728</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2463,7 +2533,7 @@ template&lt;typename Range &gt; </div>
 <p>Whether a decimal keeps all its digits in the database. SQLite stores one as a <code>double</code>. </p>
 <dl class="section return"><dt>Returns</dt><dd>Whether it does. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00718">718</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00735">735</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2500,7 +2570,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The reference; <code>table</code> where tables do not inherit. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00727">727</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00744">744</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2530,7 +2600,7 @@ template&lt;typename Range &gt; </div>
 <p>Builds a query that lists the tables that inherit from another one, for a backup. </p>
 <p>One row per pair: 1 the schema and 2 the name of the inheriting table, 3 the schema and 4 the name of the table it inherits from, 5 whether the first is a partition of the second (0/1). </p><dl class="section return"><dt>Returns</dt><dd>The query; empty where tables do not inherit. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00737">737</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00754">754</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2560,7 +2630,7 @@ template&lt;typename Range &gt; </div>
 <p>Builds a query that lists what the tables of the database have that SqlSchema does not describe, for a backup, whose archive lacks it. </p>
 <p>One row per finding: 1 the schema (empty where the dialect has none), 2 the table, 3 a sentence about it. </p><dl class="section return"><dt>Returns</dt><dd>The query; empty when there is nothing to look for. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00747">747</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00764">764</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2597,7 +2667,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Whether the default needs a sequence that the table does not bring itself. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00755">755</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00772">772</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2634,7 +2704,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The SQL text; empty when the dialect has no such value. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00763">763</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00780">780</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2671,7 +2741,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The default as SQL text; empty for a dialect without such tables. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00772">772</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00789">789</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2708,7 +2778,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The schema of this database; <code>schema</code> unless it cannot have one of that name. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00780">780</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00797">797</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2738,7 +2808,7 @@ template&lt;typename Range &gt; </div>
 <p>Whether a table's sole primary key counts itself up when it is an <code>INTEGER</code>, whatever its declaration says, as the row number of SQLite does. </p>
 <dl class="section return"><dt>Returns</dt><dd>Whether it does. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00788">788</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00805">805</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2768,12 +2838,12 @@ template&lt;typename Range &gt; </div>
 <p>Builds the query for the schema that a name without one stands for on the connection. </p>
 <dl class="section return"><dt>Returns</dt><dd>The query; empty where tables have no schemas. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00795">795</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00812">812</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
-<a id="ac5b9dd015b935a344de2c78601254219" name="ac5b9dd015b935a344de2c78601254219"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac5b9dd015b935a344de2c78601254219">&#9670;&#160;</a></span>FinishLoadingIdentityColumn()</h2>
+<a id="afa566c5e59279af1032d9b9ed99c684b" name="afa566c5e59279af1032d9b9ed99c684b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afa566c5e59279af1032d9b9ed99c684b">&#9670;&#160;</a></span>FinishLoadingIdentityColumn()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -2797,7 +2867,13 @@ template&lt;typename Range &gt; </div>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype"><a class="el" href="../../dd/d71/structLightweight_1_1SqlColumnDeclaration.html">SqlColumnDeclaration</a> const &amp;&#160;</td>
-          <td class="paramname"><em>column</em>&#160;</td>
+          <td class="paramname"><em>column</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::optional&lt; std::int64_t &gt;&#160;</td>
+          <td class="paramname"><em>lastValue</em>&#160;</td>
         </tr>
         <tr>
           <td></td>
@@ -2813,7 +2889,63 @@ template&lt;typename Range &gt; </div>
 </div><div class="memdoc">
 
 <p>The statements that finish a column that counts itself up, after rows with given values were loaded. </p>
-<p>Without them PostgreSQL would count on from the first value and meet the loaded ones. </p><dl class="params"><dt>Parameters</dt><dd>
+<p>Without them PostgreSQL would count on from the first value and meet the loaded ones, and every database would give the values of rows that were deleted before the backup again. </p><dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">schema</td><td>The schema of the table; empty for the default one. </td></tr>
+    <tr><td class="paramname">table</td><td>The table. </td></tr>
+    <tr><td class="paramname">column</td><td>The column. </td></tr>
+    <tr><td class="paramname">lastValue</td><td>The last value the column had given where the rows come from, if that is known. The column counts on from it unless a loaded row has a later one. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The statements; empty when the column does not count, or the database already counts on from the largest value. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00828">828</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+
+</div>
+</div>
+<a id="a7af1850bede74e23dc44fb492ab16855" name="a7af1850bede74e23dc44fb492ab16855"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7af1850bede74e23dc44fb492ab16855">&#9670;&#160;</a></span>LastIdentityValueQuery()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual std::string Lightweight::SqlQueryFormatter::LastIdentityValueQuery </td>
+          <td>(</td>
+          <td class="paramtype">std::string_view&#160;</td>
+          <td class="paramname"><em>schema</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::string_view&#160;</td>
+          <td class="paramname"><em>table</em>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::string_view&#160;</td>
+          <td class="paramname"><em>column</em>&#160;</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td>)</td>
+          <td></td><td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel">pure virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Builds the query for the last value that a column which counts itself up has given. </p>
+<dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">schema</td><td>The schema of the table; empty for the default one. </td></tr>
     <tr><td class="paramname">table</td><td>The table. </td></tr>
@@ -2821,9 +2953,7 @@ template&lt;typename Range &gt; </div>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>The statements; empty when the column does not count, or the database already counts on from the largest value. </dd></dl>
-
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00808">808</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<dl class="section return"><dt>Returns</dt><dd>The query, for one integer, which is NULL or has no row when no value was given yet or it cannot be read. </dd></dl>
 
 </div>
 </div>
@@ -2853,7 +2983,7 @@ template&lt;typename Range &gt; </div>
 <p>Whether a column can count itself up without being the whole primary key. </p>
 <dl class="section return"><dt>Returns</dt><dd><code>false</code> for SQLite, which counts its integer primary key only. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00817">817</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00848">848</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2883,7 +3013,7 @@ template&lt;typename Range &gt; </div>
 <p>Whether two tables of a schema can each have an index of the same name. </p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> for SQL Server, which names an index within its table. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00824">824</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00855">855</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2915,7 +3045,7 @@ template&lt;typename Range &gt; </div>
 <p>Returns an empty string when the DBMS has no session-level concept of a default schema (SQL Server, SQLite). Callers must skip emission for empty results. PostgreSQL implements this via <code>SET search_path TO ...</code>.</p>
 <p>The <code>schema</code> value is interpolated into the statement; callers must validate it (e.g. whitelist <code>[A-Za-z0-9_]</code>) before invoking. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00838">838</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00869">869</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2964,7 +3094,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query, or empty when <code>COLUMN_DEF</code> is the declared default already. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00853">853</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00884">884</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -2995,7 +3125,7 @@ template&lt;typename Range &gt; </div>
 <p>A name the caller passes as already quoted (see <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a1d3d537d38bb2270fe02ccd12d89a80c">FormatTableReference()</a>) is used as written only when the dialect reads it as the same quoted name: on a dialect without bracket quoting the brackets would be SQL.</p>
 <dl class="section return"><dt>Returns</dt><dd>How a bracketed name is read; the base reads none. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00867">867</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00898">898</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3033,7 +3163,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Why it is not accepted, or <code>std::nullopt</code> when it is. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00880">880</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00911">911</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3082,7 +3212,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The statements, in order; empty when the dialect needs none. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00897">897</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00928">928</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3120,7 +3250,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The statements to execute, in order; empty when there is nothing to apply. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00911">911</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00942">942</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3151,7 +3281,7 @@ template&lt;typename Range &gt; </div>
 <p>SQLite locks the whole database file: another connection's write waits until the reader has closed its cursor.</p>
 <dl class="section return"><dt>Returns</dt><dd>Whether rows have to be read completely before anything that may write is called. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00922">922</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00953">953</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3189,7 +3319,7 @@ template&lt;typename Range &gt; </div>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>A query for one integer, which is not 0 if the transaction is lost; empty where <code>error</code> never ends one. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00934">934</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00965">965</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3222,7 +3352,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Only a formatter that answers for itself returns a statement: this base class returns none, and the SQLite formatter returns one only as the SQLite formatter, not as the base of another dialect (a BEGIN on MySQL or MariaDB would implicitly commit). A derived dialect opts in by overriding.</p>
 <dl class="section return"><dt>Returns</dt><dd>The statement; empty for a dialect whose driver needs no such resynchronisation. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00960">960</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00991">991</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3257,7 +3387,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The statement, or empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00969">969</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01000">1000</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3344,7 +3474,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>New hooks are appended at the end of the class: that keeps the slots of the earlier ones for callers, but a subclass outside this library must still be rebuilt.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if identifiers differing only in ASCII letter case name the same object. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01004">1004</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01035">1035</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3375,7 +3505,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>true</code>. SQLite returns <code>false</code>: it has no schemas, only attached databases.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if a table can be created in a named schema. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01014">1014</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01045">1045</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3413,7 +3543,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The statement to execute, or an empty string when there is nothing to execute. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01025">1025</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01056">1056</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3444,7 +3574,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to an empty string, meaning the dialect always reports them. SQL Server returns <code>SET NOCOUNT OFF</code>: under <code>NOCOUNT ON</code> the driver may report 0 rows for a statement that changed rows. The setting stays in effect for the session after the statement ran.</p>
 <dl class="section return"><dt>Returns</dt><dd>The statement to execute, or an empty string when there is nothing to execute. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01038">1038</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01069">1069</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3474,7 +3604,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>A query estimating a table's row count from the catalog's statistics, without reading the table. It takes two parameters, the schema name and then the table name, and yields one integer. </p>
 <dl class="section return"><dt>Returns</dt><dd>The query, or empty when the dialect keeps no such statistics; callers then count with <code>SELECT COUNT(*)</code>, which reads the whole table. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01048">1048</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01079">1079</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3505,7 +3635,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>false</code>. SQL Server (<code>UNIQUEIDENTIFIER</code>) and PostgreSQL (<code>UUID</code>) return <code>true</code>.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if GUID columns are stored in a dedicated binary type. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01058">1058</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01089">1089</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3536,7 +3666,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>true</code>. SQLite returns <code>false</code>: it stores CHAR(n) as plain text and compares it verbatim.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if trailing spaces of CHAR(n) values are insignificant in comparisons. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01068">1068</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01099">1099</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3574,7 +3704,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The identifier as the catalog stores it. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01080">1080</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01111">1111</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3605,7 +3735,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>false</code>. SQL Server returns <code>true</code>: ODBC Driver 18 executes every parameter set and marks only the failing ones <code>SQL_PARAM_ERROR</code>. PostgreSQL's psqlodbc marks every parameter set of a failed array <code>SQL_PARAM_ERROR</code>, and the SQLite ODBC driver does not fill the array at all, so their failing rows are found by bisection instead.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if the rows marked <code>SQL_PARAM_ERROR</code> may be trusted to be the failing ones. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01094">1094</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01125">1125</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3636,7 +3766,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>false</code>. SQLite returns <code>true</code>: its write-ahead log grows with the open transaction, so a restore commits every <code>RestoreSettings::maxRowsPerCommit</code> rows of a chunk.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if a bulk load bounds the rows per transaction. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01106">1106</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01137">1137</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3667,7 +3797,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Defaults to <code>true</code>. SQLite returns <code>false</code>: its driver stores an <code>SQL_C_STINYINT</code> -1 as 255 and an <code>SQL_C_ULONG</code> above <code>INT32_MAX</code> as a negative number, and reads such a value back as <code>INT32_MAX</code>. The binders of those two types then stage each value through a wider C type.</p>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if those C types round-trip their full range on this backend. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01119">1119</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01150">1150</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3705,7 +3835,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The attributes by upper-case key; empty when the driver needs none. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01135">1135</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01166">1166</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3735,7 +3865,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Whether the driver reports a cell whose stored value its declared column type cannot convert (text in an INTEGER or DATE column) as NULL when the cell is read as that type. </p>
 <p>Defaults to <code>false</code>. SQLite returns <code>true</code>: its columns' types are declarations only, and its driver answers such a typed read with <code>SQL_NULL_DATA</code>, so a <a class="el" href="../../df/d3f/structLightweight_1_1SqlVariant.html" title="Represents a value that can be any of the supported SQL data types.">SqlVariant</a> reads the cell again as text. </p><dl class="section return"><dt>Returns</dt><dd><code>true</code> if a typed read's NULL may hide a value of another type. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01148">1148</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01179">1179</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3765,7 +3895,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Whether the driver may report a boolean true as -1. </p>
 <p>Defaults to <code>false</code>. PostgreSQL returns <code>true</code>: psqlODBC with the connection option <code>TrueIsMinus1=1</code> reports a boolean true as -1 (through <code>SQL_C_BIT</code> the byte 0xFF), so a <code>bool</code> read there takes -1 as <code>true</code>. </p><dl class="section return"><dt>Returns</dt><dd><code>true</code> if -1 is a form of a boolean true on this backend. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01158">1158</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01189">1189</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3802,7 +3932,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The type as SQL text. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01169">1169</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01200">1200</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 <p class="reference">References <a class="el" href="../../db/d47/MigrationPlan_8hpp_source.html#l00287">Lightweight::SqlColumnDeclaration::type</a>.</p>
 
@@ -3852,7 +3982,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The type as SQL text. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01182">1182</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01213">1213</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3900,7 +4030,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The type. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01195">1195</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01226">1226</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -3930,7 +4060,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Whether a foreign key can have the action <a class="el" href="../../d6/daa/group__QueryBuilder.html#gga8e4c19df36bb008eb2b598c757026903a034d70b46e41ec9d0306b0001e04cae7" title="As NoAction, checked at once. SQL Server has no such action and gets none.">SqlForeignKeyAction::Restrict</a>. </p>
 <p>Defaults to <code>true</code>. SQL Server returns <code>false</code>: a key declared with it gets no action. </p><dl class="section return"><dt>Returns</dt><dd><code>true</code> if the dialect has <code>RESTRICT</code>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01205">1205</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01236">1236</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4062,7 +4192,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>True for CHAR, NCHAR, VARCHAR, NVARCHAR and TEXT. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01228">1228</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01259">1259</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4099,7 +4229,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>True for the integers, DECIMAL and REAL, but not for BOOL. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01239">1239</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01270">1270</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4129,7 +4259,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Returns a query that fails in a transaction which the server will not commit any more. </p>
 <p>PostgreSQL refuses every statement after one that failed, and answers a commit by rolling back. Its driver hides that behind a savepoint for each statement, unless its <code>Protocol</code> option says otherwise. </p><dl class="section return"><dt>Returns</dt><dd>A query for one integer; empty where a failed statement leaves the transaction as it is. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01251">1251</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01282">1282</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4166,7 +4296,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>True for that error. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01259">1259</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01290">1290</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4214,7 +4344,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The statements, in order; the default implementation writes those of standard SQL. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01268">1268</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01299">1299</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4262,7 +4392,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The statements, in order. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01277">1277</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01308">1308</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4292,7 +4422,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>The schema that unqualified names usually lead to. </p>
 <dl class="section return"><dt>Returns</dt><dd>The name; empty when the dialect has no schemas. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01293">1293</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01324">1324</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4329,7 +4459,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The query; empty when the dialect has no schemas that a connection can choose (see <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a1aade87023f69d63e86f4aca06a97595" title="Returns the SQL statement to execute after connect to make schema the connection-level default for un...">SetDefaultSchemaStatement()</a>). </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01302">1302</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01333">1333</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4366,7 +4496,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>A query for the name of each, and 1 for a virtual table or 0 for a table behind one; empty when the dialect has none. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01311">1311</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01342">1342</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4396,7 +4526,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Whether a floating-point column holds NaN. SQLite stores it as NULL. </p>
 <dl class="section return"><dt>Returns</dt><dd>Whether it does, or refuses one. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01318">1318</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01349">1349</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4451,7 +4581,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Whether both are the same type. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01328">1328</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01359">1359</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4481,7 +4611,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Whether a column of a primary key can be dropped, which then drops the whole key. </p>
 <dl class="section return"><dt>Returns</dt><dd>False where such a column cannot be dropped. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01337">1337</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01368">1368</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4511,7 +4641,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 <p>Whether the foreign keys that refer to a table stay when it is dropped. </p>
 <dl class="section return"><dt>Returns</dt><dd>False where the table cannot be dropped before them, or they go with it. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01344">1344</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01375">1375</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4557,7 +4687,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Both, with a dot in between. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01353">1353</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01384">1384</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4690,7 +4820,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><code>count</code>, or <a class="el" href="../../d8/df7/classLightweight_1_1SqlQueryFormatter.html#a69829b1426a4f98958a7d39a757ad0f3">MaxRowCount</a> when it is greater. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01388">1388</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01419">1419</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4916,7 +5046,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 
 <p>The longest constraint name every supported database keeps as it is, in bytes. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00568">568</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l00585">585</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>
@@ -4942,7 +5072,7 @@ transaction" once the driver opened its own) or opens a transaction that the fol
 
 <p>The most rows a statement can ask for or skip: every database takes a signed 64-bit number. </p>
 
-<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01383">1383</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
+<p class="definition">Definition at line <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html#l01414">1414</a> of file <a class="el" href="../../df/d13/SqlQueryFormatter_8hpp_source.html">SqlQueryFormatter.hpp</a>.</p>
 
 </div>
 </div>

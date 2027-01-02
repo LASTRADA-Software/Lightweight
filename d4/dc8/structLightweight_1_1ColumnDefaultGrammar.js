@@ -7,6 +7,7 @@ var structLightweight_1_1ColumnDefaultGrammar =
     [ "digitStringPrefixes", "d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a7564b59a867b6fe2596a241ebb17618f", null ],
     [ "typeNameWords", "d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a429279886981f52b46ed7339b3db2658", null ],
     [ "typeCasts", "d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a04f116379863b065c911cd2e01247f83", null ],
+    [ "atTimeZone", "d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a4586d18062d5fba2dab2b9b6384f94e8", null ],
     [ "arrayConstructors", "d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a002ee3f687ca6cc96e10533658c35ec0", null ],
     [ "convertFunction", "d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#a1e5f0fbdf2af2ad2489634df98303c84", null ],
     [ "castFunction", "d4/dc8/structLightweight_1_1ColumnDefaultGrammar.html#aabd07bd407d675de90cad17334c0e566", null ],

@@ -10,5 +10,6 @@ var structLightweight_1_1SqlBackup_1_1TableInfo =
     [ "schema", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#afc7d7a51b3ea929d76023dc381257619", null ],
     [ "sourceSchema", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#aa1f8468bb218a489a1aca05088cce61f", null ],
     [ "isVerbatimColumn", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#ace9aa4807604404802d49f2560662a1c", null ],
+    [ "lastIdentityValues", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#a6c0e03f42cf49ed061fd202730d20409", null ],
     [ "backupFailed", "d9/dfa/structLightweight_1_1SqlBackup_1_1TableInfo.html#aab441fd834753a4add392e85ea1c6b99", null ]
 ];
