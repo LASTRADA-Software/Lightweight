@@ -84,6 +84,13 @@ struct SqlVariant
     /// The variant value.
     InnerType value;
 
+    /// @brief Whether @ref value is a `std::string` that was read from a Unicode column, and so is UTF-8.
+    ///
+    /// Such text is written back as UTF-16. Any other narrow text is in the encoding the connection prescribes, which on
+    /// Windows is the code page of the process for SQL Server. Reading a column sets this and assigning a new value to
+    /// the variant clears it; code that changes @ref value itself has to keep it right.
+    bool isUtf8Text { false };
+
     /// @brief Default construct a new SqlVariant.
     SqlVariant() = default;
     /// @brief Copy construct a new SqlVariant from another.
@@ -173,7 +180,7 @@ struct SqlVariant
     /// @brief Copy constructor of a SqlVariant from an optional of one of the supported types.
     template <typename T>
     LIGHTWEIGHT_FORCE_INLINE SqlVariant(std::optional<T> const& other):
-        value { other ? SqlVariant { *other }.value : InnerType { SqlNullValue } }
+        SqlVariant(other ? SqlVariant { *other } : SqlVariant {})
     {
     }
 
@@ -185,6 +192,7 @@ struct SqlVariant
     LIGHTWEIGHT_FORCE_INLINE SqlVariant& operator=(T character)
     {
         value = std::string(1, static_cast<char>(character));
+        isUtf8Text = false;
         return *this;
     }
 
@@ -192,6 +200,7 @@ struct SqlVariant
     LIGHTWEIGHT_FORCE_INLINE SqlVariant& operator=(InnerType const& other)
     {
         value = other;
+        isUtf8Text = false;
         return *this;
     }
 
@@ -199,6 +208,7 @@ struct SqlVariant
     LIGHTWEIGHT_FORCE_INLINE SqlVariant& operator=(InnerType&& other) noexcept
     {
         value = std::move(other);
+        isUtf8Text = false;
         return *this;
     }
 
@@ -214,6 +224,7 @@ struct SqlVariant
     LIGHTWEIGHT_FORCE_INLINE SqlVariant& operator=(StringViewLike const* newValue) noexcept
     {
         value = std::string_view(newValue->GetString(), newValue->GetLength());
+        isUtf8Text = false;
         return *this;
     }
 

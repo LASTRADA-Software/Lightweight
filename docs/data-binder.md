@@ -435,8 +435,12 @@ has characters outside ASCII, so a column of a Unicode type such as `NVARCHAR` s
 
 **On Windows** narrow text is in the code page of the process instead: the driver converts it from there, and back when
 it is read. UTF-8 text in a `std::string` therefore comes back as it was written, but other programs see other
-characters in the column. A `SqlVariant` reads an `NVARCHAR` value as UTF-8, so writing it back changes characters outside
-ASCII. Use `std::u8string`, `std::u16string` or `std::wstring` for such text there.
+characters in the column. Use `std::u8string`, `std::u16string` or `std::wstring` for such text there.
+
+A `SqlVariant` reads an `NVARCHAR` value as UTF-8 into a `std::string` on every platform. It remembers that in
+`SqlVariant::isUtf8Text`, so writing the variant back sends it as UTF-16 and the column keeps its characters, on Windows
+too. This holds for the variant and its copies, not for the `std::string` taken out of it: bound on its own, or put into a
+new `SqlVariant`, that is narrow text like any other. Assigning a new value to the variant clears the mark.
 
 ## `bool`
 

@@ -58,6 +58,15 @@ namespace
             variant = wide;
         return returnCode;
     }
+
+    /// Whether @p text, which is known to be UTF-8, has to be bound as UTF-16 to keep its characters: SQL Server's
+    /// driver and a connection that converts narrow text would take it to be in a code page. ASCII is the same in all.
+    bool NeedsWideBindingAsUtf8(std::string_view text, SqlDataBinderCallback const& cb) noexcept
+    {
+        return (cb.ServerType() == SqlServerType::MICROSOFT_SQL
+                || cb.NarrowTextBindingMode() != detail::NarrowTextBinding::Narrow)
+               && !detail::IsAscii(text) && detail::IsValidUtf8(text);
+    }
 } // namespace
 
 SqlResult SqlDataBinder<SqlVariant>::InputParameter(Driver::Odbc::Statement& stmt,
@@ -65,6 +74,10 @@ SqlResult SqlDataBinder<SqlVariant>::InputParameter(Driver::Odbc::Statement& stm
                                                     SqlVariant const& variantValue,
                                                     SqlDataBinderCallback& cb) noexcept
 {
+    if (auto const* text = std::get_if<std::string>(&variantValue.value);
+        text != nullptr && variantValue.isUtf8Text && NeedsWideBindingAsUtf8(*text, cb))
+        return detail::BindNarrowTextAsUtf16(stmt, column, *text, detail::NarrowTextBinding::WideFromUtf8, cb);
+
     return std::visit(detail::overloaded { [&]<typename T>(T const& value) {
                           return SqlDataBinder<T>::InputParameter(stmt, column, value, cb);
                       } },
@@ -90,6 +103,7 @@ SqlResult SqlDataBinder<SqlVariant>::GetColumn(Driver::Odbc::Statement& stmt,
         return returnCode;
 
     auto& variant = result->value;
+    result->isUtf8Text = false;
 
     switch (columnType)
     {
@@ -179,6 +193,7 @@ SqlResult SqlDataBinder<SqlVariant>::GetColumn(Driver::Odbc::Statement& stmt,
 
                 // Store as std::string for easier handling
                 variant = std::move(utf8str);
+                result->isUtf8Text = true;
             }
             break;
         }
@@ -308,6 +323,7 @@ SqlResult SqlDataBinder<SqlVariant>::GetColumn(Driver::Odbc::Statement& stmt,
             {
                 auto const utf8 = ToUtf8(std::u16string_view { text });
                 variant = std::string { reinterpret_cast<char const*>(utf8.data()), utf8.size() };
+                result->isUtf8Text = true;
             }
             else
                 SqlLogger::GetLogger().OnWarning(
@@ -318,6 +334,7 @@ SqlResult SqlDataBinder<SqlVariant>::GetColumn(Driver::Odbc::Statement& stmt,
     if (indicator && *indicator == SQL_NULL_DATA)
     {
         variant = SqlNullValue;
+        result->isUtf8Text = false;
         // A typed read's NULL may hide a value of another type where column types are declarations only
         // (SQLite: text in an INTEGER or DATE column): read the cell again as text, which a real NULL stays.
         if (Succeeded(returnCode) && detail::ReportsUnconvertibleCellsAsNull(cb.ServerType())
@@ -394,7 +411,7 @@ namespace
     /// @p indicator, or the column's failure (no current row, out of range).
     SqlResult Sqlite3ReadNull(Driver::Sqlite3::Statement& stmt,
                               SqlColumnIndex column,
-                              SqlVariant::InnerType& variant,
+                              SqlVariant& variant,
                               SqlIndicator* indicator) noexcept
     {
         auto ignored = std::int64_t {};
@@ -579,12 +596,15 @@ SqlResult SqlDataBinder<SqlVariant>::GetColumn(Driver::Sqlite3::Statement& stmt,
     // connection also answer Null here: the read then reports that failure.
     auto const storageClass = Driver::Sqlite3::ColumnStorageClass(stmt, column);
     if (storageClass == Driver::Sqlite3::StorageClass::Null)
-        return Sqlite3ReadNull(stmt, column, result->value, indicator);
+        return Sqlite3ReadNull(stmt, column, *result, indicator);
     auto const declared = Driver::Sqlite3::ColumnType(stmt, column);
     if (!declared.has_value())
         return SqlResult::Error; // the failure is captured for Diagnose
     auto const type = Sqlite3EffectiveType(stmt, column, *declared, storageClass);
-    return Sqlite3ReadByType(type, stmt, column, result->value, indicator, cb);
+    auto const returnCode = Sqlite3ReadByType(type, stmt, column, result->value, indicator, cb);
+    if (Succeeded(returnCode))
+        result->isUtf8Text = false; // a failed read leaves the caller's variant as it was
+    return returnCode;
 }
 
 #endif

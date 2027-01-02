@@ -528,14 +528,12 @@ TEST_CASE_METHOD(SqlTestFixture, "Bound text keeps its characters and compares",
         CAPTURE(id);
         CHECK(stmt.ExecuteDirectScalar<std::string>(std::format(R"(SELECT "v" FROM "Wide" WHERE "id" = {})", id)) == text);
     }
-#if !defined(_WIN32) // where narrow text is in the code page of the process, but a variant reads NVARCHAR as UTF-8
     // A variant that was read can be written back.
     auto const read = stmt.ExecuteDirectScalar<SqlVariant>(R"(SELECT "v" FROM "Wide" WHERE "id" = 1)");
     REQUIRE_FALSE(read.IsNull());
     stmt.Prepare(R"(UPDATE "Wide" SET "v" = ? WHERE "id" = 3)");
     (void) stmt.Execute(read);
     CHECK(stmt.ExecuteDirectScalar<std::string>(R"(SELECT "v" FROM "Wide" WHERE "id" = 3)") == text);
-#endif
 
     auto const longText = std::string(9000, 'x');
     auto const longWideText = std::u16string(9000, u'x');
@@ -546,6 +544,90 @@ TEST_CASE_METHOD(SqlTestFixture, "Bound text keeps its characters and compares",
     CHECK(FirstNumber(stmt, longText) == 1);
     stmt.Prepare(R"(SELECT COUNT(*) FROM "Wide" WHERE "n" = ?)");
     CHECK(FirstNumber(stmt, longText) == 1);
+}
+
+// Issue #737
+TEST_CASE_METHOD(SqlTestFixture,
+                 "A variant read from a Unicode column is written back unchanged",
+                 "[SqlVariant][regression]")
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        migration.CreateTable("Wide")
+            .PrimaryKey("id", SqlColumnTypeDefinitions::Integer {})
+            .Column("v", SqlColumnTypeDefinitions::NVarchar { .size = 50 })
+            .Column("m", SqlColumnTypeDefinitions::NVarchar { .size = 0 });
+    });
+    // UTF-16 on both ends, so that the test sees the characters in the column whatever the code page is.
+    auto const text = u"é漢😀"s;
+    stmt.Prepare(R"(INSERT INTO "Wide" ("id", "v", "m") VALUES (?, ?, ?))");
+    (void) stmt.Execute(1, text, text);
+    (void) stmt.Execute(2, text, text);
+
+    auto const writeBack = [&](SqlVariant const& v, SqlVariant const& m) {
+        CHECK(v.ToString() == "é漢😀");
+        CHECK(m.ToString() == "é漢😀");
+        stmt.Prepare(R"(UPDATE "Wide" SET "v" = ?, "m" = ?)");
+        (void) stmt.Execute(v, m);
+        for (auto const* const column: { "v", "m" })
+        {
+            CAPTURE(column);
+            stmt.Prepare(std::format(R"(SELECT COUNT(*) FROM "Wide" WHERE "{}" = ?)", column));
+            CHECK(FirstNumber(stmt, text) == 2);
+            CHECK(FirstNumber(stmt, v) == 2);
+        }
+    };
+
+    SECTION("read one by one")
+    {
+        writeBack(stmt.ExecuteDirectScalar<SqlVariant>(R"(SELECT "v" FROM "Wide" WHERE "id" = 1)"),
+                  stmt.ExecuteDirectScalar<SqlVariant>(R"(SELECT "m" FROM "Wide" WHERE "id" = 1)"));
+    }
+
+    SECTION("read row by row")
+    {
+        auto values = std::vector<SqlVariant> {};
+        {
+            auto cursor = stmt.ExecuteDirect(R"(SELECT "v" FROM "Wide" ORDER BY "id")");
+            while (cursor.FetchRow())
+                values.emplace_back(cursor.GetColumn<SqlVariant>(1));
+        }
+        REQUIRE(values.size() == 2);
+        writeBack(values[0], values[1]);
+    }
+
+    SECTION("held by an optional")
+    {
+        auto const read = std::optional { stmt.ExecuteDirectScalar<SqlVariant>(R"(SELECT "v" FROM "Wide" WHERE "id" = 1)") };
+        writeBack(SqlVariant { read }, SqlVariant { read });
+    }
+}
+
+// Issue #737
+TEST_CASE("A new value of a variant is not taken for text of a Unicode column", "[SqlVariant][regression]")
+{
+    auto const read = [] {
+        auto variant = SqlVariant { "é"s };
+        variant.isUtf8Text = true;
+        return variant;
+    }();
+    CHECK(SqlVariant { std::optional { read } }.isUtf8Text);
+    CHECK_FALSE(SqlVariant { std::optional<SqlVariant> {} }.isUtf8Text);
+    CHECK_FALSE(SqlVariant { "é"s }.isUtf8Text);
+
+    auto variant = read;
+    CHECK(variant.isUtf8Text);
+    variant = SqlVariant::InnerType { "é"s };
+    CHECK_FALSE(variant.isUtf8Text);
+
+    variant = read;
+    auto const value = SqlVariant::InnerType { "é"s };
+    variant = value;
+    CHECK_FALSE(variant.isUtf8Text);
+
+    variant = read;
+    variant = 'e';
+    CHECK_FALSE(variant.isUtf8Text);
 }
 
 // Finding 24 of #734
