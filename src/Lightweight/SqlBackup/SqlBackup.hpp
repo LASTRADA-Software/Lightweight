@@ -228,6 +228,10 @@ struct TableInfo
     /// again. One entry per column, or none.
     std::vector<bool> isVerbatimColumn {};
 
+    /// The last value that each column which counts itself up had given, by the name of the column, as far as the archive
+    /// tells it.
+    std::map<std::string, std::int64_t> lastIdentityValues {};
+
     /// Whether the table failed while it was backed up, so that the archive lacks rows of it.
     bool backupFailed = false;
 };

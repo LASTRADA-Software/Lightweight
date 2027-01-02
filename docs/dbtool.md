@@ -937,7 +937,10 @@ dbtool exec < query.sql
 ```
 
 A text with several statements prints every result set and row count, and the command fails when any of
-the statements does.
+the statements does. A statement without a result set reports how many rows it affected. Row counts go to stderr, so
+stdout holds the rows only.
+
+SQLite takes one statement at a time: its ODBC driver refuses a text with several.
 
 ### list-profiles
 

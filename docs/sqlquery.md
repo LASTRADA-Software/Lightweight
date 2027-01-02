@@ -111,7 +111,7 @@ interface. Here we present a compressed list of functions that can be used to cr
   - `Fields()`
     - Simple usage `Fields({"a", "b", "c"})`
     - Fields from another table `Fields({"a", "b", "c"}, "Table_B")`
-    - Choose all fields of a structure that represents table `Field<TableType>()`. Note: can pass more than one type
+    - Choose all fields of a structure that represents table `Fields<TableType>()`. Note: can pass more than one type
 - (optional) Order and Group
   - `OrderBy`
   - `GroupBy`

@@ -1714,6 +1714,69 @@ namespace
         return createSql;
     }
 
+    /// @brief The `UNIQUE` clause in the definition of a column: where it is, its name and `ON CONFLICT` included.
+    /// @param tokens The tokens of the definition.
+    /// @return The clause; nothing when the column has none.
+    [[nodiscard]] std::optional<std::pair<size_t, size_t>> UniqueClauseOfColumn(std::vector<SqlToken> const& tokens)
+    {
+        auto const unique =
+            std::ranges::find_if(tokens, [](SqlToken const& token) { return IEqualsAscii(token.word, "UNIQUE"); });
+        if (unique == tokens.end())
+            return std::nullopt;
+        auto const at = static_cast<size_t>(unique - tokens.begin());
+        auto const first = ConstraintNameBefore(tokens, at).empty() ? at : at - 2;
+        auto const hasConflictClause = at + 3 < tokens.size() && IEqualsAscii(tokens[at + 1].word, "ON")
+                                       && IEqualsAscii(tokens[at + 2].word, "CONFLICT");
+        return std::pair { tokens[first].begin, tokens[hasConflictClause ? at + 3 : at].end };
+    }
+
+    /// @brief Whether a table constraint is a `UNIQUE` over columns of which @p columnName is one.
+    /// @param createSql The stored `CREATE TABLE` text.
+    /// @param tokens The tokens of the constraint.
+    /// @param columnName The column.
+    [[nodiscard]] bool IsUniqueConstraintOver(std::string_view createSql,
+                                              std::vector<SqlToken> const& tokens,
+                                              std::string_view columnName)
+    {
+        auto const isNamed = IEqualsAscii(tokens.front().word, "CONSTRAINT");
+        auto const at = isNamed ? size_t { 2 } : size_t { 0 };
+        if (at >= tokens.size() || !IEqualsAscii(tokens[at].word, "UNIQUE"))
+            return false;
+        auto const listOpen = createSql.find('(', tokens[at].begin);
+        auto const listEnd = SkipMatchingParens(createSql, listOpen);
+        if (listOpen == std::string_view::npos || listEnd == std::string_view::npos)
+            return false;
+        return std::ranges::any_of(NamesInParens(createSql.substr(listOpen, listEnd - listOpen)),
+                                   [&](std::string_view name) { return IEqualsAscii(name, columnName); });
+    }
+
+    /// @brief Removes the `UNIQUE` constraints that @p columnName is part of from a `CREATE TABLE` statement.
+    /// @param createSql The stored `CREATE TABLE` text.
+    /// @param columnName The column.
+    /// @return The statement without them.
+    [[nodiscard]] std::string RemoveUniqueConstraints(std::string createSql, std::string_view columnName)
+    {
+        // From the last one on, so that the places of those before it stay right.
+        for (auto const& entry: SplitColumnList(createSql) | std::views::reverse)
+        {
+            auto const tokens = TokenizeSql(createSql, entry.begin, entry.end);
+            if (tokens.empty())
+                continue;
+            if (IsTableConstraint(tokens))
+            {
+                // The whole entry goes, with the comma before it.
+                if (IsUniqueConstraintOver(createSql, tokens, columnName))
+                    createSql.erase(entry.begin - 1, entry.end - entry.begin + 1);
+            }
+            else if (IEqualsAscii(UnquoteSqlIdentifier(tokens.front().word), columnName))
+            {
+                if (auto const clause = UniqueClauseOfColumn(tokens))
+                    createSql.erase(clause->first, clause->second - clause->first);
+            }
+        }
+        return createSql;
+    }
+
     /// Rebuild a SQLite table while transforming its stored `CREATE TABLE` SQL.
     ///
     /// The table rebuild follows the SQLite-recommended recipe:
@@ -2149,7 +2212,9 @@ namespace
         auto const rebuilds = [](SqlAlterTableCommand const& command) {
             return std::holds_alternative<AlterColumn>(command) || std::holds_alternative<AddForeignKey>(command)
                    || std::holds_alternative<AddCompositeForeignKey>(command)
-                   || std::holds_alternative<DropForeignKey>(command);
+                   || std::holds_alternative<DropForeignKey>(command)
+                   // These do when the column has a UNIQUE constraint.
+                   || std::holds_alternative<DropColumn>(command) || std::holds_alternative<DropColumnIfExists>(command);
         };
         return std::ranges::any_of(plan.steps, [&](SqlMigrationPlanElement const& step) {
             return std::visit(
@@ -2163,25 +2228,43 @@ namespace
         });
     }
 
-    /// @brief Drops the indexes that a column is part of, as SQLite refuses to drop the column otherwise.
+    /// @brief The indexes of a SQLite table that a column is part of.
+    /// @param stmt A statement on the connection to migrate.
+    /// @param tableName The table.
+    /// @param columnName The column.
+    /// @param origin Which ones, as `pragma_index_list` names it: `c` for `CREATE INDEX`, `u` for a `UNIQUE` clause.
+    /// @return Their names.
+    [[nodiscard]] std::vector<std::string> SqliteIndexesOfColumn(SqlStatement& stmt,
+                                                                 std::string_view tableName,
+                                                                 std::string_view columnName,
+                                                                 char origin)
+    {
+        auto indexes = std::vector<std::string> {};
+        auto cursor = stmt.ExecuteDirect(
+            std::format("SELECT DISTINCT i.name FROM pragma_index_list('{}') AS i, pragma_index_info(i.name) AS c "
+                        "WHERE i.origin = '{}' AND c.name = '{}' COLLATE NOCASE",
+                        EscapeSqlStringLiteral(tableName),
+                        origin,
+                        EscapeSqlStringLiteral(columnName)));
+        while (cursor.FetchRow())
+            indexes.push_back(Lightweight::detail::GetTextColumn(cursor, 1));
+        return indexes;
+    }
+
+    /// @brief Drops the indexes and `UNIQUE` constraints that a column is part of, as SQLite refuses to drop the column
+    /// otherwise.
     ///
-    /// The index of a `UNIQUE` or `PRIMARY KEY` clause cannot be dropped on its own and stays.
+    /// A `UNIQUE` clause can only go with a rebuild of the table. The index of a `PRIMARY KEY` stays.
     /// @param stmt A statement on the connection to migrate.
     /// @param tableName The table.
     /// @param columnName The column about to be dropped.
     void DropSqliteIndexesOfColumn(SqlStatement& stmt, std::string_view tableName, std::string_view columnName)
     {
-        auto indexes = std::vector<std::string> {};
-        {
-            auto cursor = stmt.ExecuteDirect(
-                std::format("SELECT DISTINCT i.name FROM pragma_index_list('{}') AS i, pragma_index_info(i.name) AS c "
-                            "WHERE i.origin = 'c' AND c.name = '{}' COLLATE NOCASE",
-                            EscapeSqlStringLiteral(tableName),
-                            EscapeSqlStringLiteral(columnName)));
-            while (cursor.FetchRow())
-                indexes.push_back(Lightweight::detail::GetTextColumn(cursor, 1));
-        }
-        for (auto const& index: indexes)
+        if (!SqliteIndexesOfColumn(stmt, tableName, columnName, 'u').empty())
+            RebuildSqliteTable(stmt.Connection(), tableName, [&](std::string createSql) {
+                return RemoveUniqueConstraints(std::move(createSql), columnName);
+            });
+        for (auto const& index: SqliteIndexesOfColumn(stmt, tableName, columnName, 'c'))
             stmt.ExecuteDirect(std::format("DROP INDEX {}", SqlQueryFormatter::QuoteIdentifier(index)))
                 .ConsumePendingResults();
     }

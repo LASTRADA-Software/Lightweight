@@ -251,7 +251,8 @@ std::expected<void, std::string> CxxModelPrinter::PrintToFiles(std::string_view 
             continue;
 
         auto const sourceName = std::format("{}.cpp", headerBase);
-        if (write(sourceName, InstantiationSourceFor(modelNamespace, headerName, definition)))
+        if (write(sourceName,
+                  InstantiationSourceFor(modelNamespace, InstantiationHeaders(headerBase, definition), definition)))
             instantiationSources.emplace_back(sourceName);
     }
 
@@ -351,8 +352,17 @@ std::string CxxModelPrinter::ExternTemplateDeclarationFor(std::string_view model
                        RecordKeyword(modelNamespace));
 }
 
+std::vector<std::string> CxxModelPrinter::InstantiationHeaders(std::string_view headerBase, TableInfo const& info) const
+{
+    auto headers = std::vector<std::string> { std::format("{}.hpp", headerBase) };
+    for (auto const& [tableName, definition]: _definitions)
+        if (definition.structName != info.structName && info.forwardDeclaredTables.contains(definition.structName))
+            headers.emplace_back(std::format("{}.hpp", AliasTableName(tableName)));
+    return headers;
+}
+
 std::string CxxModelPrinter::InstantiationSourceFor(std::string_view modelNamespace,
-                                                    std::string const& headerFileName,
+                                                    std::vector<std::string> const& headerFileNames,
                                                     TableInfo const& info)
 {
     if (info.structName.empty())
@@ -361,14 +371,18 @@ std::string CxxModelPrinter::InstantiationSourceFor(std::string_view modelNamesp
     auto const qualifiedName =
         modelNamespace.empty() ? info.structName : std::format("{}::{}", modelNamespace, info.structName);
 
+    auto includes = std::string {};
+    for (auto const& headerFileName: headerFileNames)
+        includes += std::format("#include \"{}\"\n", headerFileName);
+
     return std::format("// File is automatically generated using ddl2cpp.\n"
-                       "#include \"{1}\"\n"
+                       "{1}"
                        "\n"
                        "#if !defined(LIGHTWEIGHT_BUILD_MODULES)\n"
                        "template void Lightweight::DataMapper::ConfigureRelationAutoLoading<{2}{0}>({2}{0}&);\n"
                        "#endif\n",
                        qualifiedName,
-                       headerFileName,
+                       includes,
                        RecordKeyword(modelNamespace));
 }
 
@@ -1531,7 +1545,8 @@ std::string CxxModelPrinter::Example(SqlSchema::Table const& table) const
         _databaseTables, [&](auto const& databaseTable) { return databaseTable.second.reference == reference; });
     auto const tableName = AliasTableName(renamed != _databaseTables.end() ? renamed->first : table.name);
 
-    exampleEntries << std::format("auto entries{} = dm.Query<{}>().First(10);\n", tableName, tableName);
+    // The keyword, as a function of the C library or a variable of the example may have the same name.
+    exampleEntries << std::format("auto entries{0} = dm.Query<struct {0}>().First(10);\n", tableName);
     exampleEntries << std::format("for (auto const& entry: entries{})\n", tableName);
     exampleEntries << "{\n";
     exampleEntries << std::format("    std::println(\"{{}}\", Lightweight::DataMapper::Inspect(entry));\n");

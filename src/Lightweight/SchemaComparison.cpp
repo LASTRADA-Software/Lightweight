@@ -4,6 +4,7 @@
 #include "ColumnDefaults.hpp"
 #include "SchemaChangeSteps.hpp"
 #include "SchemaComparison.hpp"
+#include "Utils.hpp"
 
 #include <algorithm>
 #include <array>
@@ -71,8 +72,68 @@ namespace
         return text;
     }
 
+    /// Writes a decimal number with @p scale digits after the point, rounded half away from zero, and without the zeros at
+    /// its end and its start.
+    /// @param number The number.
+    /// @param scale How many digits after the point count.
+    /// @return The number; nothing if it has another form, such as an exponent.
+    std::optional<std::string> RoundedDecimal(std::string_view number, std::size_t scale)
+    {
+        auto const isNegative = number.starts_with('-');
+        if (isNegative || number.starts_with('+'))
+            number.remove_prefix(1);
+        auto const point = std::min(number.find('.'), number.size());
+        auto digits = std::string { number.substr(0, point) };
+        auto fraction = std::string { number.substr(std::min(point + 1, number.size())) };
+        auto const isDigit = [](char c) {
+            return c >= '0' && c <= '9';
+        };
+        if (digits.size() + fraction.size() == 0 || !std::ranges::all_of(digits, isDigit)
+            || !std::ranges::all_of(fraction, isDigit))
+            return std::nullopt;
+
+        auto const roundsUp = fraction.size() > scale && fraction[scale] >= '5';
+        fraction.resize(scale, '0');
+        digits = std::format("0{}{}", digits, fraction);
+        if (roundsUp)
+        {
+            auto const lastOther = digits.find_last_not_of('9'); // There is one: the zero in front.
+            ++digits[lastOther];
+            std::ranges::fill(digits | std::views::drop(lastOther + 1), '0');
+        }
+
+        auto const split = digits.size() - scale;
+        auto whole = digits.substr(std::min(digits.find_first_not_of('0'), split), std::string::npos);
+        whole.resize(whole.size() - scale);
+        auto rest = digits.substr(split);
+        rest.resize(rest.find_last_not_of('0') + 1); // npos + 1 is 0
+        if (whole.empty())
+            whole = "0";
+        auto const isZero = whole == "0" && rest.empty();
+        return std::format("{}{}{}{}", isNegative && !isZero ? "-" : "", whole, rest.empty() ? "" : ".", rest);
+    }
+
+    /// Writes a number the way the type of its column holds it. PostgreSQL converts a default when the type changes:
+    /// `1.50` is then `1.5000` in a column with more decimals, and `2` in an integer column.
+    /// @param type The type of the column, a numeric one.
+    /// @param number The number.
+    /// @return The number; as it is where it has another form.
+    std::string ComparableNumber(SqlColumnTypeDefinition const& type, std::string_view number)
+    {
+        if (std::holds_alternative<SqlColumnTypeDefinitions::Real>(type))
+        {
+            auto const value = ParseFloat<double>(number.data(), number.data() + number.size());
+            return value ? std::format("{}", *value) : std::string { number };
+        }
+        auto const* const decimal = std::get_if<SqlColumnTypeDefinitions::Decimal>(&type);
+        auto scale = decimal ? decimal->scale : std::size_t { 0 };
+        if (decimal && decimal->precision == 0)
+            scale = number.size(); // A PostgreSQL NUMERIC without a precision keeps every digit.
+        return RoundedDecimal(number, scale).value_or(std::string { number });
+    }
+
     /// Brings a default into the form it is compared in: the catalogs add parentheses and casts, and PostgreSQL reports
-    /// a negative number as `'-1'::integer`.
+    /// a negative number as `'-1'::integer` and, after a change of the type, a value of the new one.
     std::string ComparableDefault(SqlQueryFormatter const& formatter,
                                   SqlColumnTypeDefinition const& type,
                                   std::string_view expression)
@@ -80,10 +141,14 @@ namespace
         auto value = TranslateColumnDefault(formatter, type, expression);
         if (SqlQueryFormatter::IsNumericType(type) && value.size() > 2 && value.starts_with('\'') && value.ends_with('\''))
             value = value.substr(1, value.size() - 2);
-        // Without a text in it, neither case nor spaces count.
+        // Without a text in it, neither case nor spaces count, and the case of a UUID never does.
         if (!value.contains('\''))
             value = WithoutSpaces(ToAsciiLower(value));
-        return value;
+        else if (std::holds_alternative<SqlColumnTypeDefinitions::Guid>(type))
+            value = ToAsciiLower(value);
+        if (SqlQueryFormatter::IsNumericType(type))
+            return ComparableNumber(type, value);
+        return CanonicalTemporalLiteral(type, value).value_or(value);
     }
 
     std::string Describe(ColumnShape const& column)

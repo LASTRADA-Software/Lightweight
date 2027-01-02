@@ -420,3 +420,40 @@ TEST_CASE("CreatedColumnType: the integer type of a column that counts itself up
               { .name = "n", .type = Decimal { .precision = 18, .scale = 0 }, .identity = SqlIdentityDefinition {} })
           == "BIGINT");
 }
+
+// Finding 6 of #743
+TEST_CASE("CompareSchema: a default that PostgreSQL converted is the declared one", "[SqlMigration][diff]")
+{
+    auto const isSame = [](SqlColumnTypeDefinition const& type, std::string const& declared, std::string const& existing) {
+        CAPTURE(declared, existing);
+        auto fold = Declared({ { .catalog = {}, .schema = {}, .table = "a" } });
+        auto& column = fold.tables.begin()->second.columns.front();
+        column.type = type;
+        column.defaultValue = declared;
+        auto live = SqlSchema::TableList { LiveTable("public", "a") };
+        live.front().columns.front().type = type;
+        live.front().columns.front().defaultValue = existing;
+        return Compare(fold, live, { "public" }).differences.empty();
+    };
+    auto const decimal = Decimal { .precision = 12, .scale = 4 };
+    CHECK(isSame(decimal, "1.50", "1.5000::numeric(12,4)"));
+    CHECK(isSame(decimal, "-0.50", "'-0.5000'::numeric"));
+    CHECK(isSame(decimal, "0", "0.0000"));
+    CHECK(isSame(decimal, "+7", "7.0000"));
+    CHECK(isSame(decimal, "009.99995", "10.0000"));
+    CHECK_FALSE(isSame(decimal, "1.50", "1.5001"));
+    CHECK_FALSE(isSame(decimal, "10", "1"));
+    CHECK_FALSE(isSame(decimal, "-1", "1"));
+    CHECK(isSame(Decimal {}, "1.50", "1.5"));
+    CHECK_FALSE(isSame(Decimal {}, "1.51", "1.5"));
+    CHECK(isSame(Integer {}, "1.50", "2"));
+    CHECK(isSame(Integer {}, "-1.5", "'-2'::integer"));
+    CHECK(isSame(Integer {}, "0.4", "0"));
+    CHECK_FALSE(isSame(Integer {}, "100", "1"));
+    CHECK(isSame(Real { .precision = 24 }, "1.50", "'1.5'::real"));
+    CHECK_FALSE(isSame(Real { .precision = 24 }, "1.50", "'1.25'::real"));
+    CHECK(isSame(DateTime {}, "'2024-05-06'", "'2024-05-06 00:00:00'::timestamp without time zone"));
+    CHECK_FALSE(isSame(DateTime {}, "'2024-05-06'", "'2024-05-06 01:00:00'::timestamp without time zone"));
+    CHECK(isSame(Guid {}, "'6F9619FF-8B86-D011-B42D-00C04FC964FF'", "'6f9619ff-8b86-d011-b42d-00c04fc964ff'::uuid"));
+    CHECK_FALSE(isSame(Varchar { 5 }, "'A'", "'a'::character varying"));
+}

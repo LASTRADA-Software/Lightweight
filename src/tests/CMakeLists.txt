@@ -11,10 +11,18 @@ target_compile_definitions(LightweightTest PRIVATE BUILD_TESTS)
 # first, CPM fallback if not found — #543); re-resolving libzip here would hard-fail a build that
 # reached the target only via the CPM fallback.
 set(TEST_LIBRARIES Catch2::Catch2 Lightweight::Lightweight Lightweight::Tools yaml-cpp::yaml-cpp)
-# The tools, the profiles library, the SqlBackup engine and Zip are built with ODBC only (LIGHTWEIGHT_HAS_ODBC), and
-# so are their tests (ODBC_ONLY_TEST_SOURCES below).
+# The SqlBackup engine and Zip are built with ODBC only (LIGHTWEIGHT_HAS_ODBC), and so are their tests
+# (ODBC_ONLY_TEST_SOURCES below).
 if(LIGHTWEIGHT_HAS_ODBC)
-    list(APPEND TEST_LIBRARIES dbtool_lib Lightweight::Profiles zip nlohmann_json::nlohmann_json)
+    list(APPEND TEST_LIBRARIES zip nlohmann_json::nlohmann_json)
+endif()
+# The tools and the profiles library are built with ODBC only, too, and can be switched off; their tests
+# (TOOLS_ONLY_TEST_SOURCES below) go with them.
+if(LIGHTWEIGHT_BUILD_TOOLS AND LIGHTWEIGHT_HAS_ODBC)
+    set(LIGHTWEIGHT_TEST_TOOLS ON)
+    list(APPEND TEST_LIBRARIES dbtool_lib Lightweight::Profiles)
+else()
+    set(LIGHTWEIGHT_TEST_TOOLS OFF)
 endif()
 if(MSVC)
     # clang-cl does not support /MP
@@ -30,7 +38,7 @@ if(WIN32 AND LIGHTWEIGHT_HAS_ODBC)
     # NarrowTextCodePageTests.cpp adds and removes user data sources.
     target_link_libraries(LightweightTest PRIVATE odbccp32 legacy_stdio_definitions)
 endif()
-if(LIGHTWEIGHT_HAS_ODBC)
+if(LIGHTWEIGHT_TEST_TOOLS)
     # ProfilesLibraryTests.cpp exercises the private detail::Guarded helper directly.
     target_include_directories(LightweightTest PRIVATE ${PROJECT_SOURCE_DIR}/src/tools)
 endif()
@@ -213,14 +221,11 @@ set(SOURCE_FILES
 # The test TUs that need ODBC, grouped by the reason. Without ODBC they are taken out of SOURCE_FILES; an ODBC build
 # compiles SOURCE_FILES unchanged, in its order.
 set(ODBC_ONLY_TEST_SOURCES
-    # The SqlBackup engine and what records or reports its runs: built with ODBC only (Decision 5).
-    BackupRecordingTests.cpp
-    RestoreReportFormatTests.cpp
+    # The SqlBackup engine: built with ODBC only (Decision 5).
     SqlBackup/ArchivePathTests.cpp
     SqlBackup/BackupFidelityTests.cpp
     SqlBackup/BackupRegressionTests.cpp
     SqlBackup/ArchiveVerificationTests.cpp
-    SqlBackup/AttachmentsTests.cpp
     SqlBackup/AllColumnTypesTests.cpp
     SqlBackup/EncodingRoundTripTests.cpp
     SqlBackup/LegacyLobTests.cpp
@@ -240,7 +245,6 @@ set(ODBC_ONLY_TEST_SOURCES
     SqlBackup/BatchManagerTests.cpp
     SqlBackup/MsgPackChunkFormatsTests.cpp
     SqlBackup/MultiPkTests.cpp
-    SqlBackup/MultiSchemaTests.cpp
     SqlBackup/Benchmarks.cpp
     SqlBackup/MetadataRedactionTests.cpp
     SqlBackup/ParseSchemaTests.cpp
@@ -253,10 +257,22 @@ set(ODBC_ONLY_TEST_SOURCES
     SqlBackup/ProductionReadinessTests.cpp
     SqlBackup/BoolColumnTests.cpp
     SqlBackup/IdentifierQuotingTests.cpp
-    SqlBackup/ArchiveLimitsTests.cpp
     # Zip: built with ODBC only (Decision 5).
     Zip/ZipTests.cpp
-    # The tools and the profiles library (dbtool_lib, tools_shared, Lightweight::Profiles): built with ODBC only.
+    # The ODBC driver itself: its API, handles, diagnostics, data sources, fault seams and block cursor.
+    NarrowTextCodePageTests.cpp
+    LegacySqlServerDriverTests.cpp
+    SqlFaultSeamTests.cpp
+    SqlErrorSeamTests.cpp
+    SqlConnectionBorrowTests.cpp
+    SqlStatementBatchFetchTests.cpp
+)
+if(NOT LIGHTWEIGHT_HAS_ODBC)
+    list(REMOVE_ITEM SOURCE_FILES ${ODBC_ONLY_TEST_SOURCES})
+endif()
+
+# The test TUs that use the tools or the profiles library (dbtool_lib, tools_shared, Lightweight::Profiles).
+set(TOOLS_ONLY_TEST_SOURCES
     ConfigDiscoveryTests.cpp
     ConfigBackupOutputTests.cpp
     ConfigConnectionTargetTests.cpp
@@ -284,17 +300,15 @@ set(ODBC_ONLY_TEST_SOURCES
     dbtool/TaskProgressRendererTests.cpp
     dbtool/TextColumnsTests.cpp
     dbtool/UnicodeUpgradeReportTests.cpp
-    # The ODBC driver itself: its API, handles, diagnostics, data sources, fault seams and block cursor.
-    NarrowTextCodePageTests.cpp
+    BackupRecordingTests.cpp
+    RestoreReportFormatTests.cpp
     DataSourceEnumeratorTests.cpp
-    LegacySqlServerDriverTests.cpp
-    SqlFaultSeamTests.cpp
-    SqlErrorSeamTests.cpp
-    SqlConnectionBorrowTests.cpp
-    SqlStatementBatchFetchTests.cpp
+    SqlBackup/ArchiveLimitsTests.cpp
+    SqlBackup/AttachmentsTests.cpp
+    SqlBackup/MultiSchemaTests.cpp
 )
-if(NOT LIGHTWEIGHT_HAS_ODBC)
-    list(REMOVE_ITEM SOURCE_FILES ${ODBC_ONLY_TEST_SOURCES})
+if(NOT LIGHTWEIGHT_TEST_TOOLS)
+    list(REMOVE_ITEM SOURCE_FILES ${TOOLS_ONLY_TEST_SOURCES})
 endif()
 
 list(APPEND SOURCE_FILES
@@ -371,9 +385,9 @@ endif()
 
 install(TARGETS LightweightTest DESTINATION bin)
 
-# The dbtool tests and PluginUnloadTests.cpp, with the migration plugin fixtures they load: ODBC only, like the
-# tools (Decision 4).
-if(LIGHTWEIGHT_HAS_ODBC)
+# The dbtool tests and PluginUnloadTests.cpp, with the migration plugin fixtures they load: only with the
+# tools.
+if(LIGHTWEIGHT_TEST_TOOLS)
     install(FILES test_dbtool.py DESTINATION ${CMAKE_INSTALL_DATADIR}/Lightweight/tests)
 
     add_subdirectory(dummy_migration_plugin)
@@ -389,8 +403,8 @@ if(LIGHTWEIGHT_HAS_ODBC)
     add_subdirectory(gui_workflow_fixtures)
 endif()
 
-# Register dbtool integration test. Python runs only the dbtool integration suite, which exists only with ODBC.
-if(LIGHTWEIGHT_HAS_ODBC)
+# Register dbtool integration test. Python runs only the dbtool integration suite, which exists only with the tools.
+if(LIGHTWEIGHT_TEST_TOOLS)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
 else()
     find_package(Python3 COMPONENTS Interpreter)
@@ -481,8 +495,8 @@ if("SQLITE3" IN_LIST LIGHTWEIGHT_DRIVERS)
 endif()
 
 # The dbtool integration suite, the key-ring configuration and the profiles package: the tools are built with ODBC
-# only (Decision 4).
-if(NOT LIGHTWEIGHT_HAS_ODBC)
+# only (Decision 4), and can be switched off.
+if(NOT LIGHTWEIGHT_TEST_TOOLS)
     return()
 endif()
 

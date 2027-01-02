@@ -1123,8 +1123,10 @@ def test_rewrite_checksums(base_cmd):
         rewrite = base_cmd + ["rewrite-checksums"]
         expect_exit(run_command(rewrite, check=False), 0, "No rewrite-checksums changes needed")
 
-        run_command(base_cmd + ["exec", "UPDATE schema_migrations SET checksum = 'drifted' "
-                                        "WHERE version = (SELECT MIN(version) FROM schema_migrations)"])
+        # exec tells how many rows a statement without a result set affected.
+        expect_exit(run_command(base_cmd + ["exec", "UPDATE schema_migrations SET checksum = 'drifted' WHERE version = "
+                                                    "(SELECT MIN(version) FROM schema_migrations)"], check=False),
+                    0, "(1 row affected)")
         expect_exit(run_command(base_cmd + ["status"], check=False), 0, "Checksum Mismatches (1)", "drifted")
         expect_exit(run_command(rewrite + ["--dry-run"], check=False), 0, "Checksum drift (1 migration(s))", "drifted")
         expect_exit(run_command(rewrite, check=False), 1, "Refusing to rewrite-checksums without --yes")

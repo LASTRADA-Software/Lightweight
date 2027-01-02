@@ -613,6 +613,8 @@ static std::string CreateArchiveMetadata(SqlConnectionString const& connectionSt
                 c["identity"] = { { "start", col.identity->start },
                                   { "increment", col.identity->increment },
                                   { "always", col.identity->generatedAlways } };
+            if (col.lastIdentityValue)
+                c["last_identity_value"] = *col.lastIdentityValue;
             if (!col.defaultValue.empty())
                 c["default_value"] = col.defaultValue;
             if (!col.collation.empty())
@@ -1026,7 +1028,10 @@ void BackupSchemas(std::filesystem::path const& outputFile,
 
         detail::AdaptTablesToArchive(stmt, completedTables, progress);
         if (!backupSettings.schemaOnly)
+        {
             detail::FindForeignValues(stmt, completedTables, progress);
+            detail::ReadLastIdentityValues(stmt, completedTables, progress);
+        }
 
         for (auto const& table: completedTables)
         {
@@ -1312,6 +1317,9 @@ std::map<std::string, TableInfo> ParseSchema(std::string_view metadataJson, Prog
             }
             else if (isAuto && !isPk)
                 col.identity = SqlIdentityDefinition {}; // an older archive, which does not tell more
+
+            if (colJson.contains("last_identity_value"))
+                info.lastIdentityValues.emplace(col.name, colJson.at("last_identity_value").get<std::int64_t>());
 
             col.required = !colJson.value("is_nullable", true);
             col.unique = colJson.value("is_unique", false);
@@ -2186,6 +2194,9 @@ RestoreReport Restore(std::filesystem::path const& inputFile,
             return {};
         }
 
+        // Without the rows, the columns count from the start.
+        for (auto& info: filteredTableMap | std::views::values)
+            info.lastIdentityValues.clear();
         detail::FinishLoadingIdentityColumns(connectionString, effectiveSchema, filteredTableMap, progress);
         detail::ApplyDatabaseConstraints(connectionString, effectiveSchema, filteredTableMap, progress);
         detail::RestoreIndexes(connectionString, effectiveSchema, filteredTableMap, progress);

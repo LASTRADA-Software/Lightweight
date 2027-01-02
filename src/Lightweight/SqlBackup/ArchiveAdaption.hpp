@@ -50,6 +50,13 @@ LIGHTWEIGHT_API void AdaptTablesToArchive(SqlStatement& stmt, SqlSchema::TableLi
 /// @param progress Receives a warning when a table cannot be read.
 LIGHTWEIGHT_API void FindForeignValues(SqlStatement& stmt, SqlSchema::TableList& tables, ProgressManager& progress);
 
+/// Reads the last value that each column which counts itself up has given (SqlQueryFormatter::LastIdentityValueQuery()),
+/// and sets SqlSchema::Column::lastIdentityValue for them.
+/// @param stmt A statement on the source database.
+/// @param tables The tables; adapted in place.
+/// @param progress Receives a warning when a value cannot be read.
+LIGHTWEIGHT_API void ReadLastIdentityValues(SqlStatement& stmt, SqlSchema::TableList& tables, ProgressManager& progress);
+
 using Lightweight::detail::TranslateColumnDefault;
 
 /// Adapts the tables of an archive to the database they are restored into: the names of schemas, the types of text,

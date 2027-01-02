@@ -242,9 +242,13 @@ class CxxModelPrinter
     // not implicitly instantiate the heavy relation machinery. Returns empty if nothing to emit.
     [[nodiscard]] static std::string ExternTemplateDeclarationFor(std::string_view modelNamespace, TableInfo const& info);
 
+    // The headers that the .cpp of a record includes: its own, and those of the records its header only declares, which
+    // the relation machinery needs in full.
+    [[nodiscard]] std::vector<std::string> InstantiationHeaders(std::string_view headerBase, TableInfo const& info) const;
+
     // Renders the .cpp that explicitly instantiates a record's relation machinery exactly once.
     [[nodiscard]] static std::string InstantiationSourceFor(std::string_view modelNamespace,
-                                                            std::string const& headerFileName,
+                                                            std::vector<std::string> const& headerFileNames,
                                                             TableInfo const& info);
 
     // The name of the member that was, or will be, generated for a column of a referenced table.

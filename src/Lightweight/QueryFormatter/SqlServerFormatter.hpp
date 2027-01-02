@@ -12,6 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <format>
+#include <limits>
 #include <ranges>
 
 namespace Lightweight
@@ -43,6 +44,42 @@ class SqlServerQueryFormatter final: public SQLiteQueryFormatter
     [[nodiscard]] bool SupportsIdentityColumns() const noexcept override
     {
         return true;
+    }
+
+    /// The catalog has the value as a variant of the type of the column.
+    [[nodiscard]] std::string LastIdentityValueQuery(std::string_view schema,
+                                                     std::string_view table,
+                                                     std::string_view column) const override
+    {
+        return std::format("SELECT TRY_CAST(last_value AS BIGINT) FROM sys.identity_columns "
+                           "WHERE object_id = OBJECT_ID({}) AND name = {}",
+                           StringLiteral(FormatTableName(schema, table)),
+                           StringLiteral(column));
+    }
+
+    /// Lets an identity column count on from the last value it had given, if the loaded rows end before it.
+    [[nodiscard]] StringList FinishLoadingIdentityColumn(std::string_view schema,
+                                                         std::string_view table,
+                                                         SqlColumnDeclaration const& column,
+                                                         std::optional<std::int64_t> lastValue) const override
+    {
+        auto const counts = column.primaryKey == SqlPrimaryKeyType::AUTO_INCREMENT || column.identity.has_value();
+        if (!counts || !lastValue)
+            return {};
+        auto const increment = column.identity.value_or(SqlIdentityDefinition {}).increment;
+        auto const last = *lastValue;
+        // In a table that never had a row, the value set is the next one and not the last one.
+        auto const hasNext = increment >= 0 ? last <= std::numeric_limits<std::int64_t>::max() - increment
+                                            : last >= std::numeric_limits<std::int64_t>::min() - increment;
+        auto const name = StringLiteral(FormatTableName(schema, table));
+        return { std::format("DECLARE @last BIGINT = ({0}); "
+                             "IF @last IS NULL DBCC CHECKIDENT({1}, RESEED, {2}) WITH NO_INFOMSGS; "
+                             "ELSE IF @last {3} {4} DBCC CHECKIDENT({1}, RESEED, {4}) WITH NO_INFOMSGS;",
+                             LastIdentityValueQuery(schema, table, column.name),
+                             name,
+                             hasNext ? last + increment : last,
+                             increment >= 0 ? "<" : ">",
+                             last) };
     }
 
     [[nodiscard]] bool IndexNamesAreTableScoped() const noexcept override

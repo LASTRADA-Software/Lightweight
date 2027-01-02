@@ -313,3 +313,38 @@ TEST_CASE("A column named TableName does not collide with the constant", "[CxxMo
     CHECK(header.contains("TableName_2"));
     CHECK_FALSE(header.contains("> TableName "));
 }
+
+// Finding 7 of #743
+TEST_CASE("The instantiation of a record includes the records its header only declares", "[CxxModelPrinter][regression]")
+{
+    auto const student = Table { .schema = {}, .name = "student", .columns = { Id() }, .primaryKeys = { "id" } };
+    auto const course = Table { .schema = {}, .name = "course", .columns = { Id() }, .primaryKeys = { "id" } };
+    auto enrolment = Child("enrolment", "student_id", Key("enrolment", "student_id", "student", "id"));
+    auto const courseKey = Key("enrolment", "course_id", "course", "id");
+    enrolment.columns.push_back(Reference("course_id", courseKey));
+    enrolment.foreignKeys.push_back(courseKey);
+
+    auto config = CxxModelPrinter::Config {};
+    config.generateInstantiations = true;
+    config.makeAliases = true;
+    auto printer = Printed({ student, course, enrolment }, config);
+    auto const directory = UniqueTempPath("instantiation-includes");
+    std::filesystem::create_directories(directory);
+    REQUIRE(printer.PrintToFiles("N", directory.string()).has_value());
+    auto const source = [&] {
+        auto file = std::ifstream { directory / "Student.cpp" };
+        return std::string { std::istreambuf_iterator<char> { file }, {} };
+    }();
+    std::filesystem::remove_all(directory);
+    CAPTURE(source);
+    CHECK(source.contains("#include \"Student.hpp\"\n"));
+    CHECK(source.contains("#include \"Course.hpp\"\n"));
+    CHECK(source.contains("#include \"Enrolment.hpp\"\n"));
+}
+
+// Finding 11 of #743
+TEST_CASE("The example names a record as the class it is", "[CxxModelPrinter][regression]")
+{
+    auto const log = Table { .schema = {}, .name = "log", .columns = { Id() }, .primaryKeys = { "id" } };
+    CHECK(Printed({ log }).Example(log).contains("auto entrieslog = dm.Query<struct log>().First(10);"));
+}

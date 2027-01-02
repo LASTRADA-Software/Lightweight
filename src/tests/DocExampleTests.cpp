@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Tests backing the code examples in docs/sql-to-lightweight.md, docs/data-binder.md, docs/usage.md, docs/drivers.md,
-// docs/logging.md, docs/async.md and docs/sql-migrations.md.
+// docs/logging.md, docs/async.md, docs/sql-migrations.md and docs/best-practices.md.
 //
 // Every fenced ```cpp block in that document is tagged with an
 // `<!-- snippet: <id> -->` marker and mirrored here by a matching
@@ -1397,3 +1397,100 @@ TEST_CASE_METHOD(SqlTestFixture, "Doc.Migration.Class", "[DocExample]")
 }
 
 // }}}
+
+namespace docex
+{
+
+//! [best-practices-bind-columns]
+struct MixedNullRow
+{
+    Field<SqlGuid, PrimaryKey::AutoAssign> id {};
+    Field<std::optional<SqlAnsiString<30>>> name {};
+    Field<std::optional<int>> age {};
+};
+
+void ForEachData(SqlStatement& stmt, auto&& onRow)
+{
+    auto cursor =
+        stmt.ExecuteDirect(stmt.Query(RecordTableName<MixedNullRow>).Select().Fields({ "id"sv, "name"sv, "age"sv }).All());
+
+    auto currentRow = MixedNullRow {};
+
+    // Bind the output columns once for the whole result set
+    cursor.BindOutputColumns(&currentRow.id, &currentRow.name, &currentRow.age);
+
+    while (cursor.FetchRow())
+        onRow(currentRow);
+}
+//! [best-practices-bind-columns]
+
+/// Makes the table that the examples of docs/usage.md read.
+void CreateThat()
+{
+    auto stmt = SqlStatement {};
+    stmt.MigrateDirect([](SqlMigrationQueryBuilder& migration) {
+        using namespace SqlColumnTypeDefinitions;
+        migration.CreateTable("That").Column("a", Integer {}).Column("b", Integer {}).Column("c", Integer {});
+    });
+    (void) stmt.ExecuteDirect(R"(INSERT INTO "That" ("a", "b", "c") VALUES (1, 2, 3))");
+}
+
+} // namespace docex
+
+TEST_CASE_METHOD(SqlTestFixture, "docs/usage.md: a raw query is read through its cursor", "[doc-examples]")
+{
+    docex::CreateThat();
+    //! [usage-raw-select]
+    auto stmt = SqlStatement {};
+    auto cursor = stmt.ExecuteDirect(R"(SELECT "a", "b", "c" FROM "That" ORDER BY "That"."b" DESC)");
+    while (cursor.FetchRow())
+    {
+        auto const a = cursor.GetColumn<int>(1);
+        auto const b = cursor.GetColumn<int>(2);
+        auto const c = cursor.GetColumn<int>(3);
+        std::println("{}|{}|{}", a, b, c);
+    }
+    //! [usage-raw-select]
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "docs/usage.md: a built query is read through its cursor", "[doc-examples]")
+{
+    docex::CreateThat();
+    //! [usage-query-builder-select]
+    auto stmt = SqlStatement {};
+    auto const sqlQuery =
+        stmt.Query("That")
+            .Select()
+            .Fields("a", "b")
+            .Field("c")
+            .OrderBy(SqlQualifiedTableColumnName { .tableName = "That", .columnName = "b" }, SqlResultOrdering::DESCENDING)
+            .All();
+    stmt.Prepare(sqlQuery);
+    auto cursor = stmt.Execute();
+    while (cursor.FetchRow())
+    {
+        auto const a = cursor.GetColumn<int>(1);
+        auto const b = cursor.GetColumn<int>(2);
+        auto const c = cursor.GetColumn<int>(3);
+        std::println("{}|{}|{}", a, b, c);
+    }
+    //! [usage-query-builder-select]
+}
+
+TEST_CASE_METHOD(SqlTestFixture, "docs/best-practices.md: output columns are bound once", "[doc-examples]")
+{
+    auto dm = DataMapper {};
+    dm.CreateTable<docex::MixedNullRow>();
+    auto row = docex::MixedNullRow {};
+    row.age = 42;
+    dm.Create(row);
+
+    auto count = 0;
+    auto stmt = SqlStatement { dm.Connection() };
+    docex::ForEachData(stmt, [&](docex::MixedNullRow const& read) {
+        ++count;
+        CHECK(read.age.Value() == 42);
+        CHECK_FALSE(read.name.Value().has_value());
+    });
+    CHECK(count == 1);
+}

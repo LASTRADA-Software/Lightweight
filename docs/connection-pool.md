@@ -160,6 +160,12 @@ Records read before the switch stay with the old database: a relation of theirs 
 reports `RelationError::Outdated`, without a query, rather than loading from the new default (see
 [Where an on-demand load runs](usage.md)).
 
+## What a borrower may change
+
+A mapper that goes back to the pool gets these settings back as they were when its connection was opened, so that the
+next caller does not inherit a change: the string-truncation mode, the default prefetch depth, the capacity of the
+prepared-statement cache, and the timestamp clock.
+
 ## Returning a connection inside a transaction
 
 A mapper that goes back to the pool has any transaction still open on its connection rolled back, so the next

@@ -438,6 +438,11 @@ std::expected<void, SqlErrorInfo> Connect(Connection& connection,
     }
 
     sqlite3_extended_result_codes(database.get(), 1);
+    // A name in double quotes that is no column is an error, as on the other databases, and not a text: with it, a
+    // misspelled column would make a condition true for every row. Definitions stay as they are: the schema of an
+    // existing database may hold such a text.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg) -- SQLite declares sqlite3_db_config() that way only
+    sqlite3_db_config(database.get(), SQLITE_DBCONFIG_DQS_DML, 0, nullptr);
     state.databaseName = info.database;
     state.database = database.release();
     return {};

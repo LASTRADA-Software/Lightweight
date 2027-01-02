@@ -193,6 +193,31 @@ void AdaptTablesToArchive(SqlStatement& stmt, SqlSchema::TableList& tables, Prog
     }
 }
 
+void ReadLastIdentityValues(SqlStatement& stmt, SqlSchema::TableList& tables, ProgressManager& progress)
+{
+    auto const& formatter = stmt.Connection().QueryFormatter();
+    for (auto& table: tables)
+    {
+        for (auto& column: table.columns | std::views::filter(&SqlSchema::Column::isAutoIncrement))
+        {
+            try
+            {
+                auto cursor = stmt.ExecuteDirect(formatter.LastIdentityValueQuery(table.schema, table.name, column.name));
+                if (cursor.FetchRow())
+                    column.lastIdentityValue = cursor.GetNullableColumn<std::int64_t>(1);
+            }
+            catch (SqlException const& error)
+            {
+                Warn(progress,
+                     table.name,
+                     std::format("Cannot read the last value of the column {}, which a restored copy may give again: {}",
+                                 QuotedName(column.name),
+                                 EscapedName(error.what())));
+            }
+        }
+    }
+}
+
 void FindForeignValues(SqlStatement& stmt, SqlSchema::TableList& tables, ProgressManager& progress)
 {
     auto const& formatter = stmt.Connection().QueryFormatter();
