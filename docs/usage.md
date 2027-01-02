@@ -619,13 +619,13 @@ Or construct statement using `SqlQueryBuilder`
 <!-- snippet: usage-query-builder-select -->
 ```cpp
 auto stmt = SqlStatement {};
-auto const sqlQuery = stmt.Query("That")
-                          .Select()
-                          .Fields("a", "b")
-                          .Field("c")
-                          .OrderBy(SqlQualifiedTableColumnName { .tableName = "That", .columnName = "b" },
-                                   SqlResultOrdering::DESCENDING)
-                          .All();
+auto const sqlQuery =
+    stmt.Query("That")
+        .Select()
+        .Fields("a", "b")
+        .Field("c")
+        .OrderBy(SqlQualifiedTableColumnName { .tableName = "That", .columnName = "b" }, SqlResultOrdering::DESCENDING)
+        .All();
 stmt.Prepare(sqlQuery);
 auto cursor = stmt.Execute();
 while (cursor.FetchRow())

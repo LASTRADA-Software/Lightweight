@@ -83,8 +83,8 @@ struct MixedNullRow
 
 void ForEachData(SqlStatement& stmt, auto&& onRow)
 {
-    auto cursor = stmt.ExecuteDirect(
-        stmt.Query(RecordTableName<MixedNullRow>).Select().Fields({ "id"sv, "name"sv, "age"sv }).All());
+    auto cursor =
+        stmt.ExecuteDirect(stmt.Query(RecordTableName<MixedNullRow>).Select().Fields({ "id"sv, "name"sv, "age"sv }).All());
 
     auto currentRow = MixedNullRow {};
 
